@@ -200,8 +200,8 @@ Stated once here; each file repeats what concerns it.
   ([03](03-served-document.md#policy-check-as-built)).
 - `links` as designed: the click as the request, in the served file. Research 30 measured a call from the worker, in
   today's view.
-- Autofill inside the served file, with the value model, on Firefox and WebKit (measured on Chromium:
-  [research 29](../research/29_autofill/README.md#measured-in-the-served-document)).
+- Autofill inside the served file, with the value model, in Safari, and Firefox's saved cards (measured on Chromium 158
+  and Firefox 159; Playwright's WebKit has no autofill: [research 29](../research/29_autofill/README.md#measured-in-the-served-document)).
 - A password manager's extension, and one when another site frames the served file.
 - The check of the file on a network with latency (step 3.3 measured it on loopback, with what stands in its path on a
   host page).
