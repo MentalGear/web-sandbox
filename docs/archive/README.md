@@ -75,13 +75,15 @@ An amendment keeps its heading, so a link to `ADR-00N-history.md#amendment-…` 
 
 | ADR | History | Holds |
 | :--- | :--- | :--- |
-| [ADR-001](../ADR-001-continue-or-adopt.md) | [ADR-001-history.md](adr/ADR-001-history.md) | the original status, the correction of the prior analysis, the first hybrid-strategy table and consequences |
+| [ADR-001](../ADR-001-continue-or-adopt.md) | [ADR-001-history.md](adr/ADR-001-history.md) | the original status, the correction of the prior analysis, the first hybrid-strategy table and consequences, and the amendment by the served document (ADR-010) |
 | [ADR-002](../ADR-002-host-guest-broker.md) | [ADR-002-history.md](adr/ADR-002-history.md) | how the broker came to be built, and eight amendments: refusal codes, reserved methods, strict-mode renders, the channel, the announcement, byte budgets, whole frames |
 | [ADR-003](../ADR-003-lifecycle-and-liveness.md) | [ADR-003-history.md](adr/ADR-003-history.md) | eight amendments: strict-mode bounds, listeners' reset or terminate, one rule per budget, the execution budget, bounded loading, the guest's check-in, the single `ready` flush |
 | [ADR-004](../ADR-004-files-as-blob-urls.md) | [ADR-004-history.md](adr/ADR-004-history.md) | the Service-Worker design it replaced, the original decision and next steps, and the amendments: markup, module graph, CSS, strict mode, guest writes, load kinds, raster-image writes |
-| [ADR-005](../ADR-005-strict-mode.md) | [ADR-005-history.md](adr/ADR-005-history.md) | the original decision, and the amendments by review: the renderer allowlist, the worker's globals, strict as the default, the view's budgets, the switches, the end of the entry |
+| [ADR-005](../ADR-005-strict-mode.md) | [ADR-005-history.md](adr/ADR-005-history.md) | the original decision, and the amendments by review: the renderer allowlist, the worker's globals, strict as the default, the view's budgets, the switches, the end of the entry, and the served document (ADR-010) |
 | [ADR-006](../ADR-006-fetch-bridge.md) | [ADR-006-history.md](adr/ADR-006-history.md) | four amendments: the platform validates the request, the method bound to its build, one refusal text, one origin parser |
 | [ADR-007](../ADR-007-typed-origins.md) | [ADR-007-history.md](adr/ADR-007-history.md) | the guard-rail pipeline the template replaced, the list of what was deleted, the migration table, the strict-default amendment |
+| [ADR-008](../ADR-008-sealed-mode.md) | [ADR-008-history.md](adr/ADR-008-history.md) | the amendment by the served document (ADR-010): the view's policy from a template, the host page's policy it inherited |
+| [ADR-009](../ADR-009-network-modes-build-flag.md) | [ADR-009-history.md](adr/ADR-009-history.md) | the amendment by the served document (ADR-010): one hashed bootstrap per build |
 
 ## Backlog
 

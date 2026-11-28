@@ -710,3 +710,10 @@ early could, ST4); it cannot make a later error end the sandbox.
 Tests: `test/unit/entry-end-marker.test.ts` (every place `VIEW_STARTED` can arrive among the errors, both engines' marker
 texts; the prelude raises the marker at once and stops it), `test/e2e/strict.spec.ts` ("the entry": errors of a
 microtask and of compiled code the entry queued, on every engine; failed on WebKit before), `test/e2e/review-round-1.spec.ts`.
+
+## Amendment (2026-11-28): the served document ([ADR-010](../../ADR-010-served-document.md))
+
+Sealed mode's view became an element of the served file `sealed-document.html`, under the file's constant policy (the owner's decision D8). The sentence of the decision it replaced, as it stood at commit a053835:
+
+([ADR-008](../../ADR-008-sealed-mode.md)), is this view and worker with no network: what this record decides holds for it too,
+except what names `origins` or `fetchBridge`.

@@ -277,10 +277,6 @@ Facts for the owner's choice between accepting the limit and keeping a `srcdoc` 
   seen from inside, or `ancestorOrigins`): not tried.
 - Timing: the runs record each start's milliseconds, but no cost was measured on these schemes.
 
-## Not measured
-
-<!-- list -->
-
 ## The library on Electron (design 05, step 3.10)
 
 **Measured** 2026-11-20 on the same 4-core VM, Electron 45.4.1 (Chromium 156.0.8078.100) under Xvfb, with the default

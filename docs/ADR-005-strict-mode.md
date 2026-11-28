@@ -1,6 +1,9 @@
 # ADR-005: Strict mode — guest logic in a worker, a view that runs no guest script
 
-**Status**: Accepted · **Date**: 2026-10-13
+**Status**: Accepted · **Date**: 2026-10-13 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's view runs
+this bootstrap and renderer in the served file `sealed-document.html`, under the file's constant policy; the wrapper,
+the `srcdoc` view, the view policy from the generator's template and the host page's policy it inherits are strict
+mode's.
 
 ## Context
 
@@ -29,7 +32,9 @@ next finding was another. Strict mode closes that class by construction.
 **`mode: 'strict'`: guest code runs only in a dedicated classic worker.** The DOM frame — the *view* — runs exactly one
 script, the library's bootstrap, admitted by its SHA-256 hash, and shows what the worker renders. Sealed mode, the default
 ([ADR-008](ADR-008-sealed-mode.md)), is this view and worker with no network: what this record decides holds for it too,
-except what names `origins` or `fetchBridge`.
+except what names `origins` or `fetchBridge`, and the view's document. Sealed mode's view is an element of the served
+file's static markup, under the file's constant policy ([ADR-010](ADR-010-served-document.md)), so the wrapper, the
+`srcdoc`, the generator's template and the host page's policy that the view inherits, below, are strict mode's.
 
 ```
 host page
@@ -235,7 +240,9 @@ refused if it contains any, or anything that would end or re-enter the script el
   either, on any engine. The guest's stylesheets therefore cascade after every stylesheet `<link>`, take no `@import`
   and form no alternative style sheet set. The library's own two styles stay inline (the wrapper's, which has no
   script, and `VIEW_STILL_STYLE`, which must come before every document stylesheet, a `<link>` included, and so cannot be
-  an adopted one), each admitted by its constant hash.
+  an adopted one), each admitted by its constant hash. In sealed mode the view's policy is the served file's, which
+  admits no inline style either, and a header on the file can add a `style-src` of its own: the same encoding holds
+  there ([ADR-010](ADR-010-served-document.md)).
 - **Unknown HTML elements are unwrapped**: their children take their place and are checked in turn, so obsolete or unknown
   wrappers (`center`, `font`, `marquee`) keep their text; nothing is serialised or reparsed, so unwrapping cannot change what
   a child is. The elements that hold raw text, a template or a browsing context (`script`, `noscript`, `template`,
@@ -304,7 +311,9 @@ refused if it contains any, or anything that would end or re-enter the script el
   it holds; the host enters `ready` on it, never on the wrapper's load alone ([ADR-003](ADR-003-lifecycle-and-liveness.md)).
   A build whose frame loaded but whose bootstrap never checked in ends with a reason that names the host page's policy (a
   `srcdoc` document inherits the host page's `script-src`); a worker the host page's policy refuses ends with its own reason
-  (a probe worker tells it from Firefox's message-less syntax error). The view's two HTML and script sinks go through one
+  (a probe worker tells it from Firefox's message-less syntax error). In sealed mode the view speaks first, and one that
+  does not announce itself within the load deadline ends the build with `the document at documentUrl did not answer …`,
+  whose text lists the causes ([ADR-010](ADR-010-served-document.md)). The view's two HTML and script sinks go through one
   Trusted Types policy (`web-sandbox`) where the host page requires them (API.md, "Host page policy").
 - **Focus never leaves the host page for the sandbox on the guest's say.** A sandboxed frame's `focus()` without user
   activation takes focus from the host page's focused element in Firefox (not its keystrokes); Chromium (159) and WebKit

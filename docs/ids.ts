@@ -66,6 +66,7 @@ export const ADRS = {
     'ADR-007': 'docs/ADR-007-typed-origins.md',
     'ADR-008': 'docs/ADR-008-sealed-mode.md',
     'ADR-009': 'docs/ADR-009-network-modes-build-flag.md',
+    'ADR-010': 'docs/ADR-010-served-document.md',
 } as const satisfies Record<`ADR-${number}`, string>;
 
 /** The lifecycle model's findings (research 17), cited bare: `LM-2`. */

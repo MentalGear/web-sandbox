@@ -456,8 +456,8 @@ export const ENGINE_DIFFERENCES = {
     'hidden-page': {
         what: 'How a spec puts a page in the background, a tab the user left (the suite, not the library)',
         chromium: "A page Playwright drives stays `visible` (its focus emulation counts as a capturer of the page, and each page is a window of its own): the page is a tab of Chrome itself in its new headless mode, driven over the DevTools protocol, and hidden by activating a second tab; there Chrome puts off a media element's load until the page is shown",
-        firefox: 'Not measured: a second page of the context is brought to the front, and the spec skips where the page stays `visible`',
-        webkit: 'Not measured: as on Firefox',
+        firefox: 'A page Playwright drives stays `visible` when a second page of its context is brought to the front (CI, 2026-11-28): the spec skips, and a hidden page is not measured',
+        webkit: 'As on Firefox',
         why: "A tooling limit. The library's policy check waits for no load whose start the page governs (policy-check.ts, ADMITTED_LOADS), so a sandbox started in a hidden page is ready on any engine that starts a `<track>`'s text track there",
         tests: [`${E2E}policy-check.spec.ts`],
     },

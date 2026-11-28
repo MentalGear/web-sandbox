@@ -1,6 +1,7 @@
 # ADR-003: How does the host observe and control a sandbox's lifecycle?
 
-**Status**: Accepted · **Date**: 2026-10-11
+**Status**: Accepted · **Date**: 2026-10-11 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's frame
+is the served file's, whose view announces itself first.
 
 ## Context
 
@@ -101,6 +102,11 @@ alone ([ADR-005](ADR-005-strict-mode.md)).
   guest frame is not the window that announced (a wrapper navigated before its first load fires one load, for a document
   the library did not write). A guest without a bootstrap (no `allow-scripts`, or a policy that refuses it) is `ready`
   on the wrapper's load.
+- **Sealed mode's frame is the served file's** ([ADR-010](ADR-010-served-document.md)). Its load is recorded and
+  checked the same way (a second load ends the build: `the sandbox frame loaded a second time`). The view announces
+  itself before the host page posts anything, and the host page answers only the first frame of the element's frame; a
+  build whose view has not announced itself within `LOAD_TIMEOUT_MS` ends with `the document at documentUrl did not
+  answer …`. A registration's first build waits for the check of the file within the same deadline.
 - **`loading` is bounded.** A build that has not completed within `LOAD_TIMEOUT_MS` (5000 ms, counted in host ticks like
   every budget here, so a host stall never counts) terminates with `the sandbox did not finish loading`. It bounds only
   the wait for the check-in, which comes before any guest byte is parsed, so a guest that calls `document.open()` and

@@ -5,7 +5,8 @@ decision records say why each part is built the way it is: [ADR-002](docs/ADR-00
 [ADR-003](docs/ADR-003-lifecycle-and-liveness.md) (lifecycle and liveness), [ADR-004](docs/ADR-004-files-as-blob-urls.md)
 (files), [ADR-005](docs/ADR-005-strict-mode.md) (strict mode), [ADR-006](docs/ADR-006-fetch-bridge.md) (the fetch bridge),
 [ADR-007](docs/ADR-007-typed-origins.md) (typed origins), [ADR-008](docs/ADR-008-sealed-mode.md) (sealed mode, the
-default) and [ADR-009](docs/ADR-009-network-modes-build-flag.md) (the other modes behind a build flag). What the design defends, and what it leaves to the
+default), [ADR-009](docs/ADR-009-network-modes-build-flag.md) (the other modes behind a build flag) and
+[ADR-010](docs/ADR-010-served-document.md) (sealed mode's view, a static file the embedder serves). What the design defends, and what it leaves to the
 embedder and the browser, is the [threat model](docs/THREAT-MODEL.md).
 
 The tables below are generated from the values the code declares (`bun run docs:gen`), so they cannot drift from it.
@@ -19,6 +20,8 @@ section has been read (see [CONTRIBUTING](CONTRIBUTING.md#generated-docs-and-the
 Guest content never runs in the host page's realm. The element builds a **wrapper** frame it owns (`frame-src 'none'`,
 an inert base URL, no referrer) and puts the guest inside it, in a frame with an opaque origin and a Content-Security-Policy
 that is one fixed template per mode, to which the embedder adds only exact origins ([ADR-007](docs/ADR-007-typed-origins.md)).
+In sealed mode the wrapper is the file the embedder serves, `sealed-document.html`, whose policy is a constant `<meta>`
+with no input, and the view a frame of its static markup ([ADR-010](docs/ADR-010-served-document.md)).
 What differs between the modes is which realm the guest's code runs in, and whether it has a network:
 
 - **sealed** (the default): strict mode's view and worker, with no network

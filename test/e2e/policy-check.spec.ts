@@ -303,7 +303,14 @@ test.describe('4. the library\'s file is never refused, on a loaded machine, and
                 const times: number[] = [];
                 let violations = 0;
                 document.addEventListener('violation', () => { violations++; }, true);
+                const began = performance.now();
                 for (let i = 0; i < 200; i++) {
+                    // 200 ready starts take about two minutes on a loaded CI machine: one run of five is too slow, and says how
+                    if (performance.now() - began > 300_000) {
+                        const sorted = [...times].sort((a, b) => a - b);
+                        seen.push(`slow: ${i} starts in 300 s, insertion to ready median ${Math.round(sorted[sorted.length >> 1] ?? 0)} ms, slowest ${Math.round(sorted[sorted.length - 1] ?? 0)} ms`);
+                        break;
+                    }
                     // a start settles by its load deadline: one that has not after a minute is stuck, and says where
                     const stuck = new Promise<{ outcome: string; reason: string; ms: number }>(resolve => setTimeout(() => {
                         const element = document.querySelector('web-sandbox') as (HTMLElement & { state?: string }) | null;
@@ -311,13 +318,19 @@ test.describe('4. the library\'s file is never refused, on a loaded machine, and
                     }, 60_000));
                     const { outcome, reason, ms } = await Promise.race([(window as any).startSandbox(), stuck]);
                     seen.push(reason ?? outcome);
-                    if (outcome === 'stuck') break;
+                    // the first start that is not ready ends the run, with its index and time: the assertion names it
+                    if (outcome !== 'ready') {
+                        seen.push(`at start ${i} of 200, after ${Math.round(ms)} ms`);
+                        break;
+                    }
                     times.push(ms);
                     await new Promise(resolve => setTimeout(resolve, 30)); // its canaries' late events, if one were reported
                     document.querySelector('web-sandbox')!.remove();
                 }
                 return { seen: [...new Set(seen)], violations, times };
             });
+            const sorted = [...run.times].sort((a, b) => a - b);
+            console.log(`MEASURED ${browserName} 200 starts with three cores busy, insertion to ready (ms): median ${Math.round(sorted[sorted.length >> 1] ?? 0)}, slowest ${Math.round(sorted[sorted.length - 1] ?? 0)}`);
             expect({ seen: run.seen, violations: run.violations }).toEqual({ seen: ['ready'], violations: 0 });
         } finally {
             unload();

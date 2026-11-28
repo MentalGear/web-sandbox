@@ -1,6 +1,7 @@
 # ADR-007: Typed origins — the guest policy is a template, the embedder lists origins
 
-**Status**: Accepted · **Date**: 2026-10-14
+**Status**: Accepted · **Date**: 2026-10-14 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's view
+policy is no template: it is the served file's constant `<meta>`.
 
 ## Context
 
@@ -48,6 +49,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
    that may name it ([ADR-004](ADR-004-files-as-blob-urls.md)). Strict mode never reads `scripts` and never adds `blob:` to
    `script-src`. `'unsafe-eval'` comes from `scriptUnsafe` only, in `script-src` only. The generator takes only `Origin`s and
    checks each against the origin pattern again, so even a cast cannot carry a source expression into a policy.
+   Sealed mode's view has no template: its policy is the served file's constant `<meta>`, which takes no input at all
+   (`POLICY_DIRECTIVES`, [ADR-010](ADR-010-served-document.md)).
 4. **Mode-discriminated types.** `SandboxConfig` is a union keyed by `mode`: `SealedSandboxConfig` (`mode?: 'sealed'`, the
    default, with no `origins` and no `fetchBridge`: [ADR-008](ADR-008-sealed-mode.md)), `StrictSandboxConfig`
    (`mode: 'strict'`, `origins?: StrictSandboxOrigins`, which has no `scripts`), `CooperativeSandboxConfig`

@@ -46,6 +46,10 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 - [**ADR-009 — The network modes behind a build flag**](ADR-009-network-modes-build-flag.md) — the package is sealed mode
   alone: strict, cooperative and worker mode, `origins` and `fetchBridge` are in the build only with
   `WEB_SANDBOX_NETWORK_MODES=1`, by two entries and a classified module graph, never a run-time switch.
+- [**ADR-010 — Sealed mode's view is a static file the embedder serves**](ADR-010-served-document.md) —
+  `sealed-document.html`, served unchanged at `documentUrl` with no header that sets a policy on it, its policy a
+  constant `<meta>`, no `srcdoc` fallback: who is trusted with the file, the check of the file and of the policies in
+  force, the bundlers and the host pages that can use it.
 
 ## Planning
 
