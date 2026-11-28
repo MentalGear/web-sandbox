@@ -37,7 +37,8 @@ suggestion they pick for that field, or text an extension inserts where they typ
 
 | Owed | When |
 | :--- | :--- |
-| The research 29 harness run against the library **in the served document**, framed as the element frames it (with `allow-forms`: research 29's served case had no such flag on the file's frame), at Chromium's defaults: one choice gives the guest the chosen field and nothing else | when the served document is built, before it is released |
+| The research 29 harness against the library **in the served document**: **measured on Chromium 158.0.8127.36** (2026-11-28), framed as the element frames it (the file's frame `sandbox="allow-scripts allow-forms"`): one choice gives the guest the chosen field and nothing else, at Chromium's defaults and with `AutofillExtractShadowDomIframes`; no login and no history. The view forwards no event of a field the browser filled besides the chosen one (the run found that it did, with the undone value: one bit per field of the saved profile; fixed in the value model, `b28ee25`, and measured again) ([research 29](../research/29_autofill/README.md#measured-in-the-served-document)) | done |
+| The same in the served document on Firefox (its form history) and WebKit | before the served document is released |
 | Safari, with the checklist of research 29 | before the docs promise it there |
 | Firefox's saved addresses and cards | the same |
 | A password manager's extension, with the checklist of research 29 | the same |

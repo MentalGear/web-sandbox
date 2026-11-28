@@ -28,6 +28,10 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   control ([What this means](#what-this-means-for-sealed-mode)). Measured with the change: no history offered on either
   browser; with Chromium's switch on, an address or card choice reaches the guest only in the field the user chose from,
   and the other fields are undone in the view. The bullets below are what was measured before it.
+- **(Served document, Chromium 158) One choice gives the guest the chosen field and nothing else**, at Chromium's
+  defaults, where the served file makes the view's form fillable: no login, no history; for an address or card the chosen
+  field's value and events, and no event of any other field the browser filled, since the fix it took (one bit per field
+  of the saved profile had reached the guest; [Measured in the served document](#measured-in-the-served-document)).
 - **(Leak today) Chromium 159 hands the guest of the library's default mode the user's autocomplete history, after one
   choice in a dropdown.** A value the user typed and submitted into a field named `r29note` on the host page was offered
   in the guest's field of the same name in the library's view (case e): a click in the field showed it, ArrowDown
@@ -116,8 +120,9 @@ without an event, but it needs none of its own: the fill is one.
 
 - **Seeding and the positive control** are described [below](#seeding-and-the-positive-control).
 - **The forms** ([`forms.mjs`](forms.mjs)): a login form (`type=email` + `type=password`), an address form (name, street,
-  city, state, ZIP, email, phone), a card form (holder, number, expiry month and year, security code) and a one-field
-  history form (`name="r29note"`), each in variants: `ac` (autocomplete tokens, semantic names and ids, labels), `noac`
+  city, state, ZIP, email, phone), a card form (holder, number, expiry month and year, security code), a one-field
+  history form (`name="r29note"`) and a `partial` address form (name, organization, `address-line1`, `address-line2`,
+  the last of which the seeded address has no value for), each in variants: `ac` (autocomplete tokens, semantic names and ids, labels), `noac`
   (no `autocomplete`), `off` (`autocomplete="off"` on the form and every field), `junk` (an unknown token, `x-r29`, on
   every field), `bare` (names and ids `f1`…, no labels), `bare-text` (also every input `type=text`), `bare-text-off`,
   `bare-text-junk`, `renamed` (names and ids `f1`…, labels kept), `renamed-junk`, `search` (every input
@@ -142,11 +147,16 @@ without an event, but it needs none of its own: the fill is one.
   activation Chromium waits for before it shows script an autofilled password. The snapshots are asked for and read
   through CDP `Runtime.evaluate` with `userGesture: false`, in `top` only, and no locator touches the form's frame before
   the click.
-- **Case e** ([`run-library.mjs`](run-library.mjs)): the host page on the same origin registers `<web-sandbox>`
-  (`defineWebSandbox()`), registers `app.js` and calls `setConfig({ entry: 'app.js', html: <the form> })`, nothing else
-  (sealed mode, default configuration, as `examples/sealed-app/host.js` does). The guest subscribes to `input`,
+- **Case e** ([`run-library.mjs`](run-library.mjs)): the host page on the same origin registers `<web-sandbox>` with
+  `defineWebSandbox({ documentUrl: '/served/sealed-document.html' })`, the build's `sealed-document.html` served by the
+  harness's server unchanged, with `Content-Type` and no other header, and calls
+  `start({ html: <the form>, entry: 'app.js', files: { 'app.js': <the guest> } }, { methods: { report } })`, nothing
+  else (sealed mode, default configuration, as `examples/sealed-app/host.js` does). The guest subscribes to `input`,
   `change`, `submit`, `keydown`, `focusin`, `focusout` and `click` on the form and reports every detail to the host with
   `bridge.call('report', detail)`; the host records each with the step it arrived in, and scans it for the seeded strings.
+  After the user's click the harness reads the view's fields (value and `:autofill`) at each step, and at the end the
+  attributes of the element's frame and of the file's frame. The runs of 2026-11-15 used the script's earlier form, which
+  called `registerFiles()` and `setConfig()` on an element registered without `documentUrl` (the view in a `srcdoc`).
 - **Diagnosis of e.** chrome://autofill-internals open in a second tab during a case (`--internals`), and plain cases
   that each add one property of the view to case b (its `allow-forms` flag, its policy with `form-action 'none'`, a
   `default-src 'none'` policy, its `@layer` style, a `<base href="about:blank">`, the form inserted by script from a
@@ -395,8 +405,7 @@ before is the tables above (and `library-history.txt`, `library-flag-*.txt`, `li
 | Chromium with the switch, card (HTTPS; `ac`, `hidden`) | holder and number received | only the holder, the field chosen from; the number, expiry and code undone, never received |
 | Chromium with the switch, login form | the address email | not offered (`autocomplete="off"`) |
 
-The served topology (cshadow, ccshadow) is not the library yet (D8); its documents will run the same renderer and view,
-so the same layers apply there, but nothing of it was measured with the library.
+The served topology with the library is measured below ([Measured in the served document](#measured-in-the-served-document)).
 
 **What it costs guests.** No browser autofill or autocomplete in a guest's form (a guest's `autocomplete` tokens,
 `one-time-code` and `new-password` included, have no effect); a guest stylesheet's `[name=…]` selector matches nothing;
@@ -407,6 +416,83 @@ view of 12 000 inputs, the median of 12 operations, the host page's longest stal
 before (1 to 4 ms on each engine, its target alone visited); a render of one element 12, 13 and 20 ms (Chromium, Firefox,
 WebKit) against 5, 2 and 5 ms before (every control visited twice, about 1 µs each); a keystroke the same as before (one control). All of it is
 charged to the view's time budget, so the bound on the host page is unchanged.
+
+## Measured in the served document
+
+**Measured 2026-11-28 on Chromium 158.0.8127.36** (Chrome for Testing, the full build, `channel: 'chromium'`, new
+headless; the only browser of that machine), with a profile seeded by [`seed-chromium.mjs`](seed-chromium.mjs) as
+[above](#seeding-and-the-positive-control) (read back in
+[`results/2026-11-28_chromium-158.0.8127.36-served/seed.txt`](results/2026-11-28_chromium-158.0.8127.36-served/seed.txt)).
+Case e is the library as it now runs a sealed app: the element frames `sealed-document.html` in its shadow root and the
+file holds the view ([Method](#method)). Two bundles of the default build: from `f816e20` (before) and from `b28ee25`
+(after the fix below), each with the `sealed-document.html` it wrote. The sequence, the TLS front for cards and the
+history seeding are the ones above. Raw output:
+[`results/2026-11-28_chromium-158.0.8127.36-served/`](results/2026-11-28_chromium-158.0.8127.36-served/) (before) and
+[`results/2026-11-28_chromium-158.0.8127.36-served-fixed/`](results/2026-11-28_chromium-158.0.8127.36-served-fixed/)
+(after); `bun summarize.mjs <file>`, and each `lib.case` line's `received` lists every detail the worker received.
+
+**The frames, as the element builds them** (read in every case): the element's frame of the file has
+`sandbox="allow-scripts allow-forms"`, `referrerpolicy="no-referrer"` and `credentialless`, and its document is the
+file's URL with origin `null`; the file's frame of the view has `sandbox="allow-scripts allow-forms allow-orientation-lock"`
+and `referrerpolicy="no-referrer"`, and the view is `about:srcdoc` with origin `null`. The view's form tree is rooted at
+the file, an `http(s)` document, so Chromium's autofill admits it at its defaults, as it did the plain served topology
+(cshadow): chrome://autofill-internals classified the view's address form and filled it (`library-internals.txt`).
+
+**The control.** In the host page (case a), in both sets: the login filled on load (readable after the click); the
+address (7 fields), the card on HTTPS (holder, number, expiry, code) and the history value filled after the choice. The
+plain served topology (cshadow, before set) was filled the same way, but with the address email in the login form's
+email field and no password.
+
+### Before the fix: one bit per field of the saved profile
+
+With the bundle of `f816e20`, no saved value but the chosen field's reached the worker. But after one choice in one
+field Chromium fills every field the profile has a value for, each with trusted `keydown`, `input`, `change` and `keyup`
+events (plain `Event`s, [above](#what-a-fill-looks-like-to-the-document-the-seeded-profile-case-a)). The value model
+undid each field but the chosen one and forwarded those events with the undone value, `""`: for the address form in
+the `chosen` step the worker received `keydown`, `input` and `change` with value `""` on `street`, `city`, `state`, `zip`,
+`email` and `tel`, after `input` and `change` with `Rtwonine Leakcheck` on `name`. **The `partial` form is the proof
+that these events carry the user's data:** of its name, organization, `address-line1` and `address-line2` fields, the
+seeded address has no value for the second line; the host page's own form was filled in 3 of the 4, and the worker
+received the empty events on `org` and `line1` and none on `line2` (`plain-partial.txt`, `library-partial.txt`). So a
+guest read one bit of the user's saved data per field (has a phone, an organization, a second line, …), fields moved
+off-screen included (`hidden`). A data finding of the `autofill` row (class A of [research 18](../18_finding_classes/README.md);
+I16), at Chromium's defaults in the served document; the runs of 2026-11-15 with the switch show the same event counts.
+
+**The fix** (`b28ee25`, `inSandboxView`, the value model): an `input` or `change` whose change the model did not accept
+is undone and not forwarded, nor a `keydown` or `keyup` that is no `KeyboardEvent`; a text field's `change` after the
+user typed into it still is.
+
+### Results
+
+"Received" is what the guest's worker received: the details of `sandboxView.on`, the submit's fields included. Every
+case ran once in each set; `ac` and `hidden` (every field but the first off-screen) in both, and before the fix also
+`noac`, `off` and `renamed` for the login, the address and the card, with the same result as `ac`. With
+`AutofillExtractShadowDomIframes` on, every cell was the same as at Chromium's defaults, in both sets.
+
+| Kind | Offered in the view | Filled in the view's document | Received before the fix (`f816e20`) | Received after it (`b28ee25`) |
+| :--- | :--- | :--- | :--- | :--- |
+| Login (HTTP and HTTPS) | nothing | nothing | no seeded value; no event of a fill | the same |
+| Address (HTTP) | all 7 fields previewed | Chromium filled all 7; the view kept the chosen field and emptied 6 (`:autofill` stays set on them) | `Rtwonine Leakcheck` from `name` (its `input`, `change`, the Tab's `keydown` and `focusout`, the submit); **`keydown`, `input`, `change` with `""` on the 6 others** | `Rtwonine Leakcheck` from `name` alone; no event of the 6 others in the fill |
+| Card (HTTPS) | all 5 previewed | filled all 5; the view kept the holder and emptied 4 | `Rtwonine Cardholder` from the holder; **the empty events on number, expiry month and year, code** | the holder alone; no event of the 4 others in the fill |
+| `partial` (a field the profile has no value for) | 3 of 4 previewed | filled 3; the view kept the name | the name; **the empty events on `org` and `line1`, none on `line2`** | the name alone; nothing of `org`, `line1` or `line2` in the fill |
+| History (`r29note`) | nothing | nothing | nothing | nothing |
+
+After the fix, in every cell, the fill's step gave the worker the chosen field's `input` and `change` and nothing of any
+other field. What the worker then receives of the other fields is the user's own Tab through them (`focusin`, the Tab's
+`keydown`, `focusout`, each with `""`), the same for a field the profile fills and one it has nothing for (`line1` and
+`line2` alike), and the submit, whose fields are every control's name with `""` but the chosen one's. Nothing saved for
+the login or in the history reached the guest in either set. Reading the view between the steps changed nothing: the
+worker received the same 45 details without those reads (`library-no-snapshots.txt`, before the fix).
+
+### Not measured in the served document
+
+- **Firefox, WebKit and Safari**: the machine had Chromium only. Firefox's form history in the served document is
+  owed with them; the [checklist](#safari-checklist) for Safari applies to case e as it is now.
+- **A password-manager extension** ([below](#a-password-manager-extension-any-browser)).
+- **The markup variants** `junk`, `bare`, `bare-text*`, `renamed-junk` and `search*`, and `fix`: not run; after the fix,
+  `noac`, `off` and `renamed` were not run either.
+- **A credential saved for the file's own origin**, autofill on typing, and a guest's programmatic focus.
+- **Repeats**: each cell ran once per set.
 
 ## Not measured
 
