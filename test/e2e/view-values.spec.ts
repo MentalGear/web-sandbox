@@ -89,7 +89,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         expect(form.map(([name]) => name).filter((name, i, all) => all.indexOf(name) === i)).toEqual(GUEST_NAMES.filter(name => name !== 'ck' && name !== 'ck2'));
     });
 
-    test('values put into the view without the user, with and without events, into the focused field and into others, are undone and never reach the worker', async ({ sandbox, page, browserName }) => {
+    test('values put into the view without the user, with and without events, into the focused field and into others, are undone, and neither they nor their events reach the worker', async ({ sandbox, page, browserName }) => {
         await mountForm(mode, sandbox, browserName);
         expect(await sandbox.call('setValue', 'b', 'from the guest')).toBe(true); // the guest's own set() is accepted
         await waitInView(page, browserName, `document.getElementById('b').value === 'from the guest'`);
@@ -117,6 +117,9 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         })()`)).toBe(true);
         const { kept, form } = await submitted(page, sandbox, browserName);
         expect(JSON.stringify(kept)).not.toContain('FOREIGN');
+        // nor their events: the trusted input and change of the script's click() and of the inserted text announce a change the
+        // view undid, which would tell the guest which fields were filled (research 29, served document)
+        expect(kept.filter(k => k.label === 'input' || k.label === 'change').map(k => [k.label, k.detail.target.id])).toEqual([]);
         expect(await shownValues(page, browserName)).toEqual(before);
         expect(form).toEqual([['a', 'A0'], ['b', 'from the guest'], ['c', ''], ['t', ''], ['r', '1'], ['s', before.s], ['rg', '50'], ['h', 'H0'], ['go', '1']]);
     });

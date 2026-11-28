@@ -2220,6 +2220,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // raised, before a user's edit applies (the press, key, composition, drop or `beforeinput` before it), and at every
     // read of a value the view forwards (`reconcile`: describe() and a submit's fields), the one chokepoint.
     // One suggestion the user picks for the field they are in is the user entering one value: it passes, as typing does.
+    // An event that announced a change the view undid is no event to the guest either (`notTheUsers`, read by forward):
+    // which fields a fill reached, each with an empty value, is what the user's saved data holds (an address with a phone,
+    // a second line, an organization), one bit a field, off-screen fields included (research 29, "Measured in the served
+    // document").
     const VALUE_TEXT = 1, VALUE_CHOSEN = 2, VALUE_CHECKED = 3, VALUE_FIXED = 4;
     // the kind of each input type (VIEW_VALUE_KINDS); one the engine does not know reads as `text`
     const INPUT_KINDS: Record<string, number> = Object.create(null);
@@ -2424,21 +2428,39 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const focused = call(activeElementOf, document, []) === element;
         return kind === VALUE_TEXT ? focused : focused || userPointed;
     };
+    // The events the view does not forward (forward), though trusted: an `input` or `change` whose change the value model
+    // did not accept, and a key event that is no KeyboardEvent (Chromium's autofill raises `keydown` and `keyup` as plain
+    // Events on every field it fills).
+    const notTheUsers = new WeakSet<Event>();
+    // The controls the user entered a value into since their last `change`: that `change` commits what the user entered,
+    // and is theirs wherever the focus has gone by then (a text field's comes as it loses the focus).
+    const edited = new WeakSet<Element>();
     const observeValue = (event: Event) => {
         const target = event.target;
         const kind = kindOf(target);
         if (!kind) return;
-        if (event.isTrusted && entered(target as Element, kind)) accept(target as Element, kind);
-        else reconcile(target);
+        const element = target as Element;
+        if (event.isTrusted && entered(element, kind)) {
+            accept(element, kind);
+            if (event.type === 'input') edited.add(element);
+            else edited.delete(element);
+            return;
+        }
+        reconcile(target);
+        if (event.type === 'change' && edited.has(element)) {
+            edited.delete(element);
+            return;
+        }
+        notTheUsers.add(event);
+    };
+    const keyOn = (event: Event) => {
+        if (event instanceof KeyboardEventFound) userOn(event, false);
+        else notTheUsers.add(event);
     };
     addEventListener('pointerdown', (event: Event) => userOn(event, true), true);
     addEventListener('drop', (event: Event) => userOn(event, true), true);
-    addEventListener('keydown', (event: Event) => {
-        if (event instanceof KeyboardEventFound) userOn(event, false);
-    }, true);
-    addEventListener('keyup', (event: Event) => {
-        if (event instanceof KeyboardEventFound) userOn(event, false);
-    }, true);
+    addEventListener('keydown', keyOn, true);
+    addEventListener('keyup', keyOn, true);
     addEventListener('compositionstart', (event: Event) => userOn(event, false), true);
     addEventListener('beforeinput', (event: Event) => {
         if (event.isTrusted) reconcile(event.target);
@@ -2451,7 +2473,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const form = event.target;
         if (!(form instanceof Element) || call(localNameOf, form, []) !== 'form') return;
         eachControl((element, kind) => {
-            if (kind !== VALUE_FIXED && call(formOwners[call(localNameOf, element, [])]!, element, []) === form) accepted.delete(element);
+            if (kind === VALUE_FIXED || call(formOwners[call(localNameOf, element, [])]!, element, []) !== form) return;
+            accepted.delete(element);
+            edited.delete(element);
         });
     }, true);
 
@@ -2704,7 +2728,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         requestInput();
     };
     const forward = (event: any) => {
-        if (!event.isTrusted) return;
+        if (!event.isTrusted || notTheUsers.has(event)) return; // only the user's (the value model, above)
         const started = performance.now();
         const type = event.type;
         // the presses that began here, whether or not anyone listens (the rule for moves outside the box, above)

@@ -1866,7 +1866,8 @@ see included.
   or keyed; a checkbox or radio by the user's click on it or on its label. What the user types, deletes, pastes, cuts,
   undoes, composes with an input method or drops reaches the worker unchanged. Any other change (a field filled while the
   user is in another one, a value set by script with or without events of its own, as an extension sets one) is undone
-  in the view before anything is forwarded. A value written into the field the user is in, while they are in it, is
+  in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
+  say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
   so), or text an extension inserts where they type.
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
