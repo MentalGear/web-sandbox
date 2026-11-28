@@ -60,7 +60,7 @@ cooperative mode's are ([S74](BACKLOG.md#s74)). `scriptUnsafe` is for testing an
 
 ## Trust boundaries
 
-<!-- describes: realms, channels sig:07e7acf8 -->
+<!-- describes: realms, channels sig:31870bb7 -->
 
 The realms and the channels between them are generated from the code in [ARCHITECTURE.md](../ARCHITECTURE.md#modes-and-realms)
 (which realm runs guest code, which library functions are stringified into it) and
@@ -207,7 +207,7 @@ so nothing of it depends on the page's URL).
 
 ### What a sealed guest can reach, row by row
 
-<!-- describes: sealed-reach sig:5719 -->
+<!-- describes: sealed-reach sig:204a -->
 The table above lists the channels found so far; this one closes the class by enumeration
 ([research 18](research/18_finding_classes/README.md#class-a-closed-by-enumeration)). In sealed mode guest code reaches the
 browser through two allowlists only: the worker's globals (`SEALED_WORKER_GLOBALS`, which has no `fetch`, `XMLHttpRequest` or
@@ -254,34 +254,34 @@ sends every way the guest styles markup and an absolute `<base>` through `start(
 element's insertion, on the same host page, and the page's endpoint and its listener receive nothing.
 
 <!-- generated:begin sealed-reach -->
-736 names × 24 rows = 17664 cells.
+733 names × 24 rows = 17592 cells.
 
 | Row | None | Neutralised (by) | Remains (the residual, the surfaces that reach it) |
 | :--- | :--- | :--- | :--- |
-| `cspScript` | 707 | 29: `codeFromStringRefusal`, `entryImportRefusal`, `hostPassRule`, `strictWorkerAllowlist`, `webAssemblyRemoval` | 0 |
-| `cspWorker` | 736 | 0 | 0 |
-| `cspStyle` | 714 | 22: `adoptedSheets`, `cssomDeclaration`, `hostPassRule`, `styleEncoding` | 0 |
-| `cspBaseUri` | 695 | 41: `baseCheck`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `listedLinkMark`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
-| `cspFetch` | 679 | 37: `createObjectUrlRemoval`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `linkRelations`, `listedLinkOpen`, `navigationCancel`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule` | 20: `blobLoads` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): a registered file's load in the view (a `blob:` URL the view minted) is checked against the `img-src`, `font-src`, `media-src` or `style-src` of a policy on the served file's own response (the host page's no longer reaches the view: test/e2e/sealed-reach.spec.ts shows that channel gone): one that does not admit `blob:` refuses it, and the element reports it as a `violation`; the guest learns only that its file did not show |
-| `cspPolicyText` | 678 | 58: `adoptedSheets`, `codeFromStringRefusal`, `createObjectUrlRemoval`, `cssUrlDrop`, `cssomDeclaration`, `entryImportRefusal`, `hostPassRule`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `styleEncoding`, `urlKeepRule`, `viewPolicy`, `viewViolationRelay`, `violationFieldBlanking`, `violationStop`, `webAssemblyRemoval` | 0 |
-| `cspReporting` | 676 | 40: `codeFromStringRefusal`, `createObjectUrlRemoval`, `entryImportRefusal`, `hostPassRule`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule`, `webAssemblyRemoval` | 20: `blobLoads` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): each refusal of a registered file's load in the view, under a policy on the served file's response, is reported to that policy's endpoint, naming `blob` as blocked; how many there are, and when, is the guest's choice |
-| `trustedTypesRequirement` | 710 | 26: `codeFromStringRefusal`, `hostPassRule`, `strictWorkerAllowlist`, `trustedTypesPolicy` | 0 |
-| `trustedTypesDefault` | 720 | 16: `hostPassRule` | 0 |
-| `fileHeaders` | 679 | 37: `codeFromStringRefusal`, `createObjectUrlRemoval`, `entryImportRefusal`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule`, `webAssemblyRemoval` | 20: `lateFinding` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): a header whose violation of a canary comes after the view announced itself (the order of two policies' events for one load is observed, not guaranteed: research 31, Q8) ends the build once it comes; until then the view shows the app, and the guest's loads of registered files under it are refused or reported naming only `blob` |
-| `coep` | 723 | 13: `isolationRefusal` | 0 |
-| `referrer` | 685 | 51: `cssUrlDrop`, `entryImportRefusal`, `forcedNoReferrer`, `hostPassRule`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
-| `ancestorOrigins` | 736 | 0 | 0 |
-| `documentOrigin` | 708 | 28: `originCheck` | 0 |
-| `cookies` | 690 | 46: `cssUrlDrop`, `entryImportRefusal`, `forcedCrossorigin`, `hostPassRule`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
-| `serviceWorker` | 700 | 36: `cssUrlDrop`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `originCheck`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
-| `hostRealmGlobals` | 718 | 18: `brokerCapture`, `logRelay` | 0 |
-| `permissionsPolicy` | 726 | 10: `autoplaySwitch`, `forcedMediaControls`, `isolationRefusal`, `noDelegation`, `viewEventList` | 0 |
-| `permissionState` | 730 | 6: `originCheck`, `secureContextRemoval` | 0 |
-| `secureContext` | 717 | 19: `secureContextRemoval` | 0 |
-| `uiSurfaces` | 722 | 14: `inertHref`, `listedLinkMark`, `listedLinkOpen`, `navigationCancel`, `viewFocusRule` | 0 |
-| `autofill` | 722 | 10: `controlNames`, `forcedAutocompleteOff`, `valueModel` | 4: `userField` (from `form`, `viewApi`): a value written into the control the user is in (focused, and the one their latest press, key, composition or drop was on), with a trusted `input` event, is taken as what the user entered there: one suggestion of the browser's they pick for that field (Chromium 159 and Firefox 159 fill the chosen field so), or text an extension inserts where the user is typing (`execCommand('insertText')`); never a value of a field they are not in |
-| `eventDispatch` | 721 | 15: `teardownDetach` | 0 |
-| `thread` | 262 | 0 | 474: `viewRendering` (from `autoplay`, `disclosure`, `focusAttribute`, `form`, `hyperlink`, `linkHref`, `linkRelation`, `loadKind`, `loader`, `markup`, `mediaControls`, `presentation`, `referrerPolicyAttribute`, `styleAttribute`, `styleElement`, `svgReference`, `urlAttribute`, `viewApi`): what the guest renders and sets is applied in the view, on the host page's thread on Firefox, WebKit, Android WebView and Chromium's headless shell: an availability cost, bounded by the view's budgets and the repeated-overrun rule (docs/API.md, the view's cost to the host page); `hostPasses` (from `hostPass`): the element's own passes over guest content (HOST_PASSES: the config's `html`, the entry, the registered files, the guest's frames) run in the host page's realm, on its thread, on every engine: each linear in what it takes, which a cap of the library's bounds (VIEW_RENDER_MAX_LENGTH, MAX_TOTAL_BYTES, RPC_MAX_INBOUND_BYTES and the rest), so an availability cost of a build or a frame (BD7:LIM-2) |
+| `cspScript` | 707 | 26: `codeFromStringRefusal`, `entryImportRefusal`, `hostPassRule`, `strictWorkerAllowlist`, `webAssemblyRemoval` | 0 |
+| `cspWorker` | 733 | 0 | 0 |
+| `cspStyle` | 714 | 19: `adoptedSheets`, `cssomDeclaration`, `hostPassRule`, `styleEncoding` | 0 |
+| `cspBaseUri` | 695 | 38: `baseCheck`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `listedLinkMark`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
+| `cspFetch` | 679 | 34: `createObjectUrlRemoval`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `linkRelations`, `listedLinkOpen`, `navigationCancel`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule` | 20: `blobLoads` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): a registered file's load in the view (a `blob:` URL the view minted) is checked against the `img-src`, `font-src`, `media-src` or `style-src` of a policy on the served file's own response (the host page's no longer reaches the view: test/e2e/sealed-reach.spec.ts shows that channel gone): one that does not admit `blob:` refuses it, and the element reports it as a `violation`; the guest learns only that its file did not show |
+| `cspPolicyText` | 678 | 55: `adoptedSheets`, `codeFromStringRefusal`, `createObjectUrlRemoval`, `cssUrlDrop`, `cssomDeclaration`, `entryImportRefusal`, `hostPassRule`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `styleEncoding`, `urlKeepRule`, `viewPolicy`, `viewViolationRelay`, `violationFieldBlanking`, `violationStop`, `webAssemblyRemoval` | 0 |
+| `cspReporting` | 676 | 37: `codeFromStringRefusal`, `createObjectUrlRemoval`, `entryImportRefusal`, `hostPassRule`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule`, `webAssemblyRemoval` | 20: `blobLoads` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): each refusal of a registered file's load in the view, under a policy on the served file's response, is reported to that policy's endpoint, naming `blob` as blocked; how many there are, and when, is the guest's choice |
+| `trustedTypesRequirement` | 710 | 23: `codeFromStringRefusal`, `hostPassRule`, `strictWorkerAllowlist`, `trustedTypesPolicy` | 0 |
+| `trustedTypesDefault` | 720 | 13: `hostPassRule` | 0 |
+| `fileHeaders` | 676 | 37: `codeFromStringRefusal`, `createObjectUrlRemoval`, `entryImportRefusal`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `svgLocalReferences`, `urlKeepRule`, `webAssemblyRemoval` | 20: `lateFinding` (from `loadKind`, `styleAttribute`, `styleElement`, `urlAttribute`, `viewApi`): a header whose violation of a canary comes after the view announced itself (the order of two policies' events for one load is observed, not guaranteed: research 31, Q8) ends the build once it comes; until then the view shows the app, and the guest's loads of registered files under it are refused or reported naming only `blob` |
+| `coep` | 720 | 13: `isolationRefusal` | 0 |
+| `referrer` | 685 | 48: `cssUrlDrop`, `entryImportRefusal`, `forcedNoReferrer`, `hostPassRule`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
+| `ancestorOrigins` | 733 | 0 | 0 |
+| `documentOrigin` | 705 | 28: `originCheck` | 0 |
+| `cookies` | 690 | 43: `cssUrlDrop`, `entryImportRefusal`, `forcedCrossorigin`, `hostPassRule`, `inertHref`, `listedLinkOpen`, `navigationCancel`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
+| `serviceWorker` | 700 | 33: `cssUrlDrop`, `entryImportRefusal`, `hostPassRule`, `inertHref`, `originCheck`, `rendererUrlDrop`, `sealedFetchRefusal`, `sealedWorkerAllowlist`, `strictWorkerAllowlist`, `urlKeepRule` | 0 |
+| `hostRealmGlobals` | 715 | 18: `brokerCapture`, `logRelay` | 0 |
+| `permissionsPolicy` | 723 | 10: `autoplaySwitch`, `forcedMediaControls`, `isolationRefusal`, `noDelegation`, `viewEventList` | 0 |
+| `permissionState` | 727 | 6: `originCheck`, `secureContextRemoval` | 0 |
+| `secureContext` | 714 | 19: `secureContextRemoval` | 0 |
+| `uiSurfaces` | 719 | 14: `inertHref`, `listedLinkMark`, `listedLinkOpen`, `navigationCancel`, `viewFocusRule` | 0 |
+| `autofill` | 719 | 10: `controlNames`, `forcedAutocompleteOff`, `valueModel` | 4: `userField` (from `form`, `viewApi`): a value written into the control the user is in (focused, and the one their latest press, key, composition or drop was on), with a trusted `input` event, is taken as what the user entered there: one suggestion of the browser's they pick for that field (Chromium 159 and Firefox 159 fill the chosen field so), or text an extension inserts where the user is typing (`execCommand('insertText')`); never a value of a field they are not in |
+| `eventDispatch` | 718 | 15: `teardownDetach` | 0 |
+| `thread` | 262 | 0 | 471: `viewRendering` (from `autoplay`, `disclosure`, `focusAttribute`, `form`, `hyperlink`, `linkHref`, `linkRelation`, `loadKind`, `loader`, `markup`, `mediaControls`, `presentation`, `referrerPolicyAttribute`, `styleAttribute`, `styleElement`, `svgReference`, `urlAttribute`, `viewApi`): what the guest renders and sets is applied in the view, on the host page's thread on Firefox, WebKit, Android WebView and Chromium's headless shell: an availability cost, bounded by the view's budgets and the repeated-overrun rule (docs/API.md, the view's cost to the host page); `hostPasses` (from `hostPass`): the element's own passes over guest content (HOST_PASSES: the config's `html`, the entry, the registered files, the guest's frames) run in the host page's realm, on its thread, on every engine: each linear in what it takes, which a cap of the library's bounds (VIEW_RENDER_MAX_LENGTH, MAX_TOTAL_BYTES, RPC_MAX_INBOUND_BYTES and the rest), so an availability cost of a build or a frame (BD7:LIM-2) |
 <!-- generated:end -->
 
 The chokepoints the cells name, each a declaration or a statement of the code:
@@ -292,7 +292,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `sealedWorkerAllowlist` | sealed mode has no network, so its worker has no `fetch`, `XMLHttpRequest` (with `XMLHttpRequestEventTarget` and `XMLHttpRequestUpload`) or `WebSocket`: the names are gone before the bootstrap runs (SEALED_WORKER_GLOBALS, which has none of NETWORK_WORKER_GLOBALS), and no code that could reach the network is in its source | `src/lib/worker-globals.ts` |
 | `sealedFetchRefusal` | `sandboxFetch()` refuses in the guest with `FETCH_NOT_ALLOWED` and sends nothing to the host | `src/lib/in-sandbox-script.ts` |
 | `codeFromStringRefusal` | the prelude puts the library's `EvalError` in place of every code-from-string sink (CODE_FROM_STRING_SINKS), which never calls the platform | `src/lib/code-from-strings.ts` |
-| `entryImportRefusal` | the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it | `src/lib/entry-imports.ts` |
+| `entryImportRefusal` | the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it: sealed mode's worker scans the entry in its prelude and stops before the entry runs (BUILD_FINDINGS), strict mode's host page before any frame exists | `src/lib/entry-imports.ts` |
 | `strictWorkerAllowlist` | strict and sealed mode's worker globals have no `importScripts` | `src/lib/worker-globals.ts` |
 | `webAssemblyRemoval` | the worker's allowlist has no `WebAssembly` unless `scriptUnsafe`, which sealed mode refuses | `src/lib/worker-globals.ts` |
 | `createObjectUrlRemoval` | the strict prelude deletes `URL.createObjectURL`: the guest mints no URL the view could load | `src/lib/in-sandbox-view.ts` |
@@ -305,7 +305,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `viewViolationRelay` | the view relays a violation's directive, blocked URL and place to the element, never its policy text, and never to the worker | `src/lib/in-sandbox-view.ts` |
 | `urlKeepRule` | the one rule for a URL in the view (keepsUrl, BD7:ISO-1): a URL attribute, a CSS reference or a registered stylesheet's reference is kept only when it is a URL the view minted, the empty URL, a fragment of the view's document in an SVG reference property, or text that names no URL; everything else goes, whatever its scheme or spelling | `src/lib/css-references.ts` |
 | `rendererUrlDrop` | the renderer keeps a URL attribute only as the URL rule allows (a `blob:` URL the view minted; sealed mode lists no origin), before insertion | `src/lib/in-sandbox-view.ts` |
-| `cssUrlDrop` | every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `""` before the view applies it, and every one of a registered stylesheet before the view gets it | `src/lib/css-references.ts` |
+| `cssUrlDrop` | every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `""` before the view applies it, and every one of a registered stylesheet before the view makes its file (sealed mode: the view's own plan of its files, view-passes.ts) | `src/lib/css-references.ts` |
 | `styleEncoding` | the view's parser is given the guest's markup with no `style` attribute and no `<style>` element in it, in any context (styleMarkup renames them first): Chromium and WebKit check a style attribute as they parse it | `src/lib/style-markup.ts` |
 | `cssomDeclaration` | a guest style attribute's text becomes the element's CSSOM declaration (the `cssText` setter), which no `style-src` checks, on any engine; no attribute named style is written from guest text | `src/lib/in-sandbox-view.ts` |
 | `adoptedSheets` | a guest `<style>` is an inert `noframes` holding its text, which the view applies as a constructed stylesheet it adopts, in tree order; no `style-src` checks one, on any engine, and no `<style>` element of the guest's is ever in the view | `src/lib/in-sandbox-view.ts` |
@@ -368,7 +368,7 @@ bridge's requests are `fetch` events
 
 ### Channel integrity
 
-<!-- describes: frames sig:46b7 -->
+<!-- describes: frames sig:b512 -->
 
 | Property | Mechanism | Chokepoint | Enforced by | Evidence |
 | :--- | :--- | :--- | :--- | :--- |
