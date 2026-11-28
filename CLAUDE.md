@@ -33,4 +33,7 @@ gates on the merged result, and treat CI as the gate of the whole e2e suite.
 
 Work in order of severity: security and data findings first. A remaining issue of lower severity (correctness with no
 data effect, availability, compatibility, docs) goes to the backlog until the higher-severity ones are done, unless it
-turns CI red, which no other work can pass.
+turns CI red, which no other work can pass. A doc that current work reads as its reference (the design docs, the ADRs,
+docs/API.md, the registries' rows, reason texts, code comments, a pull request's description) is fixed as soon as it is
+found stale, ahead of lower-severity work: a review reads it as a claim. Docs that only add what is not yet written can
+wait with the rest.
