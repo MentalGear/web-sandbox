@@ -4499,11 +4499,13 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         // POLICY_CANARIES' media-src: a fetch of a text track, which the platform starts as it is issued and checks against
         // `media-src`, made with no media element wherever the engine fetches it without one (policy-check.ts,
         // ADMITTED_LOADS). A preload link of a track (`as=track`) is fetched as it is inserted on Chromium and WebKit;
-        // Firefox fetches no preloaded track, and fires the admitted one's `error` under the `<meta>`, which admits it. So
+        // Firefox fetches no preloaded track, and fires the admitted one's `error` under the `<meta>`, which admits it
+        // (engine ledger, `track-preload`). So
         // both canaries are preload links, and only the admitted one's `error` makes them again as `<track>`s: on an engine
         // that fetches the preload, that error is another policy's refusal, whose violation the check reads as every
         // other. WebKit does not give back the memory of a frame that held a `<track>` whose mode was not `disabled`, and
-        // one in every view grows the host page's web process until it stops answering (design 03, as built).
+        // one in every view grows the host page's web process until it stops answering (engine ledger,
+        // `track-frame-memory`; design 03, as built).
         const preloadTrack = (url: string): Element => element('link', { rel: 'preload', as: 'track', href: url }, null);
         const refusedTracks: string[] = [];
         // A `<track>` of an `<audio>` with no source of its own: HTML fetches its text track once its mode is not

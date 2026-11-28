@@ -111,6 +111,8 @@ async function leaks(server: ReturnType<typeof session>, page: Page): Promise<{ 
 // ---- 1 -----------------------------------------------------------------------------------------------------------------
 
 /** The directive of each kind of load the view makes (VIEW_LOAD_KINDS). */
+// media-src's cases: the check's canaries are preload links of a track on Chromium and WebKit, and `<track>`s on Firefox
+// ledger: track-preload
 const LOAD_DIRECTIVES = { style: 'style-src', image: 'img-src', font: 'font-src', media: 'media-src', track: 'media-src' } as const;
 
 interface HeaderCase {
@@ -287,6 +289,9 @@ function loadMachine(count: number): () => void {
     return () => { for (const child of busy) child.kill('SIGKILL'); };
 }
 
+// The 200 loaded starts in one page: on WebKit a `<track>` in every view would keep each frame's memory until the page
+// stops answering
+// ledger: track-frame-memory
 test.describe('4. the library\'s file is never refused, on a loaded machine, and its canaries are never reported', () => {
     test('200 starts, each a new element, with three cores busy, are ready; the element dispatches no violation; the check\'s cost', async ({ page, browserName }) => {
         test.setTimeout(600_000);

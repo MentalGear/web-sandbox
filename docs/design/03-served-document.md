@@ -522,30 +522,32 @@ response. What the text above left open:
     parent of no size all three do). A canary made and not waited for would be seen by the order of two tasks, so there
     is none: `object-src` has no canary, and the renderer's rule stands behind it as it does behind `form-action`.
   - HTML leaves a media element's fetch to the browser: Chrome puts it off in a page that is hidden (a tab in the
-    background) until the page is shown, so an `<audio>` canary neither loaded nor failed there, and a sandbox started in
-    a background tab ended at the load deadline as `documentSilent` (measured 2026-11-28, Chrome for Testing 158 in its
-    new headless mode, with the tab hidden before the element was inserted and just after: 2 of 2 each; the same page
-    shown was ready). Chrome's headless shell, which the suite drives, has no such deferral. `media-src`'s two canaries are
-    a fetch of a text track instead, which HTML starts as it is asked for and checks against `media-src`: a preload link
-    of a track (`<link rel=preload as=track>`), which Chromium and WebKit fetch as it is inserted, with no media element.
-    Firefox 159 fetches no preloaded track: it fires the admitted link's `error` under the `<meta>`, which admits it, and
-    the refused one raises no violation. So the admitted link's `error` makes both canaries again as a `<track>` of an
-    `<audio>` with no source of its own, whose text track HTML fetches once its mode is not `disabled`; on Chromium and
-    WebKit that error comes only from another policy's refusal, whose violation the check reads as every other. The
-    `<audio>` has `crossorigin="anonymous"`: a track is fetched in the mode its media element's `crossorigin` names, and
-    with none Firefox makes a same-origin fetch, whose check refuses a canary's URL before the policy is asked, so no
-    violation comes; a CORS fetch is asked of the policy first on every engine.
+    background) until the page is shown, so an `<audio>` canary neither loaded nor failed there, and a sandbox started
+    in a background tab ended at the load deadline as `documentSilent` (measured 2026-11-28, Chrome for Testing 158 in
+    its new headless mode, with the tab hidden before the element was inserted and just after: 2 of 2 each; the same
+    page shown was ready). Chrome's headless shell, which the suite drives, has no such deferral. `media-src`'s two
+    canaries are a fetch of a text track instead, which HTML starts as it is asked for and checks against `media-src`: a
+    preload link of a track (`<link rel=preload as=track>`), which Chromium and WebKit fetch as it is inserted, with no
+    media element. Firefox 159 fetches no preloaded track: it fires the admitted link's `error` under the `<meta>`,
+    which admits it, and the refused one raises no violation (`track-preload` in the engine ledger). So the admitted
+    link's `error` makes both canaries again as a `<track>` of an `<audio>` with no source of its own, whose text track
+    HTML fetches once its mode is not `disabled`; on Chromium and WebKit that error comes only from another policy's
+    refusal, whose violation the check reads as every other. The `<audio>` has `crossorigin="anonymous"`: a track is
+    fetched in the mode its media element's `crossorigin` names, and with none Firefox makes a same-origin fetch, whose
+    check refuses a canary's URL before the policy is asked, so no violation comes; a CORS fetch is asked of the policy
+    first on every engine.
   - A `<track>` is made only where the preload failed, because WebKit 27.2 does not give back the memory of a frame that
-    held a `<track>` whose mode was not `disabled` once the frame is gone: a plain sandboxed frame with one such track,
-    made and removed 60 times, left the web process about 11 MB larger per frame, whether the track loaded or was
-    refused, with or without `crossorigin`, in an `<audio>` or a `<video>`, in the document or detached, and with its
-    mode set back to `disabled` and the elements removed before the frame; a frame with nothing, with an `<audio>` and
-    no track, or with the track left `disabled` grew by under 1 MB, and `<audio controls>` by about 9 MB (2026-11-28).
-    Three such tracks a start grew the host page's web process by 16 to 30 MB a start, faster as it grew: past about 200
-    starts in one process (10 GB) it stopped answering, its timers with it, so neither of part 4's in-page bounds fired
-    and the test ended at its 600 s timeout, there or in the 48 page loads that follow the loaded starts. With the
-    preload, 60 starts grow it as much as 60 of a check that provokes nothing (627 MB against 591), and part 4 passed 6
-    runs of 6 on WebKit (2026-11-28, medians from insertion 97 to 134 ms under load).
+    held a `<track>` whose mode was not `disabled` once the frame is gone (`track-frame-memory` in the engine ledger): a
+    plain sandboxed frame with one such track, made and removed 60 times, left the web process about 11 MB larger per
+    frame, whether the track loaded or was refused, with or without `crossorigin`, in an `<audio>` or a `<video>`, in
+    the document or detached, and with its mode set back to `disabled` and the elements removed before the frame; a
+    frame with nothing, with an `<audio>` and no track, or with the track left `disabled` grew by under 1 MB, and
+    `<audio controls>` by about 9 MB (2026-11-28). Three such tracks a start grew the host page's web process by 16 to
+    30 MB a start, faster as it grew: past about 200 starts in one process (10 GB) it stopped answering, its timers with
+    it, so neither of part 4's in-page bounds fired and the test ended at its 600 s timeout, there or in the 48 page
+    loads that follow the loaded starts. With the preload, 60 starts grow it as much as 60 of a check that provokes
+    nothing (627 MB against 591), and part 4 passed 6 runs of 6 on WebKit (2026-11-28, medians from insertion 97 to
+    134 ms under load).
 
   `test/e2e/policy-check.spec.ts` starts a sandbox in each of the three kinds of parent (part 4b) and in a page that is
   hidden (part 4c), and `test/unit/policy-check.test.ts` holds the check's source to no object, embed,
