@@ -52,7 +52,7 @@ cooperative mode's are ([S74](BACKLOG.md#s74)). `scriptUnsafe` is for testing an
 | `fetch()` and `XMLHttpRequest` carry no cookie | N/A: none leaves | ✓ | ✓, except frames and workers the guest creates | ✓ |
 | The loads of rendered markup and CSS carry no cookie | N/A: `blob:` loads only | ✓ (CORS without credentials; no network URL in CSS or a poster) | — (the engine's) | ✓ (no document) |
 | No request carries a cookie, on any engine | ✓ (no request leaves) | ✓ (no cookie carrier: the above, and no `WebSocket`) | — ([the carriers](#cookie-carriers)) | — (a `WebSocket` handshake) |
-| Guest code never makes the browser check the host page's own Content-Security-Policy, so it reads none of its text (nonces, report endpoint) and makes it report nothing to the page's endpoint | ✓ (no string runs as code, an entry that calls `import()` is refused, every request is refused by the library; the view applies the guest's styles through the CSSOM, which the page's policy does not check; its refused registered files are reported to the page's endpoint, naming only `blob`: [Host page policy](API.md#host-page-policy)) | ✓, except with `scriptUnsafe` | — (the guest document's scripts) | — (`execute()`'s strings) |
+| Guest code never makes the browser check the host page's own Content-Security-Policy, so it reads none of its text (nonces, report endpoint) and makes it report nothing to the page's endpoint | ✓ (no string runs as code, an entry that calls `import()` is refused, every request is refused by the library; the view applies the guest's styles through the CSSOM; and the page's policy does not reach the served view or its worker at all, so its endpoint hears nothing of them: [Host page policy](API.md#host-page-policy)) | ✓, except with `scriptUnsafe` | — (the guest document's scripts) | — (`execute()`'s strings) |
 | Nothing the guest reads reveals the host page's URL | ✓ | ✓ | partly: [S15](archive/backlog/BACKLOG-done.md#s15), [S17](archive/backlog/BACKLOG-done.md#s17), [S18](archive/backlog/BACKLOG-done.md#s18) | ✓ |
 | The host can always stop the guest | ✓, but `terminate()` waits for a stall of the view where it shares the host page's thread, and for reports already queued ([Availability](#availability)) | as sealed | only where the frame has its own process | ✓, but it waits for reports already queued |
 | The host page's availability | a stated bound where the view shares its thread ([Availability](#availability)) | as sealed | none where the frame shares its thread | the worker is off the thread; Firefox's rejection reports are bounded |
@@ -150,7 +150,7 @@ Specs under `test/e2e/` and `docs/research/` run on Chromium, Firefox and WebKit
 ### The host page's context
 
 <!-- describes: inherited-context sig:fc24 -->
-A sandbox document is a `srcdoc` frame, so it starts from what its parent has: a copy of the host page's policy container
+The documents of strict, cooperative and worker mode are `srcdoc` frames, so each starts from what its parent has: a copy of the host page's policy container
 (its CSP list, Trusted Types requirement and embedder policy), the base URL, the site its cookies belong to, the
 Service Worker's reach, whether it is a secure context and the browser's shared UI surfaces; an engine may answer a realm
 of the sandbox from the browser's per-origin records of the host page (its permission grants); the browser's autofill
@@ -163,11 +163,12 @@ and its sealed-mode standing ([CONTRIBUTING](../CONTRIBUTING.md#fixing-a-finding
 row is one of the row's residuals, each stated with the test that pins it; the next section classifies every name a sealed
 guest can reach against every row.
 
-In sealed mode the documents are strict mode's, so most rows remain. A row is N/A there when sealed mode makes no
-request (the referrer, the host site's cookies, the Service Worker) or has no guest document (`ancestorOrigins`, the
-shared UI surfaces), `cspFetch` is reduced: no origin is narrowed, and only `blob:` for registered files is left for
-the page's fetch directives to refuse, and so is `cspReporting`: nothing the worker does and none of the guest's styles
-is checked against the page's policy, so only those `blob:` loads are left to report; `autofill` is reduced too: no
+Sealed mode's view is not a `srcdoc` frame: it is the served file, a document of its own under its own `<meta>`
+policy, so the host page's policy does not reach it or its worker (design 03). The rows about the host page's policy
+(`cspPolicyText`, `cspReporting`, `cspFetch` and the rest of its policy container) hold for sealed mode by that
+construction, and what can put a policy on the view is a header on the file's own response (the `fileHeaders` row). A
+row is N/A there when sealed mode makes no request (the referrer, the host site's cookies, the Service Worker) or has no
+guest document (`ancestorOrigins`, the shared UI surfaces); `autofill` is reduced: no
 store of the browser matches a control of the view, and only what is written into the field the user is in, while they
 are in it, reaches the guest ([API.md](API.md#forms-and-the-browsers-autofill)); `fileHeaders` is sealed mode's own
 and reduced: a policy on the served file's response that the policy check sees ends the build, and one it cannot
@@ -489,7 +490,15 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   generous `callLimits` or `fetchBridge`.
 
 **What the embedder must configure or do.**
-- **The host page's policy** narrows the sandbox's (a `srcdoc` frame inherits it). It must allow the view bootstrap's
+- **Sealed mode (the default): serve the file, and keep policy headers off it.** Serve the package's
+  `sealed-document.html` unchanged at `documentUrl`, as `text/html`, with no `Content-Security-Policy`,
+  `Content-Security-Policy-Report-Only` or `X-Frame-Options` header and no `frame-ancestors`, whatever its sources (a
+  site-wide header reaches the file too: leave its path out). The page's policy admits `documentUrl` in `frame-src` and
+  `connect-src`; its other directives do not reach the view. Whoever answers `documentUrl` is trusted with the app. For a
+  file on another origin, list those headers in `Access-Control-Expose-Headers` so that the check of the file can read
+  them; otherwise the view's policy check ends the build under a policy header, and `X-Frame-Options` or
+  `frame-ancestors` end it with `documentSilent` ([Registering the element](API.md#registering-the-element)).
+- **In strict mode the host page's policy** narrows the sandbox's (a `srcdoc` frame inherits it). It must allow the view bootstrap's
   hash (`viewScriptHash()`) and `worker-src blob:`, or the build ends with a reason that names the host page's policy;
   and the wrapper style (or the frame is 150 px high) and, with `allowAnimations: false`, the animation stylesheet (or
   the view drops the guest's stylesheets), each with a warning ([Host page policy](API.md#host-page-policy)). The fetch

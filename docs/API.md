@@ -68,8 +68,12 @@ the page frames it.
   whole file with the one the library was built with. A missing file or one that is not `text/html`, other bytes (a dev
   server's script, a minifier, a bundler that processes HTML, another version's copy, an app's own page), and a
   `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header on it (or a
-  `frame-ancestors` in either policy) each end the build with its own reason ([`terminated` reasons](#terminated-reasons)), and
-  nothing is framed. Other headers pass, `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy` among them: a
+  `frame-ancestors`, whatever its sources, in either policy) each end the build with its own reason ([`terminated` reasons](#terminated-reasons)), and
+  nothing is framed, for a file whose headers the check can read: on the page's own origin all of them, on another
+  origin only those its server lists in `Access-Control-Expose-Headers` (`content-security-policy`,
+  `content-security-policy-report-only`, `x-frame-options`), so expose them there. Otherwise the check reads only the bytes
+  and the type of such a file; a Content-Security-Policy header is ended by the view's policy check (`viewCsp`,
+  `viewCspReportOnly`, below), and `X-Frame-Options` or `frame-ancestors` stop the frame (`documentSilent`). Other headers pass, `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy` among them: a
   host page's embedder policy can need headers on the file on Firefox and WebKit, and which ones is not measured with the
   library ([ADR-010](ADR-010-served-document.md#consequences) has research 20's nearest measurement). The answer is kept for the page: one request,
   however many elements build; a finding refuses every later build until the page loads again. Where the answer cannot
@@ -1899,7 +1903,7 @@ only when it is built with its flag ([Builds](#builds)).
 | Guest markup | `html` is the initial view, rendered without scripts or handlers; then `sandboxView.render()` | as sealed | `html` | none |
 | How code starts | `entry` | `entry`, `execute()` | markup scripts, `execute()` | `execute()` |
 | Strings run as code | never: `eval`, `Function`, the other function constructors and a timer given a string throw the library's `EvalError`; an entry that calls `import()` is refused; `scriptUnsafe: true` makes `start()` throw | as sealed, unless `scriptUnsafe` | with `scriptUnsafe` | with `scriptUnsafe` |
-| The host page's policy, which the guest's realm inherits | never checked by guest code: no violation reaches it, and it makes the browser send your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
+| The host page's policy | does not reach the view or its worker (the view is the served file, under its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
 | Network | none: the view's fetch directives are `'none'` or `blob:` for registered files, `connect-src 'none'`; grants that name `origins` or `fetchBridge` make `start()` throw | `origins`, `fetchBridge` | `origins`, `fetchBridge` | `origins`, `fetchBridge` |
 | `autoResize` | ✓ | ✓ | ✓ | — |
 | `workerExecutionTimeout` | — (no `execute()`) | ✓ | — | ✓ |
@@ -1915,9 +1919,12 @@ network source, and `sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`. A config 
 `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``,
 and one that sets `scriptUnsafe: true` with
 `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``.
-The guest's worker inherits your page's Content-Security-Policy, its text and its report endpoints with it, and the
-browser reports every refusal of it to the realm that tried and to your endpoint; so in sealed mode guest code never
-asks the browser for anything your page's policy decides (see [Host page policy](#host-page-policy)).
+In sealed mode your page's Content-Security-Policy does not reach the view or its worker: the view is the served file,
+under its own `<meta>` policy, and what can add a policy to it is a header on the file (ended by the checks of
+[Registering the element](#registering-the-element)). So guest code never asks the browser for anything your page's
+policy decides, and your report endpoint hears nothing of it. In strict mode the view and the worker are `srcdoc`
+documents that inherit your page's policy, its text and its report endpoints with it, and the browser reports every
+refusal of it to the realm that tried and to your endpoint (see [Host page policy](#host-page-policy)).
 `'iframe'` is not a mode; it starts nothing, like any value that is not a mode. [ADR-005](ADR-005-strict-mode.md),
 [ADR-008](ADR-008-sealed-mode.md)
 
@@ -1965,7 +1972,7 @@ What changes for an embed written when sealed mode's view was a document the ele
 | :--- | :--- | :--- |
 | `defineWebSandbox()`, or `defineWebSandbox('my-sandbox')` | `defineWebSandbox({ tagName, documentUrl })`: one object. In the default build `documentUrl` is required, and anything else throws a `TypeError` that names the rule ([the refusals](#define-refusals)) | serve the package's `sealed-document.html` (`web-sandbox/sealed-document.html`, `dist/sealed-document.html`) from your site, unchanged, and give its URL once: `defineWebSandbox({ documentUrl: '/static/sealed-document.html' })` |
 | nothing to serve for the sandbox | sealed mode's view is that file, framed by its URL. The element compares it with the digest the library was built with where it can read it, and the view states its version; a file of another version, or a changed one, ends the build with its own reason | copy the file with every version of the package, to a URL that changes with the version, served as `text/html` |
-| a site-wide `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header | on the file's response it ends the build: the view and its worker would run under it, and its endpoint would receive their refusals (`the file at documentUrl is served with …`, or `the view of the file at documentUrl runs under …`) | serve the file's path without those headers; a `frame-ancestors` there must admit your page |
+| a site-wide `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header | on the file's response it ends the build: the view and its worker would run under it, and its endpoint would receive their refusals (`the file at documentUrl is served with …`, or `the view of the file at documentUrl runs under …`) | serve the file's path without those headers, and with no `frame-ancestors`, whatever its sources; on another origin, list them in `Access-Control-Expose-Headers` so that the check of the file names them |
 | for sealed mode, the view bootstrap's hash in your page's `script-src`, `blob:` in its `worker-src`, the library's style hashes | your page's policy does not reach sealed mode's view, which runs under the file's own policy. It must admit `documentUrl` in `frame-src`; admitting it in `connect-src` too lets the element check the file before it frames it | add `documentUrl` to `frame-src` (and `connect-src`); keep the hashes only for strict mode ([Host page policy](#host-page-policy)) |
 | a build with the network modes, registered with no argument | an element registered without `documentUrl` runs the network modes only: `start()` of a sealed app throws | pass `documentUrl` if the page starts sealed apps |
 | a host page that is not on `http:` or `https:` (a `file:` page, an extension's page, an app shell's own scheme) | `documentUrl` is `http(s)`, or a URL of the page's own origin where that origin is neither opaque nor an extension's | where the refusal says so, name an `http(s)` copy of the file |
@@ -2692,16 +2699,20 @@ sandboxes, never widens them. What your page's policy must allow:
   `'unsafe-inline'` allows inline script everywhere on it, and so gives up its defence against an injected `<script>`.
   Prefer strict mode, whose hash sits beside your own hashes and nonces; using `'unsafe-inline'` there instead of the hash
   costs the same.
-- <a id="your-report-endpoint"></a>**Your report endpoint (`report-uri`, `report-to`) and your policy's text.** The sandbox's documents and its worker
+- <a id="your-report-endpoint"></a>**Your report endpoint (`report-uri`, `report-to`) and your policy's text.** In sealed mode your page's
+  policy does not reach the view or its worker, so your endpoint receives nothing from them: no violation of the guest's
+  and no refusal of a registered file's `blob:` load. A policy header on the served file is what could put a policy and an endpoint on them
+  (ended by the checks of the file and of the policy, [above](#registering-the-element)). The rest of this bullet is strict mode (the other
+  modes' documents are `srcdoc` documents): its documents and its worker
   inherit your page's policy list as it is, its text and its endpoints with it, and the browser reports every refusal
   of it twice: to the realm that tried (a `securitypolicyviolation` event that carries your policy's text, its nonces,
   its endpoint with any key in its URL) and to your endpoint (a POST with the refused URL, path and query included, and a
-  sample of a script or a style). In sealed mode, and in strict mode without `scriptUnsafe`, guest code never makes the
+  sample of a script or a style). In strict mode without `scriptUnsafe`, guest code never makes the
   browser check your policy: the worker refuses every string run as code itself (`eval`, `Function`, the other function
   constructors, a timer given a string: the library's `EvalError`), the build refuses an entry that calls `import()`, and
   every request is refused by the library before the browser sees it; whatever still raises a violation in the worker
   is stopped before guest code hears it. So the guest reads nothing of your policy, and your endpoint receives nothing
-  it caused from the worker. Nor from the element: a strict or sealed build hands nothing of the guest's to a parser, a
+  it caused from the worker. Nor from the element: a strict build hands nothing of the guest's to a parser, a
   loader or a markup sink of your page's realm, where the browser would check it against your policy (Chromium checks
   each `style` attribute, `<style>` and `<base>` it parses, and reports them; WebKit checks a `style` attribute): the `html` goes to the view as data,
   and the element warns about its scripts from what the view's renderer noted it dropped. Every function of the element
@@ -2716,11 +2727,11 @@ sandboxes, never widens them. What your page's policy must allow:
   minted ([the URL rule](#the-url-rule)), whatever its scheme, and reports each one it drops to the element as a
   `violation`, never to your endpoint. A URL of a scheme your fetch directives do not name (`data:`, `about:`, an
   extension's, one the guest made up) would otherwise be refused and reported to your endpoint with its scheme whole, and
-  no policy of yours can refuse such a scheme without the report. What the view still has checked against your policy
+  no policy of yours can refuse such a scheme without the report. What the strict view still has checked against your policy
   is its loads of registered files: a `blob:` load under an `img-src`, `media-src`, `font-src` or `style-src` without
   `blob:` is refused and reported to your endpoint, naming `blob` as blocked and nothing of the file (Chromium and
   Firefox; WebKit sends no report from the view); how many there are, and when, is the guest's choice. Admit `blob:` as
-  the table above says, or treat those reports as the guest's data.
+  the table above says, or treat those reports as the guest's data (sealed mode has none of them).
   Strict mode with `scriptUnsafe`, cooperative mode and worker mode run guest strings and scripts that your policy checks:
   your endpoint then receives reports whose URLs and samples the guest chose, as many as the engine sends (it throttles
   bursts, not a steady rate). Treat every field of them as untrusted guest data, or serve the embedding page without

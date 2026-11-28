@@ -1,8 +1,8 @@
 # Web Sandbox
 
 A secure, local-first sandbox for untrusted web content, built on opaque origins and a Content-Security-Policy no
-guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and no response
-header to configure.
+guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and one header
+duty, to keep policy headers off that file's path.
 
 ## Overview
 
@@ -146,14 +146,18 @@ configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)).
 
 *   **Serve it unchanged**, as `text/html`, at the URL you give as `documentUrl`, and **with no response header that sets
     a policy on it**: no `Content-Security-Policy`, no `Content-Security-Policy-Report-Only`, no `X-Frame-Options`, and
-    no `frame-ancestors` that refuses your page. A site-wide header reaches it too: leave its path out. The file holds its
+    no `frame-ancestors`, whatever its sources. A site-wide header reaches it too: leave its path out. The file holds its
     policy in a `<meta>` of its own; a header would apply beside it, and report to its endpoint, so the build ends
     instead. Your page admits `documentUrl` in `frame-src`, and in `connect-src` so that the element can check the file
     before it frames it. A URL that changes with the version (a hashed name, or a query) keeps an old copy out of caches.
 *   **What goes wrong ends with a reason.** Where the element can read the file (your page's own origin, or a server that
     allows the read with CORS), a missing file, other bytes (a dev server's script, a minifier, another version's copy,
-    your app's own page) and each of those headers end the build with a reason of their own, and nothing is framed.
-    Where it cannot, the build ends with `the document at documentUrl did not answer …`, whose text lists the causes
+    your app's own page) end the build with a reason of their own, and nothing is framed; so do those headers, for a
+    file on your page's own origin. For a file on another origin the check reads the bytes and the type, and its
+    headers only if that server lists them in `Access-Control-Expose-Headers` (`content-security-policy`,
+    `content-security-policy-report-only`, `x-frame-options`): expose them. Without that, a policy header is ended
+    by the view's own policy check, and `X-Frame-Options` or `frame-ancestors` stop the frame, which ends the build
+    with `the document at documentUrl did not answer …`. Where it cannot read the file at all, the build ends with `the document at documentUrl did not answer …`, whose text lists the causes
     ([`terminated` reasons](docs/API.md#terminated-reasons)).
 *   **Whoever answers `documentUrl` is trusted with the app**: it receives the app's files, its ports and, through them,
     the reach of your host methods, as the host that serves the library's script does. On that same origin the file adds
@@ -201,8 +205,8 @@ throws, and its message names `'cooperative'`.
 **The guest reaches nothing by default.** Sealed mode has no network at all: guest code makes no request, and makes
 the browser send none for it, not even a report to a Content-Security-Policy endpoint: your page's policy does not reach
 the view or its worker, the guest runs no string as code and calls no `import()`, and the view applies the guest's
-styles through the CSSOM, which no `style-src` checks; under a policy header on the file, the view's own check ends the
-build before anything of the app is sent ([Host page policy](docs/API.md#host-page-policy)). In strict mode, list the exact origins it
+styles through the CSSOM, which no `style-src` checks; a policy header on the file ends the build, before anything of the app is sent, for every header the view's own check
+provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). In strict mode, list the exact origins it
 may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `media`, `scripts`); everything else in
 its policy is fixed:
 

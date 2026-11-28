@@ -86,7 +86,10 @@ document.createElement('web-sandbox').start({ entry: 'main.js', files }); // sea
    the library is given (`scripts/served-document.ts`), and reads its headers (`src/lib/document-check.ts`,
    `REFUSED_DOCUMENT_HEADERS`): a missing file, other bytes, another version's, and a `Content-Security-Policy`,
    `-Report-Only`, `X-Frame-Options` or `frame-ancestors` on it each end the build with their own reason, and nothing is
-   framed. Where the answer cannot be read there is no check, and the view's own checks stand alone.
+   framed. Its reach has a limit: for a file on another origin the check reads the bytes and the type (with CORS), and its
+   headers only if its server lists them in `Access-Control-Expose-Headers`; otherwise a CSP header is ended by the
+   view's policy check (`viewCsp`, `viewCspReportOnly`), and `X-Frame-Options` or `frame-ancestors` stop the frame
+   (`documentSilent`). Embedders should expose them. Where the answer cannot be read there is no check, and the view's own checks stand alone.
 7. **The policies in force.** A policy in the file's response headers applies to F, and C and the worker inherit it
    beside the `<meta>`: that is the `fileHeaders` row of `INHERITED_CONTEXT`, with its column in `SEALED_REACH`. The view
    provokes a load per directive that the `<meta>` admits and one it refuses (`POLICY_CANARIES`), reads every violation
@@ -127,7 +130,7 @@ document.createElement('web-sandbox').start({ entry: 'main.js', files }); // sea
 
 - **What an embedder deploys.** "No backend, no server config" becomes **one static file, no response headers that set
   a policy on it**: the package's `sealed-document.html`, unchanged, at `documentUrl`, served as `text/html` with no
-  `Content-Security-Policy`, `-Report-Only` or `X-Frame-Options` and no `frame-ancestors` that refuses the host page;
+  `Content-Security-Policy`, `-Report-Only` or `X-Frame-Options` and no `frame-ancestors`, whatever its sources;
   the host page's policy admits it in `frame-src`, and in `connect-src` for the check of the file. A URL that changes
   with the version keeps a stale copy out of a cache; a stale one ends with its own reason
   ([Registering the element](API.md#registering-the-element),

@@ -9,10 +9,11 @@ import { reasonText } from '@src/lib/reasons';
 
 /**
  * The host page's policy can never be checked by sealed guest code (S74, class A: INHERITED_CONTEXT.cspPolicyText and
- * cspReporting; BD6:ISO-1, BD6:ISO-2). The guest's worker inherits the host page's whole policy list through the view, its
- * text and its reporting endpoints with it, and a policy of that list that refuses an action reports it: to the worker (a
- * `securitypolicyviolation` event carrying the page's policy text, its nonce and its report endpoint's key), in Chromium's
- * error text, and to the page's endpoint as a POST with the URL or the string the guest chose.
+ * cspReporting; BD6:ISO-1, BD6:ISO-2). The served view (a document of its own, under its file's `<meta>`) does not
+ * inherit the host page's policy, so neither does the guest's worker: nothing of that policy, its text or its reporting
+ * endpoints reaches a realm of the sandbox, and nothing the guest does can make the browser report to the page's endpoint,
+ * to the worker (a `securitypolicyviolation` event carrying the page's policy text, its nonce and its report endpoint's
+ * key), in Chromium's error text, or as a POST with the URL or the string the guest chose.
  *
  * On the realistic host, with a policy that has a script nonce, `'report-sample'` and a report endpoint with a key in its
  * URL, a sealed guest at its default configuration (`setConfig({ entry })`: no mode, no other option) runs every worker
