@@ -67,7 +67,7 @@ export const REALMS = {
     'strict-worker': {
         summary: "The guest worker of strict and sealed mode: the scope check, in sealed mode the scan of the entry, the globals allowlist, the bootstrap, the prelude and the code-from-string refusal, then the guest's entry.",
         guestCode: true,
-        builder: 'src/host.ts, _getStrictWorkerSource',
+        builder: 'src/host.ts, _preludeStatements (strict mode: network-host.ts, _getStrictWorkerSource; sealed mode: _workerPrelude, which the view joins: view-passes.ts, workerSource)',
         channels: ['logic-port', 'render-port', 'worker'],
         egress: 'worker',
     },

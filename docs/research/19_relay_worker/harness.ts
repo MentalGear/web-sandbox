@@ -1,5 +1,4 @@
-import { buildWrapperDocument } from '../../../src/lib/frame-documents';
-import { buildViewDocument } from '../../../src/lib/in-sandbox-view';
+import { buildViewDocument, buildWrapperDocument } from '../../../src/lib/srcdoc-documents';
 import { strictViewPolicy } from '../../../src/lib/csp/csp-generator';
 import { parseOrigins, type OriginKind } from '../../../src/lib/csp/origins';
 import { scriptHashSource } from '../../../src/lib/csp/script-hash';

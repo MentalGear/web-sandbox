@@ -20,8 +20,8 @@
  * host-side reading of its guest document, which is not the board's scope (S74: sealed mode, the default) and is stated
  * with why. test/unit/host-passes.test.ts follows guest content from where it enters (GUEST_ENTRIES) through the call
  * graph of src/ and fails on a function it reaches that no row names; fails when a platform parser, loader or markup
- * sink is reachable from a `pure` or `carries` row or from the view's frame builders (_prepareViewFrame,
- * _prepareSealedFrame), but for the library's own documents (LIBRARY_SINKS); and times every `pure` row on adversarial
+ * sink is reachable from a `pure` or `carries` row or from the view's frame builders (strict mode's _prepareViewFrame,
+ * network-host.ts; sealed mode's _prepareSealedFrame), but for the library's own documents (LIBRARY_SINKS); and times every `pure` row on adversarial
  * shapes (scalingRatio), failing for a row it has no shapes for. SEALED_REACH classifies every row a sealed build runs
  * against every row of INHERITED_CONTEXT, as the third side of the class-A table (`host`).
  *
@@ -29,7 +29,8 @@
  * so the passes that read guest text run there or in the worker's prelude, never in the host page: the entry scan, the
  * module rewrite, the stylesheet scans and cut and the assembly of the worker's source are rows of strict mode (and of
  * the other network modes) alone, and each says where sealed mode runs it instead (`inSealed`: BUILD_FINDINGS,
- * build-findings.ts, and view-passes.ts). test/unit/host-passes.test.ts holds a sealed build's host realm to that, by the
+ * build-findings.ts, and view-passes.ts). What only those rows run is the network modes' code (network-host.ts and the
+ * `network` modules of build-modules.ts), so the default build does not have it (design 05, step 4). test/unit/host-passes.test.ts holds a sealed build's host realm to that, by the
  * call graph and at run time.
  *
  * Values first: the units are the call graph's names (`file#name`; host.ts's element members as `src/host.ts#this.name`).
@@ -147,7 +148,7 @@ export const HOST_PASSES = {
     entryScan: {
         does: "the entry's registered bytes are decoded (atob, TextDecoder) and scanned for an import expression (dynamicImportAt): its text, never a parse of it; at every build, with the check that the entry names a registered JavaScript file, which every strict or sealed build makes and which reads no text",
         takes: ['entry'], modes: STRICT, rule: 'pure',
-        units: ['src/host.ts#this._buildRefusal', 'src/host.ts#entryText', 'src/lib/entry-imports.ts#dynamicImportAt', 'src/lib/entry-imports.ts#importExpressionAt', 'src/lib/files.ts#isJavaScriptType'],
+        units: ['src/host.ts#this._buildRefusal', 'src/lib/network-host.ts#this._entryImportRefusal', 'src/lib/network-host.ts#entryText', 'src/lib/entry-imports.ts#dynamicImportAt', 'src/lib/entry-imports.ts#importExpressionAt', 'src/lib/files.ts#isJavaScriptType'],
         cost: `linear in the entry, one pass of its trivia from the right (BD7:LIM-2); ${FILES_CAP}`,
         inSealed: "the worker's prelude, before the entry runs: the same scan, stringified (entry-imports.ts, entryHoldsNoImport), whose finding goes with the gates' verdicts and ends the build (BUILD_FINDINGS.entryImport)",
     },
@@ -187,8 +188,8 @@ export const HOST_PASSES = {
         does: "the strict build: the entry and the files become the worker's source (the files as an escaped literal, toInlineScriptLiteral, in the prelude's statements), and that source, the view's files and `html` travel to the view in INIT_VIEW, a structured clone (_viewInit); the wrapper and view documents are the library's own (the policy and the bootstrap), so no markup of the guest's reaches a sink or a parser of the host realm (BD7:LIM-1)",
         takes: ['html', 'entry', 'files'], modes: STRICT, rule: 'pure',
         units: [
-            'src/lib/network-host.ts#this._prepareNetworkBuild', 'src/lib/network-host.ts#this._prepareStrictFrame', 'src/host.ts#this._prepareViewFrame', 'src/host.ts#this._viewInit',
-            'src/host.ts#this._getStrictWorkerSource', 'src/lib/in-sandbox-view.ts#buildViewDocument', 'src/lib/frame-documents.ts#buildWrapperDocument', 'src/lib/frame-documents.ts#escapeAttribute',
+            'src/lib/network-host.ts#this._prepareNetworkBuild', 'src/lib/network-host.ts#this._prepareStrictFrame', 'src/lib/network-host.ts#this._prepareViewFrame', 'src/lib/network-host.ts#this._viewInit',
+            'src/lib/network-host.ts#this._getStrictWorkerSource', 'src/lib/srcdoc-documents.ts#buildViewDocument', 'src/lib/srcdoc-documents.ts#buildWrapperDocument', 'src/lib/frame-documents.ts#escapeAttribute',
         ],
         cost: `linear in the entry and the files; ${FILES_CAP}`,
         inSealed: "the view joins the worker's source (view-passes.ts, workerSource) from the library's prelude (_workerPrelude, which the host page builds from no guest content) and the app's files and entry, as INIT_VIEW carries them (sealedBuild)",
@@ -213,7 +214,7 @@ export const HOST_PASSES = {
         takes: ['files'], modes: NETWORK_MODES, rule: 'pure',
         inSealed: "none: its view runs under the served file's constant policy (design 03, \"A thinner host\")",
         units: [
-            'src/host.ts#this._viewFileKinds', 'src/lib/network-host.ts#this._guestPolicy', 'src/lib/network-host.ts#this._policyInput', 'src/lib/network-host.ts#this._gateConnect',
+            'src/lib/network-host.ts#this._viewFileKinds', 'src/lib/network-host.ts#this._guestPolicy', 'src/lib/network-host.ts#this._policyInput', 'src/lib/network-host.ts#this._gateConnect',
             'src/lib/csp/csp-generator.ts#strictViewPolicy', 'src/lib/csp/csp-generator.ts#cooperativePolicy',
             'src/lib/csp/csp-generator.ts#fileKinds', 'src/lib/csp/csp-generator.ts#connectSources', 'src/lib/csp/csp-generator.ts#fetchDirectives',
             'src/lib/csp/csp-generator.ts#format', 'src/lib/csp/csp-generator.ts#sourcesOf',
@@ -231,11 +232,11 @@ export const HOST_PASSES = {
         takes: ['html', 'files'], modes: ['cooperative', 'worker'], rule: 'documented',
         why: "cooperative mode runs the guest's own document under the host page's policy, which checks the same markup there (THREAT-MODEL, cooperative mode's limits); its host-side reading is not the board's scope (S74: sealed mode, the default), and a strict or sealed build never reaches it (the scan of _prepareViewFrame)",
         units: [
-            'src/lib/network-host.ts#this._warnAboutNoScripts', 'src/lib/markup-scripts.ts#scriptInMarkup', 'src/lib/markup-scripts.ts#holdsScript', 'src/lib/trusted-types.ts#parseInert',
+            'src/lib/network-host.ts#this._warnAboutNoScripts', 'src/lib/markup-scripts.ts#scriptInMarkup', 'src/lib/markup-scripts.ts#holdsScript', 'src/lib/html-sinks.ts#parseInert',
             'src/lib/network-host.ts#this._getMarkupPlan', 'src/lib/markup-references.ts#rewriteGuestMarkup', 'src/lib/markup-references.ts#resolveReference', 'src/lib/markup-references.ts#scriptType',
             'src/lib/markup-references.ts#serialiseDocument', 'src/lib/module-specifiers.ts#rewriteInlineModule', 'src/lib/module-specifiers.ts#applyEdits', 'src/lib/srcset.ts#srcsetCandidates',
             'src/lib/srcset.ts#isWhitespace', 'src/lib/load-kinds.ts#linkKinds', 'src/lib/import-map.ts#mergeGuestImportMaps', 'src/lib/import-map.ts#mergeSpecifierMap',
-            'src/lib/import-map.ts#isPlainObject', 'src/lib/frame-documents.ts#buildGuestDocument', 'src/lib/csp/script-hash.ts#assertParserSafeScript',
+            'src/lib/import-map.ts#isPlainObject', 'src/lib/srcdoc-documents.ts#buildGuestDocument', 'src/lib/csp/script-hash.ts#assertParserSafeScript',
             'src/lib/network-host.ts#this._getCooperativeBootstrapScript', 'src/lib/network-host.ts#this._prepareDocumentFrame',
         ],
         cost: "the browser's parser, linear in `html`, which cooperative mode does not cap (its guest document is that markup, which its frame parses anyway)",
@@ -300,15 +301,22 @@ export const HOST_PASSES = {
         cost: 'constant: a lookup of one name',
     },
     carried: {
-        does: "hands guest content on without a pass over it: the reducer gets an input of the library's (step), the build its prepared frame, the view its INIT_VIEW, the embedder an event whose detail is frozen (elementEvent), a listener its notices, the wrapper's `srcdoc` the document it is given (setLibrarySrcdoc: a strict or sealed build's is the library's own, LIBRARY_SINKS)",
+        does: "hands guest content on without a pass over it: the reducer gets an input of the library's (step), the build its prepared frame, the view its INIT_VIEW, the embedder an event whose detail is frozen (elementEvent), a listener its notices",
         takes: ['html', 'entry', 'files', 'writes', 'calls', 'announcement'], modes: ALL, rule: 'carries',
         units: [
             'src/host.ts#step', 'src/host.ts#this._attachBuild', 'src/host.ts#this._setupStrictChannels', 'src/host.ts#this._teardown',
             'src/host.ts#this._frameLoadHandler', 'src/host.ts#guestWindowOf', 'src/host.ts#this.listFiles',
             'src/host.ts#this.listGuestWrites', 'src/host.ts#this._discardGuestWrites', 'src/host.ts#this._dispatchFilesChanged', 'src/lib/element-events.ts#elementEvent',
-            'src/lib/element-events.ts#freezeDeep', 'src/lib/lifecycle.ts#runNotices', 'src/lib/trusted-types.ts#setLibrarySrcdoc',
+            'src/lib/element-events.ts#freezeDeep', 'src/lib/lifecycle.ts#runNotices',
         ],
         cost: 'constant, or linear in what it hands on (freezeDeep walks a detail once)',
+    },
+    librarySrcdoc: {
+        does: "the wrapper's `srcdoc` gets the document it is given, through the library's Trusted Types policy where the browser has one (setLibrarySrcdoc): a strict build's is the library's own (the view document, LIBRARY_SINKS), cooperative mode's holds its guest document (cooperativeDocument)",
+        takes: ['html', 'files'], modes: NETWORK_MODES, rule: 'carries',
+        units: ['src/lib/html-sinks.ts#setLibrarySrcdoc'],
+        cost: 'linear in the document it writes',
+        inSealed: "none: its view is the served file, which the element frames by its URL (_prepareSealedFrame), so a sealed build writes no `srcdoc` and creates no Trusted Types policy in the host page (design 05, step 4)",
     },
 } as const satisfies Record<string, HostPass>;
 export type HostPassId = keyof typeof HOST_PASSES;
@@ -327,17 +335,17 @@ export const sealedHostPasses = (): HostPassId[] => (Object.keys(HOST_PASSES) as
  * frame builders reach them through are held to that by test/unit/host-passes.test.ts.
  */
 export const LIBRARY_SINKS = {
-    'src/lib/trusted-types.ts#setLibrarySrcdoc': {
+    'src/lib/html-sinks.ts#setLibrarySrcdoc': {
         names: ['srcdoc', 'createHTML'],
-        why: "the wrapper's and the bridge frame's documents, through the library's Trusted Types policy: a strict or sealed build's wrapper holds the view document, which is the policy and the bootstrap (the guest's markup, entry and files travel in INIT_VIEW); cooperative mode's holds its guest document (cooperativeDocument)",
+        why: "the wrapper's and the bridge frame's documents, through the library's Trusted Types policy: a strict build's wrapper holds the view document, which is the policy and the bootstrap (the guest's markup, entry and files travel in INIT_VIEW); cooperative mode's holds its guest document (cooperativeDocument); a sealed build writes none",
     },
-    'src/lib/trusted-types.ts#htmlPolicy': {
+    'src/lib/html-sinks.ts#htmlPolicy': {
         names: ['createHTML'],
         why: "the library's Trusted Types policy, which blesses only its own documents",
     },
-    'src/host.ts#this._prepareViewFrame': {
+    'src/lib/network-host.ts#this._prepareViewFrame': {
         names: ['createElement', 'setAttribute', 'cssText'],
-        why: "the wrapper's iframe, its sandbox flags and a constant style",
+        why: "strict mode's wrapper iframe, its sandbox flags and a constant style",
     },
     'src/host.ts#this._prepareSealedFrame': {
         names: ['createElement', 'setAttribute', 'cssText'],

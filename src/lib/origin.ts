@@ -18,10 +18,9 @@
  *
  * Host-side only, never stringified into a guest.
  */
-declare const ORIGIN_BRAND: unique symbol;
+import type { Origin } from './csp/origin-kinds';
 
-/** An exact origin (scheme://host[:port]), canonical, produced only by parseOrigin(). */
-export type Origin = string & { readonly [ORIGIN_BRAND]: true };
+export type { Origin };
 
 /** The schemes an entry may have: `anyHost` for every host, `loopbackOnly` only for LOOPBACK_HOSTS. */
 export interface OriginRules {

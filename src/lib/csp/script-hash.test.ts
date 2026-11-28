@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { assertHashableScript, scriptHashSource, sha256 } from './script-hash';
-import { buildViewDocument, viewBootstrapHash, viewBootstrapText } from '../in-sandbox-view';
-import { buildWrapperDocument } from '../frame-documents';
+import { viewBootstrapHash, viewBootstrapText } from '../in-sandbox-view';
+import { buildViewDocument, buildWrapperDocument } from '../srcdoc-documents';
 
 /** The reference: crypto.subtle over the UTF-8 of `text`, as a CSP hash-source. */
 async function subtleSource(text: string): Promise<string> {

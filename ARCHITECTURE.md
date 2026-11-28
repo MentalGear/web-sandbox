@@ -15,7 +15,7 @@ section has been read (see [CONTRIBUTING](CONTRIBUTING.md#generated-docs-and-the
 
 ## Modes and realms
 
-<!-- describes: realms sig:3187 -->
+<!-- describes: realms sig:3c9d -->
 
 Guest content never runs in the host page's realm. The element builds a **wrapper** frame it owns (`frame-src 'none'`,
 an inert base URL, no referrer) and puts the guest inside it, in a frame with an opaque origin and a Content-Security-Policy
@@ -100,7 +100,7 @@ bundle, so those functions close over nothing, and the tests scan their text).
 
 ## Strict mode: the worker and the view
 
-<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:31870e3642cb49d7 -->
+<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:3c9d0e3642cb49d7 -->
 
 Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
 logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
@@ -122,7 +122,7 @@ it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render pa
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:818e77ebfc242960 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebfc242960 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -142,10 +142,13 @@ with its network options left empty: the sealed path never reaches the code that
   request carries nothing of the app's, and is the host page's: its `connect-src` and its Service Worker apply to it
   (the `cspFetch`, `serviceWorker` and `hostRealmGlobals` rows of the host page's context).
 - **The build.** `_prepareBuild` turns to sealed mode's own path, `_prepareSealedFrame`, before anything of the network
-  is asked: no `_reach` (the host page's policy is applied to nothing), no bridge frame, no request gate and no list for one. The view
-  and its worker are strict mode's (`_prepareViewFrame`), under `sealedViewPolicy`, whose input has no field an origin
-  could come from (below: with no files; registered files and guest writes add `blob:` for their kind of load, and
-  `connect-src` stays `'none'`).
+  is asked: no `_reach` (the host page's policy is applied to nothing), no bridge frame, no request gate and no list for one.
+  It frames the served file by its URL and writes no document: the view and its worker run strict mode's code under the
+  file's constant policy (`POLICY_DIRECTIVES`, `src/lib/policy-check.ts`, below), which has no input an origin could
+  come from (`blob:` for the four kinds of file, `connect-src 'none'`). What strict mode's build does besides (its
+  `srcdoc` view and wrapper, the policy from the kinds of file, the host page's Trusted Types rule, the scan of its
+  entry) is the network modes' code (`src/lib/network-host.ts`, `src/lib/srcdoc-documents.ts`, `src/lib/html-sinks.ts`,
+  `src/lib/csp/csp-generator.ts`), which the default build does not have.
 - **The worker.** It has no `fetch`, `XMLHttpRequest` or `WebSocket`, nor the two `XMLHttpRequest` helper interfaces:
   its allowlist (`SEALED_WORKER_GLOBALS`, `src/lib/worker-globals.ts`) is strict mode's without the network names
   (`NETWORK_WORKER_GLOBALS`), which the worker's first statement deletes, so `typeof fetch === 'undefined'`. Its bootstrap
@@ -175,7 +178,8 @@ with its network options left empty: the sealed path never reaches the code that
   page opens its own copy of that URL in a new tab, with no opener and no referrer. Nothing of the guest's is part of
   the URL, and the guest's worker has nothing to call.
 - **The host page.** The one value of the page's a sealed build reads is `crossOriginIsolated`, only to refuse (as in
-  every mode); `hostContentSecurityPolicy` serves only Trusted Types where the browser has none. Which inherited channels
+  every mode); it reads nothing of `hostContentSecurityPolicy`, since it writes no HTML sink of the host page's and
+  applies no list of the page's policy. Which inherited channels
   remain in sealed mode is the sealed column of the [host page's context](docs/THREAT-MODEL.md#the-host-pages-context),
   and what each channel of guest activity reaches of the network, the sealed column of [Budgets](docs/API.md#budgets).
   What the guest's code and markup can reach of each inherited channel is classified name by name
@@ -193,15 +197,16 @@ the network code, the host page is never asked, and each check has strict mode w
 
 <!-- generated:begin csp-sealed -->
 ```
-default-src 'none'; script-src 'sha256-<bootstrap>'; script-src-attr 'none'; style-src 'unsafe-inline';
-img-src 'none'; font-src 'none'; media-src 'none'; connect-src 'none'; worker-src blob:; frame-src 'none';
-object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'
+default-src 'none'; script-src 'sha256-<guard>' 'sha256-<bootstrap>'; script-src-attr 'none';
+style-src 'sha256-<still>' 'sha256-<sizing>' blob:; img-src blob:; font-src blob:; media-src blob:;
+connect-src 'none'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';
+manifest-src 'none'
 ```
 <!-- generated:end -->
 
 ## Two builds: the network modes behind a flag
 
-<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae12a38ed4 -->
+<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae176c8ed4 -->
 
 The package is built two ways, chosen by one flag that is off by default ([ADR-009](docs/ADR-009-network-modes-build-flag.md);
 `NETWORK_MODES_FLAG`, `src/lib/build-flag.ts`):
@@ -209,8 +214,8 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 58 modules of `src/` |
-| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 76 modules of `src/` |
+| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 54 modules of `src/` |
+| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 78 modules of `src/` |
 <!-- generated:end -->
 
 - **Two entries.** `src/index.ts` is the default build's and `src/network.ts` the network build's; both export
@@ -222,11 +227,12 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
   the bundler kept code of the build's own modules and no other.
 - **One element, and a seam.** The element's class (`src/host.ts`) has sealed mode's build path and everything every
   mode shares. What the network modes add are methods of the element (`NetworkMethods`, `src/lib/network-host.ts`: the
-  builds of cooperative and worker mode and of strict mode's network, the fetch bridge's start, the guest frame's
-  announcement, `execute()` itself, its frame and its deadline) and four values (`src/lib/network-modes.ts`: the config rules of
+  builds of cooperative and worker mode and of strict mode's view in its `srcdoc` wrapper with its network, the scan of
+  strict mode's entry, the host page's Trusted Types rule, the fetch bridge's start, the guest frame's announcement,
+  `execute()` itself, its frame and its deadline) and four values (`src/lib/network-modes.ts`: the config rules of
   `origins` and `fetchBridge`, the reader of the host page, the detail of an `origins` refusal, the bridge frame's part
   of the hashed bootstrap). The network build's entry installs the methods on the element's prototype and fills the
-  slot as it is imported (`src/lib/network-install.ts`); the class calls seven of the methods, each only where the build
+  slot as it is imported (`src/lib/network-install.ts`); the class calls nine of the methods, each only where the build
   has it (one accessor, null while the slot is empty; the lifecycle's effect looks the method up on the class's
   prototype). In the default build nothing fills the slot and the element has none of the methods.
 - **The config.** The schema declares every option, the network ones too (their defaults and modes). In the default
@@ -498,13 +504,14 @@ the docs read) and the role its header comment gives.
 | `src/lib/fetch-bridge.ts` | network | The host-mediated fetch bridge, host side |
 | `src/lib/fetch-method.ts` | every build | The reserved method `sandboxFetch()` calls, and the refusal it answers with: every build has them |
 | `src/lib/files.ts` | every build | The host side of file delivery: path validation, the MIME table and the store that lives on the element |
-| `src/lib/frame-documents.ts` | every build | Builds the documents the sandbox is made of |
+| `src/lib/frame-documents.ts` | every build | What every frame of the library's has in common, in both builds |
 | `src/lib/frames.ts` | none (a registry) | The frame table |
 | `src/lib/guest-bytes.ts` | every build | A guest write's content as the embedder gets it (design 02, "GuestBytes"; I9) |
 | `src/lib/guest-values.ts` | none (a registry) | Every value the public API hands the embedder, classified by who chose it (design 02, "One registry of guest values"; I10) |
 | `src/lib/guest-writes.ts` | every build | Guest writes, host side: the overlay of one environment |
 | `src/lib/host-passes.ts` | none (a registry) | The host realm's passes over guest content, as data |
 | `src/lib/host-site.ts` | network | The host page's origin and its site for cookies |
+| `src/lib/html-sinks.ts` | network | The element's HTML sinks on a host page that enforces Trusted Types, which only the network modes write |
 | `src/lib/import-map.ts` | network | The guest's own import maps |
 | `src/lib/in-bridge-frame.ts` | network | The fetch bridge's frame, frame side: the only code that performs a request of the bridge |
 | `src/lib/in-sandbox-files.ts` | every build | The guest side of the registered files, `sandboxFiles`, and of the guest writes |
@@ -526,7 +533,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/network-install.ts` | network | Installs the network modes |
 | `src/lib/network-modes.ts` | every build | The seam between the element and the network modes |
 | `src/lib/network-types.ts` | network | The types of the network modes |
-| `src/lib/origin.ts` | every build | The one parser for an origin an embedder lists |
+| `src/lib/origin.ts` | network | The one parser for an origin an embedder lists |
 | `src/lib/policy-check.ts` | every build | Sealed mode's policy and its check (design 03, "The policies in force" and "What the policy check provokes"; I18) |
 | `src/lib/presets.ts` | none (a registry) | Presets: the scenarios the playground offers for manual testing, and the payloads and rules the regression specs run |
 | `src/lib/rate-limit.ts` | every build | The one rate limiter of the library's per-second limits that refuse |
@@ -538,23 +545,24 @@ the docs read) and the role its header comment gives.
 | `src/lib/sandbox-log.ts` | every build | The detail of the element's 'sandbox-log' event |
 | `src/lib/sealed-document.ts` | none (a registry) | Sealed mode's served document, `sealed-document.html` (design 03, "Inside the file") |
 | `src/lib/sealed-reach.ts` | none (a registry) | Everything a sealed guest can reach, classified against every row of INHERITED_CONTEXT |
+| `src/lib/srcdoc-documents.ts` | network | The `srcdoc` documents of the network modes, which the element writes through the one HTML sink of the library's (html-sinks.ts, setLibrarySrcdoc) |
 | `src/lib/srcset.ts` | network | The URLs of a `srcset` attribute |
 | `src/lib/startup-gates.ts` | every build | The start-up gates (design 03, "The start-up gates"; I15) |
 | `src/lib/startup-verdicts.ts` | every build | What the host page reads of the view's announcement and of the worker's verdicts (design 03, "The start-up order") |
 | `src/lib/structured-size.ts` | every build | The one measure of the byte budgets on log lines and RPC messages: how many bytes structured clone copies for a value |
 | `src/lib/style-markup.ts` | every build | Guest markup the view's parser reads with no `style` attribute and no `<style>` element in it |
-| `src/lib/trusted-types.ts` | every build | The element's HTML sinks on a host page that enforces Trusted Types |
+| `src/lib/trusted-types.ts` | every build | The name of the library's Trusted Types policy, and the refusal of it, in both builds |
 | `src/lib/utils.ts` | every build | Small helpers shared across the library |
 | `src/lib/view-passes.ts` | every build | Sealed mode's passes over the app's files that run in the view, not in the host page (design 03, "A thinner host"; HOST_PASSES, host-passes.ts, says per mode where each pass runs) |
 | `src/lib/violation.ts` | every build | CSP violation reports from the guest |
 | `src/lib/watchdog.ts` | every build | Liveness watchdog for one frame generation |
 | `src/lib/worker-bootstrap.ts` | network | Worker mode's frame bootstrap: stringified and injected into the sandbox frame |
 | `src/lib/worker-globals.ts` | every build | What guest code may find on a worker's global object, in worker mode, in strict mode and in sealed mode |
-| `src/lib/csp/csp-generator.ts` | every build | The guest policy: one template per mode, filled with the parsed origins (origins.ts) and the library's own sources |
+| `src/lib/csp/csp-generator.ts` | network | The guest policy of the network modes |
 | `src/lib/csp/host-connect.ts` | network | The host page's `connect-src`, as far as the library needs it |
-| `src/lib/csp/host-trusted-types.ts` | every build | The host page's Trusted Types directives, as far as the library needs them (INHERITED_CONTEXT.trustedTypesRequirement) |
-| `src/lib/csp/origin-kinds.ts` | every build | The kinds of load a policy has a directive for, and the empty policy |
+| `src/lib/csp/host-trusted-types.ts` | network | The host page's Trusted Types directives, as far as the library needs them (INHERITED_CONTEXT.trustedTypesRequirement) |
+| `src/lib/csp/origin-kinds.ts` | every build | The kinds of load a policy has a directive for, the directive of each, and the empty policy |
 | `src/lib/csp/origins.ts` | network | `origins`: what the embedder may open in the guest policy |
-| `src/lib/csp/policy-text.ts` | every build | The host page's Content-Security-Policy as text (`hostContentSecurityPolicy`), split into its policies |
+| `src/lib/csp/policy-text.ts` | network | The host page's Content-Security-Policy as text (`hostContentSecurityPolicy`), split into its policies |
 | `src/lib/csp/script-hash.ts` | every build | The CSP hash-source of a script, computed synchronously on the host |
 <!-- generated:end -->

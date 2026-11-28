@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scriptHashSource } from '@src/lib/csp/script-hash';
-import { buildWrapperDocument, WRAPPER_CSP, WRAPPER_PREFIX, WRAPPER_STYLE } from '@src/lib/frame-documents';
+import { WRAPPER_STYLE } from '@src/lib/frame-documents';
+import { buildWrapperDocument, WRAPPER_CSP, WRAPPER_PREFIX } from '@src/lib/srcdoc-documents';
 import { VIEW_STILL_STYLE } from '@src/lib/in-sandbox-view';
 
 /**

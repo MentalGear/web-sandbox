@@ -9,7 +9,7 @@ import { FILE_ERROR_CODES } from '../../../src/lib/files';
 import { FETCH_ERROR_CODES } from '../../../src/lib/fetch-bridge';
 import { RPC_ERROR_CODES } from '../../../src/lib/rpc';
 import { ORIGIN_KINDS } from '../../../src/lib/csp/origins';
-import { KIND_DIRECTIVES } from '../../../src/lib/csp/csp-generator';
+import { KIND_DIRECTIVES } from '../../../src/lib/csp/origin-kinds';
 import { SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS } from '../../../src/lib/worker-globals';
 import { signatureOf } from '../engine';
 import type { Extractor } from './markdown';

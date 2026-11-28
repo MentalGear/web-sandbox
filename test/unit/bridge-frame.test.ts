@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { BRIDGE_FRAME_REFUSED, createBridgeFrame, prepareBridgeFrame } from '@src/lib/bridge-frame';
 import { createFetchBridge, toFetchPolicy, type FetchRecord } from '@src/lib/fetch-bridge';
-import { BRIDGE_POLICY_START, BRIDGE_PREFIX } from '@src/lib/frame-documents';
+import { BRIDGE_POLICY_START, BRIDGE_PREFIX } from '@src/lib/srcdoc-documents';
 import { BRIDGE_ROLE, viewBootstrapHash, viewBootstrapText } from '@src/lib/in-sandbox-view';
 import { playBridgeFrame } from './check-in';
 

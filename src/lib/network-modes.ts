@@ -11,7 +11,6 @@
  * Host-side only, never stringified into a guest.
  */
 import type { CallBudget, NormaliseContext, OptionInput, StoredConfig } from './config-schema';
-import type { TrustedTypesStance } from './csp/host-trusted-types';
 import type { OriginPolicy } from './csp/origin-kinds';
 import type { FileSnapshotEntry, FileStore } from './files';
 import type { Generation, LcInput } from './lifecycle';
@@ -103,6 +102,8 @@ export interface NetworkHost {
     _fetchBridge: FetchHandler | null;
     _bridgeFrame: { close(): void } | null;
     _warnedBridgeFrame: boolean;
+    _warnedWrapperStyle: boolean;
+    _iframe: HTMLIFrameElement | null;
     _executionTimers: Set<LongTimeout>;
     _executionProbes: Map<number, () => void>;
     _probePings: number;
@@ -110,10 +111,8 @@ export interface NetworkHost {
     _step(input: LcInput): void;
     _warnOnce(message: string): void;
     _autoResizeEnabled(): boolean;
-    _refuseByTrustedTypes(): void;
-    _trustedTypes(): TrustedTypesStance | null;
-    _viewFileKinds(files: FileSnapshotEntry[]): Set<keyof OriginPolicy>;
-    _prepareViewFrame(built: FileStore, files: FileSnapshotEntry[], policy: string, network: ViewNetwork | null): PreparedBuild;
+    _getSandboxFlags(): string;
+    _preludeStatements(network: ViewNetwork | null, marker: string, files: string): string;
     _onGuestMessage(port: MessagePort, reply: (frame: unknown) => void, data: unknown, source: 'logic' | null): void;
 }
 
@@ -146,10 +145,14 @@ export interface NetworkElement {
     _postExecute(port: MessagePort, code: string): void;
     /** Whether a PONG answers an execution probe, which then passes. */
     _passExecutionProbe(n: unknown): boolean;
+    /** Strict mode's scan of its entry's registered bytes (base64) for an import expression: the reason, or null. */
+    _entryImportRefusal(base64: string): string | null;
+    /** Strict mode: the warning that the host page's style-src refused the `srcdoc` wrapper's style, from the view's height. */
+    _checkViewSize(height: unknown): void;
 }
 
 /** The names of those methods, as a value: what the install checks the network modes bring (network-install.ts). */
-export const NETWORK_ELEMENT_METHODS = ['_prepareNetworkBuild', '_startFetchBridge', '_documentSandboxFlags', '_onAnnouncement', '_setupChannel', '_postExecute', '_passExecutionProbe'] as const satisfies readonly (keyof NetworkElement)[];
+export const NETWORK_ELEMENT_METHODS = ['_prepareNetworkBuild', '_startFetchBridge', '_documentSandboxFlags', '_onAnnouncement', '_setupChannel', '_postExecute', '_passExecutionProbe', '_entryImportRefusal', '_checkViewSize'] as const satisfies readonly (keyof NetworkElement)[];
 type NetworkElementMethodsComplete = Holds<Complete<keyof NetworkElement, typeof NETWORK_ELEMENT_METHODS>>;
 
 /**

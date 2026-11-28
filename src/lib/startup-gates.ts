@@ -189,7 +189,7 @@ export function gateViolations(among: readonly GateName[] = Object.keys(STARTUP_
 /**
  * The violations the worker's canaries raise, one per gate that raises one (`raises`), taken ahead of the bootstrap's own
  * reports' listener, which the worker's source installs later, so none is reported as the guest's (stringified into the
- * worker's prelude, before the gates: host.ts, _getStrictWorkerSource). The events come in tasks, after the worker's
+ * worker's prelude, before the gates: host.ts, _preludeStatements). The events come in tasks, after the worker's
  * script, the entry included, has run: so the listener outlives the start of guest code, and reads each event through
  * what the list at its top captured (class G). It takes trusted events only (`isTrusted` is an own, unforgeable property
  * of every event), so an event the guest dispatches is never read; the canary's is queued before any of the guest's, and
@@ -244,7 +244,7 @@ export function takeGateViolations(g: any, names: readonly string[], raises: Rea
 }
 
 /**
- * The worker's gates (stringified into the worker's prelude: host.ts, _getStrictWorkerSource), in two calls around the
+ * The worker's gates (stringified into the worker's prelude: host.ts, _preludeStatements), in two calls around the
  * globals allowlist. This call, before the allowlist and before anything else of the worker's source but the listener
  * for its canaries' violations ({@link takeGateViolations}), runs the canaries that need the worker's own names; the
  * function it answers, called once the allowlist has run, runs the gates that check what the allowlist left, posts every

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { VIEW_RENDER_MAX_LENGTH, viewBootstrapHash, viewBootstrapText } from '@src/lib/in-sandbox-view';
 import { ConfigRefusal, normaliseConfig } from '@src/lib/config-schema';
 import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
-import { sealedViewPolicy, strictViewPolicy } from '@src/lib/csp/csp-generator';
+import { strictViewPolicy } from '@src/lib/csp/csp-generator';
 import { NO_ORIGINS, type SandboxOrigins } from '@src/lib/csp/origins';
 import { scriptInMarkup } from '@src/lib/markup-scripts';
 import { runBootstrap } from './sandbox-environment';

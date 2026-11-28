@@ -14,7 +14,7 @@ import { VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize, type Token } from '../../scripts/js-tokens';
 import { CHANNELS, FRAMES, type FrameField, type FrameRoute, type FrameType } from '@src/lib/frames';
 import { REALMS, scanned, STRINGIFIED } from '@src/lib/realms';
-import { BRIDGE_FRAME_SANDBOX } from '@src/lib/frame-documents';
+import { BRIDGE_FRAME_SANDBOX } from '@src/lib/srcdoc-documents';
 import { BRIDGE_REQUEST_OPTIONS } from '@src/lib/in-bridge-frame';
 
 /**

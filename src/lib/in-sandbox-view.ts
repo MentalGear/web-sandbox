@@ -2,13 +2,13 @@ import { inSandboxFiles } from './in-sandbox-files';
 import { networkModes } from './network-modes';
 import { checkSandboxEnvironment, ENVIRONMENT_EXPECTED } from './environment-check';
 import { assertHashableScript, scriptHashSource } from './csp/script-hash';
-import { escapeAttribute, WRAPPER_STYLE } from './frame-documents';
+import { WRAPPER_STYLE } from './frame-documents';
 import { REFERENCES, VIRTUAL_DOCUMENT_URL, VIRTUAL_ROOT } from './references';
 import { admits, LINK_REL_KINDS, LOAD_KINDS, type KindRule } from './load-kinds';
 import { TRUSTED_TYPES_POLICY } from './trusted-types';
 import { LOG_EVENTS_PER_SECOND } from './sandbox-log';
 import { UNCAUGHT_CHARACTERS_PER_SECOND } from './egress';
-import { KIND_DIRECTIVES } from './csp/csp-generator';
+import { KIND_DIRECTIVES } from './csp/origin-kinds';
 import { VIOLATION_DIRECTIVES } from './violation';
 import { cssReferences, keepsUrl, withKeptReferences } from './css-references';
 import { styleMarkup, type StyleMarkup } from './style-markup';
@@ -5341,14 +5341,3 @@ export function viewScriptHash(): string {
     return viewBootstrapHash();
 }
 
-/**
- * The view document: the policy, the inherited referrer policy restated, the bootstrap, and an empty
- * body. No guest byte is ever part of it: rendered markup arrives later, through the renderer.
- */
-export function buildViewDocument(csp: string, bootstrap: string): string {
-    return '<!DOCTYPE html><html><head>'
-        + `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}">`
-        + '<meta name="referrer" content="no-referrer">'
-        + `<script>${bootstrap}</script>`
-        + '</head><body></body></html>';
-}

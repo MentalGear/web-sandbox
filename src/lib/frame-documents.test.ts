@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildGuestDocument, buildWrapperDocument, escapeAttribute, FRAME_REFERRER_POLICY, toInlineScriptLiteral, WRAPPER_BASE, WRAPPER_CSP } from './frame-documents';
+import { escapeAttribute, FRAME_REFERRER_POLICY, toInlineScriptLiteral, WRAPPER_BASE } from './frame-documents';
+import { buildGuestDocument, buildWrapperDocument, WRAPPER_CSP } from './srcdoc-documents';
 
 const CSP = "default-src 'none';";
 

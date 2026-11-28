@@ -2,7 +2,7 @@ import { rewriteInlineModule } from "./module-specifiers";
 import { cssUrlReferences, replaceRanges } from "./css-references";
 import { srcsetCandidates } from "./srcset";
 import { admitsAll, linkKinds, type LoadKindName } from "./load-kinds";
-import { parseInert } from "./trusted-types";
+import { parseInert } from "./html-sinks";
 import { mintUncodedError } from "./minted-errors";
 import { REFERENCES, VIRTUAL_DOCUMENT_URL, VIRTUAL_ROOT, virtualPathOf } from "./references";
 

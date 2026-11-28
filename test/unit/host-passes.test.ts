@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 import { GUEST_ENTRIES, GUEST_STATE, HOST_PASSES, LIBRARY_SINKS, PASS_RULES, hostPassRows, type HostPassId } from '@src/lib/host-passes';
-import { graphOf, member, unitOf } from './call-graph';
+import { code, graphOf, member, memberNode, unitOf } from './call-graph';
 import { guestContentUnits, isCode } from './guest-content-scan';
 
 /**
@@ -87,7 +87,7 @@ function platformReached(roots: readonly string[]): string[] {
     return out;
 }
 
-const VIEW_BUILDERS = ['src/host.ts#this._prepareViewFrame', 'src/host.ts#this._prepareSealedFrame'];
+const VIEW_BUILDERS = ['src/lib/network-host.ts#this._prepareViewFrame', 'src/host.ts#this._prepareSealedFrame'];
 
 /**
  * The one edge from a row a strict or sealed build runs into cooperative mode's documented reading: the build's dispatch.
@@ -151,7 +151,7 @@ describe('every function of the host realm that receives guest content is a row 
 
 describe("no platform parser, loader or markup sink is reachable from the host realm's passes, but the library's own documents", () => {
     it("positive control: the scan sees the documented parse of cooperative mode, and the base's warning, which read `html` with DOMParser", () => {
-        expect(platformNames('src/lib/trusted-types.ts#parseInert')).toEqual(expect.arrayContaining(['DOMParser', 'parseFromString']));
+        expect(platformNames('src/lib/html-sinks.ts#parseInert')).toEqual(expect.arrayContaining(['DOMParser', 'parseFromString']));
         expect(platformReached(['src/lib/network-host.ts#this._warnAboutNoScripts']).some(found => found.startsWith('DOMParser in '))).toBe(true);
         expect(platformReached(['src/lib/markup-references.ts#rewriteGuestMarkup']).some(found => found.startsWith('DOMParser in '))).toBe(true);
     });
@@ -199,9 +199,12 @@ describe("no platform parser, loader or markup sink is reachable from the host r
         expect(member('_prepareNetworkBuild').match(/_prepareDocumentFrame\(/g)).toHaveLength(1);
         const policyRow: HostPassId = 'policyFromKinds';
         expect(rowOf('src/lib/network-host.ts#this._guestPolicy')?.id).toBe(policyRow);
-        // sealed mode's view runs under the served file's constant policy: no policy from the kinds of file is built for it
+        // sealed mode's view runs under the served file's constant policy: no policy from the kinds of file is built for it,
+        // and the element's class has no member that builds a policy, a srcdoc view or its init (design 05, step 4)
         expect(HOST_PASSES[policyRow].modes).not.toContain('sealed');
-        expect(rowOf('src/host.ts#this._sealedPolicy')).toBeUndefined();
+        for (const name of ['_sealedPolicy', '_viewFileKinds', '_prepareViewFrame', '_viewInit', '_getStrictWorkerSource', '_trustedTypes', '_refuseByTrustedTypes']) {
+            expect(graphOf('src/host.ts').units.has(`this.${name}`), name).toBe(false);
+        }
     });
 });
 
@@ -227,15 +230,18 @@ describe("a sealed build's host realm runs none of the passes that read guest te
         const reached = [...sealedPath.keys()].filter(unit => moved.has(unit) && !sealedPath.get(unit)!.includes(STORE));
         expect(reached.map(unit => sealedPath.get(unit)!.join(' → '))).toEqual([]);
         // positive control: strict mode's frame reaches them
-        expect(reachFrom(['src/host.ts#this._prepareViewFrame']).has('src/host.ts#this._getStrictWorkerSource')).toBe(true);
+        expect(reachFrom(['src/lib/network-host.ts#this._prepareViewFrame']).has('src/lib/network-host.ts#this._getStrictWorkerSource')).toBe(true);
     });
 
-    it("the build's refusal reads no entry text in sealed mode: the scan is strict mode's alone, after the served view returns", () => {
+    it("the build's refusal reads no entry text in sealed mode: the scan is strict mode's alone, the network modes' code, after the served view returns", () => {
         const refusal = member('_buildRefusal');
         const served = refusal.indexOf('if (this._viewIsServed()) return null;');
         expect(served).toBeGreaterThan(refusal.indexOf("return reasonText('entryNotRegistered')"));
-        expect(served).toBeLessThan(refusal.indexOf('dynamicImportAt('));
-        expect(refusal.match(/dynamicImportAt\(|entryText\(/g)).toHaveLength(2);
+        expect(served).toBeLessThan(refusal.indexOf('networkElement(this)?._entryImportRefusal('));
+        expect(refusal.match(/dynamicImportAt\(|entryText\(/g)).toBeNull();
+        expect(code('src/host.ts')).not.toMatch(/\bdynamicImportAt\b|\bentryText\b/);
+        expect(member('_entryImportRefusal')).toContain('return dynamicImportAt(entryText(base64)) >= 0 ? reasonText(\'entryImport\') : null;');
+        expect(memberNode('_entryImportRefusal')).toBe('src/lib/network-host.ts#this._entryImportRefusal');
     });
 
     it('a sealed app\'s store reads no file: the store start() makes for it counts the bytes given (FileQuota), and every copy keeps that', () => {

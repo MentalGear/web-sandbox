@@ -107,9 +107,9 @@ export const CHOKEPOINTS = {
         token: 'private _buildRefusal(): string | null {',
     },
     viewPolicy: {
-        what: "sealed mode's view policy: `script-src` is the bootstrap's hash alone and no source is a network one, so no guest script runs in the view",
-        file: 'src/lib/csp/csp-generator.ts',
-        token: 'export function sealedViewPolicy(',
+        what: "sealed mode's view policy, the served file's constant one: `script-src` is the file's guard's and the bootstrap's hashes alone and no source is a network one, so no guest script runs in the view",
+        file: 'src/lib/policy-check.ts',
+        token: 'export const POLICY_DIRECTIVES = {',
     },
     viewViolationRelay: {
         what: "the view relays a violation's directive, blocked URL and place to the element, never its policy text, and never to the worker",
@@ -197,9 +197,9 @@ export const CHOKEPOINTS = {
         token: "&& !(attribute === 'autoplay' && !switches.autoplay);",
     },
     noDelegation: {
-        what: "strict and sealed mode's frames carry no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has",
+        what: "sealed mode's frame of the served file carries no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has",
         file: 'src/host.ts',
-        token: 'buildWrapperDocument(view, sandboxFlags, [])',
+        token: 'private _prepareSealedFrame(built: FileStore, files: FileSnapshotEntry[]): PreparedBuild {',
     },
     viewEventList: {
         what: 'the view forwards only the event types of VIEW_EVENT_TYPES, none of them a media event',

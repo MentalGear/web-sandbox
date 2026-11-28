@@ -143,12 +143,13 @@ describe("the host page's policy comes from hostContentSecurityPolicy alone (BD4
         const body = network.slice(open, close).map(token => token.text).join('');
         expect(body).toContain('hostReach(this._origins,this._fetchPolicy,this._config.hostContentSecurityPolicy,');
 
-        // the option is read in `_reach` there, and in the element's class only by the Trusted Types rule
+        // the option is read there in `_reach` and in the Trusted Types rule (`_trustedTypes`), and nowhere in the element's
+        // class: a sealed build applies nothing of the host page's policy (design 05, step 4)
         const readsOf = (tokens: Token[]) => tokens.flatMap((token, i) => (token.text === 'hostContentSecurityPolicy' && tokens[i - 1]?.kind === SyntaxKind.DotToken ? [i] : []));
-        const within = (tokens: Token[], name: string) => { const [from, to] = methodBody(tokens, name); return (index: number) => index > from && index < to; };
+        const within = (tokens: Token[], names: string[]) => { const bodies = names.map(name => methodBody(tokens, name)); return (index: number) => bodies.some(([from, to]) => index > from && index < to); };
         const host = tokenize(read('src/host.ts'));
-        expect(readsOf(network).length + readsOf(host).length, 'positive control: the scan sees the reads').toBeGreaterThanOrEqual(2);
-        expect(readsOf(network).every(within(network, '_reach'))).toBe(true);
-        expect(readsOf(host).every(within(host, '_trustedTypes'))).toBe(true);
+        expect(readsOf(network).length, 'positive control: the scan sees the reads').toBeGreaterThanOrEqual(2);
+        expect(readsOf(network).every(within(network, ['_reach', '_trustedTypes']))).toBe(true);
+        expect(readsOf(host)).toEqual([]);
     });
 });

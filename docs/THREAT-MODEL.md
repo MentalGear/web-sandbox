@@ -60,7 +60,7 @@ cooperative mode's are ([S74](BACKLOG.md#s74)). `scriptUnsafe` is for testing an
 
 ## Trust boundaries
 
-<!-- describes: realms, channels sig:31870bb7 -->
+<!-- describes: realms, channels sig:3c9d0bb7 -->
 
 The realms and the channels between them are generated from the code in [ARCHITECTURE.md](../ARCHITECTURE.md#modes-and-realms)
 (which realm runs guest code, which library functions are stringified into it) and
@@ -301,7 +301,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `originCheck` | every frame is sandboxed without `allow-same-origin`, and every bootstrap stays inert unless its origin reads `'null'` (the environment check's `origin` row): the view and its worker have an opaque origin of their own | `src/lib/environment-check.ts` |
 | `baseCheck` | every bootstrap stays inert unless its document's base URL is `about:blank` (the environment check's `base` row): a relative URL resolves to nothing | `src/lib/environment-check.ts` |
 | `isolationRefusal` | the element refuses to build on a host page that is cross-origin isolated, before any frame exists | `src/host.ts` |
-| `viewPolicy` | sealed mode's view policy: `script-src` is the bootstrap's hash alone and no source is a network one, so no guest script runs in the view | `src/lib/csp/csp-generator.ts` |
+| `viewPolicy` | sealed mode's view policy, the served file's constant one: `script-src` is the file's guard's and the bootstrap's hashes alone and no source is a network one, so no guest script runs in the view | `src/lib/policy-check.ts` |
 | `viewViolationRelay` | the view relays a violation's directive, blocked URL and place to the element, never its policy text, and never to the worker | `src/lib/in-sandbox-view.ts` |
 | `urlKeepRule` | the one rule for a URL in the view (keepsUrl, BD7:ISO-1): a URL attribute, a CSS reference or a registered stylesheet's reference is kept only when it is a URL the view minted, the empty URL, a fragment of the view's document in an SVG reference property, or text that names no URL; everything else goes, whatever its scheme or spelling | `src/lib/css-references.ts` |
 | `rendererUrlDrop` | the renderer keeps a URL attribute only as the URL rule allows (a `blob:` URL the view minted; sealed mode lists no origin), before insertion | `src/lib/in-sandbox-view.ts` |
@@ -319,7 +319,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `forcedCrossorigin` | the renderer gives every `img`, `video`, `audio` and `link` `crossorigin="anonymous"` before it is connected: no load carries credentials | `src/lib/in-sandbox-view.ts` |
 | `forcedMediaControls` | the renderer gives every `video` `disablepictureinpicture` and every `video` and `audio` `disableremoteplayback`, whatever the guest wrote, before it is connected: the user agent offers no picture-in-picture and no remote playback for the guest's media (BD7:ISO-3) | `src/lib/in-sandbox-view.ts` |
 | `autoplaySwitch` | the `autoplay` attribute goes unless `allowAutoplay` | `src/lib/in-sandbox-view.ts` |
-| `noDelegation` | strict and sealed mode's frames carry no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has | `src/host.ts` |
+| `noDelegation` | sealed mode's frame of the served file carries no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has | `src/host.ts` |
 | `viewEventList` | the view forwards only the event types of VIEW_EVENT_TYPES, none of them a media event | `src/lib/in-sandbox-view.ts` |
 | `viewFocusRule` | `set({ focus })` moves focus only while the view's document has the user's focus: it never takes focus from the host page | `src/lib/in-sandbox-view.ts` |
 | `trustedTypesPolicy` | the view parses the guest's markup through the library's own Trusted Types policy, never a string to a sink | `src/lib/trusted-types.ts` |

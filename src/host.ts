@@ -5,20 +5,17 @@
  * (lib/network-modes.ts): a build without them has none.
  */
 import type { SafeCapability } from "./csp-directives";
-import { fileKinds, SEALED_FILE_KINDS, sealedViewPolicy } from "./lib/csp/csp-generator";
-import { buildRefused, trustedTypesStance, type TrustedTypesMode, type TrustedTypesStance } from "./lib/csp/host-trusted-types";
-import { NO_ORIGINS, type OriginKind, type OriginPolicy } from "./lib/csp/origin-kinds";
-import { FALLBACK_TYPE, fileError, FileStore, isJavaScriptType, kindMismatchWarning, stylesheetCycleWarning, unlexedStylesheetWarning, viewStylesheets, type FileEntry, type FileInfo, type FileSnapshotEntry } from "./lib/files";
+import { NO_ORIGINS, type OriginPolicy } from "./lib/csp/origin-kinds";
+import { fileError, FileStore, isJavaScriptType, kindMismatchWarning, stylesheetCycleWarning, unlexedStylesheetWarning, type FileEntry, type FileInfo, type FileSnapshotEntry } from "./lib/files";
 import { createGuestWrites, parseCommitArguments, WRITE_METHOD, type GuestWrite, type GuestWriteAnswer, type GuestWrites, type MintedWrites } from "./lib/guest-writes";
 import { inSandboxFiles } from "./lib/in-sandbox-files";
-import { LOAD_KINDS } from "./lib/load-kinds";
 import { ANNOUNCEMENT_TYPE, inSandboxScript } from "./lib/in-sandbox-script";
 import { crossingText, mintError, mintUncodedError } from "./lib/minted-errors";
 import { createBroker, type BudgetRefusal } from "./lib/rpc";
 import { createLinkTabLimiter, LINK_WINDOW_FEATURES, listedLink, openWhenActivated, type ActivationView } from "./lib/links";
 import { createSizeOf } from "./lib/structured-size";
 import { keepOnlyWorkerGlobals, removeSecureContextOnly, SEALED_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_NAVIGATOR_MEMBERS, workerGlobalsFor } from "./lib/worker-globals";
-import { dynamicImportAt, entryHoldsNoImport, importExpressionAt, pastTrivia } from "./lib/entry-imports";
+import { entryHoldsNoImport, importExpressionAt, pastTrivia } from "./lib/entry-imports";
 import type { BuildFindingName } from "./lib/build-findings";
 import { CODE_FROM_STRING_REFUSAL, FUNCTION_KINDS_SOURCE, REFUSED_GLOBALS, REFUSED_TIMERS, refuseCodeFromStrings } from "./lib/code-from-strings";
 import { startWatchdog, watchdogBudget } from "./lib/watchdog";
@@ -28,9 +25,9 @@ import { createLogLimiter, LOG_MAX_BYTES, LOG_OWN_LINES, toLogDetail, type Sandb
 import { startAutoResize } from "./lib/auto-resize";
 import { fetchRefusal, FETCH_METHOD } from "./lib/fetch-method";
 import { networkModes, type FetchHandler, type NetworkElement, type PreparedBuild, type SealedInit, type StrictInit, type ViewNetwork } from "./lib/network-modes";
-import { buildWrapperDocument, setWrapperFrameIsolation, toInlineScriptLiteral, WRAPPER_STYLE } from "./lib/frame-documents";
+import { setWrapperFrameIsolation, toInlineScriptLiteral } from "./lib/frame-documents";
 import { scriptHashSource } from "./lib/csp/script-hash";
-import { browserHasTrustedTypes, setLibrarySrcdoc, TRUSTED_TYPES_POLICY, TrustedTypesRefusal } from "./lib/trusted-types";
+import { TrustedTypesRefusal } from "./lib/trusted-types";
 import { admitGuestCall, DEFAULT_CALL_BUDGET, defaultConfig, hasStrictView, NO_HOST_PAGE, STRICT_VIEW_FLAGS, unknownModeReason, type AppOptionName, type CallBudget, type EmbedderOptionName, type StoredConfig } from "./lib/config-schema";
 import { readStart, type StartValues } from "./lib/app-start";
 import { hostPage, readDocumentUrl, registeredDocumentUrl, storeRegistration } from "./lib/document-url";
@@ -45,7 +42,7 @@ import { detachEnvironment, releaseEnvironment, type EnvironmentFields } from ".
 import { errorName, hostLine, reasonText } from "./lib/reasons";
 import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE } from "./lib/environment-check";
 import { INITIAL_LIFECYCLE, runNotices, step as runStep, type BuildContext, type Generation, type LcInput, type LcState, type LifecycleHost, type Notice } from "./lib/lifecycle";
-import { assertEntryScoped, buildViewDocument, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, isViewFileType, VIEW_FILE_TYPES, viewBootstrapHash, viewBootstrapText, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
+import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
 
 /**
  * The options of one of the modes the build has ({@link SandboxConfigByMode}), the app's and the embedder's together: a
@@ -596,11 +593,6 @@ const workerGlobalsStatement = (global: string, scriptUnsafe: boolean, sealed: b
 const refuseCodeFromStringsStatement = (global: string) =>
     `(${refuseCodeFromStrings.toString()})(${global}, ${FUNCTION_KINDS_SOURCE}, ${toInlineScriptLiteral(REFUSED_GLOBALS)}, ${toInlineScriptLiteral(REFUSED_TIMERS)}, ${toInlineScriptLiteral(CODE_FROM_STRING_REFUSAL)});`;
 
-// The text of a strict entry as the worker runs it, from its registered bytes (base64): what the build scans
-// (dynamicImportAt) is what the worker's source holds. Sealed mode's is the view's to decode (view-passes.ts, workerSource),
-// and its worker's prelude scans it (entry-imports.ts, entryHoldsNoImport).
-const entryText = (base64: string) => new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
-
 // The guest frame's window: the wrapper's frames[0], or null. Read by length first: the wrapper is cross-origin to
 // the host, and reading an index a cross-origin window does not have throws a SecurityError.
 function guestWindowOf(iframe: HTMLIFrameElement | null): Window | null {
@@ -680,9 +672,10 @@ export interface BootstrapFeatures {
 }
 
 // The warning for a registered stylesheet the view of strict or sealed mode gets without the URLs it may not keep, or not
-// at all (files.ts, viewStylesheets; keepsUrl): once per element and text, as the build's other warnings about the files
-// (_warnOnce). Sealed mode has no origin to show such a file from, so it names none.
-function viewStylesheetWarning(mode: 'strict' | 'sealed', path: string, firstUrl: string, count: number, unreadable: string | null): string {
+// at all (strict mode: the host page's reading, network-host.ts, _viewInit; sealed mode: the view's notes,
+// viewFileNoteWarning): once per element and text, as the build's other warnings about the files (_warnOnce). Sealed mode
+// has no origin to show such a file from, so it names none.
+export function viewStylesheetWarning(mode: 'strict' | 'sealed', path: string, firstUrl: string, count: number, unreadable: string | null): string {
     const file = `[Sandbox] ${mode} mode: the registered stylesheet ${JSON.stringify(path.slice(0, 256))}`;
     if (unreadable !== null) return `${file} gets no URL in the view: ${unreadable}, so the view could not read the URLs it names.`;
     const first = JSON.stringify(firstUrl.slice(0, 256));
@@ -692,7 +685,7 @@ function viewStylesheetWarning(mode: 'strict' | 'sealed', path: string, firstUrl
 }
 
 // The warning for one note of sealed mode's view about the app's stylesheets (view-passes.ts, ViewFileNote), in the texts
-// strict mode's host page says from its own reading (files.ts, viewStylesheetWarning), or null for a note of no known
+// strict mode's host page says from its own reading (viewStylesheetWarning), or null for a note of no known
 // shape. Its strings are the app's paths and the first URL the view cut, which the view cut to their lengths; each is cut
 // again here.
 function viewFileNoteWarning(note: unknown): string | null {
@@ -792,7 +785,7 @@ export class WebSandbox extends ElementBase {
     private _queue: ({ code: string } | { frame: unknown })[] = [];
     private _warned = new Set<string>(); // the warnings said, each once per element and text (_warnOnce)
     private _warnedForeignDocument = false; // inserted into a document of another realm (BR:CB7), once per instance
-    private _warnedWrapperStyle = false;    // the host page's style-src refused the wrapper's style (R1:R3-1), once per instance
+    private _warnedWrapperStyle = false;    // strict mode: the host page's style-src refused the wrapper's style (R1:R3-1), once per instance
     private _heightBeforeAuto: string | null = null; // the embedder's inline height before auto-sizing first wrote one (R1:R3-8)
     private _hasMethods = false; // the app's grants hold host methods, for the no-allow-scripts warning (R1:R3-4)
 
@@ -1599,15 +1592,6 @@ export class WebSandbox extends ElementBase {
         window.open(url, '_blank', LINK_WINDOW_FEATURES);
     }
 
-    // The warning that the host page's style-src refused the wrapper's style (frame-documents.ts, WRAPPER_STYLE), which
-    // nothing on this side can see (R1:R3-1), with the view's height and the frame's: asked only once the view found the
-    // refusal (`_checkView`), and said where it shows, a view 150 px high in a taller frame. Once per element.
-    private _checkViewSize(height: unknown) {
-        const frame = this._iframe?.clientHeight ?? 0;
-        if (this._warnedWrapperStyle || typeof height !== 'number' || height > 150 || frame <= height + 1) return;
-        this._warnedWrapperStyle = true;
-        console.warn(`[Sandbox] the sandbox's view is ${height} px high in a frame of ${frame} px: the host page's style-src refuses the wrapper's style. Allow 'unsafe-inline' or ${scriptHashSource(WRAPPER_STYLE)} in style-src (see docs/API.md#host-page-policy).`);
-    }
 
     // allowAnimations: false, and the host page's style-src refused the view's still stylesheet (in-sandbox-view.ts,
     // VIEW_STILL_STYLE), which a srcdoc document inherits: the view checked, and drops the guest's stylesheets instead, so
@@ -1888,12 +1872,10 @@ export class WebSandbox extends ElementBase {
             const file = this._files.list().find(candidate => candidate.path === entry);
             if (!file || !isJavaScriptType(file.type)) return reasonText('entryNotRegistered'); // names the problem, not the entry (BD5:DOC-2)
             // Sealed mode's worker scans its entry in its prelude, before the entry runs (entry-imports.ts,
-            // entryHoldsNoImport; design 03, "A thinner host"): the host page reads no text of the guest's for it.
+            // entryHoldsNoImport; design 03, "A thinner host"): the host page reads no text of the guest's for it. Strict
+            // mode's host page scans it, in the network modes' code (network-host.ts, _entryImportRefusal).
             if (this._viewIsServed()) return null;
-            // An import() would be checked against the host page's policy list, which the worker inherits, and reported to
-            // its endpoint with the URL the guest chose; the view's script-src admits nothing it could load (entry-imports.ts;
-            // BD6:ISO-2, class A).
-            if (dynamicImportAt(entryText(this._files.base64(entry) ?? '')) >= 0) return reasonText('entryImport');
+            return networkElement(this)?._entryImportRefusal(this._files.base64(entry) ?? '') ?? null;
         }
         return null;
     }
@@ -1905,32 +1887,8 @@ export class WebSandbox extends ElementBase {
         return networkElement(this)?._documentSandboxFlags() ?? '';
     }
 
-    // Sealed mode's view policy as a srcdoc view would carry it (sealedViewPolicy, docs/research/24_sealed_mode): the
-    // strict view's template with no origins input, so no network source; blob: only for the kinds of load the view's
-    // files need, as in strict mode. No build reaches it: sealed mode's view is the served file, whose policy is the
-    // file's constant one (design 03); it is deleted with sealed mode's srcdoc path (design 05, step 4).
-    private _sealedPolicy(files: FileSnapshotEntry[]): string {
-        const kinds = this._viewFileKinds(files);
-        return sealedViewPolicy({ fileKinds: new Set(SEALED_FILE_KINDS.filter(kind => kinds.has(kind))), bootstrapHash: viewBootstrapHash() });
-    }
 
-    // The kinds of load the files of a view of strict or sealed mode need blob: for (the one load-kind table).
-    private _viewFileKinds(files: FileSnapshotEntry[]): Set<OriginKind> {
-        // A type the view mints no URL for (isViewFileType, BR:ST1) is only fetched, by the worker.
-        const kinds = fileKinds(files.map(entry => (isViewFileType(entry[1]) ? entry[1] : FALLBACK_TYPE)));
-        // With guest writes the view may mint URLs for raster images during the environment (R1:R4-4): image loads only.
-        if (this._config.guestWrites === true) kinds.add(LOAD_KINDS.image.key);
-        return kinds;
-    }
 
-    // The host page's Trusted Types directives, where the browser has no Trusted Types to apply them (a browser that has them
-    // decides, in the sinks and in the guest: null), and only from the embedder's `hostContentSecurityPolicy`: nothing is
-    // applied without the option (host-trusted-types.ts).
-    private _trustedTypes(): TrustedTypesStance | null {
-        if (browserHasTrustedTypes()) return null;
-        const option = this._config.hostContentSecurityPolicy;
-        return typeof option === 'string' ? trustedTypesStance(option, TRUSTED_TYPES_POLICY) : null;
-    }
 
     // Every warning a config or a build brings back (the config schema's, the build's about the guest's markup and files,
     // the view's notes) is said here, each text once per element.
@@ -1967,12 +1925,6 @@ export class WebSandbox extends ElementBase {
         return network._prepareNetworkBuild(built, files);
     }
 
-    // Where the browser has no Trusted Types: the page's list that does not name the library's policy ends the build, as
-    // it does where it has them.
-    private _refuseByTrustedTypes() {
-        const trustedTypes = this._trustedTypes();
-        if (trustedTypes && buildRefused(trustedTypes, this._config.mode as TrustedTypesMode)) throw mintUncodedError(TrustedTypesRefusal, "the host page's trusted-types directive does not name the policy");
-    }
 
     /**
      * Sealed mode (docs/research/24_sealed_mode): the strict view with no network, by construction. Its view is the served
@@ -2017,57 +1969,7 @@ export class WebSandbox extends ElementBase {
         };
     }
 
-    /**
-     * The view of strict and sealed mode (ADR-005). The view document is the policy and the hashed bootstrap, nothing of
-     * the guest's; the worker's source (comms, files, the strict prelude, then the entry) and the initial markup travel in
-     * INIT_VIEW once the wrapper has loaded. The view mints its own blob: URLs for the registered files it may
-     * show, so no JavaScript file is ever given to it. `network` is what strict mode takes of the network options, and
-     * null in sealed mode; the build it returns has no network of its own (the caller adds strict mode's).
-     */
-    private _prepareViewFrame(built: FileStore, files: FileSnapshotEntry[], policy: string, network: ViewNetwork | null): PreparedBuild {
-        const strictInit = this._viewInit(files, network);
-        const sandboxFlags = this._getSandboxFlags();
-        const view = buildViewDocument(policy, viewBootstrapText());
 
-        const iframe = document.createElement("iframe");
-        iframe.setAttribute("sandbox", sandboxFlags);
-        setWrapperFrameIsolation(iframe);
-        iframe.style.cssText = "width:100%;height:100%;border:none";
-        setLibrarySrcdoc(iframe, buildWrapperDocument(view, sandboxFlags, []));
-        return { iframe, built, strictInit, network: null };
-    }
-
-    // What the view of strict and sealed mode is given at its announcement (INIT_VIEW): the worker's source, the entry's
-    // marker, the files it may show, the initial markup and the embedder's switches and links, and in strict mode the
-    // origins its renderer admits. The same for the served file and the srcdoc view.
-    private _viewInit(files: FileSnapshotEntry[], network: ViewNetwork | null): StrictInit {
-        const mode = network ? 'strict' : 'sealed';
-        let entrySource = '';
-        const entry = this._config.entry;
-        if (typeof entry === 'string' && entry !== '') {
-            const file = files.find(candidate => candidate[0] === entry);
-            if (!file || !isJavaScriptType(file[1])) throw mintUncodedError(Error, 'the entry was not refused before the build'); // _buildRefusal decides
-            entrySource = entryText(file[2]);
-        }
-
-        const html = this._config.html || '<div id="root"></div>';
-        const marker = entryDoneName(); // drawn per build: an entry cannot declare a binding of its name (BR:ST4)
-        // never a type that opens as a document (BR:ST1); stylesheets with only the URLs the view keeps (files.ts viewStylesheets)
-        const viewFiles = viewStylesheets(files.filter(candidate => isViewFileType(candidate[1])));
-        for (const drop of viewFiles.dropped) this._warnOnce(viewStylesheetWarning(mode, drop.path, drop.urls[0] ?? '', drop.urls.length, drop.unreadable));
-        const strictInit: StrictInit = {
-            workerSource: this._getStrictWorkerSource(files, entrySource, marker, network),
-            entryDone: marker,
-            viewFiles: viewFiles.entries,
-            html,
-            autoResize: this._autoResizeEnabled(),
-            allowAnimations: this._config.allowAnimations === true,
-            allowAutoplay: this._config.allowAutoplay === true,
-            links: [...this._config.links],
-        };
-        if (network) strictInit.origins = { images: [...network.origins.images], media: [...network.origins.media] };
-        return strictInit;
-    }
 
     // The executor's `attach` effect: the prepared build becomes the element's, every per-build resource made here (the
     // frame and its load handler, the strict view's init, the announcement listener, the fetch bridge, the guest-write
@@ -2095,19 +1997,6 @@ export class WebSandbox extends ElementBase {
         this._exposeFetch(bridge);
     }
 
-    // The worker's source in strict mode: the prelude's statements (_preludeStatements) in a function of the global, with
-    // the files as a literal, then the guest's entry in a function scope of its own, then the line that marks the entry as
-    // having run to its end (it raises the marker error that tells the view so: in-sandbox-view.ts). The entry's own scope
-    // (AR:C2): its top-level declarations are local to it, so none can replace a global before the prelude has captured or
-    // deleted it; an entry that wants a global assigns it (globalThis.x = …). `this` inside is the global object, as at a
-    // script's top level. The scope check (assertEntryScoped) refuses to start a worker whose entry escaped that scope. The
-    // prelude's function is strict-mode code (STRICT_DIRECTIVE, BD5:CHL-3) and the entry's is not: it keeps the semantics
-    // of the script it was written as. `network`: what strict mode takes of the network options (the request gate's list,
-    // the bridge's timeout).
-    private _getStrictWorkerSource(files: FileSnapshotEntry[], entrySource: string, marker = entryDoneName(), network: ViewNetwork | null = null): string {
-        const prelude = `(function (g) {${this._preludeStatements(network, marker, toInlineScriptLiteral(files))}})(this);`;
-        return `${prelude}\n(function () {\n${entrySource}\n}).call(this);\n${marker}();\n`;
-    }
 
     // Sealed mode's prelude (design 03, "A thinner host"): the same statements in a function of the global, the files and
     // the entry's path, which holds nothing of the guest's; the view calls it with the app's files and joins the entry and
@@ -2242,7 +2131,7 @@ export class WebSandbox extends ElementBase {
     // the view is in the wrapper the element wrote: the served file sizes its view by a sheet its own policy admits
     // (sealed-document.ts, SEALED_DOCUMENT_STYLE).
     private _checkView(height: unknown, stillStyleRefused: boolean, wrapperStyleRefused: boolean) {
-        if (wrapperStyleRefused && !this._viewIsServed()) this._checkViewSize(height);
+        if (wrapperStyleRefused && !this._viewIsServed()) networkElement(this)?._checkViewSize(height);
         if (stillStyleRefused) this._warnStillStyleRefused();
     }
 

@@ -14,6 +14,8 @@ import { validateRequest, type FetchPolicy } from '@src/lib/fetch-bridge';
 import { hostLine } from '@src/lib/reasons';
 import { elementEvent } from '@src/lib/element-events';
 import { scriptInMarkup } from '@src/lib/markup-scripts';
+import { setLibrarySrcdoc } from '@src/lib/html-sinks';
+import { WRAPPER_PREFIX } from '@src/lib/srcdoc-documents';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import type { Origin } from '@src/lib/origin';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
@@ -170,6 +172,7 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
     }],
     announcement: [{ name: "a refusal's line, with a long reason", n: 64 * 1024, make: n => { const reason = chars(n, 'r'); return () => hostLine('refusedByHostPage', reason); } }],
+    librarySrcdoc: [{ name: "a long document written to a frame's srcdoc", n: 64 * 1024, make: n => { const iframe = document.createElement('iframe'); const text = `${WRAPPER_PREFIX}${chars(n)}`; return () => setLibrarySrcdoc(iframe, text); } }],
     carried: [{ name: "an event's detail, frozen", n: 4000, make: n => { const detail = { paths: Array.from({ length: n }, (_, i) => `p${i}`) }; return () => elementEvent('fileschanged', detail); } }],
 };
 

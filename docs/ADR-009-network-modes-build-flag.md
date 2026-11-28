@@ -40,10 +40,11 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
    of the modules it kept code of against the build's list, and writes no bundle that holds another's.
 3. **The seam.** The element (`src/host.ts`) is one class. What the network modes add to it are methods
    (`NetworkMethods`, `src/lib/network-host.ts`: the builds of cooperative and worker mode's document and of strict
-   mode's view with its network, the fetch bridge's start, the announcement, `execute()`'s frame and deadline), which
+   mode's view in its `srcdoc` wrapper with its network, the scan of strict mode's entry, the host page's Trusted Types
+   rule, the fetch bridge's start, the announcement, `execute()`'s frame and deadline), which
    the network build installs on the element's prototype, and four values in one slot (`src/lib/network-modes.ts`: the
    two config rules, the reader of the host page, the detail of an `origins` refusal, and the fetch bridge frame's part
-   of the hashed bootstrap). The class calls seven of those methods by name, each only where the build has it: through
+   of the hashed bootstrap). The class calls nine of those methods by name, each only where the build has it: through
    one accessor that is null while the slot is empty, and for the lifecycle's one effect through the class's prototype,
    as every effect is reached (BR:CB7). The default build never fills the slot and installs nothing, so each such call
    is skipped and the element has none of the methods. The moved methods kept their text.

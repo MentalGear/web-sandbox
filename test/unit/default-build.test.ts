@@ -91,9 +91,10 @@ describe('the module graph: the default build is made of sealed modules alone', 
             expect(direct, `${file} imports a module of the network modes`).toEqual([]);
         }
         // What the default build's declarations still hold of the network modes: the modules a registry names (the limits
-        // table reads the fetch bridge's bounds), reached for a type through that registry and no other way.
+        // table reads the fetch bridge's bounds) and the origin parser the bridge's types name, reached for a type through
+        // that registry and no other way.
         const typed = [...reachable(BUILD_ENTRIES.default, true)].filter(file => classOf(file) === 'network').sort();
-        expect(typed).toEqual(['src/lib/fetch-bridge.ts', 'src/lib/in-bridge-frame.ts']);
+        expect(typed).toEqual(['src/lib/fetch-bridge.ts', 'src/lib/in-bridge-frame.ts', 'src/lib/origin.ts']);
         const registries = ofClass('data').filter(file => edgesOf(file).some(edge => typed.includes(edge.to)));
         expect(registries).toEqual(['src/lib/limits.ts']);
     });
@@ -183,7 +184,7 @@ describe('the bundle: `bun scripts/build-lib.ts` writes the default build from s
         // nor the methods the network build installs on the element, nor the functions stringified for its realms alone
         // (the class calls the seam's by name; none is declared, and no other is named at all, or, for a public member,
         // whose name is also a word of the library's texts (`execute()` in the bootstrap's lines), called)
-        const declaresMethod = (text: string, name: string) => new RegExp(`\\n\\s+${name}\\([^)]*\\) \\{`).test(text);
+        const declaresMethod = (text: string, name: string) => new RegExp(`\\n\\s+${name}\\(.*\\) \\{\\n`).test(text);
         const named = (name: string) => (name.startsWith('_') ? new RegExp(`\\b${name}\\(`) : new RegExp(`\\.${name}\\(`));
         for (const name of networkMethodNames()) {
             expect(declaresMethod(defaultBundle, name), name).toBe(false);

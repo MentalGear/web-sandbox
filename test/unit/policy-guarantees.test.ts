@@ -4,7 +4,7 @@ import { parseLikeABrowser, prng, randomInjection } from './policy-helpers';
 import { viewBootstrapHash } from '@src/lib/in-sandbox-view';
 import { ORIGIN_PATTERN } from '@src/lib/origin';
 import { ORIGIN_KINDS } from '@src/lib/csp/origins';
-import { buildGuestDocument } from '@src/lib/frame-documents';
+import { buildGuestDocument } from '@src/lib/srcdoc-documents';
 import { deepMerge } from '@src/lib/utils';
 import { startWith, type AppSetup } from './start-app';
 

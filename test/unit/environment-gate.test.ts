@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkSandboxEnvironment, ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE, type EnvironmentCheckId } from '@src/lib/environment-check';
 import { TERMINATION_REASONS } from '@src/lib/reasons';
-import { BRIDGE_POLICY_START } from '@src/lib/frame-documents';
+import { BRIDGE_POLICY_START } from '@src/lib/srcdoc-documents';
 import { prepareBridgeFrame } from '@src/lib/bridge-frame';
 import { BRIDGE_ROLE, environmentGate, STRICT_DIRECTIVE, viewBootstrapSource, viewBootstrapText, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';

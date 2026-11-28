@@ -1,12 +1,19 @@
 /**
- * The kinds of load a policy has a directive for, and the empty policy: what every build's policy templates
- * (csp-generator.ts) are written over. The `origins` option that fills a policy with origins, and its parser, are the
+ * The kinds of load a policy has a directive for, the directive of each, and the empty policy: what the network modes'
+ * policy templates (csp-generator.ts) are written over, and what the view's renderer names a kind of load by. The `origins` option that fills a policy with origins, and its parser, are the
  * network modes' (origins.ts), which sealed mode never reaches (ADR-008).
  *
  * Host-side only, never stringified into a guest.
  */
-import type { Origin } from '../origin';
 import { defineData } from '../utils';
+
+declare const ORIGIN_BRAND: unique symbol;
+
+/**
+ * An exact origin (scheme://host[:port]), canonical, produced only by parseOrigin() (origin.ts, the network modes'):
+ * declared here, where the policy's kinds are, so that a build without the network modes names the type and not the parser.
+ */
+export type Origin = string & { readonly [ORIGIN_BRAND]: true };
 
 /** Every kind, in the order the policy emits their directives. */
 export const ORIGIN_KINDS = ['scripts', 'styles', 'images', 'fonts', 'media', 'connect'] as const;
@@ -22,6 +29,16 @@ function emptyPolicy(): OriginPolicy {
     for (const kind of ORIGIN_KINDS) defineData(policy, kind, Object.freeze([]));
     return Object.freeze(policy) as OriginPolicy;
 }
+
+/** The directive each kind of `origins` adds its origins to. */
+export const KIND_DIRECTIVES = {
+    scripts: 'script-src',
+    styles: 'style-src',
+    images: 'img-src',
+    fonts: 'font-src',
+    media: 'media-src',
+    connect: 'connect-src',
+} as const satisfies Record<OriginKind, string>;
 
 /** The empty policy: no origin for any kind. */
 export const NO_ORIGINS: OriginPolicy = emptyPolicy();

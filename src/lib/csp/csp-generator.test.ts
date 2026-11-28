@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { bridgeFramePolicy, cooperativePolicy, fileKinds, KIND_DIRECTIVES, strictViewPolicy, type PolicyInput } from './csp-generator';
+import { bridgeFramePolicy, cooperativePolicy, fileKinds, strictViewPolicy, type PolicyInput } from './csp-generator';
+import { KIND_DIRECTIVES } from './origin-kinds';
 import { NO_ORIGINS, ORIGIN_KINDS, parseOrigins, type OriginKind, type OriginPolicy } from './origins';
 import { ORIGIN_PATTERN, type Origin } from '../origin';
 import { parseLikeABrowser, prng, randomInjection } from '../../../test/unit/policy-helpers';

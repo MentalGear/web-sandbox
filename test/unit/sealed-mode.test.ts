@@ -4,18 +4,21 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { SandboxConfig, SealedSandboxConfig } from '@src/host';
 import type { NetworkSandboxOptions, StrictSandboxConfig } from '@src/lib/network-types';
 import { CONFIG_INVARIANTS, CONFIG_OPTIONS, CONFIG_SCHEMA, ConfigRefusal, NETWORK_OPTIONS, normaliseConfig, SANDBOX_MODES, type NormaliseContext, type OptionRule } from '@src/lib/config-schema';
-import { fileKinds, SEALED_FILE_KINDS, sealedViewPolicy, type SealedFileKind, type SealedPolicyInput } from '@src/lib/csp/csp-generator';
+import { fileKinds } from '@src/lib/csp/csp-generator';
+import { scriptHashSource } from '@src/lib/csp/script-hash';
 import { NO_ORIGINS } from '@src/lib/csp/origins';
-import { viewBootstrapHash } from '@src/lib/in-sandbox-view';
+import { VIEW_STILL_STYLE } from '@src/lib/in-sandbox-view';
+import { HASHED_TEXTS, POLICY_DIRECTIVES, policyText, type PolicySource } from '@src/lib/policy-check';
 import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
 import { startWith } from './start-app';
 import { frameAndViewFlags, isServed, viewPolicyOf, workerSourceOf } from './served-view';
-import { sealedDocumentPolicy } from '@src/lib/sealed-document';
+import { SEALED_DOCUMENT_GUARD, SEALED_DOCUMENT_STYLE, sealedDocumentPolicy, sealedViewBootstrap } from '@src/lib/sealed-document';
 import { UNSAFE_CAPABILITIES } from '@src/csp-directives';
 
 /**
  * Sealed mode (docs/research/24_sealed_mode, ADR-008): strict mode with no network, and the default. "No network" is a
- * construction, held here at three places: the type (T1), the schema (T2) and the view's policy template (T3). A sealed
+ * construction, held here at three places: the type (T1), the schema (T2) and the policy the view runs under, the served
+ * file's constant one (T3; design 03). A sealed
  * config, with the mode written or left out, that names `origins` or `fetchBridge` is refused with its reason, never
  * read as strict, never stripped.
  */
@@ -193,48 +196,41 @@ describe('T2: the schema: no network option reaches sealed mode', () => {
     });
 });
 
-describe('T3: sealedViewPolicy can carry no network source', () => {
-    const HASH = viewBootstrapHash();
-    const subsets = (kinds: readonly SealedFileKind[]): SealedFileKind[][] => kinds.reduce<SealedFileKind[][]>((all, kind) => [...all, ...all.map(set => [...set, kind])], [[]]);
+describe("T3: the served file's policy, the one a sealed view runs under, can carry no network source", () => {
     const directives = (policy: string) => new Map(policy.split('; ').map(part => { const [name, ...sources] = part.split(' '); return [name!, sources]; }));
     const FETCH = ['img-src', 'font-src', 'media-src', 'connect-src'];
-    const KIND_DIRECTIVE: Record<SealedFileKind, string> = { styles: 'style-src', images: 'img-src', fonts: 'font-src', media: 'media-src' };
+    const HASHES = {
+        guard: scriptHashSource(SEALED_DOCUMENT_GUARD),
+        view: scriptHashSource(sealedViewBootstrap()),
+        still: scriptHashSource(VIEW_STILL_STYLE),
+        sizing: scriptHashSource(SEALED_DOCUMENT_STYLE),
+    };
 
-    it('the input type has no origins: no key of it can hold an origin', () => {
-        type Keys = keyof SealedPolicyInput;
-        const noOrigins: 'origins' extends Keys ? false : true = true;
-        expect(noOrigins).toBe(true);
-        // @ts-expect-error the template takes no origins
-        expect(() => sealedViewPolicy({ fileKinds: new Set(), bootstrapHash: HASH, origins: NO_ORIGINS })).not.toThrow();
-    });
-
-    it('with no files: the documented policy, every fetch directive \'none\'', () => {
-        expect(sealedViewPolicy({ fileKinds: new Set(), bootstrapHash: HASH })).toBe(
-            `default-src 'none'; script-src ${HASH}; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; media-src 'none'; connect-src 'none'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'`,
-        );
-    });
-
-    it('over every subset of file kinds: fetch directives are \'none\' or blob:, connect-src is \'none\', script-src is the bootstrap\'s hash alone, no source is a network one', () => {
-        const all = subsets(SEALED_FILE_KINDS);
-        expect(all).toHaveLength(16);
-        for (const kinds of all) {
-            // a cast input that also holds connect and scripts (what strict's file kinds can hold), and scriptUnsafe, changes nothing
-            const widened = { fileKinds: new Set<string>([...kinds, 'connect', 'scripts']) as unknown as ReadonlySet<SealedFileKind>, bootstrapHash: HASH, scriptUnsafe: true } as SealedPolicyInput;
-            const policy = sealedViewPolicy({ fileKinds: new Set(kinds), bootstrapHash: HASH });
-            expect(sealedViewPolicy(widened), kinds.join()).toBe(policy);
-            const parsed = directives(policy);
-            expect(parsed.get('connect-src'), kinds.join()).toEqual(["'none'"]);
-            for (const name of FETCH) expect(["'none'", 'blob:'], `${name} ${kinds.join()}`).toEqual(expect.arrayContaining(parsed.get(name)!));
-            for (const kind of SEALED_FILE_KINDS) expect(parsed.get(KIND_DIRECTIVE[kind])!.includes('blob:'), `${kind} ${kinds.join()}`).toBe(kinds.includes(kind));
-            expect(parsed.get('script-src')).toEqual([HASH]);
-            for (const [name, sources] of parsed) {
-                for (const source of sources) {
-                    const library = source === "'none'" || source === "'unsafe-inline'" || source === HASH || source === 'blob:';
-                    expect(library, `${name} ${source}`).toBe(true);
-                }
+    it("its table has no input a network source could come from: a source is `blob:` or the hash of one of the file's own texts", () => {
+        type Network = Extract<PolicySource, string> extends 'blob:' ? true : false;
+        const onlyBlob: Network = true;
+        expect(onlyBlob).toBe(true);
+        for (const [name, row] of Object.entries(POLICY_DIRECTIVES)) {
+            for (const source of row.sources as readonly PolicySource[]) {
+                const library = source === 'blob:' || (typeof source === 'object' && (HASHED_TEXTS as readonly string[]).includes(source.hash));
+                expect(library, `${name} ${JSON.stringify(source)}`).toBe(true);
             }
-            expect(policy).not.toMatch(/https?:|wss?:|data:|\*|'self'|unsafe-eval/);
         }
+        // the text takes the hashes of the library's texts and nothing else
+        expect(policyText(HASHES)).toBe(sealedDocumentPolicy());
+    });
+
+    it("the text: every fetch directive 'none' or blob:, connect-src 'none', script-src the guard's and the bootstrap's hashes alone, no source a network one", () => {
+        const parsed = directives(sealedDocumentPolicy());
+        expect(parsed.get('connect-src')).toEqual(["'none'"]);
+        for (const name of FETCH) expect(["'none'", 'blob:'], name).toEqual(expect.arrayContaining(parsed.get(name)!));
+        expect(parsed.get('script-src')).toEqual([HASHES.guard, HASHES.view]);
+        expect(parsed.get('script-src-attr')).toEqual(["'none'"]);
+        const own = new Set<string>(Object.values(HASHES));
+        for (const [name, sources] of parsed) {
+            for (const source of sources) expect(source === "'none'" || source === 'blob:' || own.has(source), `${name} ${source}`).toBe(true);
+        }
+        expect(sealedDocumentPolicy()).not.toMatch(/https?:|wss?:|data:|\*|'self'|unsafe-eval|unsafe-inline/);
     });
 
     it("the element builds no policy for it: a sealed view is the served file, under the file's constant policy whatever its files (blob: for the four kinds, connect-src 'none'), and its worker admits no request", async () => {

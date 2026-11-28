@@ -6,7 +6,7 @@ import { hostReach } from '@src/lib/csp/host-connect';
 import { parseOrigins } from '@src/lib/csp/origins';
 import { createFetchBridge, toFetchPolicy } from '@src/lib/fetch-bridge';
 import { createBridgeFrame, prepareBridgeFrame } from '@src/lib/bridge-frame';
-import { connectSources, cooperativePolicy, sealedViewPolicy, strictViewPolicy, type SealedFileKind } from '@src/lib/csp/csp-generator';
+import { connectSources, cooperativePolicy, strictViewPolicy } from '@src/lib/csp/csp-generator';
 import { CONFIG_SCHEMA, NETWORK_OPTIONS, normaliseConfig, readIn, type NormaliseContext } from '@src/lib/config-schema';
 import { bootstrapListeners, budgetsTable, CHANNEL_BUDGETS, EGRESS, UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from '@src/lib/egress';
 import { INHERITED_CONTEXT, inheritedContextRows } from '@src/lib/inherited-context';
@@ -326,7 +326,7 @@ const FORBIDDEN = [
     'src/lib/host-site.ts#hostPageOrigin', 'src/lib/host-site.ts#hostSiteOrigins', 'src/lib/network-config.ts#readHostPage',
     'src/lib/csp/host-connect.ts#hostReach', 'src/lib/csp/origins.ts#parseOrigins', 'src/lib/network-config.ts#limitHostReach',
     'src/lib/fetch-bridge.ts#toFetchPolicy', 'src/lib/fetch-bridge.ts#createFetchBridge',
-    'src/lib/bridge-frame.ts#prepareBridgeFrame', 'src/lib/bridge-frame.ts#createBridgeFrame', 'src/lib/frame-documents.ts#buildBridgeDocument',
+    'src/lib/bridge-frame.ts#prepareBridgeFrame', 'src/lib/bridge-frame.ts#createBridgeFrame', 'src/lib/srcdoc-documents.ts#buildBridgeDocument',
     'src/lib/csp/csp-generator.ts#connectSources', 'src/lib/csp/csp-generator.ts#strictViewPolicy', 'src/lib/csp/csp-generator.ts#cooperativePolicy', 'src/lib/csp/csp-generator.ts#bridgeFramePolicy',
     'src/lib/network-host.ts#this._reach', 'src/lib/network-host.ts#this._startFetchBridge', 'src/lib/network-host.ts#this._prepareNetwork', 'src/lib/network-host.ts#this._gateConnect', 'src/lib/network-host.ts#this._guestPolicy', 'src/lib/network-host.ts#this._policyInput',
 ];
@@ -376,9 +376,12 @@ describe('T5: the call graph of the sealed build path reaches no network code', 
         expect(forbiddenIn(paths)).toEqual([]);
         for (const node of ['src/host.ts#this._sealedViewInit', 'src/host.ts#this._workerPrelude', 'src/host.ts#this._preludeStatements']) expect(paths.has(node), node).toBe(true);
         // its view runs under the served file's constant policy: no policy is generated for it, and no srcdoc view built;
-        // and the view joins the worker's source and makes its files (design 03, "A thinner host"): strict mode's init and
-        // its joining of the source are not reached
-        for (const node of ['src/host.ts#this._prepareViewFrame', 'src/host.ts#this._sealedPolicy', 'src/lib/csp/csp-generator.ts#sealedViewPolicy', 'src/host.ts#this._viewInit', 'src/host.ts#this._getStrictWorkerSource']) expect(paths.has(node), node).toBe(false);
+        // and the view joins the worker's source and makes its files (design 03, "A thinner host"): strict mode's view,
+        // its init and its joining of the source, which are the network modes' (network-host.ts), are not reached
+        for (const node of ['src/lib/network-host.ts#this._prepareViewFrame', 'src/lib/network-host.ts#this._viewInit', 'src/lib/network-host.ts#this._getStrictWorkerSource']) {
+            expect(graphOf('src/lib/network-host.ts').units.has(node.split('#')[1]!), node).toBe(true);
+            expect(paths.has(node), node).toBe(false);
+        }
         expect(member('_prepareSealedFrame')).toMatch(/return \{ iframe, built, strictInit: this\._sealedViewInit\(files\), network: null \};\s*$/);
         expect(member('_prepareViewFrame')).toMatch(/return \{ iframe, built, strictInit, network: null \};\s*$/);
     });
