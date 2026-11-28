@@ -1,7 +1,8 @@
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-    ADMITTED_LOADS, admittedLoads, CANARY_DOMAIN, CANARY_SCHEMES, canaryUrl, POLICY_ATTRIBUTE, POLICY_CANARIES, POLICY_DIRECTIVES, POLICY_FINDINGS,
-    policyCheckOptions, REFUSED_LOADS, refusedLoads, type PolicyCanaryRow,
+    ADMITTED_LOADS, admittedLoads, CANARY_DOMAIN, CANARY_SCHEMES, canaryUrl, POLICY_ATTRIBUTE, POLICY_CANARIES, POLICY_CANARY_VALUES, POLICY_DIRECTIVES,
+    POLICY_FINDINGS, policyCheckOptions, REFUSED_LOADS, refusedLoads, type PolicyCanaryRow,
 } from '@src/lib/policy-check';
 import { sealedDocument, sealedDocumentPolicy } from '@src/lib/sealed-document';
 import { inSandboxView, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
@@ -118,6 +119,82 @@ describe('the refused canaries: fixed URLs on a reserved name, one host per load
             expect(canary.urls.map(entry => entry.host), canary.load).toEqual(canary.load === 'dataWorker' ? [] : CANARY_SCHEMES.map(scheme => `${canary.load}-${scheme}.${CANARY_DOMAIN}`));
         }
         expect(options.values.dataWorker.startsWith('data:')).toBe(true);
+    });
+});
+
+/** The CRC-32 of `bytes` (ISO 3309, as PNG's chunks carry it). */
+function crc32(bytes: Uint8Array): number {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+interface PngChunk { readonly type: string; readonly data: Uint8Array; readonly crcHolds: boolean }
+
+/** The chunks of a PNG file, each with whether its CRC is right; fails where the bytes are not one. */
+function pngChunks(bytes: Uint8Array): PngChunk[] {
+    expect([...bytes.subarray(0, 8)], 'the PNG signature').toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const chunks: PngChunk[] = [];
+    let at = 8;
+    while (at + 12 <= bytes.length) {
+        const length = view.getUint32(at);
+        const typed = bytes.subarray(at + 4, at + 8 + length);
+        const type = String.fromCharCode(...typed.subarray(0, 4));
+        const crcHolds = view.getUint32(at + 8 + length) === crc32(typed);
+        chunks.push({ type, data: typed.subarray(4), crcHolds });
+        at += 12 + length;
+    }
+    expect(at, 'the last chunk ends with the file').toBe(bytes.length);
+    return chunks;
+}
+
+describe("what the view is given of the check is the registry's whole (policyCheckOptions): no canary of the table left out", () => {
+    // VIEW_OPTIONS.policy is policyCheckOptions() itself: these hold the options to the registry, not to themselves.
+    it("its admitted loads are every admitted canary of POLICY_CANARIES: a check that made none would miss a header stricter than the <meta> (`img-src http: https:`)", () => {
+        const admitted = [...policyCheckOptions().admitted].sort();
+        expect(admitted).toEqual([...ADMITTED_LOADS].sort());
+        expect(admitted.length).toBeGreaterThan(0);
+    });
+
+    it("its refused loads are every refused canary of POLICY_CANARIES, each network load in http: and in https: (a header such as `font-src https: blob:` admits one of them), the data: worker in neither", () => {
+        const refused = policyCheckOptions().refused;
+        const loads = refused.map(canary => canary.load).sort();
+        expect(loads).toEqual([...REFUSED_LOADS].sort());
+        for (const canary of refused) {
+            const protocols = canary.urls.map(entry => new URL(entry.url).protocol);
+            expect(protocols, canary.load).toEqual(canary.load === 'dataWorker' ? [] : ['http:', 'https:']);
+        }
+    });
+
+    it('its findings are POLICY_FINDINGS, each with its disposition, in the order the host reads them', () => {
+        const expected = Object.entries(POLICY_FINDINGS).map(([name, row]) => [name, row.disposition]);
+        expect(policyCheckOptions().findings).toEqual(expected);
+        expect(expected.length).toBeGreaterThan(0);
+    });
+});
+
+describe("the admitted canaries' values load under the <meta> (POLICY_CANARY_VALUES): one that could not load would raise no violation of a stricter header", () => {
+    it('the image is a whole 1×1 PNG: its signature, IHDR, one IDAT that inflates to one scanline, IEND, every CRC right', () => {
+        const bytes = Uint8Array.from(atob(POLICY_CANARY_VALUES.image), char => char.charCodeAt(0));
+        const chunks = pngChunks(bytes);
+        expect(chunks.map(chunk => chunk.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
+        for (const chunk of chunks) expect(chunk.crcHolds, chunk.type).toBe(true);
+        const header = new DataView(chunks[0]!.data.buffer, chunks[0]!.data.byteOffset, 13);
+        expect([header.getUint32(0), header.getUint32(4), header.getUint8(8), header.getUint8(9)], 'width, height, bit depth, colour type RGBA').toEqual([1, 1, 8, 6]);
+        // one scanline: its filter byte and one RGBA pixel
+        expect(inflateSync(chunks[1]!.data).length).toBe(1 + 4);
+    });
+
+    it("the stylesheet is one rule for the canary's own id, the track a WebVTT file, the font a WOFF2 signature, the workers a script and a data: URL of one", () => {
+        expect(POLICY_CANARY_VALUES.style).toMatch(/^#web-sandbox-canary\{[^{}]+\}$/);
+        expect(POLICY_CANARY_VALUES.track.startsWith('WEBVTT')).toBe(true);
+        expect(POLICY_CANARY_VALUES.font).toBe('wOF2');
+        expect(() => new Function(POLICY_CANARY_VALUES.worker)).not.toThrow();
+        expect(POLICY_CANARY_VALUES.dataWorker.startsWith('data:text/javascript,')).toBe(true);
     });
 });
 

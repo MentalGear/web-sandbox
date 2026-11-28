@@ -22,7 +22,8 @@ import { openSecureHost, type SecureHost } from './secure-host';
  *  1. Each kind of load the view makes (VIEW_LOAD_KINDS: style, image, font, media, track), under a header that refuses
  *     the `<meta>`'s admitted load (`'self'`) and one at the `<meta>`'s own value (`blob:`), each enforced and
  *     report-only, ends the build with the reason that names the header's kind; so does every header research 31 found
- *     the check to see; a header it does not look for, or that refuses nothing, leaves a working sandbox.
+ *     the check to see; a header it does not look for, or that refuses nothing, leaves a working sandbox. A header that
+ *     only the admitted canaries see ends it by its kind as well, under an app that loads nothing (1b).
  *  2. A guest's font, media, frame, object and form, under each of the five directives the renderer's rules close, at a
  *     value the check cannot see: no report carries guest text.
  *  3. A violation of another policy after the build is ready ends it, whenever it comes.
@@ -183,6 +184,35 @@ test.describe('1. a policy on the file\'s response ends the build with the reaso
         await open(page, server.page(server.file({ [REPORT_ONLY]: servedFilePolicy() })));
         expect((await startGuestApp(page)).reason).toBe(reasonText('viewCspReportOnly'));
     });
+});
+
+/**
+ * Headers that only the admitted canaries can see, under an app that loads nothing (the page's default): each admits both
+ * schemes of every refused canary and refuses only the `<meta>`'s admitted `blob:` load. Part 1's guest loads a file of
+ * every kind, whose own refusal ends the build whatever the canaries did. The `img-src` header admits `data:`: the
+ * `image` start-up gate's `data:` image (startup-gates.ts) would see it otherwise.
+ */
+const ADMITTED_ONLY: readonly { readonly value: string; readonly note: string }[] = [
+    { value: "style-src http: https: 'unsafe-inline'", note: 'the admitted stylesheet' },
+    { value: 'img-src data: http: https:', note: 'the admitted image' },
+    { value: 'font-src http: https:', note: 'the admitted font' },
+    { value: 'media-src http: https:', note: 'the admitted track' },
+];
+
+test.describe("1b. a header that only the admitted canaries can see ends the build with the reason that names its kind", () => {
+    for (const header of ADMITTED_ONLY) {
+        for (const kind of BOTH) {
+            test(`${kind}: ${header.value}`, async ({ page }) => {
+                const server = session();
+                await open(page, server.page(server.file({ [kind]: `${header.value}; report-uri ${server.report}` })));
+                const result = await page.evaluate(async () => {
+                    const { outcome, reason } = await (window as any).startSandbox();
+                    return { outcome, reason };
+                });
+                expect(result, header.note).toEqual({ outcome: 'terminated', reason: reasonText(REASON_OF[kind]) });
+            });
+        }
+    }
 });
 
 // ---- 2 -----------------------------------------------------------------------------------------------------------------
