@@ -30,3 +30,7 @@ Delegate to sub-agents whose model matches the task: opus for security and corre
 sonnet for research, docs and mechanical changes. Each works in its own worktree, reset to the working branch first;
 run agents in parallel only where they touch different files. Review every sub-agent's diff before merging, run the
 gates on the merged result, and treat CI as the gate of the whole e2e suite.
+
+Work in order of severity: security and data findings first. A remaining issue of lower severity (correctness with no
+data effect, availability, compatibility, docs) goes to the backlog until the higher-severity ones are done, unless it
+turns CI red, which no other work can pass.
