@@ -202,6 +202,102 @@ describe("the worker's gates (workerGates), run as the prelude runs them", () =>
         takeGateViolations(worker.g, gatesOf('worker', 'strict'), gateViolations(gatesOf('worker', 'strict')));
         expect(worker.listeners).toEqual([]);
     });
+
+    it("each canary's violation is taken once: a second one of the same directive passes on, as the guest's, and the listener stays for the canary still to come", () => {
+        const worker = fakeWorker(true);
+        takeGateViolations(worker.g, ['first', 'second'], { first: 'script-src', second: 'connect-src' });
+        const take = worker.listeners.find(([kind]) => kind === 'securitypolicyviolation')![1];
+        const canary = new worker.Violation('script-src') as any;
+        take(canary);
+        expect(canary.stopped).toBe(true);
+        const guest = new worker.Violation('script-src') as any;
+        take(guest);
+        expect(guest.stopped, "the guest's own script-src violation").toBeUndefined();
+        expect(worker.listeners.some(([kind]) => kind === 'securitypolicyviolation'), 'connect-src is still to come').toBe(true);
+        const second = new worker.Violation('connect-src') as any;
+        take(second);
+        expect(second.stopped).toBe(true);
+        expect(worker.listeners.some(([kind]) => kind === 'securitypolicyviolation')).toBe(false);
+    });
+});
+
+describe("the worker's gates fail closed (workerGates): a canary that throws, a gate with no canary, a finding that is not exactly true", () => {
+    const names = gatesOf('worker', 'sealed');
+    const allHeldBut = (failed: Record<string, boolean>) => ({ ...Object.fromEntries(names.map(name => [name, true])), ...failed });
+
+    it('a canary that throws is a failed gate: its verdict is false, posted, and the script stops', () => {
+        const worker = fakeWorker(true);
+        Object.defineProperty(worker.g, 'origin', { get() { throw new Error('no origin'); }, configurable: true });
+        const finish = workerGates(worker.g, names, KEPT);
+        worker.allowlist(null);
+        expect(finish).toThrow(/a start-up gate of the worker failed/);
+        expect((worker.posted[0] as any).verdicts).toEqual(allHeldBut({ opaque: false }));
+    });
+
+    it('a gate the realm runs but no canary answers is failed: its verdict is posted as false, never left out, and the script stops', () => {
+        const worker = fakeWorker(true);
+        const finish = workerGates(worker.g, [...names, 'unanswered'], KEPT);
+        worker.allowlist(null);
+        expect(finish).toThrow(/a start-up gate of the worker failed/);
+        expect((worker.posted[0] as any).verdicts).toEqual(allHeldBut({ unanswered: false }));
+    });
+
+    it("a finding that is truthy but not exactly true is a finding: posted as false, and the script stops", () => {
+        for (const value of ['true', 1, {}, [true]]) {
+            const worker = fakeWorker(true);
+            const finish = workerGates(worker.g, names, KEPT);
+            worker.allowlist(null);
+            expect(() => finish({ entryImport: value as unknown as boolean }), String(value)).toThrow(/the worker's prelude refused the entry/);
+            expect((worker.posted[0] as any).findings, String(value)).toEqual({ entryImport: false });
+        }
+    });
+
+    it("the allowlist gate: an own `constructor` the allowlist left on the global fails it, as any other name", () => {
+        const left = fakeWorker(true);
+        left.g.constructor = function Leftover() {};
+        const finish = workerGates(left.g, names, KEPT);
+        left.allowlist('constructor');
+        expect(finish).toThrow(/a start-up gate of the worker failed/);
+        expect((left.posted[0] as any).verdicts.allowlist).toBe(false);
+    });
+});
+
+/**
+ * A worker's global with its prototype chain, as an engine has it: the global's own names, WorkerGlobalScope's
+ * prototype, then EventTarget's, whose methods are every event target's and not the allowlist's to remove.
+ */
+function chainedWorker(scopeNames: readonly string[]) {
+    const eventTarget = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+    const scope = Object.create(eventTarget);
+    scope.constructor = function WorkerGlobalScope() {};
+    for (const name of scopeNames) scope[name] = () => {};
+    const g = Object.create(scope);
+    g.EventTarget = { prototype: eventTarget };
+    g.origin = 'null';
+    return g;
+}
+
+describe("the allowlist gate reads the global and its prototypes down to EventTarget's (workerGates): what the allowlist prunes, and only that", () => {
+    const allowed = ['EventTarget', 'origin', 'postMessage'];
+    /** The allowlist gate's posted verdict for `g`, whether or not the gate then stopped the script. */
+    const allowlistVerdict = (g: any): unknown => {
+        const posted: any[] = [];
+        g.postMessage = (message: unknown) => posted.push(message);
+        try {
+            workerGates(g, ['allowlist'], allowed)();
+        } catch {
+            // a failed gate stops the script after its post
+        }
+        return posted[0].verdicts.allowlist;
+    };
+
+    it("EventTarget's own methods and a prototype's `constructor` are not read: a global with nothing left but its allowed names holds", () => {
+        expect(allowlistVerdict(chainedWorker([]))).toBe(true);
+    });
+
+    it("a name left on WorkerGlobalScope's prototype, between the global and EventTarget's, fails it", () => {
+        expect(allowlistVerdict(chainedWorker(['fetch']))).toBe(false);
+    });
 });
 
 describe('the host reads the verdicts by its own registry (startup-verdicts.ts)', () => {
