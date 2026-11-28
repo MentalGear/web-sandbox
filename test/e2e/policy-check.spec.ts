@@ -26,7 +26,8 @@ import { openSecureHost, type SecureHost } from './secure-host';
  *     only the admitted canaries see ends it by its kind as well, under an app that loads nothing (1b).
  *  2. A guest's font, media, frame, object and form, under each of the five directives the renderer's rules close, at a
  *     value the check cannot see: no report carries guest text.
- *  3. A violation of another policy after the build is ready ends it, whenever it comes.
+ *  3. A violation of another policy after the build is ready ends it, whenever it comes; one of the file's own policy
+ *     then is reported to the embedder, unless it is a refused canary's late one (3b).
  *  4. The library's file is never refused, over many starts per engine with the machine loaded, and none of the
  *     canaries' violations is reported as the guest's; the check's cost, from insertion to `ready`. Nor is it refused
  *     in a part of the page that is not shown (4b), where a load that starts only while it is rendered never comes; in
@@ -308,6 +309,34 @@ test.describe('3. a violation of another policy after the build is ready ends it
             expect(await page.evaluate(() => (document.querySelector('web-sandbox') as any).state)).toBe('terminated');
         });
     }
+});
+
+// A load in the view once it is ready, which the view's own code never makes: it stands for a load of the guest's that the
+// renderer let through, refused by the file's own `<meta>`. A refused canary's late violation is known by its host and
+// is the check's; any other is the guest's, and is reported.
+test.describe("3b. once the build is ready, a violation of the file's own policy that is not a canary's reaches the embedder's violation event", () => {
+    test("a late load to another host is reported, with its directive and URL; a late load to a canary's host is not", async ({ page }) => {
+        const server = session();
+        await open(page, server.page(server.file()));
+        const first = await page.evaluate(async () => {
+            const { outcome, reason } = await (window as any).startSandbox();
+            (window as any).reported = [];
+            document.querySelector('web-sandbox')!.addEventListener('violation', (event: any) => (window as any).reported.push(`${event.detail.directive} ${event.detail.blockedURI}`));
+            return { outcome, reason };
+        });
+        expect(first).toEqual({ outcome: 'ready', reason: null });
+        const late = 'http://late.invalid/web-sandbox-late.png';
+        await viewFrame(page)!.evaluate((url) => {
+            new Image().src = url;
+        }, canaryUrl('image', 'http'));
+        await viewFrame(page)!.evaluate((url) => {
+            new Image().src = url;
+        }, late);
+        await expect.poll(() => page.evaluate(() => (window as any).reported), { message: "the late load's violation is reported" }).toContain(`img-src ${late}`);
+        await page.waitForTimeout(300); // the canary's event, had it been reported, came before
+        expect(await page.evaluate(() => (window as any).reported)).toEqual([`img-src ${late}`]);
+        expect(await page.evaluate(() => (window as any).lastEnd)).toBeNull();
+    });
 });
 
 // ---- 4 -----------------------------------------------------------------------------------------------------------------
