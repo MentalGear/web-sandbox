@@ -31,7 +31,11 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
 - **(Served document, Chromium 158) One choice gives the guest the chosen field and nothing else**, at Chromium's
   defaults, where the served file makes the view's form fillable: no login, no history; for an address or card the chosen
   field's value and events, and no event of any other field the browser filled, since the fix it took (one bit per field
-  of the saved profile had reached the guest; [Measured in the served document](#measured-in-the-served-document)).
+  of the saved profile had reached the guest; [Measured in the served document](#measured-in-the-served-document)). The
+  browser's own state of the fields it previews or fills (`:autofill`) and of their placeholder reached the guest's CSS,
+  and through layout its readback, one bit per field again, on a preview the user dismissed too (BD8:ISO-1); since the
+  view's allowlists of what a guest selector may name, no extent the guest reads changes on a preview, after Escape or
+  after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)).
 - **(Leak today) Chromium 159 hands the guest of the library's default mode the user's autocomplete history, after one
   choice in a dropdown.** A value the user typed and submitted into a field named `r29note` on the host page was offered
   in the guest's field of the same name in the library's view (case e): a click in the field showed it, ArrowDown
@@ -477,7 +481,7 @@ case ran once in each set; `ac` and `hidden` (every field but the first off-scre
 | Kind | Offered in the view | Filled in the view's document | Received before the fix (`f816e20`) | Received after it (`b28ee25`) |
 | :--- | :--- | :--- | :--- | :--- |
 | Login (HTTP and HTTPS) | nothing | nothing | no seeded value; no event of a fill | the same |
-| Address (HTTP) | all 7 fields previewed | Chromium filled all 7; the view kept the chosen field and emptied 6 (`:autofill` stays set on them) | `Rtwonine Leakcheck` from `name` (its `input`, `change`, the Tab's `keydown` and `focusout`, the submit); **`keydown`, `input`, `change` with `""` on the 6 others** | `Rtwonine Leakcheck` from `name` alone; no event of the 6 others in the fill |
+| Address (HTTP) | all 7 fields previewed | Chromium filled all 7; the view kept the chosen field and emptied 6 (`:autofill` stayed set on them; the view now replaces each, [below](#the-browsers-state-of-a-field-bd8iso-1)) | `Rtwonine Leakcheck` from `name` (its `input`, `change`, the Tab's `keydown` and `focusout`, the submit); **`keydown`, `input`, `change` with `""` on the 6 others** | `Rtwonine Leakcheck` from `name` alone; no event of the 6 others in the fill |
 | Card (HTTPS) | all 5 previewed | filled all 5; the view kept the holder and emptied 4 | `Rtwonine Cardholder` from the holder; **the empty events on number, expiry month and year, code** | the holder alone; no event of the 4 others in the fill |
 | `partial` (a field the profile has no value for) | 3 of 4 previewed | filled 3; the view kept the name | the name; **the empty events on `org` and `line1`, none on `line2`** | the name alone; nothing of `org`, `line1` or `line2` in the fill |
 | History (`r29note`) | nothing | nothing | nothing | nothing |
@@ -488,6 +492,47 @@ other field. What the worker then receives of the other fields is the user's own
 `line2` alike), and the submit, whose fields are every control's name with `""` but the chosen one's. Nothing saved for
 the login or in the history reached the guest in either set. Reading the view between the steps changed nothing: the
 worker received the same 45 details without those reads (`library-no-snapshots.txt`, before the fix).
+
+### The browser's state of a field (BD8:ISO-1)
+
+**Measured 2026-11-28 on Chromium 158.0.8127.36** (the full build, new headless), the profile and sequence above, with
+[`probe-state-layout.mjs`](probe-state-layout.mjs): case e with a guest that sizes each field by the browser's state and
+polls it. Each field sits in a 10 px scroller of its own, whose extent is the field's box: `#<id>:autofill` and
+`#<id>:placeholder-shown` heights in a `<style>`, `field-sizing: content`, and `.s:has(#<id>:-webkit-autofill)` padding in
+a linked registered stylesheet; a second scroller per field, 300 px of content scrolled to its end before the click,
+narrows under `body:has(#<id>:autofill)`. The guest sets every scroller's position every 40 ms (`set({ scroll })`) and
+reports each new extent its scroll events carry. Two bundles of the default build: of `5912405` (before) and with the
+fix (after). Raw output:
+[`results/2026-11-28_chromium-158.0.8127.36-state/`](results/2026-11-28_chromium-158.0.8127.36-state/),
+`bun summarize-state-layout.mjs <file>`. On the `partial` form (name, organization, `address-line1`, `address-line2`, the
+last of which the profile has no value for):
+
+| Step | Before: the field's extent | Before: the clamped scroller | After |
+| :--- | :--- | :--- | :--- |
+| load | `10x61` … `10x70` (`:placeholder-shown`) | `300x30`, at 200 | every field `210x19`; every scroller `300x30` at 200 |
+| ArrowDown (a preview; nothing accepted) | name `215x31`, org `222x38`, line1 `223x39`; line2 unchanged | name, org, line1 clamped to 0; line2 at 200 | the same as at load |
+| Escape | back to the load's | **name, org, line1 stay at 0**; line2 at 200 | the same as at load |
+| Enter (a fill), Tab, submit | name `215x31`; org `222x68`, line1 `223x69` (emptied by the view, still `:autofill`); line2 unchanged | as after Escape | the same as at load; the view's emptied fields no longer match `:autofill`, only the chosen one does |
+
+The address form gave the same for its seven fields (every one previewed and filled), the `hidden` variant for the
+off-screen fields' clamped scrollers, and no seeded value reached the guest in any run (`leaks []`). So before, a
+preview the user dismissed gave the guest one bit per field of the saved profile, and the layout it left (a clamped
+scroll position) stayed after the state was gone: holding the readback only while the state lasts would not have closed
+it. A plain page ([`probe-persist.mjs`](probe-persist.mjs), `plain-persist.txt`) shows both without the library: a
+scroller narrowed by `body:has(#org:autofill)` stays clamped after Escape, and a field whose `::placeholder` is 60 px
+tall keeps its box (21 px) while previewed, so no rule of the guest's on a listed pseudo-element sizes a field by the
+preview.
+
+**What the view does** (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
+`VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_STATE_PROPERTIES`): a guest rule applies only when its selector names pseudo-classes
+and pseudo-elements of the allowlists, at any depth, in a `<style>` or a linked stylesheet and its imports (held with
+`media="not all"` until admitted); `field-sizing` is taken out of every declaration; and a field the browser filled and
+the model undid is replaced by a new element of the view's, which holds the value the model accepted and no
+`:autofill` (the table's last row; a value set to itself, as the model's undo in the fill's own event, leaves the state
+set). Its cost, measured 2026-11-28 with the admission's algorithm over
+a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `replaceSync` alone on Chromium 158,
+Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
+sheet (a linked sheet's: in its `load`, measured and charged to the time budget the same way).
 
 ### Firefox 159.0 and WebKit 27.2
 

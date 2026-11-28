@@ -809,6 +809,124 @@ export const INERT_HREF = 'about:blank#';
  */
 export const VIEW_LINK_CLICK_STOPS = ['input', 'button', 'select', 'option', 'optgroup', 'textarea', 'label', 'summary'] as const;
 
+/**
+ * The pseudo-classes a selector of the guest's CSS may name (INHERITED_CONTEXT.autofill, BD8:ISO-1): each one a function
+ * of the document the guest rendered, of the values the view's model owns, or of the user's own interaction with the
+ * view. A state the browser keeps of its own is none of them: `:autofill` and its aliases (set on every field the browser
+ * previews or fills, and kept after the value model undid the fill), `:placeholder-shown` (false while a suggestion is
+ * previewed), the engines' internal and prefixed states. Guest CSS that could select one turns it into layout, which the
+ * guest reads back (`rect`, scroll extents), one bit a field of the user's saved data. So it is an allowlist: a style rule
+ * whose selector, or an `@scope` whose bounds, name any other pseudo-class (at any depth: `:not()`, `:is()`, `:has()`,
+ * `:nth-child(… of …)`, nesting) is taken out of the sheet before it applies (selectorAdmitted; the view's sheets), and
+ * a name an engine adds later is out until it is listed. The single-colon pseudo-elements are listed too.
+ */
+export const VIEW_SELECTOR_PSEUDO_CLASSES = [
+    'is', 'where', 'not', 'has', 'scope', 'root', 'empty',
+    'first-child', 'last-child', 'only-child', 'nth-child', 'nth-last-child',
+    'first-of-type', 'last-of-type', 'only-of-type', 'nth-of-type', 'nth-last-of-type',
+    'dir', 'lang', 'defined',
+    'any-link', 'link', 'visited', 'local-link', 'target', 'target-within',
+    'hover', 'active', 'focus', 'focus-visible', 'focus-within',
+    'current', 'past', 'future',
+    'playing', 'paused', 'seeking', 'buffering', 'stalled', 'muted', 'volume-locked',
+    'open', 'closed', 'modal', 'fullscreen', 'picture-in-picture', 'popover-open',
+    'enabled', 'disabled', 'read-only', 'read-write', 'default', 'checked', 'indeterminate',
+    'valid', 'invalid', 'in-range', 'out-of-range', 'required', 'optional', 'user-valid', 'user-invalid',
+    'before', 'after', 'first-line', 'first-letter',
+] as const;
+
+/**
+ * The pseudo-elements a selector of the guest's CSS may name (BD8:ISO-1), as VIEW_SELECTOR_PSEUDO_CLASSES: the standard
+ * ones and the parts of the engines' own controls that every such control has, whatever the browser holds. Not the boxes
+ * an engine adds for a state of its own (WebKit's AutoFill and caps-lock buttons, `-internal-` parts): a rule that names
+ * one is taken out like one naming an unlisted pseudo-class.
+ */
+export const VIEW_SELECTOR_PSEUDO_ELEMENTS = [
+    'before', 'after', 'marker', 'placeholder', 'selection', 'first-line', 'first-letter', 'backdrop',
+    'file-selector-button', 'cue', 'cue-region', 'grammar-error', 'spelling-error', 'target-text', 'highlight',
+    'details-content', 'picker', 'picker-icon', 'checkmark', 'scroll-marker', 'scroll-marker-group', 'scroll-button', 'column',
+    '-webkit-scrollbar', '-webkit-scrollbar-button', '-webkit-scrollbar-thumb', '-webkit-scrollbar-track',
+    '-webkit-scrollbar-track-piece', '-webkit-scrollbar-corner', '-webkit-resizer',
+    '-webkit-slider-thumb', '-webkit-slider-runnable-track', '-moz-range-thumb', '-moz-range-track', '-moz-range-progress',
+    '-webkit-inner-spin-button', '-webkit-outer-spin-button', '-webkit-search-cancel-button', '-webkit-search-decoration',
+    '-webkit-input-placeholder', '-moz-placeholder', '-webkit-file-upload-button', '-moz-selection', '-moz-focus-inner',
+    '-webkit-progress-bar', '-webkit-progress-value', '-moz-progress-bar', '-webkit-meter-bar', '-webkit-meter-optimum-value',
+    '-webkit-meter-suboptimum-value', '-webkit-meter-even-less-good-value', '-webkit-details-marker',
+    '-webkit-color-swatch', '-webkit-color-swatch-wrapper', '-moz-color-swatch', '-webkit-calendar-picker-indicator',
+    '-webkit-datetime-edit', '-webkit-datetime-edit-fields-wrapper', '-webkit-datetime-edit-text',
+    '-webkit-datetime-edit-year-field', '-webkit-datetime-edit-month-field', '-webkit-datetime-edit-day-field',
+    '-webkit-datetime-edit-hour-field', '-webkit-datetime-edit-minute-field', '-webkit-datetime-edit-second-field',
+    '-webkit-datetime-edit-millisecond-field', '-webkit-datetime-edit-ampm-field', '-webkit-datetime-edit-week-field',
+] as const;
+
+/**
+ * The properties no guest declaration keeps (BD8:ISO-1): `field-sizing`, the one property that sizes a control by what it
+ * shows, which is the browser's suggestion while one is previewed (Chromium sizes a previewed or filled field as fixed,
+ * 10 px against 210 px measured). Taken out of every style attribute (sanitizeRender) and of every rule and keyframe of
+ * the guest's sheets (the view's sheets); `set({ css })` cannot name it (VIEW_STYLE_PROPERTIES).
+ */
+export const VIEW_STATE_PROPERTIES = ['field-sizing'] as const;
+
+/**
+ * Whether a selector, as a sheet serializes it (a rule's `selectorText`, an `@scope`'s bounds), names only pseudo-classes
+ * of `classes` and pseudo-elements of `elements` (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS): every
+ * `:name` and `::name` at any depth, an escaped name decoded and compared in ASCII lower case, strings and attribute
+ * selectors skipped. Stringified into the view; self-contained.
+ */
+export function selectorAdmitted(text: string, classes: readonly string[], elements: readonly string[]): boolean {
+    const length = text.length;
+    const hex = (c: string) => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    // one name at `from`, escapes decoded: [name, the index after it]
+    const nameAt = (from: number): [string, number] => {
+        let name = '';
+        let i = from;
+        while (i < length) {
+            const c = text[i]!;
+            if (c === '\\' && i + 1 < length) {
+                let digits = '';
+                let j = i + 1;
+                while (j < length && digits.length < 6 && hex(text[j]!)) digits += text[j++];
+                if (digits.length > 0) {
+                    if (j < length && (text[j] === ' ' || text[j] === '\t' || text[j] === '\n')) j++;
+                    name += String.fromCodePoint(Math.min(parseInt(digits, 16), 0x10ffff) || 0xfffd);
+                    i = j;
+                } else {
+                    name += text[i + 1];
+                    i += 2;
+                }
+                continue;
+            }
+            const ident = c === '-' || c === '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c.charCodeAt(0) >= 0x80;
+            if (!ident) break;
+            name += c;
+            i++;
+        }
+        return [name.replace(/[A-Z]/g, (c) => c.toLowerCase()), i];
+    };
+    let i = 0;
+    while (i < length) {
+        const c = text[i]!;
+        if (c === '\\') {
+            i += 2;
+            continue;
+        }
+        if (c === '"' || c === "'") {
+            for (i++; i < length && text[i] !== c; i++) if (text[i] === '\\') i++;
+            i++;
+            continue;
+        }
+        if (c !== ':') {
+            i++;
+            continue;
+        }
+        const element = text[i + 1] === ':';
+        const [name, end] = nameAt(i + (element ? 2 : 1));
+        if ((element ? elements : classes).indexOf(name) < 0) return false;
+        i = end;
+    }
+    return true;
+}
+
 /** The only rel tokens a kept <link> may have. */
 const LINK_RELATIONS = ['stylesheet', 'icon'] as const;
 
@@ -858,6 +976,10 @@ export interface RenderRules {
      * among the engine's own (the view reads them from a computed style, once), and `known` besides.
      */
     still: { pattern: string; known: readonly string[] };
+    /** VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS: what a selector of the guest's CSS may name. */
+    selectors: { classes: readonly string[]; elements: readonly string[] };
+    /** VIEW_STATE_PROPERTIES: the properties no guest declaration keeps. */
+    stateProperties: readonly string[];
 }
 
 /**
@@ -969,6 +1091,8 @@ export const RENDER_RULES: RenderRules = {
     maxUrls: VIEW_MAX_URLS,
     directives: KIND_DIRECTIVES,
     still: { pattern: STILL_PROPERTY_PATTERN, known: STILL_PROPERTIES },
+    selectors: { classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS },
+    stateProperties: VIEW_STATE_PROPERTIES,
 };
 
 /**
@@ -1360,6 +1484,8 @@ export function sanitizeRender(fragment: DocumentFragment, fileOf: (path: string
         if (still && css.indexOf('\\') >= 0) return;
         const style = call(styleOf, element, []) as CSSStyleDeclaration;
         call(setCssText, style, [css]);
+        // no property that sizes a control by what the browser shows in it (VIEW_STATE_PROPERTIES, BD8:ISO-1)
+        for (let i = 0; i < rules.stateProperties.length; i++) call(removeProperty, style, [rules.stateProperties[i]!]);
         for (let i = 0; still && i < animating.length; i++) {
             const value = String(call(propertyValue, style, [animating[i]!]));
             if (value !== '' && CSS_WIDE_KEYWORDS[value.toLowerCase()]) continue;
@@ -1882,7 +2008,7 @@ export interface ViewOptions {
  * announced itself from the first frame of the element's frame, and only when they are its own (host.ts,
  * _onViewAnnouncement; startup-verdicts.ts).
  */
-export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames, planFiles: typeof viewFilesPlan, joinWorkerSource: typeof workerSource) {
+export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames, planFiles: typeof viewFilesPlan, joinWorkerSource: typeof workerSource, admitsSelector?: typeof selectorAdmitted) {
     const g = globalThis as any;
     const runs = (g.__sandboxViewRuns || 0) + 1;
     g.__sandboxViewRuns = runs;
@@ -2235,7 +2361,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // An event that announced a change the view undid is no event to the guest either (`notTheUsers`, read by forward):
     // which fields a fill reached, each with an empty value, is what the user's saved data holds (an address with a phone,
     // a second line, an organization), one bit a field, off-screen fields included (research 29, "Measured in the served
-    // document").
+    // document"). The events are one way that bit could reach the guest; the browser's own state of the fields it previews
+    // or fills is the other, which no guest rule can select (the view's sheets, VIEW_SELECTOR_PSEUDO_CLASSES) and which a
+    // filled field the model undid does not keep (renewFilled; BD8:ISO-1).
     const VALUE_TEXT = 1, VALUE_CHOSEN = 2, VALUE_CHECKED = 3, VALUE_FIXED = 4;
     // the kind of each input type (VIEW_VALUE_KINDS); one the engine does not know reads as `text`
     const INPUT_KINDS: Record<string, number> = Object.create(null);
@@ -2447,6 +2575,72 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // The controls the user entered a value into since their last `change`: that `change` commits what the user entered,
     // and is theirs wherever the focus has gone by then (a text field's comes as it loses the focus).
     const edited = new WeakSet<Element>();
+    // A control the browser filled and the model undid keeps the browser's own state of the fill: Chromium sets `:autofill`
+    // after the fill's events (an undo in them leaves it) and keeps it until the value changes again. No guest rule can
+    // select it (VIEW_SELECTOR_PSEUDO_CLASSES), and none of it is left either (BD8:ISO-1): in a later task each such control
+    // the user is not in is replaced by a new element of the view's (`renewed`): its attributes, its inline style through
+    // the CSSOM (no attribute named style is written: sanitizeRender), its children moved (a select's options with their
+    // selectedness, never a clone: A2), and the state the model accepted, which the new element holds without any of the
+    // browser's; the model's own state for it moves along. Only a control the engine says is in that state is replaced, so
+    // a browser that sets none replaces nothing. The new element serializes as the old one did, so the body's counts hold.
+    const matchesOf = E.matches;
+    const BROWSER_FILL_STATES = [':autofill', ':-webkit-autofill'];
+    const inBrowserFill = (element: Element): boolean => {
+        for (let i = 0; i < BROWSER_FILL_STATES.length; i++) {
+            try {
+                if (call(matchesOf, element, [BROWSER_FILL_STATES[i]]) === true) return true;
+            } catch {
+                // a selector the engine does not parse
+            }
+        }
+        return false;
+    };
+    const replaceWithOf = E.replaceWith;
+    const childNodesOf = getter(Node.prototype, 'childNodes');
+    const inlineStyleOf = getter(HTMLElement.prototype, 'style');
+    const cssTextOf = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'cssText')!;
+    // `element` as a new element of the same name: its attributes, its inline style, and its children, moved.
+    const renewed = (element: Element): Element => {
+        const fresh = call(D.createElement, document, [call(localNameOf, element, [])]) as Element;
+        const names: string[] = call(E.getAttributeNames, element, []);
+        for (let i = 0; i < names.length; i++) {
+            if (names[i] === 'style') call(cssTextOf.set!, call(inlineStyleOf, fresh, []), [call(cssTextOf.get!, call(inlineStyleOf, element, []), [])]);
+            else call(E.setAttribute, fresh, [names[i], call(E.getAttribute, element, [names[i]])]);
+        }
+        const children: Node[] = [];
+        const list = call(childNodesOf, element, []) as NodeList;
+        const length = call(listLength, list, []) as number;
+        for (let i = 0; i < length; i++) children.push(call(nodeListItem, list, [i]) as Node);
+        call(E.replaceChildren, fresh, children);
+        return fresh;
+    };
+    let undoneFills: Element[] = [];
+    const renewFilled = () => {
+        const undone = undoneFills;
+        undoneFills = [];
+        const body = call(bodyOf, document, []);
+        const active = call(activeElementOf, document, []);
+        for (let i = 0; i < undone.length; i++) {
+            const element = undone[i]!;
+            if (element === active || !body || !call(containsNode, body, [element]) || !inBrowserFill(element)) continue;
+            const kind = kindOf(element);
+            reconcileOne(element, kind);
+            const state = accepted.get(element)!;
+            const parent = call(parentOf, element, []) as Element;
+            const fresh = renewed(element);
+            call(replaceWithOf, element, [fresh]);
+            if (!isSelect(fresh)) setState(fresh, kind, state); // a select's options moved with their selectedness
+            accepted.set(fresh, stateOf(fresh, kind));
+            if (edited.has(element)) edited.add(fresh);
+            if (userControl === element) userControl = fresh;
+            settle(parent);
+        }
+    };
+    const renewLater = (element: Element) => {
+        if (undoneFills.indexOf(element) >= 0) return;
+        if (undoneFills.length === 0) setTimeout(renewFilled, 0);
+        undoneFills.push(element);
+    };
     const observeValue = (event: Event) => {
         const target = event.target;
         const kind = kindOf(target);
@@ -2459,6 +2653,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             return;
         }
         reconcile(target);
+        if (event.isTrusted) renewLater(element);
         if (event.type === 'change' && edited.has(element)) {
             edited.delete(element);
             return;
@@ -3258,6 +3453,90 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         return { text, markup: text === html ? null : markup };
     };
 
+    // What the guest's CSS may select (INHERITED_CONTEXT.autofill, BD8:ISO-1). The browser keeps states of its own on the
+    // view's controls: Chromium sets `:autofill` on every field it previews (the user arrows onto a suggestion, and may then
+    // press Escape) or fills, and keeps it after the value model undid the fill; a preview turns `:placeholder-shown` off.
+    // A guest rule on such a state is layout the guest reads back (`rect`, scroll extents, whether a `set({ scroll })`
+    // scrolls), one bit a field of the user's saved data, and what that layout did persists after the state ends (a scroll
+    // position the shorter layout clamped stays clamped after Escape, measured). So no rule of the guest's names one: every
+    // sheet the view applies (a <style>'s constructed sheet, a linked registered stylesheet and its imports) keeps only the
+    // style rules and `@scope` bounds whose selectors name pseudo-classes and pseudo-elements of the allowlists
+    // (selectorAdmitted), before anything is laid out with it, and no declaration of VIEW_STATE_PROPERTIES in any rule or
+    // keyframe. The CSSOM is read through the instances: no guest script runs here, and its objects have no named properties.
+    // A sheet whose rules cannot all be read or removed applies nothing (`admitRules` false).
+    const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), options.render.selectors.classes, options.render.selectors.elements) : String(text).indexOf(':') < 0);
+    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, ImportRuleFound = g.CSSImportRule, KeyframesRuleFound = g.CSSKeyframesRule;
+    const removeDeclared = CSSStyleDeclaration.prototype.removeProperty;
+    const withoutState = (style: CSSStyleDeclaration | null | undefined) => {
+        for (let i = 0; style && i < options.render.stateProperties.length; i++) call(removeDeclared, style, [options.render.stateProperties[i]!]);
+    };
+    const admitList = (owner: any, rules: any) => {
+        if (!rules) return;
+        for (let i = rules.length - 1; i >= 0; i--) {
+            const rule = rules[i];
+            if (StyleRuleFound && rule instanceof StyleRuleFound) {
+                if (!admits((rule as CSSStyleRule).selectorText)) {
+                    owner.deleteRule(i);
+                    continue;
+                }
+                withoutState((rule as CSSStyleRule).style);
+                admitList(rule, (rule as any).cssRules); // nested rules
+                continue;
+            }
+            if (ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)))) {
+                owner.deleteRule(i);
+                continue;
+            }
+            if (ImportRuleFound && rule instanceof ImportRuleFound) {
+                const imported = rule.styleSheet;
+                if (imported) admitList(imported, imported.cssRules);
+                continue;
+            }
+            if (KeyframesRuleFound && rule instanceof KeyframesRuleFound) {
+                for (let k = 0; k < rule.cssRules.length; k++) withoutState(rule.cssRules[k].style);
+                continue;
+            }
+            if (rule.cssRules) admitList(rule, rule.cssRules); // a grouping rule: @media, @supports, @container, @layer, @scope, @starting-style
+            else withoutState(rule.style); // nested declarations
+        }
+    };
+    const admitRules = (sheet: CSSStyleSheet): boolean => {
+        try {
+            admitList(sheet, sheet.cssRules);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+    // A stylesheet <link> applies nothing until its rules are admitted: a render inserts it with `media="not all"` (its
+    // serialization, counted with it, stays so), and its `load`, once the sheet and its imports are in, admits the rules
+    // and only then gives the sheet the guest's own media, through the CSSOM. One whose rules cannot be read stays as it
+    // was held. The work is measured and charged to the time budget like the event path's.
+    const LINK_HOLD_MEDIA = 'not all';
+    const heldLinks = new WeakMap<Element, string>();
+    const linkSheetOf = getter(HTMLLinkElement.prototype, 'sheet');
+    const holdLinkedSheets = (fragment: DocumentFragment) => {
+        const links = call(DocumentFragment.prototype.querySelectorAll, fragment, ['link']) as NodeListOf<Element>;
+        const length = call(nodeListLength, links, []) as number;
+        for (let i = 0; i < length; i++) {
+            const link = call(NodeList.prototype.item, links, [i]) as Element;
+            if (!STYLESHEET_LINK.test(relOf(link) || '')) continue;
+            heldLinks.set(link, call(E.getAttribute, link, ['media']) || '');
+            call(E.setAttribute, link, ['media', LINK_HOLD_MEDIA]);
+        }
+    };
+    call(EventTarget.prototype.addEventListener, document, ['load', (event: Event) => {
+        const link = event.target;
+        const media = event.isTrusted && link instanceof Element ? heldLinks.get(link) : undefined;
+        if (media === undefined) return;
+        heldLinks.delete(link as Element);
+        const started = performance.now();
+        const sheet = call(linkSheetOf, link, []) as CSSStyleSheet | null;
+        if (sheet && admitRules(sheet)) sheet.media.mediaText = media;
+        const now = performance.now();
+        judge(budget.measured(now - started, now - started, now, true));
+    }, true]);
+
     // The guest's stylesheets (S74, class A: INHERITED_CONTEXT.cspReporting; docs/research/25_cssom_styles/README.md).
     // A <style> element is an inline style that the host page's style-src checks and reports to its endpoint; a
     // constructed stylesheet, adopted, is none, on every engine. So each <style> the view shows is a `noframes` element
@@ -3284,11 +3563,18 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const following = Node.DOCUMENT_POSITION_FOLLOWING;
     const CSS_TYPE = /^(text\/css)?$/i;
     const sheetText = (element: Element) => (CSS_TYPE.test(call(E.getAttribute, element, ['type']) || '') ? String(call(textContentOf, element, [])) : '');
+    // A sheet's rules as the view applies them (INHERITED_CONTEXT.autofill, BD8:ISO-1): its text, and then, before anything
+    // is laid out with it, without every rule whose selector or `@scope` bounds name a pseudo-class or pseudo-element off
+    // the view's allowlists (selectorAdmitted) and without every declaration of VIEW_STATE_PROPERTIES (admitRules).
+    const ruledSheet = (sheet: CSSStyleSheet, text: string) => {
+        call(replaceSync!, sheet, [text]);
+        if (!admitRules(sheet)) call(replaceSync!, sheet, ['']);
+    };
     const sheetOf = (element: Element): CSSStyleSheet | null => {
         const known = sheets.get(element);
         if (known || !SheetConstructor || !replaceSync) return known || null;
         const sheet = new SheetConstructor({ media: call(E.getAttribute, element, ['media']) || '' });
-        call(replaceSync, sheet, [sheetText(element)]);
+        ruledSheet(sheet, sheetText(element));
         sheets.set(element, sheet);
         return sheet;
     };
@@ -3350,7 +3636,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const body = call(bodyOf, document, []);
         for (let n: Element | null = target; n && n !== body; n = call(parentOf, n, [])) {
             const sheet = sheets.get(n);
-            if (sheet && replaceSync) call(replaceSync, sheet, [sheetText(n)]);
+            if (sheet && replaceSync) ruledSheet(sheet, sheetText(n));
         }
     };
     // The guest's sheets after an operation that changed `target`'s content (a render, a text(), a set({ value })), and
@@ -3394,6 +3680,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             context.sheets!.length = 0;
             context.marked!.length = 0;
         }
+        holdLinkedSheets(template.content); // no linked sheet applies before its rules are admitted (BD8:ISO-1)
         const fresh = newLoads(context.loads, template.content, context.sheets!, context.css!);
         // The characters the body would hold (R1:R1-1): its serialization outside the target, plus the cleaned fragment's
         // (what the target's serialization becomes: the same nodes, moved; never more, and less only inside a raw-text
@@ -5260,7 +5547,7 @@ export function environmentGate(host: string, stopParsing: boolean, body: string
  * null: a build without the network modes has no such frame, and its bootstrap runs the view alone.
  */
 export function viewBootstrapSource(options: ViewOptions, bridge: string | null = bridgeBootstrap()): string {
-    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, ${viewFilesPlan.toString()}, ${workerSource.toString()});`;
+    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, ${viewFilesPlan.toString()}, ${workerSource.toString()}, ${selectorAdmitted.toString()});`;
     // The gate first (environment-check.ts): a refusal goes to the host page's window, which is the view's grandparent
     // and the bridge frame's parent.
     if (bridge === null) return `(function () {${environmentGate('parent.parent', false, view)}})();`;

@@ -247,9 +247,29 @@ export const CHOKEPOINTS = {
         token: "['input', 'autocomplete', 'off'],",
     },
     valueModel: {
-        what: "the view's value model: a control's value reaches the worker only as the user entered it into that control, in a trusted event of that control while the user is in it; anything else is undone at every read the view forwards (describe(), a submit's fields), and the event that announced it is not forwarded, nor a key event that is no KeyboardEvent (notTheUsers), so the guest does not learn which fields a fill reached",
+        what: "the view's value model: a control's value reaches the worker only as the user entered it into that control, in a trusted event of that control while the user is in it; anything else is undone at every read the view forwards (describe(), a submit's fields), and the event that announced it is not forwarded, nor a key event that is no KeyboardEvent (notTheUsers), so no event says which fields a fill reached",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const entered = (element: Element, kind: number): boolean => {',
+    },
+    stateSelectors: {
+        what: "the view applies a style rule or an `@scope` of the guest's only when its selector names pseudo-classes and pseudo-elements of its allowlists, at any depth (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS; selectorAdmitted): `:autofill`, `:placeholder-shown` and every state the browser keeps of its own are on neither, so no rule lays a field out by a preview or a fill (BD8:ISO-1)",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
+    },
+    heldLinkedSheets: {
+        what: "a stylesheet `<link>` is inserted with `media=\"not all\"` and gets the guest's media only once its rules and its imports' have been admitted (stateSelectors), so no rule of a linked sheet applies before",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const holdLinkedSheets = (fragment: DocumentFragment) => {',
+    },
+    stateProperties: {
+        what: "`field-sizing`, which sizes a control by what it shows (the browser's suggestion while one is previewed), is taken out of every style attribute and of every rule and keyframe of the guest's sheets (VIEW_STATE_PROPERTIES); `set({ css })` cannot name it",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'export const VIEW_STATE_PROPERTIES',
+    },
+    filledControlRenewal: {
+        what: "a field the browser filled and the value model undid, which the engine says is in its fill state (`:autofill`), is replaced in a later task by a new element of the view's holding what the model accepted, so none of the browser's state of the fill stays in the view",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const renewFilled = () => {',
     },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",
@@ -925,9 +945,12 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             form: remains(['userField'], "no store of the browser matches its controls (controlNames, forcedAutocompleteOff), and what the browser or an extension writes into one reaches the guest only from the field the user is in, while they are in it; every other change is undone before anything is forwarded (valueModel)"),
-            viewApi: remains(['userField'], 'what it renders: its form controls, whose values its events carry only as the user entered them (valueModel)'),
+            viewApi: remains(['userField'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which no rule of its own can tie to the browser's state of a field (stateSelectors, stateProperties, filledControlRenewal)"),
+            styleElement: neutralised(['stateSelectors', 'stateProperties'], "its sheet keeps no rule whose selector names a state the browser keeps of a field (`:autofill`, `:placeholder-shown`, or any name off the allowlists), and no `field-sizing`"),
+            styleAttribute: neutralised(['stateProperties'], 'a declaration names no selector, and `field-sizing` is taken out of it'),
+            linkRelation: neutralised(['heldLinkedSheets', 'stateSelectors', 'stateProperties'], "a linked stylesheet and its imports apply only once their rules are admitted as a `<style>`'s are"),
             'html:button': neutralised(['valueModel', 'controlNames'], "a button's value and name are the guest's to the guest: no store fills one, and a value put into one is undone before it is forwarded"),
-            'html:input@value': neutralised(['valueModel'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded"),
+            'html:input@value': neutralised(['valueModel', 'filledControlRenewal'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded, and a field the browser filled keeps none of the browser's state of it"),
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),
             ...Object.fromEntries(RENDER_NAMED_CONTROLS.map(control => [`html:${control}@name`, neutralised(['controlNames'], "the guest's name is read and replaced by the view's own, which no store of the browser holds anything under; the guest sees its own name back")])),
             'html:*@id': neutralised(['controlNames'], "every control has a name of the view's, so a browser that keys a nameless field by its id never keys a control of the view so"),

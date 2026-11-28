@@ -1885,10 +1885,21 @@ see included.
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
   so), or text an extension inserts where they type.
+- **The browser's marks are not the guest's to style.** The browser keeps states of its own on a field: Chromium marks
+  every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
+  preview turns `:placeholder-shown` off. A rule on such a state would lay the field out by what the user's saved data
+  holds, which the guest reads back (`rect`, scroll extents). So the view applies a rule of the guest's, in a `<style>` or
+  in a linked stylesheet and its imports, only when its selector names pseudo-classes and pseudo-elements of its lists
+  (`:hover`, `:focus`, `:checked`, `:valid`, `:has()`, `::placeholder`, `::-webkit-scrollbar` and the rest of
+  VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, and
+  `field-sizing` is taken out of every declaration. A field the browser filled while the user was in another one is
+  replaced by a new element with the value the guest gave it, so it keeps no mark (BD8:ISO-1).
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
-  encoding.
+  encoding. A rule that names `:placeholder-shown` (a floating label), `:autofill`, a prefixed or internal pseudo-class, or
+  a pseudo-element off the list does not apply: style the empty state from the guest's own value (a class it sets with
+  `render()`). `field-sizing: content` has no effect: size a growing field with `set({ css: { height } })`.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 
 ## Modes
