@@ -16,7 +16,7 @@ import { elementEvent } from '@src/lib/element-events';
 import { scriptInMarkup } from '@src/lib/markup-scripts';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import type { Origin } from '@src/lib/origin';
-import { scalingRatio, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
 
 /**
  * Every pass of the host realm over guest content (HOST_PASSES, src/lib/host-passes.ts) costs time linear in what it
@@ -123,7 +123,7 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
     workerBuild: [{ name: "worker mode's bootstrap of many files", n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n, '</script>'.repeat(20))); return () => el._getWorkerBootstrapScript(files, []); } }],
     cooperativeDocument: [{ name: "cooperative mode's inert parse of a long document", n: 2000, make: n => { const html = '<p class="a">x</p>'.repeat(n); return () => scriptInMarkup(html); } }],
     guestWrites: [{
-        name: 'a large guest write', n: 256 * 1024,
+        name: 'a large guest write', n: SCALING_CACHE_BYTES / 8,
         make: n => {
             let now = 0;
             const writes = createGuestWrites({ store: new FileStore(() => {}), now: () => (now += 5000) });
@@ -132,9 +132,9 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
     }],
     guestBytes: [
-        { name: "a large write's text(), every character two bytes of UTF-8", n: 128 * 1024, make: n => { const content = guestBytes('w.txt', new TextEncoder().encode(chars(n, 'é'))); return () => content.text(); } },
-        { name: "a large polyglot's image(): a PNG signature, then markup", n: 256 * 1024, make: n => { const bytes = new Uint8Array(n).fill(0x3c); bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); const content = guestBytes('w.png', bytes); return () => content.image(); } },
-        { name: "a large write's bytes()", n: 256 * 1024, make: n => { const content = guestBytes('w.bin', new Uint8Array(n).fill(1)); return () => content.bytes(); } },
+        { name: "a large write's text(), every character two bytes of UTF-8", n: SCALING_CACHE_BYTES / 16, make: n => { const content = guestBytes('w.txt', new TextEncoder().encode(chars(n, 'é'))); return () => content.text(); } },
+        { name: "a large polyglot's image(): a PNG signature, then markup", n: SCALING_CACHE_BYTES / 8, make: n => { const bytes = new Uint8Array(n).fill(0x3c); bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); const content = guestBytes('w.png', bytes); return () => content.image(); } },
+        { name: "a large write's bytes()", n: SCALING_CACHE_BYTES / 8, make: n => { const content = guestBytes('w.bin', new Uint8Array(n).fill(1)); return () => content.bytes(); } },
     ],
     rpcFrames: [{
         name: 'a request whose argument is a long list of objects', n: 2000,

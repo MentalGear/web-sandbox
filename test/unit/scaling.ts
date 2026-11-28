@@ -24,6 +24,16 @@
  */
 export const SCALING_TIMEOUT_MS = 120_000;
 
+/**
+ * The largest input, in bytes, of a measure whose work is bound by memory (a copy, a decode, a scan of bytes): the large
+ * size of such a shape is at most this. Past a core's cache the large size's time steps up to the next level of memory
+ * (fresh pages, the last-level cache, DRAM) while the small size's does not, so a linear copy measured over the step
+ * gets a ratio over 8 by the machine alone: a 256 KiB write against 2 MiB measured 10 on a 4-core machine and 26 on
+ * GitHub's runner. Within it, a linear byte pass measured 1.3 to 8.1 (8 KiB against 64 KiB) and a quadratic
+ * one 63 to 75, so the bound still tells the two apart.
+ */
+export const SCALING_CACHE_BYTES = 64 * 1024;
+
 /** One input size: `prepare` builds the input (untimed) and returns the work to time, and what to check about its result. */
 export type ScalingSize<R = unknown> = () => { run: () => R; verify?: (result: R) => void };
 
