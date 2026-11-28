@@ -541,13 +541,18 @@ response. What the text above left open:
   ledger).
 - **On an `https:` host page** (part 4d), where the `http:` twin of each refused canary is mixed content, blocked (or,
   for an image, upgraded) before any policy is asked: the check answers through the `https:` twins, 20 starts of 20 are
-  ready on Chromium (2026-11-28), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
+  ready on each engine (2026-11-28; medians from insertion 71 to 78 ms on Chromium, 98 on Firefox, 90 on WebKit, the
+  last two in CI), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
   canaries see, ends the build with its kind's reason. With the `<audio>` canary, the two `media-src blob:` cases
   crashed the renderer of Chromium's headless shell 158, the host page's tab with it, in 2 runs of 2 (2026-11-28); with
   the `<track>`, 21 runs of 21 passed.
 - **In a page that is hidden** (part 4c): on Chromium the page is a tab of Chrome itself, which Playwright cannot drive
   without keeping it visible (its focus emulation counts as a capturer of the page), driven over the DevTools protocol
-  and hidden by activating a second tab (`test/e2e/background-tab.ts`).
+  and hidden by activating a second tab (`test/e2e/background-tab.ts`): five starts of five ready, 75 to 135 ms. On
+  Firefox and WebKit a page Playwright drives stays `visible` when a second page of its context is brought to the front
+  (CI, 2026-11-28), so the part skips there and a hidden page is not measured on them (`hidden-page` in the engine
+  ledger). With the track canary's same-origin fetch (before `crossorigin`), the 200 loaded starts of part 4 did not
+  finish in 600 s on WebKit, twice; with the CORS fetch they took 1.8 minutes. Why is not known.
 - **Measured** (2026-11-20, `test/e2e/policy-check.spec.ts`): 200 starts per engine with three cores busy, none refused;
   its cost from insertion to `ready` against a file whose check provokes nothing is within the spread of a first start on
   Chromium and WebKit and 10 to 16 ms on Firefox (docs/API.md#registering-the-element). Against the check's mutants: with
@@ -873,8 +878,8 @@ own name; `viewScriptHash()` there is strict mode's.
 - The file as it will ship: research 28's spike ran the library's per-build wrapper as a served file, and research 31
   a fixture of this design with no bundle of the library's: its guest loads reached the browser directly, not through
   the renderer, the cut of CSS URLs or the view's `submit` handling.
-- The policy check on an `https:` host page and in a page that is hidden (a tab in the background), on Firefox and
-  WebKit (measured on Chromium: [above](#policy-check-as-built)), and a form canary that leaves the view
+- The policy check in a page that is hidden (a tab in the background) on Firefox and WebKit, whose pages the test
+  driver keeps visible (measured on Chromium, and on an `https:` host page on all three: [above](#policy-check-as-built)), and a form canary that leaves the view
   standing on Chromium.
 - The worker's gates in a worker made from the app's source (its half of the check is the view's canary worker:
   [above](#what-the-policy-check-provokes)).
