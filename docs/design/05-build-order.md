@@ -87,7 +87,7 @@ all `network` modules. What the view does about the policy in force stays, with 
 `INHERITED_CONTEXT` whose channel reaches a sealed view through the file's headers had their tests moved there with
 3.6 (the `fileHeaders` row; the directive matrix and the realistic host on the file's response); `SEALED_REACH`'s
 `viewPolicy` and `noDelegation` now name the code sealed mode runs. The default build's bundle (`dist/index.js`, not
-minified) went from 602,394 to 505,826 bytes, 411,222 to 373,528 minified (2026-11-28). Held by
+minified) went from 602,097 to 505,529 bytes, 410,933 to 373,239 minified (2026-11-28, on the branch at 1513513). Held by
 `test/unit/default-build.test.ts` (the module graph, and the default bundle declares none of the deleted or moved
 functions and has no lexer, while the network bundle has each) and `test/unit/host-passes.test.ts` (the element's class
 has none of the moved members, and a sealed build's path reaches no unit of a moved pass, through the file store too).
