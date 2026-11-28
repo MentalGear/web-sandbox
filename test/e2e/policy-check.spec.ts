@@ -304,8 +304,14 @@ test.describe('4. the library\'s file is never refused, on a loaded machine, and
                 let violations = 0;
                 document.addEventListener('violation', () => { violations++; }, true);
                 for (let i = 0; i < 200; i++) {
-                    const { outcome, reason, ms } = await (window as any).startSandbox();
+                    // a start settles by its load deadline: one that has not after a minute is stuck, and says where
+                    const stuck = new Promise<{ outcome: string; reason: string; ms: number }>(resolve => setTimeout(() => {
+                        const element = document.querySelector('web-sandbox') as (HTMLElement & { state?: string }) | null;
+                        resolve({ outcome: 'stuck', reason: `start ${i} unsettled after 60 s, state ${element?.state}, frames ${element?.shadowRoot?.querySelectorAll('iframe').length}`, ms: 60_000 });
+                    }, 60_000));
+                    const { outcome, reason, ms } = await Promise.race([(window as any).startSandbox(), stuck]);
                     seen.push(reason ?? outcome);
+                    if (outcome === 'stuck') break;
                     times.push(ms);
                     await new Promise(resolve => setTimeout(resolve, 30)); // its canaries' late events, if one were reported
                     document.querySelector('web-sandbox')!.remove();
