@@ -6,6 +6,8 @@ import { SERVED_FILE_PATH } from './served-file-server';
 import { servedFilePolicy } from './served-file';
 import { reasonText, type FixedReasonId } from '@src/lib/reasons';
 import { CANARY_DOMAIN, canaryUrl } from '@src/lib/policy-check';
+import { chromeTab, playwrightTab } from './background-tab';
+import { openSecureHost, type SecureHost } from './secure-host';
 
 /**
  * The policy check of the served file (design 03, "The policies in force" and "What the policy check provokes"; design
@@ -26,7 +28,9 @@ import { CANARY_DOMAIN, canaryUrl } from '@src/lib/policy-check';
  *  3. A violation of another policy after the build is ready ends it, whenever it comes.
  *  4. The library's file is never refused, over many starts per engine with the machine loaded, and none of the
  *     canaries' violations is reported as the guest's; the check's cost, from insertion to `ready`. Nor is it refused
- *     in a part of the page that is not shown (4b), where a load that starts only while it is rendered never comes.
+ *     in a part of the page that is not shown (4b), where a load that starts only while it is rendered never comes; in
+ *     a page that is hidden, a tab in the background (4c), where Chrome puts off a media element's load; or on an
+ *     `https:` host page (4d), where the `http:` canaries are mixed content, which no policy is asked about.
  *  5. No canary reaches the network.
  */
 
@@ -37,20 +41,25 @@ const HOST_MARK = MARK.toLowerCase();
 
 interface Outcome { outcome: 'ready' | 'terminated'; reason: string | null; ms: number }
 
-/** A session of the file's server: the file on another origin that allows no read, with the headers a test puts on it. */
-function session() {
+/**
+ * A session of the file's server: the file on another origin that allows no read, with the headers a test puts on it.
+ * The host page is on `origins.page` and the file on `origins.file` (ORIGIN and OFFSITE_ORIGIN, or both on `https:`
+ * through the TLS proxy of part 4d); the reports are read from the e2e server itself.
+ */
+function session(origins: { readonly page: string; readonly file: string } = { page: ORIGIN, file: OFFSITE_ORIGIN }) {
     const id = randomUUID();
-    const base = `${ORIGIN}${SERVED_FILE_PATH}/${id}`;
+    const path = `${SERVED_FILE_PATH}/${id}`;
+    const base = `${origins.page}${path}`;
     const report = `${base}/report`;
     return {
         report,
         file: (headers: Record<string, string> = {}, variant = 'library') => {
             const search = new URLSearchParams({ variant });
             for (const [name, value] of Object.entries(headers)) search.append('h', `${name}:${value}`);
-            return `${OFFSITE_ORIGIN}${SERVED_FILE_PATH}/${id}/file/sealed-document.html?${search}`;
+            return `${origins.file}${path}/file/sealed-document.html?${search}`;
         },
         page: (doc: string) => `${base}/page?${new URLSearchParams({ doc, secret: PAGE_SECRET })}`,
-        reports: async (): Promise<unknown[]> => (await fetch(`${base}/reports`)).json() as Promise<unknown[]>,
+        reports: async (): Promise<unknown[]> => (await fetch(`${ORIGIN}${path}/reports`)).json() as Promise<unknown[]>,
     };
 }
 
@@ -339,6 +348,94 @@ test.describe('4b. a sandbox in a part of the page that is not shown is ready as
             const result = await page.evaluate(async (style) => (window as any).startSandbox(undefined, style), style);
             expect({ outcome: result.outcome, reason: result.reason }).toEqual({ outcome: 'ready', reason: null });
         });
+    }
+});
+
+// A page that is hidden: a tab the user left, or one opened in the background (background-tab.ts). On Chromium the page is
+// a tab of Chrome itself, which Playwright cannot drive without keeping it visible. A load whose start the page governs
+// never comes there (Chrome defers a media element's), so the check waits for none (policy-check.ts, ADMITTED_LOADS).
+const HARNESS_READY = 'window.harnessReady';
+
+test.describe('4c. a sandbox started in a page that is hidden (a tab in the background) is ready', () => {
+    test('five starts, each a new element, inserted while the page is hidden', async ({ page, browserName }) => {
+        test.setTimeout(90_000);
+        const server = session();
+        const url = server.page(server.file());
+        // ledger: hidden-page
+        const tab = browserName === 'chromium' ? await chromeTab(url, HARNESS_READY) : await playwrightTab(page, url, HARNESS_READY);
+        try {
+            const visibility = await tab.hide();
+            console.log(`MEASURED ${browserName} a page put in the background: ${visibility}`);
+            test.skip(visibility !== 'hidden', `the driver keeps this engine's page visible: a second page of its context brought to the front left it ${visibility}`);
+            const run = await tab.evaluate<{ seen: string[]; visibility: string; times: number[] }>(`(async () => {
+                const seen = [];
+                const times = [];
+                for (let i = 0; i < 5; i++) {
+                    const { outcome, reason, ms } = await window.startSandbox();
+                    seen.push(reason ?? outcome);
+                    times.push(Math.round(ms));
+                    document.querySelector('web-sandbox').remove();
+                }
+                return { seen, visibility: document.visibilityState, times };
+            })()`);
+            console.log(`MEASURED ${browserName} policy check in a hidden page, insertion to ready (ms): ${run.times.join(', ')}`);
+            expect({ seen: [...new Set(run.seen)], visibility: run.visibility }).toEqual({ seen: ['ready'], visibility: 'hidden' });
+        } finally {
+            await tab.close();
+        }
+    });
+});
+
+// The host page and the file on https: (secure-host.ts): the http: twin of each refused canary is mixed content there,
+// blocked (or, for an image, upgraded) before any policy is asked, and the check waits for each load in one scheme only.
+test.describe('4d. on an https: host page, where the http: canaries are mixed content', () => {
+    test.use({ ignoreHTTPSErrors: true });
+    let secure: SecureHost;
+    test.beforeAll(async () => {
+        secure = await openSecureHost();
+    });
+    test.afterAll(async () => {
+        await secure?.close();
+    });
+    const secureSession = () => session({ page: secure.origin, file: secure.offsite });
+
+    test('20 starts, each a new element, are ready; the element dispatches no violation', async ({ page, browserName }) => {
+        test.setTimeout(90_000);
+        const server = secureSession();
+        await open(page, server.page(server.file()));
+        expect(await page.evaluate(() => [location.protocol, isSecureContext])).toEqual(['https:', true]);
+        const run = await page.evaluate(async () => {
+            const seen: string[] = [];
+            const times: number[] = [];
+            let violations = 0;
+            document.addEventListener('violation', () => { violations++; }, true);
+            for (let i = 0; i < 20; i++) {
+                const { outcome, reason, ms } = await (window as any).startSandbox();
+                seen.push(reason ?? outcome);
+                times.push(ms);
+                await new Promise(resolve => setTimeout(resolve, 30)); // its canaries' late events, if one were reported
+                document.querySelector('web-sandbox')!.remove();
+            }
+            return { seen: [...new Set(seen)], violations, times };
+        });
+        const sorted = [...run.times].sort((a, b) => a - b);
+        console.log(`MEASURED ${browserName} policy check on an https: host page, insertion to ready, median of 20 (ms): ${sorted[10]!.toFixed(1)}`);
+        expect({ seen: run.seen, violations: run.violations }).toEqual({ seen: ['ready'], violations: 0 });
+    });
+
+    // The <meta>'s own values: only the refused canaries see these, and on https: only their https: twins can.
+    for (const directive of ['img-src', 'font-src', 'media-src'] as const) {
+        for (const kind of BOTH) {
+            test(`${kind}: ${directive} blob:, seen through the https: canary`, async ({ page }) => {
+                const server = secureSession();
+                await open(page, server.page(server.file({ [kind]: `${directive} blob:; report-uri ${server.report}` })));
+                const result = await startGuestApp(page);
+                expect({ outcome: result.outcome, reason: result.reason }).toEqual({ outcome: 'terminated', reason: reasonText(REASON_OF[kind]) });
+                const found = await leaks(server, page);
+                expect(found.guest, 'no report carries guest text').toEqual([]);
+                expect(found.host, "no report carries the host page's URL").toEqual([]);
+            });
+        }
     }
 });
 

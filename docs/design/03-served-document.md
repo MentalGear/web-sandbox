@@ -492,7 +492,7 @@ response. What the text above left open:
 - **Which events are the canaries'.** Until INIT_VIEW nothing of the guest's exists in the view, so every violation of
   the file's text is the library's: taken, neither reported nor charged, and counted by the check; after it, a refused
   canary's late one is known by its host, and a gate's by the rule of step 3.5. An event of another text, or with the
-  disposition `report`, is a finding, never a `violation` of the guest's. A refused media canary's `error`, which the
+  disposition `report`, is a finding, never a `violation` of the guest's. A refused track canary's `error`, which the
   view otherwise reports as a failed load, is known by its host too. The guest's worker hears none of the check's
   events: the canaries run in the view and its own canary worker.
 - **One host per load and scheme** (`font-http.canary.invalid`, `font-https.canary.invalid`), not per load: an engine that
@@ -510,21 +510,41 @@ response. What the text above left open:
 - **No clock.** The check answers once each refused load has raised the file's own violation, every admitted load has
   settled and the canary worker has answered, or at once on a finding; the elements, URLs and workers it made go then.
   The only time limit is the load deadline.
-- **Only loads the platform starts when they are issued** (`REFUSED_LOADS`). The check waits for each refused load's
-  violation, so a load whose start the embedder's page governs cannot be one of them. HTML loads an `<object>` or
-  `<embed>` only while it is being rendered: in a sandbox whose parent has `display: none` (a tab of the page that is
-  not shown, as the playground's second sandbox is) Chromium makes no load and raises no violation, so a check with an
-  object canary never answers there, and the build ends at the load deadline as `documentSilent` (measured 2026-11-20;
-  Firefox and WebKit raise it there, and under `visibility: hidden` and in a parent of no size all three do).
-  A canary made and not waited for would be seen by the order of two tasks, so there is none: `object-src` has no
-  canary, the renderer's rule stands behind it as it does behind `form-action`, and
-  `test/e2e/policy-check.spec.ts` (part 4b) starts a sandbox in each of the three kinds of parent on three engines.
+- **Only loads the platform starts when they are issued** (`ADMITTED_LOADS`, `REFUSED_LOADS`). The check waits for each
+  admitted load to settle and each refused one to raise its violation, so no load whose start the embedder's page
+  governs can be one of them. Two kinds of element load are not:
+  - HTML loads an `<object>` or `<embed>` only while it is being rendered: in a sandbox whose parent has `display: none`
+    (a tab of the page that is not shown, as the playground's second sandbox is) Chromium makes no load and raises no
+    violation, so a check with an object canary never answers there, and the build ends at the load deadline as
+    `documentSilent` (measured 2026-11-20; Firefox and WebKit raise it there, and under `visibility: hidden` and in a
+    parent of no size all three do). A canary made and not waited for would be seen by the order of two tasks, so there
+    is none: `object-src` has no canary, and the renderer's rule stands behind it as it does behind `form-action`.
+  - HTML leaves a media element's fetch to the browser: Chrome puts it off in a page that is hidden (a tab in the
+    background) until the page is shown, so an `<audio>` canary neither loaded nor failed there, and a sandbox started in
+    a background tab ended at the load deadline as `documentSilent` (measured 2026-11-28, Chrome for Testing 158 in its
+    new headless mode, with the tab hidden before the element was inserted and just after: 2 of 2 each; the same page
+    shown was ready). Chrome's headless shell, which the suite drives, has no such deferral. `media-src`'s two canaries are
+    a `<track>`'s text track instead, of an `<audio>` with no source of its own: HTML fetches a text track once its mode
+    is not `disabled`, and checks it against `media-src`.
+
+  `test/e2e/policy-check.spec.ts` starts a sandbox in each of the three kinds of parent (part 4b) and in a page that is
+  hidden (part 4c), and `test/unit/policy-check.test.ts` holds the check's source to no object, embed,
+  video or source element and no media element with a resource of its own.
 - **What the engines did that the text above did not say.** Under an enforced header the file's own `<base>`, which
   precedes its `<meta>`, is refused too, so a header with `base-uri` (the `<meta>`'s exact text among them) ends the build
   with `environmentBase` before the check; a `trusted-types` list that does not name `web-sandbox` is seen once the view
   makes its Trusted Types policy, after its announcement, and ends the build then; Firefox logs the admitted font's
   rejection by its font sanitizer. WebKit sees a header that names the canaries' host (`policy-canary-host` in the engine
   ledger).
+- **On an `https:` host page** (part 4d), where the `http:` twin of each refused canary is mixed content, blocked (or,
+  for an image, upgraded) before any policy is asked: the check answers through the `https:` twins, 20 starts of 20 are
+  ready on Chromium (2026-11-28), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
+  canaries see, ends the build with its kind's reason. With the `<audio>` canary, the two `media-src blob:` cases
+  crashed the renderer of Chromium's headless shell 158, the host page's tab with it, in 2 runs of 2 (2026-11-28); with
+  the `<track>`, 21 runs of 21 passed.
+- **In a page that is hidden** (part 4c): on Chromium the page is a tab of Chrome itself, which Playwright cannot drive
+  without keeping it visible (its focus emulation counts as a capturer of the page), driven over the DevTools protocol
+  and hidden by activating a second tab (`test/e2e/background-tab.ts`).
 - **Measured** (2026-11-20, `test/e2e/policy-check.spec.ts`): 200 starts per engine with three cores busy, none refused;
   its cost from insertion to `ready` against a file whose check provokes nothing is within the spread of a first start on
   Chromium and WebKit and 10 to 16 ms on Firefox (docs/API.md#registering-the-element). Against the check's mutants: with
@@ -532,7 +552,7 @@ response. What the text above left open:
   an outcome that is not the check's); with no late VIEW_POLICY, both of part 3; with the URL rule keeping network URLs,
   the four font and media cases of part 2, each with a report that carried the guest's URL.
 
-<!-- describes: policy-canaries, policy-findings sig:0349720b -->
+<!-- describes: policy-canaries, policy-findings sig:8fe1720b -->
 <!-- generated:begin policy-canaries -->
 | Directive | The `<meta>`'s sources | Admitted canary | Refused canary | Why one is missing | What the check does not see, and what stands behind it |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -542,7 +562,7 @@ response. What the text above left open:
 | `style-src` | the hash of the still text, the hash of the sizing text, `blob:` | `style`: from a `blob:` URL of the view's own | `style`: `http://style-http.canary.invalid/web-sandbox-canary` and `https://style-https.canary.invalid/web-sandbox-canary` |  |  |
 | `img-src` | `blob:` | `image`: from a `blob:` URL of the view's own | `image`: `http://image-http.canary.invalid/web-sandbox-canary` and `https://image-https.canary.invalid/web-sandbox-canary` |  |  |
 | `font-src` | `blob:` | `font`: from a `blob:` URL of the view's own | `font`: `http://font-http.canary.invalid/web-sandbox-canary` and `https://font-https.canary.invalid/web-sandbox-canary` |  | a header that names the canaries' own host (`*.canary.invalid`), on Chromium and Firefox: the view loads a font only from a `blob:` URL it minted (keepsUrl, the cut of CSS URLs), which carries nothing of the guest's |
-| `media-src` | `blob:` | `media`: from a `blob:` URL of the view's own | `media`: `http://media-http.canary.invalid/web-sandbox-canary` and `https://media-https.canary.invalid/web-sandbox-canary` |  | a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl) |
+| `media-src` | `blob:` | `track`: from a `blob:` URL of the view's own | `track`: `http://track-http.canary.invalid/web-sandbox-canary` and `https://track-https.canary.invalid/web-sandbox-canary` | both canaries are a `<track>`'s text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it | a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl) |
 | `connect-src` | `'none'` | none | `connect`: `http://connect-http.canary.invalid/web-sandbox-canary` and `https://connect-https.canary.invalid/web-sandbox-canary` | `'none'` admits nothing to load |  |
 | `worker-src` | `blob:` | `worker`: from a `blob:` URL of the view's own | `dataWorker`: a `data:` worker | the refused canary is a `data:` worker: a worker of a network URL fails before the policy is asked, with no request (research 31, Q6) |  |
 | `frame-src` | `'none'` | none | `frame`: `http://frame-http.canary.invalid/web-sandbox-canary` and `https://frame-https.canary.invalid/web-sandbox-canary` | `'none'` admits nothing to load | a header that names the canaries' own host, on Chromium and Firefox: the renderer removes every nested browsing context (RENDER_REMOVED_ELEMENTS) |
@@ -561,10 +581,7 @@ response. What the text above left open:
 
 **Not measured:** a form canary aimed at a frame of the view's own, which might leave the view standing on Chromium; a
 header with both scheme sources (`font-src http: https: blob:`), which admits both canaries as `*` does; a header that
-refuses only the canary whose event arrives last; the check on an `https:` host page, where the `http:` twins are
-mixed content (the check waits for one scheme per load, so it answers there by construction, but no engine was run so);
-a sandbox started while its page is hidden (a tab in the background), where an engine may put off a load the check
-waits for: two tries to hide a page of a headed browser under `xvfb` left it `visible`, so none was run.
+refuses only the canary whose event arrives last.
 
 What "serve it unchanged" excludes, for the docs: a `Content-Security-Policy` or
 `Content-Security-Policy-Report-Only` header on the file, `X-Frame-Options` or a `frame-ancestors` that refuses the host
@@ -853,8 +870,9 @@ own name; `viewScriptHash()` there is strict mode's.
 - The file as it will ship: research 28's spike ran the library's per-build wrapper as a served file, and research 31
   a fixture of this design with no bundle of the library's: its guest loads reached the browser directly, not through
   the renderer, the cut of CSS URLs or the view's `submit` handling.
-- The policy check on an `https:` host page and in a page that is hidden (a tab in the background), and a form canary that
-  leaves the view standing on Chromium.
+- The policy check on an `https:` host page and in a page that is hidden (a tab in the background), on Firefox and
+  WebKit (measured on Chromium: [above](#policy-check-as-built)), and a form canary that leaves the view
+  standing on Chromium.
 - The worker's gates in a worker made from the app's source (its half of the check is the view's canary worker:
   [above](#what-the-policy-check-provokes)).
 - The Reporting API (`report-to`) on Chromium, whose positive control failed; downloads on Firefox and WebKit, the

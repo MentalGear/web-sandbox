@@ -20,6 +20,19 @@ const ROWS = Object.entries(POLICY_CANARIES) as [string, PolicyCanaryRow][];
 /** The directive names of a policy text, in order. */
 const directivesOf = (policy: string) => policy.split(';').map(part => part.trim().split(/\s+/)[0]!).filter(Boolean);
 
+/** The text of `function <name>(…) { … }` in `source`, to its closing brace. */
+function functionText(source: string, name: string): string {
+    const start = source.indexOf(`function ${name}(`);
+    expect(start, name).toBeGreaterThan(-1);
+    let depth = 0;
+    for (let i = source.indexOf('{', start); i < source.length; i++) {
+        if (source[i] === '{') depth++;
+        if (source[i] === '}') depth--;
+        if (depth === 0) return source.slice(start, i + 1);
+    }
+    throw new Error(`no end of ${name}`);
+}
+
 /** The keys of the object literal `const <name> … = {` in `source`, at its top level. */
 function literalKeys(source: string, name: string): string[] {
     const start = source.indexOf(`const ${name}`);
@@ -107,6 +120,16 @@ describe("the view's canaries are the registry's: one table each, keyed by its l
         const source = inSandboxView.toString();
         expect(literalKeys(source, 'admittedCanaries').sort()).toEqual([...ADMITTED_LOADS].sort());
         expect(literalKeys(source, 'refusedCanaries').sort()).toEqual([...REFUSED_LOADS].sort());
+    });
+
+    it("the check makes no element whose load the embedder's page governs: no object or embed, and no media element with a resource of its own (ADMITTED_LOADS)", () => {
+        const check = functionText(inSandboxView.toString(), 'runPolicyCheck');
+        for (const name of ['object', 'embed', 'video', 'source']) expect(check, name).not.toMatch(new RegExp(`['"]${name}['"]`));
+        expect(check).not.toMatch(/preload|new Audio\b/);
+        // its one media element is the parent of a <track>, made with no attribute
+        expect(check.match(/['"]audio['"]/g)).toHaveLength(1);
+        expect(check).toMatch(/element\(['"]audio['"], \{\}, body\)/);
+        expect(POLICY_CANARIES['media-src']).toMatchObject({ admitted: 'track', refused: 'track' });
     });
 
     it("the file states the <meta>'s text on its view's root element, the same text as F's policy", () => {

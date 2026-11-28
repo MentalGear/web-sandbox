@@ -4409,6 +4409,16 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 then(); // refused as it was built: its violation, if any, is read as every other
             }
         };
+        // A `<track>` of an `<audio>` with no source of its own (POLICY_CANARIES' media-src): HTML fetches its text track once
+        // its mode is not `disabled`, which a media element's own resource, whose fetch a browser may put off while the page
+        // is hidden, is not; an `<audio>` without `controls` renders nothing.
+        const textTrack = (url: string): Element => {
+            const audio = element('audio', {}, body);
+            const track = element('track', { kind: 'metadata' }, audio);
+            call(E.setAttribute, track, ['src', url]);
+            (track as HTMLTrackElement).track.mode = 'hidden';
+            return track;
+        };
         const png = (): Uint8Array => {
             const text = atob(values.image);
             const bytes = new Uint8Array(text.length);
@@ -4431,11 +4441,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             font: (settled) => {
                 new FontFace(values.family, `url(${mint(values.font, 'font/woff2')})`).load().then(settled, settled);
             },
-            media: (settled) => {
-                const audio = element('audio', { preload: 'auto' }, null);
-                on(audio, ['loadedmetadata', 'error'], settled);
-                call(E.setAttribute, audio, ['src', mint(values.media, 'audio/wav')]);
-                if (body) call(Node.prototype.appendChild, body, [audio]);
+            track: (settled) => {
+                on(textTrack(mint(values.track, 'text/vtt')), ['load', 'error'], settled);
             },
             worker: (settled) => startWorker(mint(values.worker, 'text/javascript'), settled),
         };
@@ -4449,7 +4456,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             font: (url) => {
                 new FontFace(values.family, `url(${url})`).load().then(ignore, ignore);
             },
-            media: (url) => element('audio', { preload: 'auto', src: url }, body),
+            track: (url) => {
+                textTrack(url);
+            },
             connect: (url) => {
                 connectCanary(url).then(ignore, ignore);
             },

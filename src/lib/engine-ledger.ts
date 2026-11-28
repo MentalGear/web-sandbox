@@ -453,6 +453,14 @@ export const ENGINE_DIFFERENCES = {
         why: "A tooling limit. The spec of `links` with the blocker on launches Chromium and Firefox with it and skips WebKit; test/e2e/links.spec.ts holds on all three engines that the host page calls `window.open` only for the user's click on a marked link. Safari's blocker is not measured",
         tests: [`${E2E}links-popup-blocker.spec.ts`],
     },
+    'hidden-page': {
+        what: 'How a spec puts a page in the background, a tab the user left (the suite, not the library)',
+        chromium: "A page Playwright drives stays `visible` (its focus emulation counts as a capturer of the page, and each page is a window of its own): the page is a tab of Chrome itself in its new headless mode, driven over the DevTools protocol, and hidden by activating a second tab; there Chrome puts off a media element's load until the page is shown",
+        firefox: 'Not measured: a second page of the context is brought to the front, and the spec skips where the page stays `visible`',
+        webkit: 'Not measured: as on Firefox',
+        why: "A tooling limit. The library's policy check waits for no load whose start the page governs (policy-check.ts, ADMITTED_LOADS), so a sandbox started in a hidden page is ready on any engine that starts a `<track>`'s text track there",
+        tests: [`${E2E}policy-check.spec.ts`],
+    },
 } as const satisfies Record<string, EngineDifference>;
 
 export type EngineDifferenceId = keyof typeof ENGINE_DIFFERENCES;

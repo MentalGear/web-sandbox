@@ -94,16 +94,27 @@ export function policyText(hashes: Readonly<Record<HashedText, string>>): string
  */
 export const POLICY_ATTRIBUTE = 'data-web-sandbox-policy';
 
-/** The view's loads a policy can refuse: what each canary does, the view's table keyed by these names (in-sandbox-view.ts). */
-export const ADMITTED_LOADS = ['style', 'image', 'font', 'media', 'worker'] as const;
-export type AdmittedLoad = (typeof ADMITTED_LOADS)[number];
 /**
- * The refused loads the check makes and waits for. Each is one the platform starts when it is issued, whatever the
- * embedder's page renders: the check answers only once each has raised its violation, so a load that starts only while
- * its element is being rendered (an `<object>` or `<embed>`, by HTML's rule) is not among them. A sandbox in a part of
- * the page that is not rendered (`display: none`) would wait for it for ever (test/e2e/policy-check.spec.ts, part 4b).
+ * The view's loads a policy can refuse: what each admitted canary does, the view's table keyed by these names
+ * (in-sandbox-view.ts).
+ *
+ * Every load the check waits for, admitted or refused, is one the platform starts when it is issued, whatever the
+ * embedder's page renders or shows: the check answers only once each has settled or raised its violation, so a load whose
+ * start the page governs would leave a healthy sandbox waiting until its load deadline (`documentSilent`). Two kinds of
+ * element load are therefore never canaries:
+ *
+ * - an `<object>` or `<embed>`, which HTML loads only while it is being rendered: in a part of the page that is not
+ *   rendered (`display: none`) Chromium makes no load (test/e2e/policy-check.spec.ts, part 4b);
+ * - a media element's resource, whose fetch HTML leaves to the browser: Chrome puts it off in a page that is hidden (a
+ *   tab in the background) until the page is shown (part 4c).
+ *
+ * `media-src` is provoked through a `<track>` instead, whose text track HTML fetches once its mode is not `disabled`, and
+ * which is checked against `media-src` on every engine.
  */
-export const REFUSED_LOADS = ['script', 'style', 'image', 'font', 'media', 'connect', 'frame', 'base', 'dataWorker'] as const;
+export const ADMITTED_LOADS = ['style', 'image', 'font', 'track', 'worker'] as const;
+export type AdmittedLoad = (typeof ADMITTED_LOADS)[number];
+/** The refused loads the check makes and waits for, each raising the `<meta>`'s violation as it is issued (above). */
+export const REFUSED_LOADS = ['script', 'style', 'image', 'font', 'track', 'connect', 'frame', 'base', 'dataWorker'] as const;
 export type RefusedLoad = (typeof REFUSED_LOADS)[number];
 
 export interface PolicyCanaryRow {
@@ -149,7 +160,8 @@ export const POLICY_CANARIES = {
         unseen: "a header that names the canaries' own host (`*.canary.invalid`), on Chromium and Firefox: the view loads a font only from a `blob:` URL it minted (keepsUrl, the cut of CSS URLs), which carries nothing of the guest's",
     },
     'media-src': {
-        admitted: 'media', refused: 'media',
+        admitted: 'track', refused: 'track',
+        why: "both canaries are a `<track>`'s text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it",
         unseen: "a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl)",
     },
     'connect-src': { admitted: null, refused: 'connect', why: "`'none'` admits nothing to load" },
@@ -193,14 +205,14 @@ export const canaryUrl = (load: RefusedLoad, scheme: CanaryScheme): string => `$
 
 /**
  * The admitted canaries' fixed values: nothing of them is the guest's. The image is a 1×1 PNG, the stylesheet a rule for
- * no element, the font and the media the first bytes of a file of their kind (they settle with an error, as the
- * `<meta>` admits them and they do not decode), the canary worker's source one statement.
+ * no element, the font the first bytes of a font file (it settles with an error, as the `<meta>` admits it and
+ * it does not decode), the track a WebVTT file with no cue, the canary worker's source one statement.
  */
 export const POLICY_CANARY_VALUES = {
     image: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     style: '#web-sandbox-canary{color:rgb(1,2,3)}',
     font: 'wOF2',
-    media: 'RIFF',
+    track: 'WEBVTT\n',
     worker: "'use strict';postMessage(0)",
     dataWorker: "data:text/javascript,'use strict';",
     family: 'web-sandbox-canary',
