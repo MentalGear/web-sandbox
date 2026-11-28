@@ -19,11 +19,26 @@ import { fixedDetail, reasonText } from './reasons';
 export const DOCUMENT_URL_SCHEMES = ['http:', 'https:'] as const;
 
 /**
- * The schemes of browsers' extension pages. Such a page's origin is not opaque, but the served file runs there only as a
- * sandbox page of the manifest with a narrowed policy, where the guest's realms read every file of the extension under
- * the file's `<meta>` (research 34): an extension's page names an `http(s)` copy of the file (decision 3).
+ * The schemes of browsers' extension pages, each with the browsers that serve an extension's pages on it: the one list
+ * of them, rendered in research 34's "The extension schemes". Such a page's origin is not opaque, but the served file runs there
+ * only as a sandbox page of the manifest with a narrowed policy, where the guest's realms read every file of the
+ * extension under the file's `<meta>` (research 34): an extension's page names an `http(s)` copy of the file (decision
+ * 3). The page reads nothing that tells an extension's page from an app shell's, so a scheme missing here is admitted as
+ * an app's own: each scheme a browser serves extension pages on, current or legacy, has its row.
  */
-export const EXTENSION_SCHEMES = ['chrome-extension:', 'moz-extension:', 'safari-web-extension:'] as const;
+export const EXTENSION_SCHEMES = {
+    'chrome-extension:': 'Chromium and every browser built on it: Chrome, Edge, Opera, Brave, Vivaldi, Arc, Samsung Internet',
+    'moz-extension:': 'Firefox, desktop and Android',
+    'safari-web-extension:': 'Safari Web Extensions, macOS and iOS',
+    'webkit-extension:': "the default base URL of WebKit's `WKWebExtension` API, for an app that embeds WebKit and loads extensions",
+    'safari-extension:': "Safari App Extensions, and Safari's legacy extensions before them",
+    'ms-browser-extension:': 'Edge on EdgeHTML, before Chromium (legacy)',
+} as const;
+
+export type ExtensionScheme = keyof typeof EXTENSION_SCHEMES;
+
+// Whether a scheme (with its colon) is one a browser serves extension pages on.
+const isExtensionScheme = (scheme: string): scheme is ExtensionScheme => Object.hasOwn(EXTENSION_SCHEMES, scheme);
 
 /**
  * How an opaque origin serialises (HTML, "serialization of an origin"). A browser's `file:` page reads so, with its
@@ -76,7 +91,7 @@ export function documentUrlRefusal(url: URL, hostOrigin: string): DocumentUrlRul
 function originRefusal(url: URL, hostOrigin: string): DocumentUrlRule | null {
     if ((DOCUMENT_URL_SCHEMES as readonly string[]).includes(url.protocol)) return null;
     if (hostOrigin === OPAQUE_ORIGIN) return 'opaqueHost';
-    if ((EXTENSION_SCHEMES as readonly string[]).includes(schemeOfOrigin(hostOrigin))) return 'extensionHost';
+    if (isExtensionScheme(schemeOfOrigin(hostOrigin))) return 'extensionHost';
     if (tupleOf(url) !== hostOrigin) return 'scheme';
     return null;
 }

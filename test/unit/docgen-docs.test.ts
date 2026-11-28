@@ -32,6 +32,7 @@ const REGIONS: Record<string, string[]> = {
     'docs/ADR-005-strict-mode.md': ['adr005-ports', 'adr005-init-view'],
     'docs/THREAT-MODEL.md': ['cookie-facts', 'host-site-facts', 'cookie-carriers', 'connect-facts', 'inherited-context', 'sealed-reach', 'sealed-reach-chokepoints', 'engine-ledger'],
     'README.md': ['cookie-sentence', 'connect-sentence'],
+    'docs/research/34_non_http_host/README.md': ['extension-schemes'],
     'ARCHITECTURE.md': ['realms', 'stringified', 'csp-sealed', 'builds', 'channels', 'frames', 'lifecycle-states', 'lifecycle-diagram', 'lifecycle-inputs', 'lifecycle-effects', 'module-map'],
 };
 

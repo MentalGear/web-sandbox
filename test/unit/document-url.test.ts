@@ -69,7 +69,8 @@ describe('readDocumentUrl: the one rule of a documentUrl', () => {
 // origin, as the page itself reads it (`self.origin`). The host pages: an http(s) site; the opaque ones, which read
 // "null" (a browser's file: page with or without its frame's sandbox, a sandboxed frame, a data: page, research 34);
 // Electron's file: page and Chromium's with --allow-file-access-from-files ("file://"); an app shell's standard scheme
-// ("app://bundle"); and each browser's extension page.
+// ("app://bundle"); and an extension's page on each scheme a browser serves them on, current or legacy (research 34,
+// "The extension schemes").
 const HOST_ORIGINS = {
     https: 'https://app.example',
     http: 'http://localhost:4444',
@@ -79,6 +80,9 @@ const HOST_ORIGINS = {
     chromeExtension: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
     firefoxExtension: 'moz-extension://0f9e8d7c-1111-4222-8333-944455556666',
     safariExtension: 'safari-web-extension://5A6B7C8D-0000-4000-8000-000000000000',
+    webkitExtension: 'webkit-extension://9C8B7A6D-0000-4000-8000-000000000000',
+    safariAppExtension: 'safari-extension://com.example.app.extension-ABCDE12345',
+    edgeHtmlExtension: 'ms-browser-extension://Example.Extension_8wekyb3d8bbwe',
 } as const;
 type HostKind = keyof typeof HOST_ORIGINS;
 
@@ -106,6 +110,9 @@ const URLS = [
     `${HOST_ORIGINS.chromeExtension}/sealed-document.html`,
     `${HOST_ORIGINS.firefoxExtension}/sealed-document.html`,
     `${HOST_ORIGINS.safariExtension}/sealed-document.html`,
+    `${HOST_ORIGINS.webkitExtension}/sealed-document.html`,
+    `${HOST_ORIGINS.safariAppExtension}/sealed-document.html`,
+    `${HOST_ORIGINS.edgeHtmlExtension}/sealed-document.html`,
 ] as const;
 
 // The URLs on neither http: nor https: that the rule admits, each on the one kind of host page whose own origin it is:
@@ -165,11 +172,21 @@ describe('the rule over its domain: every scheme, against every kind of host pag
         expect(() => readDocumentUrl('file:///srv/app/sealed-document.html#', { address: 'file:///srv/app/index.html', origin: 'file://' })).toThrow(refusal('fragment'));
     });
 
-    it("the refusals of an opaque page and of an extension's name an http(s) copy of the file; the extension schemes are the browsers'", () => {
+    it("the refusals of an opaque page and of an extension's name an http(s) copy of the file", () => {
         expect(DOCUMENT_URL_RULES.opaqueHost).toContain('name an http: or https: copy of the file');
         expect(DOCUMENT_URL_RULES.extensionHost).toContain('name an http: or https: copy of the file');
-        expect(EXTENSION_SCHEMES).toEqual(['chrome-extension:', 'moz-extension:', 'safari-web-extension:']);
-        for (const scheme of EXTENSION_SCHEMES) expect(Object.values(HOST_ORIGINS).some(origin => origin.startsWith(`${scheme}//`)), scheme).toBe(true);
+    });
+
+    it("EXTENSION_SCHEMES is the domain's extension pages exactly, and a page on each of its schemes is refused the file beside it", () => {
+        const domainSchemes: string[] = [];
+        for (const [host, origin] of Object.entries(HOST_ORIGINS)) if (host.endsWith('Extension')) domainSchemes.push(new URL(origin).protocol);
+        expect(Object.keys(EXTENSION_SCHEMES).sort()).toEqual(domainSchemes.sort());
+        for (const scheme of Object.keys(EXTENSION_SCHEMES)) {
+            const origin = `${scheme}//an-extension-id`;
+            const page: HostPage = { address: `${origin}/index.html`, origin };
+            expect(() => readDocumentUrl('sealed-document.html', page), scheme).toThrow(refusal('extensionHost'));
+            expect(readDocumentUrl('https://cdn.example/sealed-document.html', page), scheme).toBe('https://cdn.example/sealed-document.html');
+        }
     });
 
     it("hostPage() reads the document's own URL and the page's own origin, and a self.origin that is not a string as opaque", () => {

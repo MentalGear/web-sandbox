@@ -258,7 +258,7 @@ Facts for the owner's choice between accepting the limit and keeping a `srcdoc` 
 ## Not measured
 
 - **Firefox and WebKit extensions**, and Safari's: Playwright 1.65.1 loads no extension into Firefox or WebKit. Nothing
-  here says what their extension pages, sandbox pages or `moz-extension:` / `safari-web-extension:` schemes do.
+  here says what their extension pages, sandbox pages or schemes ([below](#the-extension-schemes)) do.
 - **Why Chromium refused the `hash` extension**: its page answered `ERR_BLOCKED_BY_CLIENT`, and the manifest differs from
   `normal` only in its `content_security_policy`; `probe-ext-load.mjs` asked for Chromium's log on stderr, but
   Playwright did not pass it on, so the load error's text was not read.
@@ -295,6 +295,30 @@ So on Electron's `file:` and on an app's standard, secure scheme the rule admits
 runs an app there, the check of the file reads it, and the guard stops a file framed without the sandbox or with
 `allow-same-origin` before its view exists, as on `http`. The start-up gates' canaries logged their refusals to the
 console as on `http`. Not run: Electron with other settings, and any other app shell (above).
+
+## The extension schemes
+
+The rule of `documentUrl` refuses a host page on an extension's scheme by name (`EXTENSION_SCHEMES`,
+`src/lib/document-url.ts`), since such a page's origin is not opaque and the page reads nothing that tells it from an
+app shell's: a scheme missing from the list would be admitted as an app's own, with the file beside the page, where the
+guest's realms could read the extension's files. **Read from the browsers' documentation** on 2026-11-28 (not measured:
+Playwright loads extensions into Chromium only, above), the schemes extension pages are served on, current or legacy,
+as the list holds them:
+
+<!-- generated:begin extension-schemes -->
+| Scheme | Browsers |
+| :--- | :--- |
+| `chrome-extension:` | Chromium and every browser built on it: Chrome, Edge, Opera, Brave, Vivaldi, Arc, Samsung Internet |
+| `moz-extension:` | Firefox, desktop and Android |
+| `safari-web-extension:` | Safari Web Extensions, macOS and iOS |
+| `webkit-extension:` | the default base URL of WebKit's `WKWebExtension` API, for an app that embeds WebKit and loads extensions |
+| `safari-extension:` | Safari App Extensions, and Safari's legacy extensions before them |
+| `ms-browser-extension:` | Edge on EdgeHTML, before Chromium (legacy) |
+<!-- generated:end -->
+
+An extension's **sandbox page** reads `self.origin === "null"` (Chromium, above), which the rule refuses as an opaque
+origin whatever its scheme. `test/unit/document-url.test.ts` puts a host page on each scheme of the table and expects the
+file beside it refused, and fails when the list and its domain differ.
 
 ## How to run
 
