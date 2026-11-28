@@ -250,11 +250,12 @@ export function takeGateViolations(g: any, names: readonly string[], raises: Rea
  * globals allowlist. This call, before the allowlist and before anything else of the worker's source but the listener
  * for its canaries' violations ({@link takeGateViolations}), runs the canaries that need the worker's own names; the
  * function it answers, called once the allowlist has run, runs the gates that check what the allowlist left, posts every
- * verdict to the view (`WORKER_VERDICTS`, the worker's first message, before any guest code exists), and throws where a
- * gate failed, so nothing after it in the worker's script runs: not the rest of the prelude, not the entry. That throw
- * is cancelled in the worker, so the view hears no entry error, only the verdicts.
+ * verdict to the view (`WORKER_VERDICTS`, the worker's first message, before any guest code exists), with `findings`, what
+ * sealed mode's prelude found before it (BUILD_FINDINGS, build-findings.ts: true where the pass found nothing), and throws
+ * where a gate failed or a pass found something, so nothing after it in the worker's script runs: not the rest of the
+ * prelude, not the entry. That throw is cancelled in the worker, so the view hears no entry error, only the verdicts.
  */
-export function workerGates(g: any, names: readonly string[], allowed: readonly string[]): () => void {
+export function workerGates(g: any, names: readonly string[], allowed: readonly string[]): (findings?: Readonly<Record<string, boolean>>) => void {
     const apply = Reflect.apply;
     const O = ({}).constructor as ObjectConstructor;
     const post = g.postMessage;
@@ -321,7 +322,7 @@ export function workerGates(g: any, names: readonly string[], allowed: readonly 
         }
     };
     run(before);
-    return () => {
+    return (findings = {}) => {
         run(after);
         let held = true;
         for (let i = 0; i < count; i++) {
@@ -330,9 +331,19 @@ export function workerGates(g: any, names: readonly string[], allowed: readonly 
             verdicts[name] = false;
             held = false;
         }
-        apply(post, g, [{ type: 'WORKER_VERDICTS', verdicts }]);
-        if (held) return;
+        // sealed mode's findings of the prelude's passes (build-findings.ts: the entry scan), in the same first message
+        const found: Record<string, boolean> = {};
+        const findingNames = O.keys(findings);
+        const findingCount = findingNames.length;
+        let clean = true;
+        for (let i = 0; i < findingCount; i++) {
+            const name = findingNames[i]!;
+            found[name] = findings[name] === true;
+            if (!found[name]) clean = false;
+        }
+        apply(post, g, [findingCount > 0 ? { type: 'WORKER_VERDICTS', verdicts, findings: found } : { type: 'WORKER_VERDICTS', verdicts }]);
+        if (held && clean) return;
         apply(listen, g, ['error', (event: Event) => event.preventDefault()]);
-        throw new Error('[Sandbox] a start-up gate of the worker failed');
+        throw new Error(held ? "[Sandbox] the worker's prelude refused the entry" : '[Sandbox] a start-up gate of the worker failed');
     };
 }

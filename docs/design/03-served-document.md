@@ -840,6 +840,61 @@ it is the guest's, and is classified as such in `GUEST_VALUES` ([02](02-what-an-
 
 From reading the code; not measured.
 
+**As built (step 3.7).** A sealed build's host realm reads no text of the guest's: `HOST_PASSES` says per mode where each
+pass runs, and each row strict mode runs and sealed mode does not names where sealed mode runs it instead (`inSealed`).
+Per pass, where it went and why:
+
+| Pass | In sealed mode | Why there |
+| :--- | :--- | :--- |
+| the entry scan | the worker's prelude, after the scope check, before the gates post their verdicts (`entryHoldsNoImport`, over the files' literal decoded as the worker's source holds them); its finding goes in the worker's first message beside the verdicts (`WORKER_VERDICTS.findings`), and the prelude stops there | the code allows it: the prelude runs before any of the guest's code, with the platform's names |
+| the entry scan, for an entry that does not parse | a worker the view starts only then, whose source holds the entry as a string literal and nothing to run of the guest's (`scanEntry`, `options.entryScan`); its finding goes in `VIEW_FINDINGS` | an entry that does not parse stops its own script, the prelude with it (Chromium does not parse `import.source()` or `import.defer()`), so the prelude's scan never runs; the scan stays out of the view's document |
+| the module rewrite | nowhere: a sealed store reads no file (`FileQuota` `bytes`) | nothing in sealed mode reads a rewrite: a JavaScript file has no URL in the worker (`urlTypes`) and the view gets none |
+| the assembly of the worker's source | the view (`workerSource`, `view-passes.ts`): the host page gives the library's prelude, a function of the global, the files and the entry's path that holds nothing of the guest's (`_workerPrelude`), and the view calls it with the app's files as given and joins the entry and the marker | the code does not allow the worker: the worker is made from that text, and its policy admits no code from strings and its allowlist no `importScripts`, so the entry and the files the entry reads synchronously must be in its script; the view encodes and joins, and reads nothing of the text |
+| the stylesheet scans and the cut | the view, before it makes a file (`viewFilesPlan`): each stylesheet's references to the app's files, their order, the cut of every URL the one rule does not keep, and what the element warns of (`VIEW_FILE_NOTES`, in the texts of strict mode's warnings, once per element) | the view applies the sheets and mints the URLs the slots become; its renderer already runs this tokenizer and this rule over every `<style>` and style value of the guest's, so a registered stylesheet adds text of the same kind to the same parser; in the worker, the edits would cross to the view from a realm that then runs guest code |
+| the policy from the kinds of file, the `srcdoc` and Trusted Types | none (steps 3.2 to 3.6) | the served file's policy is constant |
+
+What a sealed build's host realm still does with the app's text is store it: `start()` and a commit check each path and
+count the bytes given, and `_sealedViewInit` hands the files as given, the entry's path and `html` to `INIT_VIEW` (the
+`sealedBuild` row, which carries and passes over nothing).
+
+- **The quota.** `start()` and `commitGuestWrites()` count the bytes given against `MAX_TOTAL_BYTES`, synchronously, and
+  refuse with `FILES_QUOTA_EXCEEDED`. The view counts the files as it rewrites them (every file's bytes, a slot as the
+  48 bytes of its URL, a cut URL as `""`) against `MAX_REWRITTEN_BYTES`, the same number, before it makes a file, and a
+  build past it ends with `viewFilesTooLarge` (`VIEW_FINDINGS`), before the worker starts. An app the network modes'
+  quota takes is within the bound (that quota counts every reference that could name a file at its path plus 72 bytes;
+  a slot adds at most 48 and a cut takes away): `test/unit/view-passes.test.ts` holds it on 3000 generated apps.
+- **The reasons.** `BUILD_FINDINGS` (`src/lib/build-findings.ts`) is the one registry of what these passes find: per
+  finding the realms that send it, by name, as a boolean, and the reason; the host reads only the registry's names, each
+  as exactly true (`buildFinding`). No reason names a path or a value of the guest's (the reasons registry's rule), so a
+  reason from a parse is the library's text whole, and nothing new is the guest's in `GUEST_VALUES`.
+- **What a sealed app sees change.** An entry that holds an import expression builds a frame and ends `loading` with
+  `entryImport` at the worker's verdicts (before, no frame was built); each `reset()` builds and ends so again, where
+  the no-repeat rule knew it before building. An app whose stylesheets' references pass the bound is taken by `start()`
+  and its build ends with `viewFilesTooLarge` (before, `start()` threw `FILES_QUOTA_EXCEEDED`); a guest write of such a
+  stylesheet commits. The warning about a JavaScript file the lexer could not read is not said (sealed mode lexes none).
+  The worker's `sandboxFiles.url()` of a stylesheet serves its bytes as registered (before, with the worker's own URLs in
+  its slots, which a sealed worker cannot load: it has no request maker). Strict mode is as it was: its host page runs the
+  passes, and its worker's source is the same text.
+- **Tests.** `test/unit/host-passes.test.ts` (the rows per mode, `inSealed`, the sealed frame's call graph, the store's
+  quota), `test/unit/sealed-host-passes.test.ts` (a sealed app's whole life in the host page calls none of the lexers,
+  the scans or the cut; strict mode calls each), `test/unit/view-passes.test.ts` (the plan against the host's pipeline,
+  the bound, the joined source, the registry, the cost), `test/unit/startup-gates.test.ts` (the findings in the first
+  message), `test/unit/sealed-build.test.ts` (the prelude's scan ends the build), and on three engines
+  `test/e2e/sealed-thin-host.spec.ts` (the host realm decodes none of the app's text; the slot, the cut and the warnings;
+  the bound; the import refusal) with the specs that held the behaviour before (`sealed-no-network`, `sealed-host-policy`,
+  `startup-gates`).
+- **Measured** (examples; 2026-11-28, Chromium 158 headless shell, a shared 4-core VM, load average 1.2 to 1.9). The
+  passes, in a page of Chromium (best of 7): for 2 MiB of stylesheets that name an image and the network, the host page
+  spent 476 ms (the store's reading 232 ms, the snapshot and the cut 237 ms) and now spends 7 ms, and the view 389 ms;
+  for 2 MiB of modules with relative imports, 161 ms and now 6 ms, with nothing in the view but the 2 ms join; for an
+  8 MiB entry of `import//`, 1322 ms (the scan 731 ms, the source's literal 524 ms) and now 28 ms, with the scan's 710 ms
+  in the worker and the join's 508 ms in the view. A start of a sealed app (insertion to `ready`, medians of 5):
+  `start()` took 82, 201 and 795 ms and now 4, 10 and 15 ms (256 KiB of stylesheets, 2 MiB of modules, 4 MiB of
+  `//import`); to `ready`, 4.1 s against 3.9 s for the stylesheets, where the view's application of the sheet, the same
+  before and after, is most of it. Where the view shares the host page's thread (Firefox, WebKit, Chromium's headless
+  shell), the view's passes are that thread's time too: the longest task of the stylesheets' start was 2.6 s before and
+  3.3 s after, since the plan now runs in the view's task. Not measured on Firefox and WebKit.
+
 ## Optional: the file on a second hostname
 
 `documentUrl` may be on another site than the host page.

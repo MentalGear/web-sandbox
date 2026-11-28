@@ -15,7 +15,7 @@ import { AUTO_RESIZE_MAX_HEIGHT, AUTO_RESIZE_MAX_UPDATES_PER_SECOND } from './au
 import { GUEST_CALL_BYTES_PER_SECOND, GUEST_CALLS_PER_SECOND } from './config-schema';
 import { UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from './egress';
 import { DEFAULT_FETCH_TIMEOUT_MS, DEFAULT_MAX_BYTES, DEFAULT_MAX_CONCURRENT, MAX_HEADER_VALUE, MAX_HEADERS, MAX_MAX_BYTES, MAX_MAX_CONCURRENT, MAX_TIMEOUT_MS, MAX_URL } from './fetch-bridge';
-import { MAX_FILES, MAX_PATH_LENGTH, MAX_TOTAL_BYTES } from './files';
+import { MAX_FILES, MAX_PATH_LENGTH, MAX_REWRITTEN_BYTES, MAX_TOTAL_BYTES } from './files';
 import { MAX_RESPONSE_HEAD } from './in-bridge-frame';
 import { GUEST_WRITE_BYTES_PER_SECOND, GUEST_WRITES_PER_SECOND } from './guest-writes';
 import { LINK_ACTIVATION_WAIT_MS, LINK_TABS_PER_SECOND, MAX_LINK_LENGTH, MAX_LINKS } from './links';
@@ -105,6 +105,7 @@ export const LIMITS = {
     LOAD_TIMEOUT_MS: { value: LOAD_TIMEOUT_MS, unit: 'ms', label: 'Longest `loading`, until the guest checks in (ms of host time)', enforced: 'lifecycle.ts, loadDeadline; host.ts arms it (watchdog.ts)', exported: true },
     EXECUTION_TIMEOUT_GRACE_MS: { value: EXECUTION_TIMEOUT_GRACE_MS, unit: 'ms', label: '`workerExecutionTimeout`: how long the event loop may stay busy past a deadline (ms)', enforced: 'host.ts, _probeExecution (watchdog.ts)', exported: true },
     MAX_TOTAL_BYTES: { value: MAX_TOTAL_BYTES, unit: 'bytes', label: 'Files: total bytes', enforced: FILES, exported: false },
+    MAX_REWRITTEN_BYTES: { value: MAX_REWRITTEN_BYTES, unit: 'bytes', label: 'Sealed: bytes of the files as the view rewrites them (a slot of a registered stylesheet as its URL, a URL it cuts as `""`); past it the build ends with `viewFilesTooLarge`', enforced: 'view-passes.ts, viewFilesPlan: the view, before it makes a file (in-sandbox-view.ts)', exported: false },
     MAX_FILES: { value: MAX_FILES, unit: 'count', label: 'Files: count', enforced: FILES, exported: false },
     MAX_PATH_LENGTH: { value: MAX_PATH_LENGTH, unit: 'characters', label: 'Files: path length', enforced: 'files.ts, the path check', exported: false },
     DEFAULT_MAX_BYTES: { value: DEFAULT_MAX_BYTES, unit: 'bytes', label: 'Fetch: default `maxBytes`', enforced: FETCH, exported: false },

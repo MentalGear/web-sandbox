@@ -129,6 +129,23 @@ describe("the worker's gates (workerGates), run as the prelude runs them", () =>
         expect(worker.posted).toEqual([{ type: 'WORKER_VERDICTS', verdicts: Object.fromEntries(names.map(name => [name, true])) }]);
     });
 
+    // sealed mode's prelude hands its scan of the entry to the same first message (BUILD_FINDINGS; design 03, "A thinner host")
+    it("sealed mode's findings: posted with the verdicts; one that is not true stops the script after the post, its error cancelled, whatever the gates said", () => {
+        const clean = fakeWorker(true);
+        const finishClean = workerGates(clean.g, names, KEPT);
+        clean.allowlist(null);
+        finishClean({ entryImport: true });
+        expect(clean.posted).toEqual([{ type: 'WORKER_VERDICTS', verdicts: Object.fromEntries(names.map(name => [name, true])), findings: { entryImport: true } }]);
+        const found = fakeWorker(true);
+        const finishFound = workerGates(found.g, names, KEPT);
+        found.allowlist(null);
+        expect(() => finishFound({ entryImport: false })).toThrow(/the worker's prelude refused the entry/);
+        expect(found.posted).toEqual([{ type: 'WORKER_VERDICTS', verdicts: Object.fromEntries(names.map(name => [name, true])), findings: { entryImport: false } }]);
+        const event = { preventDefault: vi.fn() };
+        found.listeners.find(([type]) => type === 'error')![1](event);
+        expect(event.preventDefault).toHaveBeenCalled();
+    });
+
     it('a name the allowlist left (fetch): the verdict is false, posted first, then the script stops, its error cancelled in the worker', () => {
         const worker = fakeWorker(true);
         const finish = workerGates(worker.g, names, KEPT);

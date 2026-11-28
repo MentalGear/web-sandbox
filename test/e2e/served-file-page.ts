@@ -46,12 +46,13 @@ const { defineWebSandbox } = await loadLibrary();
 if (params.get('wrap') === 'after') wrap();
 defineWebSandbox({ documentUrl: params.get('doc')! });
 // The mutant "a network name the allowlist left" (startup-gates.ts, `networkNames`): the page's own code (a host page's
-// script reaches the element's members, design 01) gives the worker `fetch` back between the allowlist and its gate.
+// script reaches the element's members, design 01) gives the worker `fetch` back between the allowlist and its gate, in
+// the prelude the element gives sealed mode's view (host.ts, _workerPrelude; design 03, "A thinner host").
 if (params.get('mutant') === 'networkName') {
     const prototype = customElements.get('web-sandbox')!.prototype as any;
-    const source = prototype._getStrictWorkerSource;
-    prototype._getStrictWorkerSource = function (this: unknown, ...args: unknown[]) {
-        return String(Reflect.apply(source, this, args)).replace('gates();', 'g.fetch = function () {};gates();');
+    const prelude = prototype._workerPrelude;
+    prototype._workerPrelude = function (this: unknown, ...args: unknown[]) {
+        return String(Reflect.apply(prelude, this, args)).replace('gates(findings);', 'g.fetch = function () {};gates(findings);');
     };
 }
 

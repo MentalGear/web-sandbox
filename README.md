@@ -627,16 +627,19 @@ sandbox.start({ html, files }, { mode: 'cooperative', capabilities: ['allow-scri
     `new URL('./x', import.meta.url)` (`import.meta.url` is a `blob:` URL; use `sandboxFiles.url()`),
     module workers, and module graphs in worker mode (no import map there). A relative import of an
     unregistered file is refused by the policy. A file the lexer cannot parse is delivered unchanged,
-    with a warning. A rewritten JavaScript file counts its registered bytes plus what the rewrite adds
-    against the 8 MiB cap.
+    with a warning. In the network modes a rewritten JavaScript file counts its registered bytes plus what
+    the rewrite adds against the 8 MiB cap; sealed mode rewrites no module (none is imported there).
 *   **Stylesheets name files by `url()` and `@import`** (same conditions): in a registered `.css`
     file, relative to that file (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`,
     `image-set()`), and in inline `<style>` and `style=""`, relative to the page. `srcset` on `<img>`
-    and `<source>` works per candidate. The host finds the references with a CSS tokenizer when you
-    register the file (comments, strings like `content: "x.png"`, `format()` and `local()` are left
-    alone), and the guest writes its own `blob:` URLs in, each stylesheet after the files it names.
-    `read()` and `text()` return the stylesheet as you registered it; `url()` serves the rewritten one.
-    Each reference that could name a file counts its path plus 72 bytes against the 8 MiB cap.
+    and `<source>` works per candidate. A CSS tokenizer finds the references (comments, strings like
+    `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the view, when it builds,
+    so the host page reads no stylesheet; in the network modes the host, when you register the file. The
+    guest writes its own `blob:` URLs in, each stylesheet after the files it names. `read()` and `text()`
+    return the stylesheet as you registered it; `url()` serves the rewritten one. In sealed mode the cap
+    counts the bytes you give, and the files as the view rewrites them are held to the same 8 MiB (past
+    it the build ends with its reason); in the network modes each reference that could name a file
+    counts its path plus 72 bytes against the cap.
 *   **CSS: what does not work** (fails closed, left as written): a query or fragment
     (`url(bg.svg?v=2)`), an unregistered path, and references that lie on a cycle (`a.css` imports
     `b.css` which imports `a.css`, or a sheet that imports itself), which get one warning — the

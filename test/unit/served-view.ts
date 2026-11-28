@@ -1,4 +1,7 @@
 import { expect } from 'vitest';
+import { viewFilesPlan, workerSource } from '@src/lib/view-passes';
+import { VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { cssReferences, keepsUrl } from '@src/lib/css-references';
 import { registeredDocumentUrl } from '@src/lib/document-url';
 import { SEALED_VIEW_FLAGS, sealedDocument, sealedDocumentPolicy } from '@src/lib/sealed-document';
 
@@ -56,4 +59,28 @@ export function announceView(el: any): { posted: { data: any; ports: MessagePort
     const view = { postMessage: (data: unknown, _origin: string, ports: MessagePort[] = []) => record.posted.push({ data, ports }) };
     el._step({ t: 'viewAnnounced', gen: el._lc.gen, source: view, finding: null }); // the version and the verdicts its own (startup-verdicts.ts)
     return record;
+}
+
+/**
+ * The worker's source a build's view starts its worker from: strict mode's, as the host page prepared it; sealed mode's,
+ * joined by the view from the library's prelude and the app's files and entry that INIT_VIEW carries (view-passes.ts,
+ * workerSource; design 03, "A thinner host"), as the served view joins it.
+ */
+export function workerSourceOf(init: any): string {
+    if (typeof init.workerSource === 'string') return init.workerSource;
+    return workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone);
+}
+
+/**
+ * What sealed mode's view notes of the app's stylesheets as it makes its files (view-passes.ts, viewFilesPlan), played
+ * by hand where jsdom runs no view: the plan of the build's INIT_VIEW, its notes handed to the element on a port of the
+ * current environment (VIEW_FILE_NOTES), as the served view posts them. Returns the plan.
+ */
+export function noteViewFiles(el: any) {
+    const plan = viewFilesPlan(el._strictInit.appFiles, VIEW_OPTIONS.appFiles, cssReferences, keepsUrl);
+    const { port1 } = new MessageChannel();
+    el._viewPort = port1;
+    el._onViewMessage(port1, { type: 'VIEW_FILE_NOTES', notes: plan.notes });
+    port1.close();
+    return plan;
 }

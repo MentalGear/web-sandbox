@@ -69,8 +69,9 @@ the page frames it.
   server's script, a minifier, a bundler that processes HTML, another version's copy, an app's own page), and a
   `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header on it (or a
   `frame-ancestors` in either policy) each end the build with its own reason ([`terminated` reasons](#terminated-reasons)), and
-  nothing is framed. Other headers pass (`Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy` among them,
-  which an embedder policy of the page's needs on Firefox and WebKit). The answer is kept for the page: one request,
+  nothing is framed. Other headers pass, `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy` among them: a
+  host page's embedder policy can need headers on the file on Firefox and WebKit, and which ones is not measured with the
+  library ([ADR-010](ADR-010-served-document.md#consequences) has research 20's nearest measurement). The answer is kept for the page: one request,
   however many elements build; a finding refuses every later build until the page loads again. Where the answer cannot
   be read (another origin without CORS, a `connect-src` of the page's that does not admit `documentUrl`, a network
   failure) there is no check, the build goes on, and the next build asks again; such a `connect-src` raises one
@@ -221,8 +222,8 @@ The package has two builds, chosen by one build flag that is off by default
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 56 modules of `src/` |
-| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 74 modules of `src/` |
+| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 58 modules of `src/` |
+| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 76 modules of `src/` |
 <!-- generated:end -->
 
 - **The default build is sealed mode alone.** It is what `bun run build:lib` writes and what the package is as
@@ -919,8 +920,10 @@ its path, and removes them from the pending list. The guest sees committed files
  are the images, fonts, audio and video a browser only decodes, plain text, JSON and CSS (the inert rows of the one
  type table, `FILE_TYPES`, src/lib/files.ts). JavaScript, HTML, SVG, XML, WebAssembly and any extension the table
  does not have can run or be parsed as code.
-- All checks come first, the quota included (with what module and stylesheet rewrites add, against the files as they
- are now), so a refusal changes neither the files nor the pending list.
+- All checks come first, the quota included (against the files as they are now: in sealed mode their bytes, in the
+ network modes with what module and stylesheet rewrites add), so a refusal changes neither the files nor the
+ pending list. Sealed mode's view holds the files as it rewrites them to the same cap at the next build, which ends
+ with the reason `viewFilesTooLarge` past it.
 - A write's type is a function of its path (I8): the guest gives a path and bytes, never a type, so the type and the
  name agree. A write to `evil.html` is an HTML file and needs `code` to commit. The name is still the guest's: if you
  store or serve the bytes elsewhere, choose the name yourself.
@@ -1197,7 +1200,8 @@ type FetchRecord = {
 | `the sandbox document's base URL is not about:blank: the host page's Content-Security-Policy must allow the library's <base> (base-uri must include about: or be omitted; see docs/API.md#host-page-policy)` | A bootstrap of the library's read a base URL other than `about:blank`: the host page's `base-uri` refused the `<base>` the library's wrapper sets, so the sandbox would have seen the host page's URL. It stayed inert, so nothing of the guest's ran. Allow `about:` in `base-uri`, or omit the directive (see [Host page policy](#host-page-policy)). In sealed mode the view's base URL is the served file's own `<base>`, which the host page's policy does not reach: there the cause is an enforced `Content-Security-Policy` header on the file's response whose `base-uri` refuses it (the file's `<base>` comes before its `<meta>`); serve the file without that header (see [Registering the element](#registering-the-element)). |
 | `the host page is cross-origin isolated (COOP and COEP); a sandbox does not run there (see docs/API.md#host-page-policy)` | The host page reads `crossOriginIsolated === true` (it sends both `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`), and a guest never runs cross-origin isolated, on any engine. The element builds no frame (a bootstrap of the library's that reads it in its own document stays inert too), so nothing of the guest's ran. Serve the page that embeds a sandbox without COOP and COEP (see [Host page policy](#host-page-policy)). |
 | `the guest entry is not a registered JavaScript file` | Strict and sealed mode: `entry` names no registered JavaScript file. |
-| `the guest entry calls import() or a phase of it (import.source()), which loads nothing in strict and sealed mode: bundle its modules into the entry` | Strict and sealed mode: the entry's text holds `import` followed by `(` or `.` (after any whitespace and comments), in code, a string or a comment: an `import()`, or a phase of one (`import.source()`, `import.defer()`); a static import and `import.meta` do not compile in the worker's classic script. The worker's policy admits no module script, so an import could load nothing, and the host page's policy, which the worker inherits, would report the URL it named to the page's report endpoint; the build refuses the entry instead, and nothing of the guest's runs. Bundle the modules into the entry, and keep `import(` and `import.` out of its strings and comments. |
+| `the guest entry calls import() or a phase of it (import.source()), which loads nothing in strict and sealed mode: bundle its modules into the entry` | Strict and sealed mode: the entry's text holds `import` followed by `(` or `.` (after any whitespace and comments), in code, a string or a comment: an `import()`, or a phase of one (`import.source()`, `import.defer()`); a static import and `import.meta` do not compile in the worker's classic script. The worker's policy admits no module script, so an import could load nothing, and a policy the worker inherits (strict mode's: the host page's) would report the URL it named to its report endpoint; the build refuses the entry instead, and nothing of the guest's runs. Strict mode scans the entry in the host page, before any frame exists; sealed mode in the worker's prelude, before the entry runs ([design 03](design/03-served-document.md#a-thinner-host)), so its build is never `ready`. Bundle the modules into the entry, and keep `import(` and `import.` out of its strings and comments. |
+| `the app's files, with the references of its stylesheets rewritten to the view's own URLs, would hold more than 8388608 bytes, the most the view takes: register smaller stylesheets, or ones that name fewer files` | Sealed mode: the app's files, as the view and the worker get them, would hold more than `MAX_REWRITTEN_BYTES` (8388608) bytes: every file's bytes as given, with each registered stylesheet's references to the app's files rewritten to the view's own `blob:` URLs (each 48 bytes) and the URLs the view cuts as `""`. `start()` and `commitGuestWrites()` count the bytes given, which they can count without reading a stylesheet; the view reads the stylesheets ([design 03](design/03-served-document.md#a-thinner-host)) and ends the build before it makes a file or starts the worker, so nothing of the guest's runs. |
 | `the sandbox view stopped responding` | Strict and sealed mode: the view did not answer for `VIEW_LIVENESS_TIMEOUT_MS` (always on). |
 | `the view spent more than 2000 ms on one operation twice within 5 minutes` | Strict and sealed mode: an operation of the view (a render, `text()` or `set()` applied, with its layout and the rendering update that showed it) took longer than 2000 ms, measured as the view's time budget measures it, and another one had, at most 5 minutes before it. The first such operation only logs a `warn` line (see [`sandbox-log`](#sandbox-log--sandboxlog)); see [`sandboxView`](#sandboxview-strict-mode). |
 | `the environment could not be built (…)` | Building the frame failed. |
@@ -1249,7 +1253,7 @@ message names the option and what it takes. For the options it refuses as a whol
 | `unknown mode: not strict, sealed, cooperative or worker…` | `mode` is not `strict`, `sealed`, `cooperative` or `worker`. For `'iframe'` the reason goes on ` ('iframe' was renamed 'cooperative')`, and in a build without the network modes ([Builds](#builds)) it ends `; this build has sealed mode alone (WEB_SANDBOX_NETWORK_MODES=1 builds the others)`; otherwise nothing follows. |
 | `strict, cooperative and worker mode, origins and fetchBridge are the network modes, which this build of the package does not have: build it with WEB_SANDBOX_NETWORK_MODES=1 (WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib)` | The package was built without the network modes (the default: [Builds](#builds)), and the grants name `mode: 'strict'`, `'cooperative'` or `'worker'`, or `origins` or `fetchBridge` (with any value but `undefined`). Such a build has sealed mode alone; build the package with `WEB_SANDBOX_NETWORK_MODES=1` for the others. |
 | `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` `` | In a build with the network modes: `mode` is `'sealed'` or left out (sealed mode is the default), and the grants name `origins` or `fetchBridge` (with any value but `undefined`). |
-| `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) `` | `mode` is `'sealed'` or left out, and `scriptUnsafe` is `true`. A string run as code is checked against the host page's policy, which the guest's worker inherits, and a refusal reports the page's policy text to the guest and the string to the page's report endpoint; sealed mode runs none, and strict mode, which runs them, is one of the network modes ([Builds](#builds)). |
+| `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) `` | `mode` is `'sealed'` or left out, and `scriptUnsafe` is `true`. Sealed mode's view and worker run under the served file's constant policy, its `<meta>`, which admits no string as code, so the option has nothing to turn on there; strict mode, which runs strings as code for testing, is one of the network modes ([Builds](#builds)). |
 | `html is longer than 262144 characters, the most the view renders at once: render the rest from the entry` | Strict and sealed mode: the app's `html` is longer than `VIEW_RENDER_MAX_LENGTH` (262144) characters, the most one render takes (the initial view is one). It is refused before anything reads it. Render the rest from the entry, in renders of that size. |
 | `links is refused: …` | The grant `links` breaks one of its rules, which the reason names after the colon: a list, of at most `MAX_LINKS` entries, each a string of at most 2048 characters that parses as a URL, has the scheme `https:`, has no user name or password and is equal to its own serialisation (`new URL(entry).href`), no two equal. Nothing of the list is kept. |
 | `the configuration could not be used (…)` | An option's rule failed on its value with an error that is not one of start()'s own refusals (each of which says the option and what it takes); the error's name follows, as in `(RangeError)`. |
@@ -1377,7 +1381,7 @@ why this one was refused is the `fetch` record's `reason`, and the host page's c
 | :--- | :--- | :--- |
 | `INVALID_PATH` | `start()`, `commitGuestWrites()`, guest `write()` / `remove()` | A path is not valid (the element's message names the rule it breaks), or a list of paths is not an array. |
 | `INVALID_FILE` | `start()`, guest `write()` | The app's files are not an object, or an entry is not a string, a `Uint8Array` or `{ content, type }` with a valid MIME type (in the guest: content that is not a string, `Blob`, `ArrayBuffer` or typed array, a `{ content, type }` included, since a guest write's type is its path's). |
-| `FILES_QUOTA_EXCEEDED` | `start()`, `commitGuestWrites()`, guest `write()` | The files would exceed `MAX_FILES` files or `MAX_TOTAL_BYTES` (a rewritten JavaScript or CSS file counts what its rewrite adds; a guest write counts the files with every pending change applied). |
+| `FILES_QUOTA_EXCEEDED` | `start()`, `commitGuestWrites()`, guest `write()` | The files would exceed `MAX_FILES` files or `MAX_TOTAL_BYTES` (in sealed mode by the bytes given, which the host page counts without reading a file; in the network modes a rewritten JavaScript or CSS file counts what its rewrite adds; a guest write counts the files with every pending change applied). Sealed mode's view holds the files as it rewrites them to `MAX_REWRITTEN_BYTES`, and a build past it ends with `viewFilesTooLarge` ([`terminated` reasons](#terminated-reasons)). |
 | `FILES_NOT_ALLOWED` | `commitGuestWrites()`, guest `write()` / `remove()` | An opt-in is missing: `guestWrites` is off, or a non-inert file is committed without `{ code: true }`. |
 | `FILES_BUSY` | guest `write()` / `remove()` | Past `GUEST_WRITES_PER_SECOND` requests or `GUEST_WRITE_BYTES_PER_SECOND` bytes in any one-second window; nothing was recorded. Retryable. |
 | `NOT_FOUND` | guest `sandboxFiles` | Any lookup of a path that is not there, exactly as written (message `no such file`); a `remove()` of a path that is in neither the files nor the guest's writes. Also `url()` of a file that is there and has no URL, with a message of its own (`this file has no URL (read() and text() work)`): a path the guest wrote, and in strict mode's worker a type the view does not show. |
@@ -1431,17 +1435,22 @@ entry runs, `eval`, `Function`, the constructor of every function kind (async, g
 (`[Sandbox] a string does not run as code in the sandbox …`) and never hand the string to the browser, so your page's
 policy, which the worker inherits, is never asked and reports nothing. A timer given a function works as always. An
 entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`) is refused
-when the sandbox builds. In every worker, a `securitypolicyviolation` the browser
+with the reason `entryImport`: in strict mode by the build, before any frame exists; in sealed mode by the worker's
+prelude, after its scope check and before the entry runs, which ends the build before it is `ready`
+([design 03](design/03-served-document.md#a-thinner-host)). In every worker, a `securitypolicyviolation` the browser
 still raises is relayed to the element's `violation` event and stopped there: no listener of the guest's receives it, and
 the fields of `SecurityPolicyViolationEvent` read empty to guest code. Measured figures (examples, 2026-11-07, Playwright
 1.58.1's engines on a shared 4-core VM under load): the refusal adds 0.2 ms to the worker's start on Chromium and under
-1 ms on Firefox and WebKit (their worker clock counts whole milliseconds). The build's scan of the entry for an import
-expression runs on the host page's thread and is linear in the entry, whatever its text: a search for the word, and,
+1 ms on Firefox and WebKit (their worker clock counts whole milliseconds). The scan of the entry for an import
+expression runs on the host page's thread in strict mode, and in the worker in sealed mode; it is linear in the entry,
+whatever its text: a search for the word, and,
 once the text holds an `import` that is not part of a longer name, one pass of it from the end that reads every
 character a fixed number of times (`test/unit/host-passes-scaling.test.ts` times its worst shapes). Measured (example,
 2026-11-07, Node 22's V8 on the same VM): under 1 ms for an entry of the whole 8 MiB file quota without the word,
 86 ms with it in a comment, and 141–235 ms for 8 MiB of the worst shapes (a run of `import//`, an unclosed
-`import/*`, lines of `//import`).
+`import/*`, lines of `//import`). Sealed mode's worker runs the same text (example, 2026-11-28, Chromium 158 in a page on
+the same VM: 710 ms for 8 MiB of `import//`, best of 7), and the host page's `start()` of that entry took 15 ms where it
+took 795 ms with the scan ([design 03](design/03-served-document.md#a-thinner-host)).
 
 **The worker's globals are an allowlist** (worker, strict and sealed mode): before anything else runs in it, the worker keeps
 only the names listed in `src/lib/worker-globals.ts` (`WORKER_GLOBALS`, and `WORKER_NAVIGATOR_MEMBERS` for
@@ -1505,12 +1514,14 @@ has accepted them: `list()`, `read()` and `text()` show them, `url()` of a writt
 is the one the library's table has for the path's extension, or `application/octet-stream` for one it does not know, so a
 write to `evil.html` is `text/html` whatever the app would have claimed, and a write that carries a type of its own is
 refused `INVALID_FILE`. The element checks each request as `start()` checks the app's files (path, content, the
-quota with every pending change applied, by the files' count and bytes; what the rewrites of a JavaScript or CSS file
-add is counted at the commit) and at most `GUEST_WRITES_PER_SECOND` requests and
-`GUEST_WRITE_BYTES_PER_SECOND` bytes in any one-second window; a refused request changes nothing on either side. A
-write that fits by its bytes but not with what its rewrites add (a stylesheet of many `url()` references) is recorded
-and listed, and every commit that holds it is refused with `FILES_QUOTA_EXCEEDED` and changes nothing: the refusal is
-how you tell, and the other values commit without it. Nothing the
+quota with every pending change applied, by the files' count and bytes; in the network modes what the rewrites of a
+JavaScript or CSS file add is counted at the commit) and at most `GUEST_WRITES_PER_SECOND` requests and
+`GUEST_WRITE_BYTES_PER_SECOND` bytes in any one-second window; a refused request changes nothing on either side. In
+sealed mode the commit counts the bytes given too, so a write that the request's check took commits, and what its
+stylesheet's references add is the next build's view's to bound (`MAX_REWRITTEN_BYTES`; past it that build ends with
+`viewFilesTooLarge`). In the network modes a write that fits by its bytes but not with what its rewrites add (a
+stylesheet of many `url()` references) is recorded and listed, and every commit that holds it is refused with
+`FILES_QUOTA_EXCEEDED` and changes nothing: the refusal is how you tell, and the other values commit without it. Nothing the
 guest writes reaches the files, a policy or another environment until the host calls
 [`commitGuestWrites()`](#commitguestwriteswrites-options) with the values
 [`listGuestWrites()`](#listguestwrites) returned; it is listed there and announced by `fileswritten`. Each recorded
@@ -2366,6 +2377,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Longest `loading`, until the guest checks in (ms of host time) | 5000 | `LOAD_TIMEOUT_MS` |
 | `workerExecutionTimeout`: how long the event loop may stay busy past a deadline (ms) | 1000 | `EXECUTION_TIMEOUT_GRACE_MS` |
 | Files: total bytes | 8388608 (8 MiB) | — |
+| Sealed: bytes of the files as the view rewrites them (a slot of a registered stylesheet as its URL, a URL it cuts as `""`); past it the build ends with `viewFilesTooLarge` | 8388608 (8 MiB) | — |
 | Files: count | 1000 | — |
 | Files: path length | 256 | — |
 | Fetch: default `maxBytes` | 1048576 (1 MiB) | — |

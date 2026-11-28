@@ -15,7 +15,7 @@ section has been read (see [CONTRIBUTING](CONTRIBUTING.md#generated-docs-and-the
 
 ## Modes and realms
 
-<!-- describes: realms sig:07e7 -->
+<!-- describes: realms sig:3187 -->
 
 Guest content never runs in the host page's realm. The element builds a **wrapper** frame it owns (`frame-src 'none'`,
 an inert base URL, no referrer) and puts the guest inside it, in a frame with an opaque origin and a Content-Security-Policy
@@ -55,8 +55,8 @@ bundle, so those functions close over nothing, and the tests scan their text).
 | `cooperative` | Cooperative mode's guest document: the bootstrap, then the guest's markup and scripts. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `inSandboxImportMap`, `inSandboxMarkup`, `checkSandboxEnvironment` | `announcement`, `logic-port` |
 | `worker-frame` | Worker mode's frame document: it spawns the guest's worker and announces its port; no guest code or markup. | no | `workerBootstrap`, `checkSandboxEnvironment` | `announcement`, `worker` |
 | `worker` | Worker mode's guest worker: the globals allowlist and the bootstrap, then the guest's code. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals` | `logic-port`, `worker` |
-| `view` | Strict mode's view document: it renders the guest's markup, spawns the guest's worker, and runs no guest code. | no | `inSandboxFiles`, `inSandboxView`, `sanitizeRender`, `viewBudget`, `cssLoadBound`, `cssReferences`, `withKeptReferences`, `keepsUrl`, `styleMarkup`, `viewInputOutbox`, `viewControlNames`, `isStyleProperty`, `checkSandboxEnvironment` | `announcement`, `view-init`, `view-port`, `render-port`, `worker` |
-| `strict-worker` | Strict mode's guest worker: the scope check, the globals allowlist, the bootstrap, the prelude and the code-from-string refusal, then the guest's entry. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals`, `removeSecureContextOnly`, `assertEntryScoped`, `inStrictWorker`, `refuseCodeFromStrings`, `isStyleProperty`, `takeGateViolations`, `workerGates` | `logic-port`, `render-port`, `worker` |
+| `view` | The view document of strict and sealed mode: it renders the guest's markup, spawns the guest's worker, and runs no guest code; in sealed mode it also makes its files from the app's (the stylesheet scans and the cut) and joins the worker's source (view-passes.ts). | no | `inSandboxFiles`, `inSandboxView`, `sanitizeRender`, `viewBudget`, `cssLoadBound`, `cssReferences`, `withKeptReferences`, `keepsUrl`, `styleMarkup`, `viewInputOutbox`, `viewControlNames`, `isStyleProperty`, `viewFilesPlan`, `workerSource`, `checkSandboxEnvironment` | `announcement`, `view-init`, `view-port`, `render-port`, `worker` |
+| `strict-worker` | The guest worker of strict and sealed mode: the scope check, in sealed mode the scan of the entry, the globals allowlist, the bootstrap, the prelude and the code-from-string refusal, then the guest's entry. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals`, `removeSecureContextOnly`, `assertEntryScoped`, `inStrictWorker`, `refuseCodeFromStrings`, `isStyleProperty`, `takeGateViolations`, `workerGates`, `entryHoldsNoImport`, `importExpressionAt`, `pastTrivia` | `logic-port`, `render-port`, `worker` |
 | `bridge-frame` | The fetch bridge's frame (bridge-frame.ts): a hidden frame of the element's with an opaque origin, which makes every request the host decided; no guest code or markup, and the guest has no handle on it. | no | `checkSandboxEnvironment`, `inBridgeFrame` | `announcement`, `bridge-init`, `bridge-port` |
 <!-- generated:end -->
 
@@ -89,13 +89,18 @@ bundle, so those functions close over nothing, and the tests scan their text).
 | `isStyleProperty` | `src/lib/in-sandbox-view.ts` | `view`, `strict-worker` |
 | `takeGateViolations` | `src/lib/startup-gates.ts` | `strict-worker` |
 | `workerGates` | `src/lib/startup-gates.ts` | `strict-worker` |
+| `entryHoldsNoImport` | `src/lib/entry-imports.ts` | `strict-worker` |
+| `importExpressionAt` | `src/lib/entry-imports.ts` | `strict-worker` |
+| `pastTrivia` | `src/lib/entry-imports.ts` | `strict-worker` |
+| `viewFilesPlan` | `src/lib/view-passes.ts` | `view` |
+| `workerSource` | `src/lib/view-passes.ts` | `view` |
 | `checkSandboxEnvironment` | `src/lib/environment-check.ts` | `cooperative`, `worker-frame`, `view`, `bridge-frame` |
 | `inBridgeFrame` | `src/lib/in-bridge-frame.ts` | `bridge-frame` |
 <!-- generated:end -->
 
 ## Strict mode: the worker and the view
 
-<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:07e7037942cb49d7 -->
+<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:31870e3642cb49d7 -->
 
 Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
 logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
@@ -149,11 +154,14 @@ with its network options left empty: the sealed path never reaches the code that
   `FETCH_NOT_ALLOWED` and sends nothing to the host. A guest can still call the reserved method itself
   (`bridge.call('sandbox:fetch')`); the host's handler has no bridge in a sealed build and refuses it with the same code,
   and no request is made. The prelude's last statement puts the library's `EvalError` in place of every code-from-string
-  sink (`src/lib/code-from-strings.ts`), and the build refuses an entry that calls `import()`
-  (`src/lib/entry-imports.ts`), so nothing the worker does makes the browser check the host page's own policy, which the
+  sink (`src/lib/code-from-strings.ts`), and its prelude refuses an entry that calls `import()` before the entry runs
+  (`src/lib/entry-imports.ts`; the finding ends the build: `src/lib/build-findings.ts`), so nothing the worker does makes the browser check the host page's own policy, which the
   worker inherits with its text and its report endpoints; a violation the browser still raises there is relayed and
   stopped before guest code hears it.
-- **The view.** `INIT_VIEW` carries no origins, and every URL the guest writes, in markup, in CSS or in a registered
+- **The view.** `INIT_VIEW` carries no origins, the library's prelude of the worker's source and the app's files as
+  given: the view makes its files from them (the stylesheets' references to the app's files, and the URLs it cuts) and
+  joins the worker's source (`src/lib/view-passes.ts`), so the host page reads no text of the guest's
+  ([design 03](docs/design/03-served-document.md#a-thinner-host)). Every URL the guest writes, in markup, in CSS or in a registered
   stylesheet, is kept only as the one rule for a URL in the view allows (`keepsUrl`, `src/lib/css-references.ts`): a
   registered file's URL the view minted, or a fragment in an SVG reference, so what it shows loads from `blob:`. Its
   parser is never given a `style` attribute or a `<style>` element (`src/lib/style-markup.ts`), and the guest's styles
@@ -193,7 +201,7 @@ object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'
 
 ## Two builds: the network modes behind a flag
 
-<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae11e68ed4 -->
+<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae12a38ed4 -->
 
 The package is built two ways, chosen by one flag that is off by default ([ADR-009](docs/ADR-009-network-modes-build-flag.md);
 `NETWORK_MODES_FLAG`, `src/lib/build-flag.ts`):
@@ -201,8 +209,8 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 56 modules of `src/` |
-| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 74 modules of `src/` |
+| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 58 modules of `src/` |
+| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 76 modules of `src/` |
 <!-- generated:end -->
 
 - **Two entries.** `src/index.ts` is the default build's and `src/network.ts` the network build's; both export
@@ -243,7 +251,7 @@ Each test runs against its build: a unit test of a network mode imports `@src/ne
 
 ## Channels and frames
 
-<!-- describes: channels, frames sig:acf846b7 -->
+<!-- describes: channels, frames sig:0bb7b512 -->
 
 Realms talk on channels, and every message on them is a frame of a declared type. A frame is declared once, with the
 channels it may cross, the realms at its ends, and for each field what bounds it. What a frame carries out of a guest
@@ -265,7 +273,7 @@ How a field is bounded:
 | :--- | :--- | :--- | :--- | :--- |
 | `announcement` | window message | `host`, `cooperative`, `worker-frame`, `view`, `bridge-frame` | A library frame's message to the host page's window, before any port: the guest frame's one announcement (the logic port, or worker mode's refusal), the view's announcement, and any bootstrap's refusal of an environment other than the one built. | 3 |
 | `logic-port` | MessagePort | `host`, `cooperative`, `worker`, `strict-worker` | The host and the guest: calls both ways, execute(), liveness, and the guest bootstrap's lines and reports. | 9 |
-| `view-port` | MessagePort | `host`, `view` | Strict mode: the host and the view, which runs no guest code; the view's check-in, reports and liveness, and the user's click on a listed link. | 19 |
+| `view-port` | MessagePort | `host`, `view` | Strict mode: the host and the view, which runs no guest code; the view's check-in, reports and liveness, and the user's click on a listed link. | 21 |
 | `render-port` | MessagePort | `view`, `strict-worker` | Strict mode: the view and the guest's worker; the host is not on this path. | 8 |
 | `view-init` | window message | `host`, `view` | Strict and sealed mode: the host hands the view its two ports, once per build, in answer to its announcement. | 1 |
 | `worker` | worker message | `worker-frame`, `worker`, `view`, `strict-worker` | A frame and the worker it spawned: the worker gets its ports, and worker mode's worker says it started. | 4 |
@@ -282,8 +290,10 @@ How a field is bounded:
 | `WORKER_STARTED` | `worker`: worker → worker-frame | — | Worker mode's worker attached its port: the frame may announce it. |
 | `VIEW_ANNOUNCE` | `announcement`: view → host | `version` (constant), `verdicts` (not a string), `policy` (not a string) | The view speaks first (design 03, "The start-up order"): once its start-up gates have answered it announces itself to its parent's parent before it has a port, and the host page posts INIT_VIEW only to the window that announced itself from the first frame of the element's frame, and only when the version and the verdicts are its own (startup-verdicts.ts). It holds nothing else, and nothing in it is a secret. |
 | `VIEW_POLICY` | `view-port`: view → host | `policy` (not a string) | The served file's view saw a policy that is not the file's own after it announced itself (policy-check.ts; design 03, "What the policy check provokes"): posted once, whenever the violation came, and first on the view port when it came before INIT_VIEW, which then starts nothing. The host ends the build with the reason of the first finding. |
-| `WORKER_VERDICTS` | `worker`: strict-worker → view<br>`view-port`: view → host | `verdicts` (not a string) | The verdicts of the worker's start-up gates (startup-gates.ts, workerGates): the worker's first message, posted by its prelude before any code of the guest's exists, which the view hands on to the host after its check-in. The build is `ready` only once they held. |
-| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
+| `WORKER_VERDICTS` | `worker`: strict-worker → view<br>`view-port`: view → host | `verdicts` (not a string), `findings` (not a string) | The verdicts of the worker's start-up gates (startup-gates.ts, workerGates): the worker's first message, posted by its prelude before any code of the guest's exists, which the view hands on to the host after its check-in. The build is `ready` only once they held. |
+| `VIEW_FINDINGS` | `view-port`: view → host | `findings` (not a string) | Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding. |
+| `VIEW_FILE_NOTES` | `view-port`: view → host | `notes` (cut) | What sealed mode's view noted of the app's stylesheets as it made its files (view-passes.ts, ViewFileNote): a stylesheet it could not read, a reference to a file of the wrong type, a cycle, the URLs it cut. The element says each as the warning strict mode's host page says from its own reading, once per element and text. |
+| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
 | `INIT_WORKER` | `worker`: view → strict-worker | — | The view hands the guest's worker the logic port and the render port. |
 | `EXECUTE` | `logic-port`: host → cooperative, worker, strict-worker | `code` (host) | execute(): code for the guest to run. |
 | `PING` | `logic-port`: host → cooperative, worker, strict-worker | `n` (not a string) | A liveness probe of the host's: the watchdog's (n > 0) or workerExecutionTimeout's (n < 0). |
@@ -467,6 +477,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/app-surface.ts` | none (a registry) | Every public member of the element, classified by what it does with the element's one app (design 01; I1, I3) |
 | `src/lib/auto-resize.ts` | every build | Content auto-sizing, host side |
 | `src/lib/bridge-frame.ts` | network | The fetch bridge's frame, host side |
+| `src/lib/build-findings.ts` | every build | What sealed mode's passes over guest content find, where they run outside the host page, that ends the build (design 03, "A thinner host" and "Reasons that come from a parse") |
 | `src/lib/build-flag.ts` | every build | The build flag of the network modes |
 | `src/lib/build-modules.ts` | none (a registry) | Which build each module of src/ belongs to: the allowlist of the default build, with its domain enumerated |
 | `src/lib/capabilities.ts` | every build | Filtering of the capabilities an embedder lists: the allowed ones are kept, every other one dropped with a warning |
@@ -534,6 +545,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/style-markup.ts` | every build | Guest markup the view's parser reads with no `style` attribute and no `<style>` element in it |
 | `src/lib/trusted-types.ts` | every build | The element's HTML sinks on a host page that enforces Trusted Types |
 | `src/lib/utils.ts` | every build | Small helpers shared across the library |
+| `src/lib/view-passes.ts` | every build | Sealed mode's passes over the app's files that run in the view, not in the host page (design 03, "A thinner host"; HOST_PASSES, host-passes.ts, says per mode where each pass runs) |
 | `src/lib/violation.ts` | every build | CSP violation reports from the guest |
 | `src/lib/watchdog.ts` | every build | Liveness watchdog for one frame generation |
 | `src/lib/worker-bootstrap.ts` | network | Worker mode's frame bootstrap: stringified and injected into the sandbox frame |
