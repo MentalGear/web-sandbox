@@ -57,6 +57,7 @@ import { reasonText } from '../../src/lib/reasons';
 import { DEFAULT_TERMINATE_REASON, LifecycleModel, RPC_SMALLEST_CALL_BYTES, type Cmd, type ConfigDesc, type GuestSpec, type Sequence, type Settlement } from './lifecycle-model';
 import { Rng } from './generator';
 import { AGENT_SOURCE, commitListedAt, guestStep, listingOf, startArgumentsOf } from './runner';
+import { createFileRewrites } from '@src/lib/file-rewrites';
 
 export const ORIGIN = 'https://host.example';
 const BUILD_FAILED = 'the environment could not be built';
@@ -174,7 +175,7 @@ export class FakeElement implements LifecycleHost {
     ownerDoc: 'own' | 'foreign' = 'own';
     config: StoredConfig = defaultConfig();
     callBudget: Readonly<CallBudget> = DEFAULT_CALL_BUDGET;
-    files = new FileStore(() => {});
+    files = new FileStore(() => {}, createFileRewrites());
     frame: Frame | null = null;
     guest: FakeGuest | null = null; // the standing build's guest, from its attach to its teardown
     writes: GuestWrites | null = null; // host.ts's `_guestWrites`: made by the attach, closed at the teardown, dropped by discardWrites

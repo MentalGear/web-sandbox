@@ -150,10 +150,12 @@ function startRefusal(refused: unknown): TypeError {
 
 /**
  * The app's files, validated as one batch by the file store's rules, into a store of their own, whose quota is the mode's
- * (FileQuota): sealed mode's counts the bytes given, and reads no file in the host page (design 03, "A thinner host").
+ * (FileQuota): sealed mode's counts the bytes given, and reads no file in the host page (design 03, "A thinner host");
+ * the network modes' reads each file with their FileRewrites, which only a build with them has (network-modes.ts), so a
+ * store of the default build reads no file in any mode.
  */
 function readFiles(files: unknown, mode: unknown): FileStore {
-    const store = new FileStore(undefined, mode === 'sealed' ? 'bytes' : 'rewrites');
+    const store = new FileStore(undefined, mode === 'sealed' ? null : networkModes()?.fileRewrites() ?? null);
     if (files === undefined) return store;
     if (typeof files !== 'object' || files === null || Array.isArray(files)) throw fileError('INVALID_FILE', `start() expects the app's files as an object mapping paths to file contents, not ${shown(files)}.`);
     store.apply({ put: new Map(Object.entries(files)) }, 'start()');

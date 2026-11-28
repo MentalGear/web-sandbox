@@ -30,7 +30,7 @@ export const REALMS = {
         egress: 'host',
     },
     'wrapper': {
-        summary: "The sandbox frame's document (frame-documents.ts): it holds the guest frame or the strict view, and runs no script.",
+        summary: "The sandbox frame's document: in sealed mode the served file (sealed-document.ts), which holds the view in its static markup; in the network modes the `srcdoc` wrapper (srcdoc-documents.ts), which holds the guest frame or strict mode's view. It runs no script of the guest's.",
         guestCode: false,
         builder: null,
         channels: [],

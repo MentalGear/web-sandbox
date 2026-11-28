@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FileStore, MAX_REWRITTEN_BYTES, MAX_TOTAL_BYTES, kindMismatchWarning, stylesheetCycleWarning, unlexedStylesheetWarning, viewStylesheets, type FileSnapshotEntry } from '@src/lib/files';
+import { FileStore, MAX_REWRITTEN_BYTES, MAX_TOTAL_BYTES, kindMismatchWarning, stylesheetCycleWarning, unlexedStylesheetWarning, type FileSnapshotEntry } from '@src/lib/files';
 import { viewFilesPlan, workerSource, type ViewFileNote } from '@src/lib/view-passes';
 import { entryHoldsNoImport, importExpressionAt, pastTrivia, dynamicImportAt } from '@src/lib/entry-imports';
 import { cssReferences, keepsUrl } from '@src/lib/css-references';
@@ -9,6 +9,7 @@ import { buildFinding } from '@src/lib/startup-verdicts';
 import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
 import { Rng } from '../model/generator';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * Sealed mode's passes over the app's files outside the host page (design 03, "A thinner host"): the view's plan of its
@@ -28,7 +29,7 @@ import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize
 const RULES = VIEW_OPTIONS.appFiles;
 const plan = (entries: readonly FileSnapshotEntry[]) => viewFilesPlan(entries, RULES, cssReferences, keepsUrl);
 const given = (files: Record<string, string | Uint8Array>) => {
-    const store = new FileStore(() => {}, 'bytes');
+    const store = new FileStore(() => {});
     store.register(files);
     return store.snapshot();
 };
@@ -36,7 +37,7 @@ const given = (files: Record<string, string | Uint8Array>) => {
 /** Strict mode's pipeline in the host page for the same files: the view's files and every warning it says. */
 function hostPipeline(files: Record<string, string | Uint8Array>) {
     const warnings: string[] = [];
-    const store = new FileStore(message => warnings.push(message), 'rewrites');
+    const store = new FileStore(message => warnings.push(message), createFileRewrites());
     store.register(files);
     const snapshot = store.snapshot();
     const view = viewStylesheets(snapshot.filter(entry => isViewFileType(entry[1])));
@@ -135,8 +136,8 @@ describe('the bound on what the files hold, rewritten (MAX_REWRITTEN_BYTES)', ()
         expect(sheet.length).toBeLessThanOrEqual(MAX_TOTAL_BYTES);
         const files = { 'a.css': sheet, 'i.png': 'x' };
         expect(plan(given(files)).bytes).toBeGreaterThan(MAX_REWRITTEN_BYTES);
-        expect(() => new FileStore(() => {}, 'rewrites').register(files)).toThrow(expect.objectContaining({ code: 'FILES_QUOTA_EXCEEDED' }));
-        expect(() => new FileStore(() => {}, 'bytes').register(files)).not.toThrow();
+        expect(() => new FileStore(() => {}, createFileRewrites()).register(files)).toThrow(expect.objectContaining({ code: 'FILES_QUOTA_EXCEEDED' }));
+        expect(() => new FileStore(() => {}).register(files)).not.toThrow();
         // the same references to no registered file are cut, which takes bytes away: within the bound
         expect(plan(given({ 'a.css': sheet })).bytes).toBeLessThanOrEqual(MAX_REWRITTEN_BYTES);
     });

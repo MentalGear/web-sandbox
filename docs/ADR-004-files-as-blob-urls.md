@@ -315,7 +315,7 @@ key; Chromium does not. Only a specifier rewritten to a full URL resolves in all
 - **A guest map entry for the virtual origin**, and a bare specifier mapped to a virtual URL (import maps do not chain:
   the virtual URL would be fetched, and refused). A guest map can map bare specifiers to allowlisted URLs.
 
-**Costs.** The lexer adds about 20 KB of minified JavaScript to the host build. Registration lexes the JavaScript it
+**Costs.** The lexer adds about 20 KB of minified JavaScript to the build with the network modes, whose store lexes at registration (`src/lib/file-rewrites.ts`); the default build, sealed mode alone, has no lexer: its store reads no file. Registration lexes the JavaScript it
 stores, which takes a fraction of a second for the cap's worth of source (measured in Bun, 2026-10-13: 5–8 MiB in 0.1–0.2
 s; the same bytes as `text/plain` take under 10 ms). The lexer keeps its working buffer, sized for the largest source it
 has lexed, for the life of the page.

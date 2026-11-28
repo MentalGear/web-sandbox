@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moduleSpecifierEdits } from '@src/lib/module-specifiers';
 import { cssReferences, cssUrlReferences } from '@src/lib/css-references';
 import { dynamicImportAt, entryHoldsNoImport, importExpressionAt, pastTrivia } from '@src/lib/entry-imports';
-import { viewStylesheets } from '@src/lib/files';
 import { virtualPathOf } from '@src/lib/references';
 import { startWith } from './start-app';
 import { announceView } from './served-view';
+import { viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * Design 03, "A thinner host" (step 3.7): a sealed build's host realm runs none of the passes that read guest text. The
@@ -31,8 +31,8 @@ vi.mock('@src/lib/entry-imports', async (original) => {
     const actual = await original<typeof import('@src/lib/entry-imports')>();
     return { ...actual, dynamicImportAt: vi.fn(actual.dynamicImportAt), importExpressionAt: vi.fn(actual.importExpressionAt), pastTrivia: vi.fn(actual.pastTrivia), entryHoldsNoImport: vi.fn(actual.entryHoldsNoImport) };
 });
-vi.mock('@src/lib/files', async (original) => {
-    const actual = await original<typeof import('@src/lib/files')>();
+vi.mock('@src/lib/file-rewrites', async (original) => {
+    const actual = await original<typeof import('@src/lib/file-rewrites')>();
     return { ...actual, viewStylesheets: vi.fn(actual.viewStylesheets) };
 });
 vi.mock('@src/lib/references', async (original) => {

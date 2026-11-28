@@ -51,7 +51,7 @@ bundle, so those functions close over nothing, and the tests scan their text).
 | Realm | What it is | Guest code | Code stringified into it | Channels |
 | :--- | :--- | :--- | :--- | :--- |
 | `host` | The host page's window: the element, its listeners, and the host end of every port. | no | — | `announcement`, `logic-port`, `view-port`, `view-init`, `bridge-init`, `bridge-port` |
-| `wrapper` | The sandbox frame's document (frame-documents.ts): it holds the guest frame or the strict view, and runs no script. | no | — | — |
+| `wrapper` | The sandbox frame's document: in sealed mode the served file (sealed-document.ts), which holds the view in its static markup; in the network modes the `srcdoc` wrapper (srcdoc-documents.ts), which holds the guest frame or strict mode's view. It runs no script of the guest's. | no | — | — |
 | `cooperative` | Cooperative mode's guest document: the bootstrap, then the guest's markup and scripts. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `inSandboxImportMap`, `inSandboxMarkup`, `checkSandboxEnvironment` | `announcement`, `logic-port` |
 | `worker-frame` | Worker mode's frame document: it spawns the guest's worker and announces its port; no guest code or markup. | no | `workerBootstrap`, `checkSandboxEnvironment` | `announcement`, `worker` |
 | `worker` | Worker mode's guest worker: the globals allowlist and the bootstrap, then the guest's code. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals` | `logic-port`, `worker` |
@@ -147,8 +147,10 @@ with its network options left empty: the sealed path never reaches the code that
   file's constant policy (`POLICY_DIRECTIVES`, `src/lib/policy-check.ts`, below), which has no input an origin could
   come from (`blob:` for the four kinds of file, `connect-src 'none'`). What strict mode's build does besides (its
   `srcdoc` view and wrapper, the policy from the kinds of file, the host page's Trusted Types rule, the scan of its
-  entry) is the network modes' code (`src/lib/network-host.ts`, `src/lib/srcdoc-documents.ts`, `src/lib/html-sinks.ts`,
-  `src/lib/csp/csp-generator.ts`), which the default build does not have.
+  entry, and the file store's lexing of each file at registration, `src/lib/file-rewrites.ts`) is the network modes'
+  code (`src/lib/network-host.ts`, `src/lib/srcdoc-documents.ts`, `src/lib/html-sinks.ts`,
+  `src/lib/csp/csp-generator.ts`), which the default build does not have: its store counts the bytes given and reads no
+  file in any mode, and its bundle has no lexer of guest text.
 - **The worker.** It has no `fetch`, `XMLHttpRequest` or `WebSocket`, nor the two `XMLHttpRequest` helper interfaces:
   its allowlist (`SEALED_WORKER_GLOBALS`, `src/lib/worker-globals.ts`) is strict mode's without the network names
   (`NETWORK_WORKER_GLOBALS`), which the worker's first statement deletes, so `typeof fetch === 'undefined'`. Its bootstrap
@@ -206,7 +208,7 @@ manifest-src 'none'
 
 ## Two builds: the network modes behind a flag
 
-<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae176c8ed4 -->
+<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eaedacd8ed4 -->
 
 The package is built two ways, chosen by one flag that is off by default ([ADR-009](docs/ADR-009-network-modes-build-flag.md);
 `NETWORK_MODES_FLAG`, `src/lib/build-flag.ts`):
@@ -214,8 +216,8 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 54 modules of `src/` |
-| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 78 modules of `src/` |
+| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 53 modules of `src/` |
+| network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 79 modules of `src/` |
 <!-- generated:end -->
 
 - **Two entries.** `src/index.ts` is the default build's and `src/network.ts` the network build's; both export
@@ -229,9 +231,9 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
   mode shares. What the network modes add are methods of the element (`NetworkMethods`, `src/lib/network-host.ts`: the
   builds of cooperative and worker mode and of strict mode's view in its `srcdoc` wrapper with its network, the scan of
   strict mode's entry, the host page's Trusted Types rule, the fetch bridge's start, the guest frame's announcement,
-  `execute()` itself, its frame and its deadline) and four values (`src/lib/network-modes.ts`: the config rules of
+  `execute()` itself, its frame and its deadline) and five values (`src/lib/network-modes.ts`: the config rules of
   `origins` and `fetchBridge`, the reader of the host page, the detail of an `origins` refusal, the bridge frame's part
-  of the hashed bootstrap). The network build's entry installs the methods on the element's prototype and fills the
+  of the hashed bootstrap, and the file store's reading of the app's files, `src/lib/file-rewrites.ts`). The network build's entry installs the methods on the element's prototype and fills the
   slot as it is imported (`src/lib/network-install.ts`); the class calls nine of the methods, each only where the build
   has it (one accessor, null while the slot is empty; the lifecycle's effect looks the method up on the class's
   prototype). In the default build nothing fills the slot and the element has none of the methods.
@@ -503,6 +505,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/environment.ts` | every build | The resources of one environment, declared once |
 | `src/lib/fetch-bridge.ts` | network | The host-mediated fetch bridge, host side |
 | `src/lib/fetch-method.ts` | every build | The reserved method `sandboxFetch()` calls, and the refusal it answers with: every build has them |
+| `src/lib/file-rewrites.ts` | network | What a file store of the network modes reads of the app's files in the host page |
 | `src/lib/files.ts` | every build | The host side of file delivery: path validation, the MIME table and the store that lives on the element |
 | `src/lib/frame-documents.ts` | every build | What every frame of the library's has in common, in both builds |
 | `src/lib/frames.ts` | none (a registry) | The frame table |
@@ -527,7 +530,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/markup-references.ts` | network | Markup references to registered files |
 | `src/lib/markup-scripts.ts` | network | Finds whether guest markup asks to run script |
 | `src/lib/minted-errors.ts` | every build | The errors the library makes in the host's realm, and what a guest receives for each |
-| `src/lib/module-specifiers.ts` | every build | The module graph |
+| `src/lib/module-specifiers.ts` | network | The module graph |
 | `src/lib/network-config.ts` | network | The network modes' part of the config schema |
 | `src/lib/network-host.ts` | network | The element's part of the network modes |
 | `src/lib/network-install.ts` | network | Installs the network modes |

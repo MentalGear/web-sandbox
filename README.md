@@ -72,7 +72,7 @@ The whole picture, on one page, with the realms, channels, frames and lifecycle 
 
 *   **`src/host.ts`**: The core implementation of the `<web-sandbox>` custom element. It handles frame creation, configuration, and communication.
 *   **`src/lib/origin.ts`**, **`src/lib/csp/origins.ts`**, **`src/lib/csp/csp-generator.ts`**: The guest policy: the one origin parser (shared with `fetchBridge.allow`), `origins` parsed at the boundary, and one policy template per mode.
-*   **`src/lib/frame-documents.ts`**: Builds the wrapper, guest and fetch bridge frame documents (see Security Mitigations).
+*   **`src/lib/frame-documents.ts`**, **`src/lib/srcdoc-documents.ts`**: What every frame of the library's has in common, and the network modes' `srcdoc` documents: the wrapper, the guest's, strict mode's view and the fetch bridge's frame (see Security Mitigations). Sealed mode's view is the served file, which the element frames by its URL.
 *   **`src/lib/sealed-document.ts`**, **`src/lib/document-url.ts`**, **`src/lib/document-check.ts`**, **`src/lib/policy-check.ts`**: Sealed mode's served file, `sealed-document.html`, generated at build time; the rule of `documentUrl`; the check of the file before it is framed; the file's constant policy and the view's check of the policies in force ([ADR-010](docs/ADR-010-served-document.md)).
 *   **`src/lib/rpc.ts`**: The broker behind the host methods, `bridge.expose()` and `call()`; the host and the guest run the same code.
 *   **`src/lib/files.ts`**, **`src/lib/in-sandbox-files.ts`**: Registered files: the host's store, and the guest's `sandboxFiles`.

@@ -221,13 +221,13 @@ describe("a sealed build's host realm runs none of the passes that read guest te
         for (const id of MOVED) expect(HOST_PASSES[id].modes, id).not.toContain('sealed');
     });
 
-    it("the sealed frame, its init and the prelude reach no unit of those rows", () => {
+    it("the sealed frame, its init and the prelude reach no unit of those rows, the file store included", () => {
         const moved = new Set<string>(MOVED.flatMap(id => [...HOST_PASSES[id].units]));
-        // The file store is one unit of the graph, its lexing included: what a sealed app's store reads is its quota's,
-        // `bytes`, which reads no file (the test below, and the run-time test). Every other path is followed.
-        const STORE = 'src/lib/files.ts#FileStore';
+        // The file store reads no file of its own: the lexers are the network modes' FileRewrites (file-rewrites.ts),
+        // which no unit of files.ts names, so every path is followed (the test below, and the run-time test)
         const sealedPath = reachFrom(['src/host.ts#this._prepareSealedFrame', 'src/host.ts#this._sealedViewInit', 'src/host.ts#this._workerPrelude']);
-        const reached = [...sealedPath.keys()].filter(unit => moved.has(unit) && !sealedPath.get(unit)!.includes(STORE));
+        expect(sealedPath.has('src/lib/files.ts#FileStore')).toBe(true);
+        const reached = [...sealedPath.keys()].filter(unit => moved.has(unit));
         expect(reached.map(unit => sealedPath.get(unit)!.join(' → '))).toEqual([]);
         // positive control: strict mode's frame reaches them
         expect(reachFrom(['src/lib/network-host.ts#this._prepareViewFrame']).has('src/lib/network-host.ts#this._getStrictWorkerSource')).toBe(true);
@@ -244,10 +244,15 @@ describe("a sealed build's host realm runs none of the passes that read guest te
         expect(memberNode('_entryImportRefusal')).toBe('src/lib/network-host.ts#this._entryImportRefusal');
     });
 
-    it('a sealed app\'s store reads no file: the store start() makes for it counts the bytes given (FileQuota), and every copy keeps that', () => {
+    it('a sealed app\'s store reads no file: start() makes it with no reading of the files (FileQuota `bytes`), every copy keeps that, and only the network modes have one to give', () => {
         const readFiles = unitOf('src/lib/app-start.ts#readFiles')!;
-        expect(readFiles).toMatch(/new FileStore\(undefined, mode === 'sealed' \? 'bytes' : 'rewrites'\)/);
-        expect(unitOf('src/lib/files.ts#FileStore')!).toMatch(/new FileStore\(this\._warn, this\.quota\)/);
-        expect(unitOf('src/lib/files.ts#FileStore')!).toMatch(/for \(const \[path, file\] of this\.quota === 'rewrites' \? put : \[\]\) \{/);
+        expect(readFiles).toMatch(/new FileStore\(undefined, mode === 'sealed' \? null : networkModes\(\)\?\.fileRewrites\(\) \?\? null\)/);
+        const store = unitOf('src/lib/files.ts#FileStore')!;
+        expect(store).toMatch(/new FileStore\(this\._warn, this\._rewrites\)/);
+        expect(store).toMatch(/if \(this\._rewrites !== null\) \{\s*for \(const \[path, file\] of put\) \{\s*const reading = this\._rewrites\.read\(path, file\);/);
+        expect(store).toMatch(/if \(this\._rewrites !== null\) return this\._rewrites\.snapshot\(this\._files, this\._warn\);/);
+        // files.ts names no lexer, tokenizer or reference walk: they are file-rewrites.ts's, a module of the network modes
+        expect(code('src/lib/files.ts')).not.toMatch(/\b(moduleSpecifierEdits|cssUrlReferences|cssReferences|keepsUrl|virtualPathOf|rewriteModule|stylesheetReferences|stronglyConnectedComponents|viewStylesheets)\b/);
+        expect(code('src/lib/files.ts')).not.toMatch(/from '\.\/(module-specifiers|css-references|references|file-rewrites)'/);
     });
 });

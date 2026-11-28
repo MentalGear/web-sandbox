@@ -15,6 +15,7 @@ import { deepMerge } from '@src/lib/utils';
 import { prng } from './policy-helpers';
 import { playBridgeFrame } from './check-in';
 import { startWith, type AppSetup } from './start-app';
+import { createFileRewrites } from '@src/lib/file-rewrites';
 
 /**
  * Rate limits and config hardening (FR:W1 to FR:F6), host and library side: the guarantees
@@ -51,7 +52,7 @@ function busiestWindow(admitted: readonly [time: number, weight: number][], span
 
 describe('W2: every rate the library states per second holds in any one-second window', () => {
     it(`guest writes: at most ${GUEST_WRITES_PER_SECOND} requests in any 1000 ms span (a fixed window let 199 through around its boundary)`, () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         let time = 0;
         const writes = createGuestWrites({ store, now: () => time });
         const admitted: [number, number][] = [];
@@ -72,7 +73,7 @@ describe('W2: every rate the library states per second holds in any one-second w
     });
 
     it(`guest writes: at most ${GUEST_WRITE_BYTES_PER_SECOND} bytes in any 1000 ms span`, () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         let time = 0;
         const writes = createGuestWrites({ store, now: () => time });
         const admitted: [number, number][] = [];
@@ -95,7 +96,7 @@ describe('W2: every rate the library states per second holds in any one-second w
     it('guest writes, property: random request times and sizes never exceed either rate in any 1000 ms span', { timeout: 30000 }, () => {
         for (let seed = 1; seed <= 20; seed++) {
             const random = prng(seed);
-            const store = new FileStore(() => {});
+            const store = new FileStore(() => {}, createFileRewrites());
             let time = 0;
             const writes = createGuestWrites({ store, now: () => time });
             const requests: [number, number][] = [];
@@ -160,7 +161,7 @@ describe('W2: every rate the library states per second holds in any one-second w
 
 describe('W3: a removal mark never outlives the stored file it names', () => {
     it('the host unregistering the path after the mark: the mark is neither listed nor committed; a live mark is (positive control)', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.txt': 'a', 'b.txt': 'b' });
         const minted: MintedWrites = new WeakMap();
         const writes = createGuestWrites({ store, minted });
@@ -180,7 +181,7 @@ describe('W3: a removal mark never outlives the stored file it names', () => {
 describe('one diff (class D): a commit takes a change off the pending list, never out of the guest\'s view', () => {
     // The guest's sandboxFiles changes only through the host's answers, so a committed write is still what it sees.
     it('a committed write: removing it is recorded as a removal of the stored file, the view stops showing it, and a second removal is none', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.txt': 'a' });
         const minted: MintedWrites = new WeakMap();
         const writes = createGuestWrites({ store, built: store.copy(), minted });
@@ -195,7 +196,7 @@ describe('one diff (class D): a commit takes a change off the pending list, neve
     });
 
     it('the same bytes written again after their commit change what is listed, not what the guest sees; a committed removal stays removed (positive control)', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.txt': 'a' });
         const minted: MintedWrites = new WeakMap();
         const writes = createGuestWrites({ store, built: store.copy(), minted });

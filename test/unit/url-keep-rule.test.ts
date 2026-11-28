@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { cssReferences, keepsUrl, keptCss, withKeptReferences } from '@src/lib/css-references';
-import { FileStore, viewStylesheets } from '@src/lib/files';
+import { FileStore } from '@src/lib/files';
 import { RENDER_ATTRIBUTES, RENDER_RULES, RENDER_URL_ATTRIBUTES, sanitizeRender, type RenderContext } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 import { parseAsView } from './view-parse';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * The one rule for a URL in the view (BD7:ISO-1; class A, closed by an allowlist, docs/research/18_finding_classes): every
@@ -216,7 +217,7 @@ describe('keepsUrl: the one rule, over the domain (BD7:ISO-1)', () => {
             const files: Record<string, string | Uint8Array> = { [REGISTERED]: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) };
             const names = Object.keys(URLS);
             names.forEach((name, i) => { files[`s${i}.css`] = sourcesOf(at, writeCss(at, URLS[name]!)).at(at.sheet ? 0 : 1)!; });
-            const store = new FileStore(() => {});
+            const store = new FileStore(() => {}, createFileRewrites());
             store.register(files);
             const { dropped } = viewStylesheets(store.snapshot());
             names.forEach((name, i) => {

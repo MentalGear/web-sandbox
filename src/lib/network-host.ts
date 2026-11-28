@@ -22,7 +22,8 @@ import { bootstrapListeners, UNCAUGHT_BUDGET } from './egress';
 import { elementEvent } from './element-events';
 import { dynamicImportAt } from './entry-imports';
 import { createFetchBridge, type FetchBridge, type FetchPolicy, type FetchRecord } from './fetch-bridge';
-import { FALLBACK_TYPE, isJavaScriptType, viewStylesheets, type FileSnapshotEntry, type FileStore } from './files';
+import { viewStylesheets } from './file-rewrites';
+import { FALLBACK_TYPE, isJavaScriptType, type FileSnapshotEntry, type FileStore } from './files';
 import { setWrapperFrameIsolation, toInlineScriptLiteral, WRAPPER_STYLE } from './frame-documents';
 import { hostPageOrigin } from './host-site';
 import { browserHasTrustedTypes, setLibrarySrcdoc } from './html-sinks';
@@ -228,7 +229,7 @@ export class NetworkMethods {
 
         const html = this._config.html || '<div id="root"></div>';
         const marker = entryDoneName(); // drawn per build: an entry cannot declare a binding of its name (BR:ST4)
-        // never a type that opens as a document (BR:ST1); stylesheets with only the URLs the view keeps (files.ts viewStylesheets)
+        // never a type that opens as a document (BR:ST1); stylesheets with only the URLs the view keeps (file-rewrites.ts, viewStylesheets)
         const viewFiles = viewStylesheets(files.filter(candidate => isViewFileType(candidate[1])));
         for (const drop of viewFiles.dropped) this._warnOnce(viewStylesheetWarning('strict', drop.path, drop.urls[0] ?? '', drop.urls.length, drop.unreadable));
         const strictInit: StrictInit = {

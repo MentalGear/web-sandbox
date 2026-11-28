@@ -3,8 +3,9 @@ import { cssLoadBound, inSandboxView, INERT_HREF, isStyleProperty, RENDER_ATTRIB
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
 import { cssReferences, keepsUrl, keptCss, withKeptReferences } from '@src/lib/css-references';
-import { FileStore, viewStylesheets, type FileSnapshotEntry } from '@src/lib/files';
+import { FileStore, type FileSnapshotEntry } from '@src/lib/files';
 import { declared, parseAsView } from './view-parse';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * Strict mode's view makes no load with credentials (S74, BD2:ISO-2, docs/research/21_crossorigin_loads/README.md; class A, a browser choice taken by construction).
@@ -351,7 +352,7 @@ describe('cssReferences, loads scope, and withKeptReferences (keepsUrl)', () => 
 describe('registered stylesheets reach the view without their network URLs (files.ts, viewStylesheets)', () => {
     const encoder = new TextEncoder();
     const snapshot = (files: Record<string, string | Uint8Array>) => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register(files);
         return store.snapshot();
     };

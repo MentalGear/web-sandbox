@@ -5,6 +5,7 @@ import { rewriteGuestMarkup, rewriteMarkupReferences, type KindMismatch } from '
 import { FileStore, isJavaScriptType, isStylesheetType, mimeTypeFor } from './files';
 import { isViewFileType, RENDER_RULES, type RenderSwitches, sanitizeRender, VIEW_FILE_TYPES, VIEW_LOAD_KINDS } from './in-sandbox-view';
 import { keptCss } from './css-references';
+import { createFileRewrites } from './file-rewrites';
 
 // the renderer with every switch on: what it keeps besides its rules is not what this file tests
 const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
@@ -152,7 +153,7 @@ describe('registered stylesheets: @import names stylesheets, @font-face fonts, e
     ] as const)('%s → %s', (css, kind) => {
         for (const type of TYPES) {
             const warn = vi.fn();
-            const store = new FileStore(warn);
+            const store = new FileStore(warn, createFileRewrites());
             store.register({ 's.css': css.replace('"t"', '"t.bin"').replace('(t)', '(t.bin)'), 't.bin': { content: 'x', type } });
             expect(slotsOf(store, 's.css'), `${kind} × ${type}`).toEqual(EXPECTED[kind](type) ? ['t.bin'] : []);
             expect(warn.mock.calls.filter(c => String(c[0]).includes('will not load')), `${kind} × ${type}`).toHaveLength(EXPECTED[kind](type) ? 0 : 1);

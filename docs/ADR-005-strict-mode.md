@@ -38,7 +38,7 @@ file's static markup, under the file's constant policy ([ADR-010](ADR-010-served
 
 ```
 host page
-└─ wrapper   frame-src 'none', base about:blank, no-referrer (frame-documents.ts); runs no script
+└─ wrapper   frame-src 'none', base about:blank, no-referrer (srcdoc-documents.ts); runs no script
    └─ view   srcdoc = CSP <meta> + referrer <meta> + ONE <script> (the bootstrap); no guest bytes
       └─ worker  new Worker(blob:) spawned by the view: comms, sandboxFiles, the strict prelude, the entry
 ```

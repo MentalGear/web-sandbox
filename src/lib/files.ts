@@ -5,13 +5,15 @@
  *
  * Files are part of the app (start()). The store survives reset(), terminate() and the element's removal;
  * every environment build takes a snapshot of it, and nothing reaches a guest that is already running.
+ *
+ * The store reads no file of its own: it checks paths, copies and encodes bytes and counts them. What the network modes'
+ * store reads of a file at registration (the module rewrite, a stylesheet's references) and how it orders its snapshot
+ * by them is theirs (file-rewrites.ts, handed in as FileRewrites), so the default build has no lexer of guest text
+ * (design 03, "A thinner host"; design 05, step 4).
  */
 
-import { moduleSpecifierEdits, VIRTUAL_ROOT } from './module-specifiers';
 import { mintError } from './minted-errors';
 import type { Complete, Holds } from './utils';
-import { cssReferences, cssUrlReferences, keepsUrl } from './css-references';
-import { virtualPathOf } from './references';
 import { admits, type LoadKindName } from './load-kinds';
 
 // The cap (backlog C3). Module constants rather than config: each value was measured to load in all
@@ -322,13 +324,14 @@ export function isValidMimeType(type: unknown): type is string {
     return typeof type === 'string' && MIME_TYPE.test(type);
 }
 
-interface StoredFile {
-    type: string;
-    size: number; // registered bytes: what listFiles() reports and read() returns
-    cost: number; // what counts against MAX_TOTAL_BYTES: size plus rewriteCost(edits) plus referenceCost(references)
-    base64: string; // the bytes as registered, encoded once at registration: the snapshot needs nothing else
-    edits: ByteEdits | null; // the module rewrite, for JavaScript files whose specifiers were rewritten
-    references: CssReferenceRange[] | null; // a stylesheet's references that could name a file
+/** A file as the store holds it. */
+export interface StoredFile {
+    readonly type: string;
+    readonly size: number; // registered bytes: what listFiles() reports and read() returns
+    readonly cost: number; // what counts against MAX_TOTAL_BYTES: size plus what its reading adds (FileReading.cost)
+    readonly base64: string; // the bytes as registered, encoded once at registration: the snapshot needs nothing else
+    readonly edits: ByteEdits | null; // the module rewrite, for JavaScript files whose specifiers were rewritten
+    readonly references: CssReferenceRange[] | null; // a stylesheet's references that could name a file
 }
 
 /**
@@ -360,41 +363,6 @@ export type FileSnapshotEntry = [path: string, type: string, base64: string] | [
  * in snapshot(): the store can change in between.
  */
 export type CssReferenceRange = [start: number, end: number, path: string, kind: LoadKindName];
-
-// What one rewritten specifier adds to the snapshot literal besides its text: two offsets of up to
-// 8 digits, three commas and two quotes, rounded up.
-const EDIT_OVERHEAD = 24;
-
-/**
- * What a module rewrite adds to the snapshot literal, in bytes, counted against MAX_TOTAL_BYTES so the
- * literal never grows past what the cap is sized for: each edit's text plus EDIT_OVERHEAD. The
- * texts are JSON strings of URLs, so ASCII: their length is their size.
- */
-export function rewriteCost(edits: ByteEdits | null): number {
-    if (!edits) return 0;
-    let cost = 0;
-    for (let i = 2; i < edits.length; i += 3) cost += (edits[i] as string).length + EDIT_OVERHEAD;
-    return cost;
-}
-
-// What a slot puts into the guest's stylesheet in place of its range: a CSS string holding a blob: URL
-// of this realm, `"blob:null/<36-character UUID>"`, 48 characters (the guest's origin is opaque, so it
-// serialises as "null"; nothing in the URL needs a CSS escape).
-export const SLOT_URL_BYTES = 48;
-
-/**
- * What a stylesheet's references add, in bytes, counted against MAX_TOTAL_BYTES: per reference that
- * could name a file, what the literal carries for its slot (the path, two offsets and separators:
- * path length plus EDIT_OVERHEAD) and what the guest's stylesheet holds in its place (SLOT_URL_BYTES).
- * Counted at registration for every such reference, registered target or not, so the cost of a file
- * never depends on what else is registered and the check stays atomic. Paths are ASCII.
- */
-export function referenceCost(references: readonly CssReferenceRange[] | null): number {
-    if (!references) return 0;
-    let cost = 0;
-    for (const [, , path] of references) cost += path.length + EDIT_OVERHEAD + SLOT_URL_BYTES;
-    return cost;
-}
 
 /**
  * One file checked against the store's rules: a valid path, its bytes copied from the caller's data, and its
@@ -437,6 +405,11 @@ export interface FileChanges {
     remove?: readonly unknown[];
 }
 
+// What a slot puts into the guest's stylesheet in place of its range: a CSS string holding a blob: URL
+// of this realm, `"blob:null/<36-character UUID>"`, 48 characters (the guest's origin is opaque, so it
+// serialises as "null"; nothing in the URL needs a CSS escape).
+export const SLOT_URL_BYTES = 48;
+
 // A change that passed every check except the rewrite costs (FileStore._plan).
 interface FilePlan {
     put: Map<string, CheckedFile>;
@@ -445,16 +418,38 @@ interface FilePlan {
 }
 
 /**
- * What a store's quota counts against MAX_TOTAL_BYTES, chosen by the mode when the store is made (app-start.ts,
+ * What a store's quota counts against MAX_TOTAL_BYTES, decided by the mode when the store is made (app-start.ts,
  * readFiles), and kept by every copy of it:
- * - `bytes`: the bytes given, and nothing of the store reads a file. Sealed mode's (design 03, "A thinner host"): its
- *   view finds a stylesheet's references and its worker reads no module rewrite (in strict and sealed mode a JavaScript
- *   file has no URL in the worker, so its specifiers never resolve there: in-sandbox-files.ts, `urlTypes`), so no lexer of
- *   guest text runs in the host page; the view bounds what the rewrites add (MAX_REWRITTEN_BYTES).
+ * - `bytes`: the bytes given, and nothing of the store reads a file: a store made with no FileRewrites. Sealed mode's
+ *   (design 03, "A thinner host"): its view finds a stylesheet's references and its worker reads no module rewrite (in
+ *   strict and sealed mode a JavaScript file has no URL in the worker, so its specifiers never resolve there:
+ *   in-sandbox-files.ts, `urlTypes`), so no lexer of guest text runs in the host page; the view bounds what the rewrites
+ *   add (MAX_REWRITTEN_BYTES). The only one the default build can make.
  * - `rewrites`: the bytes given, plus what each JavaScript file's module rewrite and each stylesheet's references add,
- *   lexed and tokenized at registration in the host page (rewriteModule, stylesheetReferences). The network modes'.
+ *   lexed and tokenized at registration in the host page: a store made with the network modes' FileRewrites
+ *   (file-rewrites.ts).
  */
 export type FileQuota = 'bytes' | 'rewrites';
+
+/** What a store of the network modes reads of one file at registration, besides its bytes (FileRewrites.read). */
+export interface FileReading {
+    readonly edits: ByteEdits | null;
+    readonly references: CssReferenceRange[] | null;
+    /** What the reading adds to the file's cost against MAX_TOTAL_BYTES. */
+    readonly cost: number;
+    /** Said once, when the file is stored, or null. */
+    readonly warning: string | null;
+}
+
+/**
+ * The network modes' reading of a store's files (file-rewrites.ts, createFileRewrites): what each file adds at
+ * registration, and the snapshot of the files with their slots, in delivery order. One per element's store, shared by
+ * its copies, so its warnings are said once per element.
+ */
+export interface FileRewrites {
+    read(path: string, file: CheckedFile): FileReading;
+    snapshot(files: ReadonlyMap<string, StoredFile>, warn: (message: string) => void): FileSnapshotEntry[];
+}
 
 /**
  * The files of one element. Every mutation goes through apply(), which validates the whole change against
@@ -465,12 +460,15 @@ export type FileQuota = 'bytes' | 'rewrites';
 export class FileStore {
     private _files = new Map<string, StoredFile>();
     private _totalBytes = 0; // the sum of every file's cost
-    private _warnedCycles = new Set<string>(); // reference cycles already warned about (snapshot)
-    private _warnedKinds = new Set<string>(); // references to a file of a type their load does not admit, warned about (snapshot)
 
-    // Lexer failures are reported here, once per registration of the file (console.warn by default). `quota`: what the
-    // quota counts, and whether the store reads any file (FileQuota).
-    constructor(private readonly _warn: (message: string) => void = message => console.warn(message), readonly quota: FileQuota = 'rewrites') {}
+    // What a reading of a file finds is reported here, once per registration of the file (console.warn by default).
+    // `_rewrites`: the network modes' reading of the files, or null for a store that reads none (FileQuota).
+    constructor(private readonly _warn: (message: string) => void = message => console.warn(message), private readonly _rewrites: FileRewrites | null = null) {}
+
+    /** What the quota counts: the bytes given, or with what the network modes' reading of each file adds (FileQuota). */
+    get quota(): FileQuota {
+        return this._rewrites === null ? 'bytes' : 'rewrites';
+    }
 
     /**
      * Adds or replaces the given files. Returns the paths whose content or type changed (sorted);
@@ -500,11 +498,9 @@ export class FileStore {
      * mutated, only replaced. Warnings are shared with this store, so a build's snapshot warns once per element.
      */
     copy(): FileStore {
-        const copy = new FileStore(this._warn, this.quota);
+        const copy = new FileStore(this._warn, this._rewrites);
         copy._files = new Map(this._files);
         copy._totalBytes = this._totalBytes;
-        copy._warnedCycles = this._warnedCycles;
-        copy._warnedKinds = this._warnedKinds;
         return copy;
     }
 
@@ -515,8 +511,7 @@ export class FileStore {
 
     /**
      * Checks a change without making it: every path and entry, the file count and the registered bytes against
-     * MAX_TOTAL_BYTES, exactly as apply() does first, but without lexing (rewriteCost, referenceCost) or
-     * encoding anything. Throws the refusal apply() would throw for those; apply() may still refuse the same
+     * MAX_TOTAL_BYTES, exactly as apply() does first, but without reading (FileRewrites.read) or encoding anything. Throws the refusal apply() would throw for those; apply() may still refuse the same
      * change for what the rewrites add. Used for a guest's write (guest-writes.ts), whose full check is its commit.
      */
     check(changes: FileChanges, caller: string): void {
@@ -534,20 +529,14 @@ export class FileStore {
         const quotaError = () => fileError('FILES_QUOTA_EXCEEDED', `${caller} refused: at most ${MAX_TOTAL_BYTES} bytes in total.`);
         let totalBytes = registeredBytes;
 
-        // Then with what each module rewrite (rewriteCost) and each stylesheet's references
-        // (referenceCost) add. Lexed and tokenized now, still before any change; a store that counts the bytes given reads
-        // no file (FileQuota).
-        const rewrites = new Map<string, ModuleRewrite>();
-        const stylesheets = new Map<string, StylesheetReferences>();
-        for (const [path, file] of this.quota === 'rewrites' ? put : []) {
-            if (isJavaScriptType(file.type)) {
-                const rewrite = rewriteModule(path, file.bytes);
-                rewrites.set(path, rewrite);
-                totalBytes += rewriteCost(rewrite.edits);
-            } else if (isStylesheetType(file.type)) {
-                const found = stylesheetReferences(path, file.bytes);
-                stylesheets.set(path, found);
-                totalBytes += referenceCost(found.references);
+        // Then with what the network modes' reading of each file adds (a module rewrite, a stylesheet's references): read
+        // now, still before any change. A store with no reading reads no file (FileQuota).
+        const readings = new Map<string, FileReading>();
+        if (this._rewrites !== null) {
+            for (const [path, file] of put) {
+                const reading = this._rewrites.read(path, file);
+                readings.set(path, reading);
+                totalBytes += reading.cost;
             }
         }
         if (totalBytes > MAX_TOTAL_BYTES) throw quotaError();
@@ -560,19 +549,15 @@ export class FileStore {
             changed.push(path);
         }
         for (const [path, { type, bytes }] of put) {
-            const rewrite = rewrites.get(path);
-            const edits = rewrite?.edits ?? null;
-            const stylesheet = stylesheets.get(path);
-            const references = stylesheet?.references ?? null;
-            const cost = bytes.length + rewriteCost(edits) + referenceCost(references);
-            const file: StoredFile = { type, size: bytes.length, cost, base64: toBase64(bytes), edits, references };
+            const reading = readings.get(path);
+            const cost = bytes.length + (reading?.cost ?? 0);
+            const file: StoredFile = { type, size: bytes.length, cost, base64: toBase64(bytes), edits: reading?.edits ?? null, references: reading?.references ?? null };
             const existing = this._files.get(path);
             if (existing && existing.type === file.type && existing.base64 === file.base64) continue;
             this._files.set(path, file);
             changed.push(path);
             // once per file registration, and only for a file that changed: delivered as registered
-            if (rewrite?.failure) this._warn(`[Sandbox] ${describePath(path)} is registered as JavaScript but could not be lexed as a module (${rewrite.failure}), so its relative imports were not rewritten and will fail in the guest. The file is delivered unchanged.`);
-            if (stylesheet?.failure) this._warn(unlexedStylesheetWarning(path, stylesheet.failure));
+            if (reading?.warning) this._warn(reading.warning);
         }
         this._totalBytes = totalBytes;
         return changed.sort();
@@ -619,102 +604,15 @@ export class FileStore {
     }
 
     /**
-     * What one environment build hands the guest, in delivery order: every file without slots first,
-     * sorted by path, then the stylesheets whose references name registered files, each after every
-     * file it references (so the guest, which makes the blobs in this order, always has the URL a slot
-     * needs). Empty when no file is registered.
-     *
-     * A stylesheet's reference becomes a slot only if a file is registered at its path and the
-     * reference does not lie on a cycle. A cycle — `a.css` imports `b.css`, which imports `a.css`, or a
-     * stylesheet that names itself — has no order in which every file comes after the files it names,
-     * so every reference on a cycle (every reference between two files of one strongly connected
-     * component) is left as registered and fails closed in the guest, as an unresolvable relative URL.
-     * Their other references, and references into the cycle from outside, still resolve. One warning
-     * per distinct cycle per store.
-     *
-     * A reference names a registered file only if the file's type is admitted for the reference's kind of load
-     * (load-kinds.ts; FR:W1): an @import names a stylesheet, a url() in @font-face a font,
-     * any other url() an image. A reference to a file of another type is left as written (fails closed), with one
-     * warning per stylesheet, target and kind; it is no edge either, so it can make no cycle.
+     * What one environment build hands the guest: every file, sorted by path, as registered. A store of the network modes
+     * hands their snapshot instead, with each stylesheet's slots and in the order the slots need (FileRewrites.snapshot).
+     * Empty when no file is registered.
      */
     snapshot(): FileSnapshotEntry[] {
-        // the references of a stylesheet that name a registered file of an admitted type: the one test, used below
-        const resolves = (from: string, [, , target, kind]: CssReferenceRange): boolean => {
-            const file = this._files.get(target);
-            if (!file) return false;
-            if (admits(kind, file.type)) return true;
-            this._warnKindMismatch(from, target, file.type, kind);
-            return false;
-        };
-        const targets = new Map<string, string[]>(); // a stylesheet's registered targets, sorted, unique
-        for (const [path, file] of this._files) {
-            if (!file.references) continue;
-            const named = new Set<string>();
-            for (const reference of file.references) if (resolves(path, reference)) named.add(reference[2]);
-            if (named.size > 0) targets.set(path, [...named].sort());
-        }
-        const component = stronglyConnectedComponents(targets);
-        const onCycle = (from: string, to: string) => component.get(from) === component.get(to);
-        this._warnCycles(targets, component);
-
-        const entryOf = (path: string, file: StoredFile): FileSnapshotEntry => {
-            if (file.edits) return [path, file.type, file.base64, [...file.edits]];
-            const edits: ByteEdits = [];
-            for (const [start, end, target, kind] of file.references ?? []) {
-                const named = this._files.get(target);
-                if (named && admits(kind, named.type) && !onCycle(path, target)) edits.push(start, end, [target]);
-            }
-            return edits.length > 0 ? [path, file.type, file.base64, edits] : [path, file.type, file.base64];
-        };
-
-        const plain: FileSnapshotEntry[] = [];
-        const slotted = new Map<string, FileSnapshotEntry>();
-        for (const [path, file] of this._files) {
-            const entry = entryOf(path, file);
-            if (entry[3]?.some(edit => Array.isArray(edit))) slotted.set(path, entry);
-            else plain.push(entry);
-        }
-        const byPath = (a: FileSnapshotEntry, b: FileSnapshotEntry) => (a[0] < b[0] ? -1 : 1);
-        const entries = plain.sort(byPath);
-
-        // Depth first, in path order: a stylesheet is emitted after every slotted stylesheet it names.
-        // The edges left are acyclic; marking before descending would end the walk on a cycle anyway.
-        const visited = new Set<string>();
-        const visit = (path: string) => {
-            if (visited.has(path)) return;
-            visited.add(path);
-            for (const target of targets.get(path) ?? []) if (slotted.has(target) && !onCycle(path, target)) visit(target);
-            entries.push(slotted.get(path)!);
-        };
-        for (const path of [...slotted.keys()].sort()) visit(path);
-        return entries;
-    }
-
-    private _warnKindMismatch(from: string, target: string, type: string, kind: LoadKindName) {
-        const message = kindMismatchWarning(from, target, type, kind);
-        if (this._warnedKinds.has(message)) return;
-        this._warnedKinds.add(message);
-        this._warn(message);
-    }
-
-    // One warning per distinct cycle (a strongly connected component with more than one file, or a
-    // stylesheet that names itself), naming its files, the first time a build meets it.
-    private _warnCycles(targets: Map<string, string[]>, component: Map<string, number>) {
-        const members = new Map<number, string[]>();
-        for (const path of targets.keys()) {
-            const id = component.get(path)!;
-            if (!members.has(id)) members.set(id, []);
-            members.get(id)!.push(path);
-        }
-        for (const paths of members.values()) {
-            const cyclic = paths.length > 1 || targets.get(paths[0]!)!.includes(paths[0]!);
-            if (!cyclic) continue;
-            const sorted = paths.sort();
-            const message = stylesheetCycleWarning(sorted.slice(0, 5), sorted.length);
-            if (this._warnedCycles.has(message)) continue;
-            this._warnedCycles.add(message);
-            this._warn(message);
-        }
+        if (this._rewrites !== null) return this._rewrites.snapshot(this._files, this._warn);
+        const entries: FileSnapshotEntry[] = [];
+        for (const [path, file] of this._files) entries.push([path, file.type, file.base64]);
+        return entries.sort((a, b) => (a[0] < b[0] ? -1 : 1));
     }
 }
 
@@ -733,229 +631,11 @@ export function stylesheetCycleWarning(first: readonly string[], count: number):
     return `[Sandbox] the stylesheets ${first.slice(0, 5).map(describePath).join(', ')}${count > 5 ? ', …' : ''} reference each other in a cycle, so the references between them are left as written and will not load in the guest. Their other references still resolve.`;
 }
 
-/**
- * Tarjan's algorithm over `edges` (a node's targets; targets without an entry have no edges): the id
- * of each node's strongly connected component. Two nodes share an id exactly when each reaches the
- * other, so an edge lies on a cycle exactly when both its ends share an id (a self-edge included).
- */
-function stronglyConnectedComponents(edges: ReadonlyMap<string, readonly string[]>): Map<string, number> {
-    const index = new Map<string, number>();
-    const lowLink = new Map<string, number>();
-    const onStack = new Set<string>();
-    const stack: string[] = [];
-    const component = new Map<string, number>();
-    let next = 0;
-    let components = 0;
-
-    // Recursive: depth is bounded by the number of files (MAX_FILES).
-    const connect = (node: string) => {
-        index.set(node, next);
-        lowLink.set(node, next);
-        next++;
-        stack.push(node);
-        onStack.add(node);
-        for (const target of edges.get(node) ?? []) {
-            if (!index.has(target)) {
-                connect(target);
-                lowLink.set(node, Math.min(lowLink.get(node)!, lowLink.get(target)!));
-            } else if (onStack.has(target)) {
-                lowLink.set(node, Math.min(lowLink.get(node)!, index.get(target)!));
-            }
-        }
-        if (lowLink.get(node) === index.get(node)) {
-            let member: string;
-            do {
-                member = stack.pop()!;
-                onStack.delete(member);
-                component.set(member, components);
-            } while (member !== node);
-            components++;
-        }
-    };
-    for (const node of [...edges.keys()].sort()) if (!index.has(node)) connect(node);
-    return component;
-}
-
-interface ModuleRewrite {
-    edits: ByteEdits | null; // null: nothing to rewrite, or the lexer failed
-    failure?: string; // why the file is delivered unchanged
-}
-
-const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-
-interface StylesheetReferences {
-    references: CssReferenceRange[] | null; // null: none, or the file is not UTF-8
-    failure?: string; // why the file is delivered unchanged
-}
-
-/**
- * The references of a stylesheet registered at `path` that could name a file: each url() or @import
- * (css-references.ts) that resolves, against the stylesheet's own virtual URL, to a valid path with
- * no query or fragment, as a range of its registered bytes. A stylesheet that is not UTF-8 is delivered
- * unchanged, with `failure` set; its relative references then fail closed in the guest.
- */
-function stylesheetReferences(path: string, bytes: Uint8Array): StylesheetReferences {
-    let source: string;
-    try {
-        source = UTF8.decode(bytes);
-    } catch {
-        return { references: null, failure: 'not UTF-8' };
-    }
-    const references: CssReferenceRange[] = [];
-    const toBytes = utf8Offsets(source);
-    for (const reference of cssUrlReferences(source)) {
-        const target = virtualPathOf(reference.url, VIRTUAL_ROOT + path);
-        if (target === null || !isValidPath(target)) continue;
-        references.push([toBytes(reference.start), toBytes(reference.end), target, reference.kind]);
-    }
-    return { references: references.length > 0 ? references : null };
-}
-
-// UTF-16 offsets of `source` to UTF-8 byte offsets, for offsets asked in increasing order: one pass in all.
-function utf8Offsets(source: string): (offset: number) => number {
-    let char = 0;
-    let byte = 0;
-    return (offset: number) => {
-        byte += utf8Length(source, char, offset);
-        char = offset;
-        return byte;
-    };
-}
-
-/**
- * The module rewrite of a JavaScript file registered at `path`: its relative specifiers resolved
- * against its own virtual URL (module-specifiers.ts), as edits of its registered bytes. A file that is
- * not UTF-8 (a module always is) or that the lexer cannot parse is delivered unchanged, with `failure`
- * set; its relative imports then fail closed in the guest, exactly as without the rewrite.
- */
-function rewriteModule(path: string, bytes: Uint8Array): ModuleRewrite {
-    let source: string;
-    try {
-        source = UTF8.decode(bytes);
-    } catch {
-        return { edits: null, failure: 'not UTF-8' };
-    }
-    let edits;
-    try {
-        edits = moduleSpecifierEdits(source, VIRTUAL_ROOT + path);
-    } catch (e) {
-        // The lexer's position only, never its message as such (the one rule for caught errors, FR:F3): es-module-lexer says "Parse error @:line:column", and nothing else reaches the warning.
-        const at = /@:(\d{1,9}):(\d{1,9})/.exec(e instanceof Error ? String(e.message) : '');
-        return { edits: null, failure: at ? `parse error at ${at[1]}:${at[2]}` : 'lexer error' };
-    }
-    if (edits.length === 0) return { edits: null };
-
-    // UTF-16 offsets to UTF-8 byte offsets, in one pass over the source (edits are sorted)
-    const byteEdits: ByteEdits = [];
-    const toBytes = utf8Offsets(source);
-    for (const edit of edits) byteEdits.push(toBytes(edit.start), toBytes(edit.end), edit.text);
-    return { edits: byteEdits };
-}
-
-// The UTF-8 length of source[from, to). The source came from a fatal UTF-8 decode, so every surrogate is paired.
-function utf8Length(source: string, from: number, to: number): number {
-    let length = 0;
-    for (let i = from; i < to; i++) {
-        const unit = source.charCodeAt(i);
-        if (unit < 0x80) length += 1;
-        else if (unit < 0x800) length += 2;
-        else if (unit >= 0xd800 && unit <= 0xdbff) { length += 4; i++; }
-        else length += 3;
-    }
-    return length;
-}
-
-/** A registered stylesheet the strict view gets without the URLs it may not keep, or not at all (viewStylesheets). */
-export interface ViewStylesheetDrop {
-    path: string;
-    /** The URLs dropped, as written; empty when the whole file was left out. */
-    urls: string[];
-    /** Why the whole file was left out, or null when only some of its URLs went. */
-    unreadable: string | null;
-}
-
 
 // The labels of UTF-8 (Encoding Standard), and the UTF-16 ones, which a stylesheet's @charset reads as UTF-8 (CSS Syntax).
 export const UTF8_CHARSETS = ['unicode-1-1-utf-8', 'unicode11utf8', 'unicode20utf8', 'utf-8', 'utf8', 'x-unicode20utf8', 'utf-16be', 'utf-16le'];
 // The @charset rule as the browser reads it: these bytes at the very start of the file (CSS Syntax, the fallback encoding).
 export const CHARSET_RULE = /^@charset "([^"]{0,1014})";/;
-
-/**
- * Strict and sealed mode's registered stylesheets as the view gets them: with only the URLs the one rule for a URL in the
- * view keeps (keepsUrl, css-references.ts; BD7:ISO-1). A reference to a registered file is a slot the snapshot already
- * holds (FileStore.snapshot: a file of an admitted type, off a cycle), which becomes the view's blob: URL, a URL the view
- * mints; a fragment-only URL stays in a reference property (keepsUrl). Every other reference the browser could load
- * (cssReferences, `loads` scope: `url()`, `@import`, `image-set()`, `@font-face` sources, any string) becomes `""`
- * through the snapshot's own edits, whatever it names: a network URL (no attribute reaches a load that CSS makes, so it
- * would carry the listed origin's cookies on Firefox and WebKit: S74, BD2:ISO-2, docs/research/21_crossorigin_loads), a
- * URL of any other scheme (which the host page's policy refuses and reports with its scheme whole), or a relative URL
- * that names no registered file. The browser must read the file as the tokenizer did, so a stylesheet that is not UTF-8,
- * or whose `@charset` names another encoding, gets no URL in the view at all (its references fail closed). `entries` are
- * the view's files (FileSnapshotEntry); every other entry is returned as it is. Each stylesheet that lost something is in
- * `dropped`, for the element's warning.
- */
-export function viewStylesheets(entries: readonly FileSnapshotEntry[]): { entries: FileSnapshotEntry[]; dropped: ViewStylesheetDrop[] } {
-    const out: FileSnapshotEntry[] = [];
-    const dropped: ViewStylesheetDrop[] = [];
-    for (const entry of entries) {
-        if (entry[1] !== 'text/css') {
-            out.push(entry);
-            continue;
-        }
-        const [path, type, base64] = entry;
-        const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-        let source: string;
-        try {
-            source = UTF8.decode(bytes);
-        } catch {
-            dropped.push({ path, urls: [], unreadable: 'it is not UTF-8' });
-            continue;
-        }
-        const charset = CHARSET_RULE.exec(source);
-        if (charset && !UTF8_CHARSETS.includes(charset[1]!.trim().toLowerCase())) {
-            dropped.push({ path, urls: [], unreadable: 'its @charset names an encoding other than UTF-8' });
-            continue;
-        }
-        const slots = entry[3] ?? [];
-        const slotted = slotRanges(slots);
-        const toBytes = utf8Offsets(source);
-        const drops: [start: number, end: number][] = [];
-        const urls: string[] = [];
-        // The slots and the references, both in source order, are read in one walk (HOST_PASSES.viewStylesheets,
-        // class E-cpu: a host pass over guest content is linear in it): the slots that end before a reference starts end
-        // before every later one starts too.
-        const references = cssReferences(source, 'loads').sort((a, b) => a.start - b.start);
-        let next = 0;
-        for (const reference of references) {
-            const start = toBytes(reference.start);
-            const end = toBytes(reference.end);
-            while (next < slotted.length && slotted[next]![1] <= start) next++;
-            // a registered file's slot (https://vfs.invalid/…) is a URL the view mints: its blob: URL
-            const isSlot = () => next < slotted.length && slotted[next]![0] < end;
-            if (keepsUrl(reference.url, isSlot, reference.property, reference.text)) continue;
-            drops.push([start, end]);
-            urls.push(reference.url);
-        }
-        if (drops.length === 0) {
-            out.push(entry);
-            continue;
-        }
-        const edits: [number, number, string | FileSlot][] = [];
-        for (let i = 0; i < slots.length; i += 3) edits.push([slots[i] as number, slots[i + 1] as number, slots[i + 2] as string | FileSlot]);
-        for (const [start, end] of drops) edits.push([start, end, '""']);
-        edits.sort((a, b) => a[0] - b[0]);
-        out.push([path, type, base64, edits.flat()]);
-        dropped.push({ path, urls, unreadable: null });
-    }
-    return { entries: out, dropped };
-}
-
-// The byte ranges of a stylesheet's slots (its snapshot edits: [start, end, slot] triples), sorted by where they start.
-function slotRanges(edits: ByteEdits): [start: number, end: number][] {
-    const ranges: [start: number, end: number][] = [];
-    for (let i = 0; i < edits.length; i += 3) ranges.push([edits[i] as number, edits[i + 1] as number]);
-    return ranges.sort((a, b) => a[0] - b[0]);
-}
 
 interface ParsedFile {
     type: string;

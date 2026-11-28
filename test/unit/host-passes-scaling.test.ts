@@ -2,7 +2,7 @@ import '@src/network'; // the network build: this file tests modes and options t
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST_PASSES, type HostPassId } from '@src/lib/host-passes';
 import { dynamicImportAt } from '@src/lib/entry-imports';
-import { FileStore, viewStylesheets, type ByteEdits, type FileSnapshotEntry } from '@src/lib/files';
+import { FileStore, type ByteEdits, type FileSnapshotEntry } from '@src/lib/files';
 import { normaliseConfig } from '@src/lib/config-schema';
 import { readStart } from '@src/lib/app-start';
 import { createGuestWrites } from '@src/lib/guest-writes';
@@ -19,6 +19,7 @@ import { WRAPPER_PREFIX } from '@src/lib/srcdoc-documents';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import type { Origin } from '@src/lib/origin';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * Every pass of the host realm over guest content (HOST_PASSES, src/lib/host-passes.ts) costs time linear in what it
@@ -53,7 +54,7 @@ async function host() {
 
 /** `n` registered files of the given shape, as a build's snapshot. */
 function snapshotOf(files: Record<string, string>): FileSnapshotEntry[] {
-    const store = new FileStore(() => {});
+    const store = new FileStore(() => {}, createFileRewrites());
     store.register(files);
     return store.snapshot();
 }
@@ -86,21 +87,21 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
     ],
     configSchema: [{ name: 'normaliseConfig() of a long `html`', n: VIEW_RENDER_MAX_LENGTH / 8, make: n => { const config = { html: chars(n) }; return () => normaliseConfig(config, { hostOrigin: HOST, hostSites: [HOST] }); } }],
     fileStore: [
-        { name: 'the store of many files with long paths', n: 120, make: n => { const files = manyFiles(n); return () => new FileStore(() => {}).register(files); } },
-        { name: 'a large binary file', n: 512 * 1024, make: n => { const bytes = new Uint8Array(n).fill(7); return () => new FileStore(() => {}).register({ 'a.bin': bytes }); } },
+        { name: 'the store of many files with long paths', n: 120, make: n => { const files = manyFiles(n); return () => new FileStore(() => {}, createFileRewrites()).register(files); } },
+        { name: 'a large binary file', n: 512 * 1024, make: n => { const bytes = new Uint8Array(n).fill(7); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.bin': bytes }); } },
         {
             name: 'snapshot() of a chain of stylesheets that import each other', n: 120,
             make: n => {
                 const files: Record<string, string> = {};
                 for (let i = 0; i < n; i++) files[`s${i}.css`] = `@import url(s${i + 1}.css); @import url(s${i}.css); p { color: red }`;
-                const store = new FileStore(() => {});
+                const store = new FileStore(() => {}, createFileRewrites());
                 store.register(files);
                 return () => store.snapshot();
             },
         },
     ],
-    moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}).register({ 'a.js': text }); } }],
-    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}).register({ 'a.css': text }); } }],
+    moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.js': text }); } }],
+    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } }],
     viewStylesheets: [
         {
             // each network URL is followed by a registered file's slot, as the snapshot gives it: the slots and the references
@@ -132,7 +133,7 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         name: 'a large guest write', n: SCALING_CACHE_BYTES / 8,
         make: n => {
             let now = 0;
-            const writes = createGuestWrites({ store: new FileStore(() => {}), now: () => (now += 5000) });
+            const writes = createGuestWrites({ store: new FileStore(() => {}, createFileRewrites()), now: () => (now += 5000) });
             const request = { change: 'write', path: 'w.bin', entry: new Uint8Array(n).fill(1) };
             return () => writes.record(request);
         },

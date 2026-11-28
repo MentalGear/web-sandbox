@@ -110,7 +110,7 @@ embedder also allows direct connections.
    its own `fetch`, and that frame is the bridge's one transport: the host never calls its page's `fetch` for the guest.
    - **The frame.** One per environment, hidden in the element's shadow root after the wrapper, so the guest has no handle
      on it; `sandbox="allow-scripts"` only, never `allow-same-origin`, so its origin is opaque; a `srcdoc` document the frame
-     builder writes (`buildBridgeDocument`, `src/lib/frame-documents.ts`) with its own policy (`bridgeFramePolicy`: the
+     builder writes (`buildBridgeDocument`, `src/lib/srcdoc-documents.ts`) with its own policy (`bridgeFramePolicy`: the
      bootstrap by its hash, `connect-src` the allowlist's origins only, everything else `'none'` but `base-uri`, which
      admits `about:` for the document's one `<base href="about:blank">`), so the frame can reach
      nothing the allowlist does not name even if the host's check were wrong. Its bootstrap first checks its environment

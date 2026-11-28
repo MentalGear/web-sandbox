@@ -12,7 +12,7 @@
  */
 import type { CallBudget, NormaliseContext, OptionInput, StoredConfig } from './config-schema';
 import type { OriginPolicy } from './csp/origin-kinds';
-import type { FileSnapshotEntry, FileStore } from './files';
+import type { FileRewrites, FileSnapshotEntry, FileStore } from './files';
 import type { Generation, LcInput } from './lifecycle';
 import type { LongTimeout } from './long-timer';
 import type { LibraryDetail } from './reasons';
@@ -168,6 +168,8 @@ export interface NetworkModes {
     refusalDetail(error: unknown): LibraryDetail;
     /** The fetch bridge frame's part of the hashed bootstrap (in-sandbox-view.ts, viewBootstrapSource). */
     readonly bridgeBootstrap: string;
+    /** A new reading of the files for the store of an app of these modes (file-rewrites.ts; app-start.ts, readFiles). */
+    fileRewrites(): FileRewrites;
 }
 
 let installed: NetworkModes | null = null;
