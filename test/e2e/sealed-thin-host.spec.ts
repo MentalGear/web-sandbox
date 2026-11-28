@@ -57,7 +57,9 @@ test.describe("sealed mode: the host page reads no text of the guest's (design 0
             }
         }, TOKEN);
         expect(outcome).toEqual({ settled: 'ready', seen: [] });
-        await waitInView(page, browserName, "!!document.getElementById('done')", 8000);
+        // the stylesheet is a load of the view's, which ends after the render that holds its <link> (Firefox applies it
+        // a task or more later): the styles are read once a.css has applied, whatever its URLs became
+        await waitInView(page, browserName, "!!document.getElementById('done') && getComputedStyle(document.getElementById('p')).backgroundImage !== 'none'", 8000);
         // the registered image by the view's own URL (its slot), and the network URL cut
         const styles = await inView<{ slot: boolean; cut: boolean }>(page, browserName, `(() => {
             const style = getComputedStyle(document.getElementById('p'));
