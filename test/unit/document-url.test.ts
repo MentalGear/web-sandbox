@@ -165,6 +165,15 @@ describe('the rule over its domain: every scheme, against every kind of host pag
         expect(() => readDocumentUrl('sealed-document.html', { address: 'about:srcdoc', origin: OPAQUE_ORIGIN })).toThrow(refusal('parse'));
     });
 
+    it("off http(s), the page's own origin is its scheme, host and port: a URL that differs from it in its port alone is refused, either way", () => {
+        const portless: HostPage = { address: 'app://bundle/index.html', origin: 'app://bundle' };
+        const ported: HostPage = { address: 'app://bundle:9/index.html', origin: 'app://bundle:9' };
+        expect(() => readDocumentUrl('app://bundle:9/sealed-document.html', portless)).toThrow(refusal('scheme'));
+        expect(() => readDocumentUrl('app://bundle/sealed-document.html', ported)).toThrow(refusal('scheme'));
+        expect(() => readDocumentUrl('app://bundle:8/sealed-document.html', ported)).toThrow(refusal('scheme'));
+        expect(readDocumentUrl('sealed-document.html', ported)).toBe('app://bundle:9/sealed-document.html');
+    });
+
     it('credentials and a fragment are refused off http(s) as on it, once the origin holds', () => {
         const app: HostPage = { address: 'app://bundle/index.html', origin: 'app://bundle' };
         expect(() => readDocumentUrl('app://user:pw@bundle/sealed-document.html', app)).toThrow(refusal('credentials'));
