@@ -3,7 +3,7 @@
 **Status: a design, partly built.** The code as it is: [API.md](../API.md), [THREAT-MODEL.md](../THREAT-MODEL.md),
 [ARCHITECTURE.md](../../ARCHITECTURE.md). What is built is named as such where it appears: the view's value model for
 form controls ([04](04-forms-and-autofill.md)), and of step 1 the rows [05](05-build-order.md) marks built
-(`start(app, grants)`, one app per element) and of step 2 the rows it marks built, and of step 3 the rows 3.1 to 3.6 and 3.10.
+(`start(app, grants)`, one app per element) and of step 2 the rows it marks built, and of step 3 the rows 3.1 to 3.6, 3.9 and 3.10.
 
 **Decided by the owner.** Sealed mode alone is the default build (D9, [ADR-009](../ADR-009-network-modes-build-flag.md)).
 Sealed mode's document becomes a static file the embedder serves, with its policy in a `<meta>` tag and no `srcdoc`
@@ -200,7 +200,8 @@ Stated once here; each file repeats what concerns it.
   ([03](03-served-document.md#policy-check-as-built)).
 - `links` as designed: the click as the request, in the served file. Research 30 measured a call from the worker, in
   today's view.
-- Autofill inside the served file, with the value model.
+- Autofill inside the served file, with the value model, on Firefox and WebKit (measured on Chromium:
+  [research 29](../research/29_autofill/README.md#measured-in-the-served-document)).
 - A password manager's extension, and one when another site frames the served file.
 - The check of the file on a network with latency (step 3.3 measured it on loopback, with what stands in its path on a
   host page).
