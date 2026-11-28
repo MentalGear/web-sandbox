@@ -23,3 +23,10 @@ When something seems to need the owner's decision, first deconstruct it until yo
 construction (as above). Ask the owner only if a real decision is still needed after that: a choice the root and the
 construction do not settle, such as a public name, a change to a documented promise, or reversing an earlier owner
 decision.
+
+## How to work
+
+Delegate to sub-agents whose model matches the task: opus for security and correctness work (framed as defence),
+sonnet for research, docs and mechanical changes. Each works in its own worktree, reset to the working branch first;
+run agents in parallel only where they touch different files. Review every sub-agent's diff before merging, run the
+gates on the merged result, and treat CI as the gate of the whole e2e suite.
