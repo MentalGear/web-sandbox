@@ -59,10 +59,12 @@ export const DOCUMENT_CHECK_REQUEST = {
 
 /**
  * The response headers the check refuses, each by its name, with its reason and why (design 03, "The policies in
- * force"). Every other header passes: among them `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy`, one
- * of which Firefox and WebKit need on the file under a host page's `Cross-Origin-Embedder-Policy: require-corp`
- * (docs/API.md#host-page-policy), and `Permissions-Policy`, which can only narrow what the view uses. A
- * `frame-ancestors` directive is looked for inside the two policy headers, and named before them.
+ * force"). Every other header passes, among them `Permissions-Policy`, which can only narrow what the view uses, and
+ * both `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy`: under a host page's
+ * `Cross-Origin-Embedder-Policy: require-corp`, Firefox and WebKit refuse to frame a file whose response does not opt in
+ * (docs/API.md#host-page-policy), and which of the two headers they need on the file there is not measured with the
+ * library (ADR-010 has the nearest measurement). A `frame-ancestors` directive is looked for inside the two policy
+ * headers, and named before them.
  */
 export const REFUSED_DOCUMENT_HEADERS = {
     'x-frame-options': { reason: 'documentFrameOptions', why: "a policy on framing the file, whose answer depends on the host page's ancestors, which the host page cannot read on every engine; refused whatever its value, as the file is served with no header that sets a policy on it" },
