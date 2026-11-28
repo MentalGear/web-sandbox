@@ -24,13 +24,19 @@ const directivesOf = (policy: string) => policy.split(';').map(part => part.trim
 function functionText(source: string, name: string): string {
     const start = source.indexOf(`function ${name}(`);
     expect(start, name).toBeGreaterThan(-1);
+    const open = source.indexOf('{', start);
+    return source.slice(start, open) + blockText(source, open);
+}
+
+/** The text of the block whose `{` is at `open` in `source`, to its closing brace. */
+function blockText(source: string, open: number): string {
     let depth = 0;
-    for (let i = source.indexOf('{', start); i < source.length; i++) {
+    for (let i = open; i < source.length; i++) {
         if (source[i] === '{') depth++;
         if (source[i] === '}') depth--;
-        if (depth === 0) return source.slice(start, i + 1);
+        if (depth === 0) return source.slice(open, i + 1);
     }
-    throw new Error(`no end of ${name}`);
+    throw new Error('no end of the block');
 }
 
 /** The keys of the object literal `const <name> … = {` in `source`, at its top level. */
@@ -125,11 +131,26 @@ describe("the view's canaries are the registry's: one table each, keyed by its l
     it("the check makes no element whose load the embedder's page governs: no object or embed, and no media element with a resource of its own (ADMITTED_LOADS)", () => {
         const check = functionText(inSandboxView.toString(), 'runPolicyCheck');
         for (const name of ['object', 'embed', 'video', 'source']) expect(check, name).not.toMatch(new RegExp(`['"]${name}['"]`));
-        expect(check).not.toMatch(/preload|new Audio\b/);
+        // no media element's own `preload` attribute (a preload link's `rel` is a value, not that key)
+        expect(check).not.toMatch(/\bpreload\s*:|new Audio\b/);
         // its one media element is the parent of a <track>, made with no source of its own and a CORS fetch's crossorigin
         expect(check.match(/['"]audio['"]/g)).toHaveLength(1);
         expect(check).toMatch(/element\(['"]audio['"], \{ crossorigin: ['"]anonymous['"] \}, body\)/);
         expect(POLICY_CANARIES['media-src']).toMatchObject({ admitted: 'track', refused: 'track' });
+    });
+
+    it("media-src's canaries are preload links of a track, and a <track> is made only in the admitted preload's error: none where the engine fetches the preload (ADMITTED_LOADS)", () => {
+        const check = functionText(inSandboxView.toString(), 'runPolicyCheck');
+        expect(check).toMatch(/element\(['"]link['"], \{ rel: ['"]preload['"], as: ['"]track['"], href: url \}/);
+        const handler = /on\(link, \[['"]error['"]\], \(\) => \{/.exec(check);
+        expect(handler, "the admitted preload's error handler").not.toBeNull();
+        const open = handler!.index + handler![0].length - 1;
+        const end = open + blockText(check, open).length;
+        const calls = [...check.matchAll(/\btextTrack\(/g)].map(match => match.index!);
+        const inside = calls.filter(at => at > open && at < end);
+        // the admitted canary's <track> and the refused ones', each made only once the admitted preload failed
+        expect(inside).toHaveLength(2);
+        expect(calls.length - inside.length, 'textTrack( outside that handler').toBe(0);
     });
 
     it("the file states the <meta>'s text on its view's root element, the same text as F's policy", () => {

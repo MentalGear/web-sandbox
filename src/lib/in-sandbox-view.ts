@@ -4496,12 +4496,22 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 then(); // refused as it was built: its violation, if any, is read as every other
             }
         };
-        // A `<track>` of an `<audio>` with no source of its own (POLICY_CANARIES' media-src): HTML fetches its text track once
-        // its mode is not `disabled`, which a media element's own resource, whose fetch a browser may put off while the page
-        // is hidden, is not; an `<audio>` without `controls` renders nothing. A track is fetched in the mode its media
-        // element's `crossorigin` names: with none, a same-origin fetch, which Firefox refuses for a canary's URL before any
-        // policy is asked, so no violation comes; `anonymous` makes it a CORS fetch, which the policy is asked about first on
-        // every engine, and the view's own `blob:` URL is of its origin either way.
+        // POLICY_CANARIES' media-src: a fetch of a text track, which the platform starts as it is issued and checks against
+        // `media-src`, made with no media element wherever the engine fetches it without one (policy-check.ts,
+        // ADMITTED_LOADS). A preload link of a track (`as=track`) is fetched as it is inserted on Chromium and WebKit;
+        // Firefox fetches no preloaded track, and fires the admitted one's `error` under the `<meta>`, which admits it. So
+        // both canaries are preload links, and only the admitted one's `error` makes them again as `<track>`s: on an engine
+        // that fetches the preload, that error is another policy's refusal, whose violation the check reads as every
+        // other. WebKit does not give back the memory of a frame that held a `<track>` whose mode was not `disabled`, and
+        // one in every view grows the host page's web process until it stops answering (design 03, as built).
+        const preloadTrack = (url: string): Element => element('link', { rel: 'preload', as: 'track', href: url }, null);
+        const refusedTracks: string[] = [];
+        // A `<track>` of an `<audio>` with no source of its own: HTML fetches its text track once its mode is not
+        // `disabled`, which a media element's own resource, whose fetch a browser may put off while the page is hidden,
+        // is not; an `<audio>` without `controls` renders nothing. A track is fetched in the mode its media element's
+        // `crossorigin` names: with none, a same-origin fetch, which Firefox refuses for a canary's URL before any policy is
+        // asked, so no violation comes; `anonymous` makes it a CORS fetch, which the policy is asked about first on every
+        // engine, and the view's own `blob:` URL is of its origin either way.
         const textTrack = (url: string): Element => {
             const audio = element('audio', { crossorigin: 'anonymous' }, body);
             const track = element('track', { kind: 'metadata' }, audio);
@@ -4532,7 +4542,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 new FontFace(values.family, `url(${mint(values.font, 'font/woff2')})`).load().then(settled, settled);
             },
             track: (settled) => {
-                on(textTrack(mint(values.track, 'text/vtt')), ['load', 'error'], settled);
+                const url = mint(values.track, 'text/vtt');
+                const link = preloadTrack(url);
+                on(link, ['load'], settled);
+                on(link, ['error'], () => {
+                    if (answered) return;
+                    on(textTrack(url), ['load', 'error'], settled);
+                    for (let i = 0; i < refusedTracks.length; i++) textTrack(refusedTracks[i]!);
+                });
+                if (head) call(Node.prototype.appendChild, head, [link]);
             },
             worker: (settled) => startWorker(mint(values.worker, 'text/javascript'), settled),
         };
@@ -4547,7 +4565,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 new FontFace(values.family, `url(${url})`).load().then(ignore, ignore);
             },
             track: (url) => {
-                textTrack(url);
+                refusedTracks.push(url);
+                if (head) call(Node.prototype.appendChild, head, [preloadTrack(url)]);
             },
             connect: (url) => {
                 connectCanary(url).then(ignore, ignore);

@@ -526,15 +526,31 @@ response. What the text above left open:
     a background tab ended at the load deadline as `documentSilent` (measured 2026-11-28, Chrome for Testing 158 in its
     new headless mode, with the tab hidden before the element was inserted and just after: 2 of 2 each; the same page
     shown was ready). Chrome's headless shell, which the suite drives, has no such deferral. `media-src`'s two canaries are
-    a `<track>`'s text track instead, of an `<audio>` with no source of its own: HTML fetches a text track once its mode
-    is not `disabled`, and checks it against `media-src`. The `<audio>` has `crossorigin="anonymous"`: a track is
-    fetched in the mode its media element's `crossorigin` names, and with none Firefox makes a same-origin fetch, whose
-    check refuses a canary's URL before the policy is asked, so no violation came and every sealed start on Firefox ended
-    as `documentSilent` (CI, 2026-11-28); a CORS fetch is asked of the policy first on every engine.
+    a fetch of a text track instead, which HTML starts as it is asked for and checks against `media-src`: a preload link
+    of a track (`<link rel=preload as=track>`), which Chromium and WebKit fetch as it is inserted, with no media element.
+    Firefox 159 fetches no preloaded track: it fires the admitted link's `error` under the `<meta>`, which admits it, and
+    the refused one raises no violation. So the admitted link's `error` makes both canaries again as a `<track>` of an
+    `<audio>` with no source of its own, whose text track HTML fetches once its mode is not `disabled`; on Chromium and
+    WebKit that error comes only from another policy's refusal, whose violation the check reads as every other. The
+    `<audio>` has `crossorigin="anonymous"`: a track is fetched in the mode its media element's `crossorigin` names, and
+    with none Firefox makes a same-origin fetch, whose check refuses a canary's URL before the policy is asked, so no
+    violation comes; a CORS fetch is asked of the policy first on every engine.
+  - A `<track>` is made only where the preload failed, because WebKit 27.2 does not give back the memory of a frame that
+    held a `<track>` whose mode was not `disabled` once the frame is gone: a plain sandboxed frame with one such track,
+    made and removed 60 times, left the web process about 11 MB larger per frame, whether the track loaded or was
+    refused, with or without `crossorigin`, in an `<audio>` or a `<video>`, in the document or detached, and with its
+    mode set back to `disabled` and the elements removed before the frame; a frame with nothing, with an `<audio>` and
+    no track, or with the track left `disabled` grew by under 1 MB, and `<audio controls>` by about 9 MB (2026-11-28).
+    Three such tracks a start grew the host page's web process by 16 to 30 MB a start, faster as it grew: past about 200
+    starts in one process (10 GB) it stopped answering, its timers with it, so neither of part 4's in-page bounds fired
+    and the test ended at its 600 s timeout, there or in the 48 page loads that follow the loaded starts. With the
+    preload, 60 starts grow it as much as 60 of a check that provokes nothing (627 MB against 591), and part 4 passed 6
+    runs of 6 on WebKit (2026-11-28, medians from insertion 97 to 134 ms under load).
 
   `test/e2e/policy-check.spec.ts` starts a sandbox in each of the three kinds of parent (part 4b) and in a page that is
   hidden (part 4c), and `test/unit/policy-check.test.ts` holds the check's source to no object, embed,
-  video or source element and no media element with a resource of its own.
+  video or source element, no media element with a resource of its own, both `media-src` canaries as preload links of
+  a track, and a `<track>` only in the admitted link's `error`.
 - **What the engines did that the text above did not say.** Under an enforced header the file's own `<base>`, which
   precedes its `<meta>`, is refused too, so a header with `base-uri` (the `<meta>`'s exact text among them) ends the build
   with `environmentBase` before the check; a `trusted-types` list that does not name `web-sandbox` is seen once the view
@@ -545,17 +561,16 @@ response. What the text above left open:
   for an image, upgraded) before any policy is asked: the check answers through the `https:` twins, 20 starts of 20 are
   ready on each engine (2026-11-28; medians from insertion 71 to 78 ms on Chromium, 98 on Firefox, 90 on WebKit, the
   last two in CI), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
-  canaries see, ends the build with its kind's reason. With the `<audio>` canary, the two `media-src blob:` cases
-  crashed the renderer of Chromium's headless shell 158, the host page's tab with it, in 2 runs of 2 (2026-11-28); with
-  the `<track>`, 21 runs of 21 passed.
+  canaries see, ends the build with its kind's reason. A media element's resource as the canary crashed the renderer
+  of Chromium's headless shell 158 in the two `media-src blob:` cases, the host page's tab with it, in 2 runs of 2
+  (2026-11-28); a track's fetch passes them on every engine.
 - **In a page that is hidden** (part 4c): on Chromium the page is a tab of Chrome itself, which Playwright cannot drive
   without keeping it visible (its focus emulation counts as a capturer of the page), driven over the DevTools protocol
   and hidden by activating a second tab (`test/e2e/background-tab.ts`): five starts of five ready, 75 to 135 ms. On
   Firefox and WebKit a page Playwright drives stays `visible` when a second page of its context is brought to the front
   (CI, 2026-11-28), so the part skips there and a hidden page is not measured on them (`hidden-page` in the engine
-  ledger). Since the track canary, the 200 loaded starts of part 4 did not finish in 600 s on WebKit in three CI
-  runs of six (with the same-origin fetch and with the CORS one), and took 1.8 minutes in the others; the test now
-  stops at the first start that is not ready, or at five minutes, and says which. Not explained yet.
+  ledger). Part 4's loaded starts on WebKit are said under "Only loads the platform starts when they are issued"
+  above; part 4 stops at the first start that is not ready, or at five minutes, and says which.
 - **Measured** (2026-11-20, `test/e2e/policy-check.spec.ts`): 200 starts per engine with three cores busy, none refused;
   its cost from insertion to `ready` against a file whose check provokes nothing is within the spread of a first start on
   Chromium and WebKit and 10 to 16 ms on Firefox (docs/API.md#registering-the-element). Against the check's mutants: with
@@ -563,7 +578,7 @@ response. What the text above left open:
   an outcome that is not the check's); with no late VIEW_POLICY, both of part 3; with the URL rule keeping network URLs,
   the four font and media cases of part 2, each with a report that carried the guest's URL.
 
-<!-- describes: policy-canaries, policy-findings sig:8fe1720b -->
+<!-- describes: policy-canaries, policy-findings sig:3961720b -->
 <!-- generated:begin policy-canaries -->
 | Directive | The `<meta>`'s sources | Admitted canary | Refused canary | Why one is missing | What the check does not see, and what stands behind it |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -573,7 +588,7 @@ response. What the text above left open:
 | `style-src` | the hash of the still text, the hash of the sizing text, `blob:` | `style`: from a `blob:` URL of the view's own | `style`: `http://style-http.canary.invalid/web-sandbox-canary` and `https://style-https.canary.invalid/web-sandbox-canary` |  |  |
 | `img-src` | `blob:` | `image`: from a `blob:` URL of the view's own | `image`: `http://image-http.canary.invalid/web-sandbox-canary` and `https://image-https.canary.invalid/web-sandbox-canary` |  |  |
 | `font-src` | `blob:` | `font`: from a `blob:` URL of the view's own | `font`: `http://font-http.canary.invalid/web-sandbox-canary` and `https://font-https.canary.invalid/web-sandbox-canary` |  | a header that names the canaries' own host (`*.canary.invalid`), on Chromium and Firefox: the view loads a font only from a `blob:` URL it minted (keepsUrl, the cut of CSS URLs), which carries nothing of the guest's |
-| `media-src` | `blob:` | `track`: from a `blob:` URL of the view's own | `track`: `http://track-http.canary.invalid/web-sandbox-canary` and `https://track-https.canary.invalid/web-sandbox-canary` | both canaries are a `<track>`'s text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it | a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl) |
+| `media-src` | `blob:` | `track`: from a `blob:` URL of the view's own | `track`: `http://track-http.canary.invalid/web-sandbox-canary` and `https://track-https.canary.invalid/web-sandbox-canary` | both canaries are a fetch of a text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it. Each is a preload link of a track, which Chromium and WebKit fetch with no media element; where the admitted one fails (Firefox fetches no preloaded track), both are made again as a `<track>` of an `<audio>`, whose frame's memory WebKit does not give back | a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl) |
 | `connect-src` | `'none'` | none | `connect`: `http://connect-http.canary.invalid/web-sandbox-canary` and `https://connect-https.canary.invalid/web-sandbox-canary` | `'none'` admits nothing to load |  |
 | `worker-src` | `blob:` | `worker`: from a `blob:` URL of the view's own | `dataWorker`: a `data:` worker | the refused canary is a `data:` worker: a worker of a network URL fails before the policy is asked, with no request (research 31, Q6) |  |
 | `frame-src` | `'none'` | none | `frame`: `http://frame-http.canary.invalid/web-sandbox-canary` and `https://frame-https.canary.invalid/web-sandbox-canary` | `'none'` admits nothing to load | a header that names the canaries' own host, on Chromium and Firefox: the renderer removes every nested browsing context (RENDER_REMOVED_ELEMENTS) |

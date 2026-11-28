@@ -108,8 +108,13 @@ export const POLICY_ATTRIBUTE = 'data-web-sandbox-policy';
  * - a media element's resource, whose fetch HTML leaves to the browser: Chrome puts it off in a page that is hidden (a
  *   tab in the background) until the page is shown (part 4c).
  *
- * `media-src` is provoked through a `<track>` instead, whose text track HTML fetches once its mode is not `disabled`, and
- * which is checked against `media-src` on every engine.
+ * `media-src` is provoked through a fetch of a text track instead, which HTML starts as it is asked for and checks
+ * against `media-src` on every engine: a preload link of a track (`<link rel=preload as=track>`), which Chromium and WebKit
+ * fetch as it is inserted, with no media element; where the admitted one fails (Firefox fetches no preloaded track), both
+ * are made again as a `<track>` of an `<audio>` with no source of its own, whose text track HTML fetches once its mode is
+ * not `disabled`. No `<track>` is made where the preload is fetched: WebKit does not give back the memory of a frame
+ * that held a track whose mode was not `disabled`, and one in every view grows the host page's web process until it
+ * stops answering (test/e2e/policy-check.spec.ts, part 4).
  */
 export const ADMITTED_LOADS = ['style', 'image', 'font', 'track', 'worker'] as const;
 export type AdmittedLoad = (typeof ADMITTED_LOADS)[number];
@@ -161,7 +166,7 @@ export const POLICY_CANARIES = {
     },
     'media-src': {
         admitted: 'track', refused: 'track',
-        why: "both canaries are a `<track>`'s text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it",
+        why: "both canaries are a fetch of a text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it. Each is a preload link of a track, which Chromium and WebKit fetch with no media element; where the admitted one fails (Firefox fetches no preloaded track), both are made again as a `<track>` of an `<audio>`, whose frame's memory WebKit does not give back",
         unseen: "a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl)",
     },
     'connect-src': { admitted: null, refused: 'connect', why: "`'none'` admits nothing to load" },
