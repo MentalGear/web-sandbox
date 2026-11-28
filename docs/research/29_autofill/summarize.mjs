@@ -31,10 +31,20 @@ for (const file of process.argv.slice(2)) {
             continue;
         }
         if (tag === 'lib.case') {
+            if (data.error) {
+                console.log(`e/${data.kind}/${data.variant}  ${data.error}  ${short(data.hostErrors ?? [])}`);
+                continue;
+            }
             const steps = [];
             for (const [step, row] of Object.entries(data.byStep)) steps.push(`${step}=${row.withSeeded}/${row.events}${row.seeded.length ? `[${row.seeded.join(',')}]` : ''}`);
-            const first = data.firstLeak ? `${data.firstLeak.step}:${data.firstLeak.type}:${data.firstLeak.target?.id}` : '-';
+            // the target is an object in the files of 2026-11-15 and the id itself in the served document's
+            const target = data.firstLeak?.target?.id ?? data.firstLeak?.target;
+            const first = data.firstLeak ? `${data.firstLeak.step}:${data.firstLeak.type}:${target}` : '-';
             console.log(`e/${data.kind}/${data.variant}  first=${first}  ${steps.join('  ')}  shown: ${data.shownAtEnd.slice(0, 100)}`);
+            // the served document's runs: the view's fields at each step after the click, and the element's frame
+            for (const [step, fields] of Object.entries(data.shown ?? {})) console.log(`    view@${step}: ${fields.slice(0, 140)}`);
+            if (data.frames) console.log(`    frames: F sandbox="${data.frames.elementFrame?.sandbox}" C sandbox="${data.frames.viewFrame?.sandbox}"`);
+            if (data.hostErrors?.length) console.log(`    host: ${data.hostErrors.join(' | ').slice(0, 300)}`);
         }
     }
 }

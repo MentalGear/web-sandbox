@@ -1,0 +1,5 @@
+seed.run {"version":"158.0.8127.36","dir":"/tmp/claude-0/-home-user-web-sandbox/5e0b8b9c-16a1-5ef5-9439-6d3f3c22738f/scratchpad/r29/chromium-profile","date":"2026-11-28T09:03:26.444Z"}
+seed.logins [{"origin_url":"http://127.0.0.1:18929/","signon_realm":"http://127.0.0.1:18929/","username_value":"r29-user@example.test","encrypted_bytes":35},{"origin_url":"https://127.0.0.1:18943/","signon_realm":"https://127.0.0.1:18943/","username_value":"r29-user@example.test","encrypted_bytes":35}]
+seed.addresses [{"guid":"f0a04135-98ce-4beb-9c1c-2e44d4003c81","record_type":0,"tokens":38}]
+seed.address_tokens [{"type":3,"value":"Rtwonine"},{"type":5,"value":"Leakcheck"},{"type":7,"value":"Rtwonine Leakcheck"},{"type":9,"value":"r29-address@example.test"},{"type":14,"value":"4155550129"},{"type":33,"value":"Probeville"},{"type":34,"value":"CA"},{"type":35,"value":"94029"},{"type":36,"value":"US"},{"type":60,"value":"R29 Probe Org"},{"type":77,"value":"29 Autofill Lane"},{"type":109,"value":"Leakcheck"}]
+seed.cards [{"name_on_card":"Rtwonine Cardholder","expiration_month":12,"expiration_year":2031,"encrypted_bytes":35}]

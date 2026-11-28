@@ -19,6 +19,14 @@ export const FIELDS = {
     // one free-text field whose name the host page's own form also has: Chromium's autocomplete history (values typed
     // and submitted before, keyed by the field's name on every site)
     history: [{ id: 'note', token: 'on', name: 'r29note', type: 'text' }],
+    // an address form with a field the seeded address has no value for (its second line): whether the browser's fill
+    // touches a field it has nothing for, which tells what a fill's events say about the profile
+    partial: [
+        { id: 'name', token: 'name', name: 'name', type: 'text' },
+        { id: 'org', token: 'organization', name: 'organization', type: 'text' },
+        { id: 'line1', token: 'address-line1', name: 'address1', type: 'text' },
+        { id: 'line2', token: 'address-line2', name: 'address2', type: 'text' },
+    ],
     card: [
         { id: 'ccname', token: 'cc-name', name: 'ccname', type: 'text' },
         { id: 'ccnum', token: 'cc-number', name: 'cardnumber', type: 'text' },
@@ -54,7 +62,7 @@ export const VARIANTS = ['ac', 'noac', 'off', 'junk', 'bare', 'bare-text', 'bare
 const LABELS = {
     u: 'Email', p: 'Password', name: 'Full name', street: 'Street address', city: 'City', state: 'State', zip: 'ZIP code',
     email: 'Email', tel: 'Phone', ccname: 'Name on card', ccnum: 'Card number', ccmonth: 'Expiry month', ccyear: 'Expiry year',
-    cccsc: 'Security code', note: 'Note',
+    cccsc: 'Security code', note: 'Note', org: 'Organization', line1: 'Address line 1', line2: 'Address line 2',
 };
 
 /** The DOM id a field has in a variant (the `bare` variants rename them). */

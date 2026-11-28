@@ -54,7 +54,7 @@ export const SEED = {
 /** Every seeded string, for scanning a log for any of them (the phone and card number also in the forms a field shows). */
 export const SEEDED_STRINGS = [
     SEED.login.username, SEED.login.password, SEED.address.name, SEED.address.street, SEED.address.city, SEED.address.zip,
-    SEED.address.email, '555-0129', '5550129', SEED.card.number, '4444', SEED.card.name, 'r29-typed-note',
+    SEED.address.email, SEED.address.organization, '555-0129', '5550129', SEED.card.number, '4444', SEED.card.name, 'r29-typed-note',
 ];
 
 /**
