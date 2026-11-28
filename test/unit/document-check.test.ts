@@ -173,6 +173,31 @@ describe('what the check finds in an answer (documentFinding)', () => {
         expect(await finding({ headers: { 'content-security-policy': "report-uri /frame-ancestors" } })).toBe(reasonText('documentCsp'));
     });
 
+    // An answer as the check reads it, with any status and no header but those given: a Response cannot be made with a
+    // status under 200, and one made with a body has a Content-Type of its own.
+    const answerOf = (status: number, headers: Record<string, string> = { 'content-type': 'text/html' }) => check.documentFinding({
+        status,
+        header: name => (Object.hasOwn(headers, name) ? headers[name]! : null),
+        bytes: async () => new TextEncoder().encode(FILE.text),
+    }, FILE.digest);
+
+    it("the status is 2xx exactly: the library's file with any status from 200 to 299 passes, with any other it is missing, at both bounds", async () => {
+        for (const status of [200, 204, 299]) expect(await answerOf(status), String(status)).toBeNull();
+        for (const status of [100, 101, 199, 300, 301, 304, 399, 400]) expect(await answerOf(status), String(status)).toBe(reasonText('documentMissing'));
+    });
+
+    it("an answer with no Content-Type is not HTML, whatever its bytes: the library's file without one is refused", async () => {
+        expect(await answerOf(200, {})).toBe(reasonText('documentNotHtml'));
+        expect(check.isHtmlType(null)).toBe(false);
+    });
+
+    it('frame-ancestors is the directive after any ASCII whitespace of a policy: a tab, a form feed, a carriage return or a line feed before its value', async () => {
+        for (const space of ['\t', '\f', '\r', '\n', ' ']) {
+            expect(check.hasFrameAncestors(`script-src 'none'; frame-ancestors${space}'none'`), JSON.stringify(space)).toBe(true);
+        }
+        expect(await answerOf(200, { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors\t'self'" })).toBe(reasonText('documentFrameAncestors'));
+    });
+
     it('the order: the file missing, then its bytes, then its headers (a fallback page with the site\'s policy is another page)', async () => {
         expect(await finding({ status: 404, headers: { 'content-security-policy': "default-src 'self'" } })).toBe(reasonText('documentMissing'));
         expect(await finding({ body: '<p>app</p>', headers: { 'content-security-policy': "default-src 'self'" } })).toBe(changed);
@@ -198,6 +223,18 @@ describe('the element: the check before the first frame, its answer kept for the
         expect(check.keptDocumentCheck(URL_OF_FILE)).toBeUndefined();
         el.reset();
         expect(frameOf(el)).toBeNull();
+        await until(() => frameOf(el) !== null);
+        expect(server.requests).toHaveLength(2);
+    });
+
+    it('an answer whose body cannot be read to its end is no check either: the build frames the file, nothing is kept, and the next build asks again', async () => {
+        server.answer = async () => new Response(new ReadableStream({ start: controller => controller.error(new TypeError('the connection was cut')) }), { status: 200, headers: { 'content-type': 'text/html' } });
+        const { el, ended } = started();
+        await until(() => frameOf(el) !== null);
+        expect(frameOf(el)!.getAttribute('src')).toBe(URL_OF_FILE);
+        expect(ended).toEqual([]);
+        expect(check.keptDocumentCheck(URL_OF_FILE)).toBeUndefined();
+        el.reset();
         await until(() => frameOf(el) !== null);
         expect(server.requests).toHaveLength(2);
     });

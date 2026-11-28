@@ -22,7 +22,7 @@ const server = vi.hoisted(() => {
 
 const { defineWebSandbox } = await import('@src/host');
 const { servedDocument } = await import('../../scripts/served-document');
-const { keptDocumentCheck } = await import('@src/lib/document-check');
+const { checkDocument, keptDocumentCheck } = await import('@src/lib/document-check');
 const { registeredDocumentUrl } = await import('@src/lib/document-url');
 
 server.body = servedDocument().text;
@@ -61,5 +61,25 @@ describe('the pass, kept for the registration', () => {
         await settled();
         expect(server.requests).toBe(1);
         expect([first.state, second.state]).toEqual(['loading', 'loading']); // jsdom loads no frame: no view answers
+    });
+});
+
+// One page has one registration, so the check only ever asks for one URL; its answer and its request are still keyed by
+// it, as checkDocument and keptDocumentCheck say: another URL is never given the kept answer or the request in flight.
+describe('the answer and the request are those of their URL (checkDocument, keptDocumentCheck)', () => {
+    const ELSEWHERE = 'https://elsewhere.example/sealed-document.html';
+
+    it("another URL has no kept answer while documentUrl's pass is kept", () => {
+        expect(keptDocumentCheck(registeredDocumentUrl()!)).toEqual({ finding: null });
+        expect(keptDocumentCheck(ELSEWHERE)).toBeUndefined();
+    });
+
+    it('a check of another URL while one is in flight is a request of its own', async () => {
+        const before = server.requests;
+        const first = checkDocument(`${ELSEWHERE}?first`);
+        const second = checkDocument(`${ELSEWHERE}?second`);
+        expect(second).not.toBe(first);
+        await Promise.all([first, second]);
+        expect(server.requests - before).toBe(2);
     });
 });
