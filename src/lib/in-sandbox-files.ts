@@ -23,8 +23,13 @@ import type { FileSnapshotEntry } from './files';
  *
  * A JavaScript file whose relative specifiers the host rewrote (module-specifiers.ts) carries the
  * rewrite as a fourth element: byte ranges of the registered content and their replacements. Its URL
- * names the module form, assembled from slices of the registered blob and the replacement texts, so
- * the literal carries the file once; read() and text() return the bytes as registered.
+ * names the module form, the registered bytes with each range replaced by its text, so the literal
+ * carries the file once; read() and text() return the bytes as registered.
+ *
+ * Every Blob made here is of one part (BD8:LIM-1): a rewritten file's bytes are copied into one array,
+ * sized from its edits before anything is copied, and that array is the Blob's only part. A Blob joined
+ * from a part per edit costs Chromium time and memory that grow faster than the number of parts, and
+ * the edits of a file are as many as its references, so no part count here depends on the file.
  *
  * A stylesheet whose url() and @import references name registered files (css-references.ts) carries
  * the same fourth element, with a slot, `[path]`, in place of a replacement text: the reference becomes
@@ -91,7 +96,6 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
     const then = Promise.prototype.then;
     const ErrorConstructor = Error;
     const BlobConstructor = Blob;
-    const blobSlice = Blob.prototype.slice;
     const blobBytes = Blob.prototype.arrayBuffer;
     const blobText = Blob.prototype.text;
     const blobSize = getOwn(Blob.prototype, 'size')!.get!;
@@ -171,32 +175,62 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
         for (let i = 0; i < urlTypes.length; i++) if (urlTypes[i] === type) return true;
         return false;
     };
+    // What an edit's range becomes, as text: its replacement, or a slot's file's URL as a CSS string; null for a slot whose
+    // file is not made yet, or was given no URL, whose reference keeps its registered bytes.
+    const replacementOf = (replacement: unknown): string | null => {
+        if (typeof replacement === 'string') return replacement;
+        const target = get(files, (replacement as [string])[0]);
+        if (!target || target.url === null) return null;
+        return cssString(target.url as string); // every snapshot file has one: only written files do not
+    };
+    // The UTF-8 bytes of `text`, encoded once per distinct text (a stylesheet's cuts are all `""`).
+    const encodings = new MapConstructor() as Map<string, Uint8Array<ArrayBuffer>>;
+    const encoded = (text: string): Uint8Array<ArrayBuffer> => {
+        const known = get(encodings, text);
+        if (known) return known;
+        const bytes = apply(encode, encoder, [text]) as Uint8Array<ArrayBuffer>;
+        set(encodings, text, bytes);
+        return bytes;
+    };
+    const lengthOf = (bytes: Uint8Array): number => apply(typedLength, bytes, []);
+    // Copies `source`'s bytes [from, to) into `target` at `offset`; answers the offset past them.
+    const copyRange = (target: Uint8Array, offset: number, source: Uint8Array, from: number, to: number): number => {
+        const range = construct(Uint8ArrayConstructor, [apply(typedBuffer, source, []), apply(typedOffset, source, []) + from, to - from]);
+        apply(typedSet, target, [range, offset]);
+        return offset + to - from;
+    };
+    // The file as the guest loads it: `bytes` with each edit's range replaced by its text, in one array sized from the
+    // edits before anything is copied (BD8:LIM-1).
+    const edited = (bytes: Uint8Array<ArrayBuffer>, edits: unknown[]): Uint8Array<ArrayBuffer> => {
+        const count = edits.length;
+        const inserts: (Uint8Array<ArrayBuffer> | null)[] = [];
+        let size = lengthOf(bytes);
+        for (let i = 0; i < count; i += 3) {
+            const text = replacementOf(edits[i + 2]);
+            const insert = text === null ? null : encoded(text);
+            append(inserts, insert);
+            if (insert) size += lengthOf(insert) - ((edits[i + 1] as number) - (edits[i] as number));
+        }
+        const out = construct(Uint8ArrayConstructor, [size]) as Uint8Array<ArrayBuffer>;
+        let written = 0;
+        let at = 0;
+        for (let i = 0; i < count; i += 3) {
+            const insert = inserts[i / 3];
+            if (!insert) continue;
+            written = copyRange(out, written, bytes, at, edits[i] as number);
+            apply(typedSet, out, [insert, written]);
+            written += lengthOf(insert);
+            at = edits[i + 1] as number;
+        }
+        copyRange(out, written, bytes, at, lengthOf(bytes));
+        return out;
+    };
     for (let e = 0; e < entries.length; e++) {
         const entry = entries[e]!;
         const bytes = decode(entry[2]);
         const blob = construct(BlobConstructor, [[bytes], { type: entry[1] }]) as Blob;
         const edits = entry[3];
-        let loaded = blob;
-        if (edits) {
-            const parts: BlobPart[] = [];
-            let at = 0;
-            for (let i = 0; i < edits.length; i += 3) {
-                const replacement = edits[i + 2];
-                let text: string;
-                if (typeof replacement === 'string') {
-                    text = replacement;
-                } else {
-                    const target = get(files, (replacement as [string])[0]);
-                    if (!target || target.url === null) continue; // not made yet, or given no URL: the reference keeps its registered bytes
-                    text = cssString(target.url as string); // every snapshot file has one: only written files do not
-                }
-                append(parts, apply(blobSlice, blob, [at, edits[i] as number]));
-                append(parts, text);
-                at = edits[i + 1] as number;
-            }
-            append(parts, apply(blobSlice, blob, [at]));
-            loaded = construct(BlobConstructor, [parts, { type: entry[1] }]) as Blob;
-        }
+        const loaded = edits ? construct(BlobConstructor, [[edited(bytes, edits)], { type: entry[1] }]) as Blob : blob;
         set(files, entry[0], { blob, url: mints(entry[1]) ? apply(createURL, URLConstructor, [loaded]) as string : null });
     }
 

@@ -895,6 +895,11 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
   build past it ends with `viewFilesTooLarge` (`VIEW_FINDINGS`), before the worker starts. An app the network modes'
   quota takes is within the bound (that quota counts every reference that could name a file at its path plus 72 bytes;
   a slot adds at most 48 and a cut takes away): `test/unit/view-passes.test.ts` holds it on 3000 generated apps.
+- **The files.** The view makes every file of the plan as a Blob of one part (`inSandboxFiles`, BD8:LIM-1): a
+  stylesheet's kept byte ranges and the texts of its slots and cuts are copied into one array, sized from its edits
+  before anything is copied, and that array is the Blob. The edits are as many as the stylesheet's references, and
+  Chromium's cost for a Blob joined from a part per edit grows faster than their number, in time and in memory, on the
+  host page's thread where the view shares it; one part makes the install a copy, linear in the file.
 - **The reasons.** `BUILD_FINDINGS` (`src/lib/build-findings.ts`) is the one registry of what these passes find: per
   finding the realms that send it, by name, as a boolean, and the reason; the host reads only the registry's names, each
   as exactly true (`buildFinding`). No reason names a path or a value of the guest's (the reasons registry's rule), so a
@@ -910,10 +915,11 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
 - **Tests.** `test/unit/host-passes.test.ts` (the rows per mode, `inSealed`, the sealed frame's call graph, the store's
   quota), `test/unit/sealed-host-passes.test.ts` (a sealed app's whole life in the host page calls none of the lexers,
   the scans or the cut; strict mode calls each), `test/unit/view-passes.test.ts` (the plan against the host's pipeline,
-  the bound, the joined source, the registry, the cost), `test/unit/startup-gates.test.ts` (the findings in the first
-  message), `test/unit/sealed-build.test.ts` (the prelude's scan ends the build), and on three engines
-  `test/e2e/sealed-thin-host.spec.ts` (the host realm decodes none of the app's text; the slot, the cut and the warnings;
-  the bound; the import refusal) with the specs that held the behaviour before (`sealed-no-network`, `sealed-host-policy`,
+  the bound, the joined source, the registry, the cost, the install's Blobs of one part),
+  `test/unit/startup-gates.test.ts` (the findings in the first message), `test/unit/sealed-build.test.ts` (the
+  prelude's scan ends the build), and on three engines `test/e2e/sealed-thin-host.spec.ts` (the host realm decodes none
+  of the app's text; the slot, the cut and the warnings; the bound; the import refusal; a stylesheet of 32 768 cuts is
+  ready, the host page's longest stall within that of one the view makes no edit in) with the specs that held the behaviour before (`sealed-no-network`, `sealed-host-policy`,
   `startup-gates`).
 - **Measured** (examples; 2026-11-28, Chromium 158 headless shell, a shared 4-core VM, load average 1.2 to 1.9). The
   passes, in a page of Chromium (best of 7): for 2 MiB of stylesheets that name an image and the network, the host page

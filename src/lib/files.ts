@@ -344,8 +344,8 @@ export type FileSlot = [path: string];
  * A rewrite as the guest receives it: flat triples [start, end, replacement, ...], where
  * [start, end) is a range of the registered BYTES (sorted, non-overlapping). The replacement is a text
  * (a JavaScript file's module rewrite) or a slot (a stylesheet's reference to a registered file). The
- * guest builds the delivered form from slices of the registered bytes and the replacements
- * (inSandboxFiles), so the literal carries the file once.
+ * guest copies the registered bytes and the replacements into one array, the delivered form's only Blob
+ * part (inSandboxFiles, BD8:LIM-1), so the literal carries the file once.
  */
 export type ByteEdits = (number | string | FileSlot)[];
 

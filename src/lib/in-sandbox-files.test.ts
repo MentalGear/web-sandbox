@@ -57,7 +57,7 @@ describe('inSandboxFiles (the guest bootstrap, run from its source text)', () =>
         expect(await bytesOf(binary!)).toEqual(Array.from({ length: 256 }, (_, i) => i));
     });
 
-    it('a rewritten module: url() names the module form built from slices and replacement texts; read() and text() keep the bytes as registered', async () => {
+    it('a rewritten module: url() names the module form, the registered bytes with each range replaced by its text; read() and text() keep the bytes as registered', async () => {
         const source = "é import './a.js'; import('./b.js');";
         const bytes = new TextEncoder().encode(source);
         const at = (text: string) => new TextEncoder().encode(source.slice(0, source.indexOf(text))).length;

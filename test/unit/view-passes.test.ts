@@ -10,6 +10,7 @@ import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
 import { Rng } from '../model/generator';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
 import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
+import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 
 /**
  * Sealed mode's passes over the app's files outside the host page (design 03, "A thinner host"): the view's plan of its
@@ -23,7 +24,9 @@ import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
  * - The bound: an app the network modes' quota takes is within MAX_REWRITTEN_BYTES; one past it, whose bytes given fit,
  *   is found by the plan, and the element ends its build with the reason (`viewFilesTooLarge`).
  * - The source the view joins holds the entry as the scan reads it.
- * - Every pass is linear in what it takes (scalingRatio), on its adversarial shapes.
+ * - Every pass is linear in what it takes (scalingRatio), on its adversarial shapes, and so is the install that makes the
+ *   view's files from the plan (in-sandbox-files.ts, inSandboxFiles), whose every Blob is of one part (BD8:LIM-1): a
+ *   Blob's cost is the browser's, and Chromium's for one of many parts grows faster than linear in their number.
  */
 
 const RULES = VIEW_OPTIONS.appFiles;
@@ -198,6 +201,77 @@ describe("the worker's source as the view joins it holds the entry the worker's 
     });
 });
 
+/**
+ * The view's install of its files (inSandboxFiles), run from its source text as the view runs it, with a Blob that records
+ * how many parts each one is made of, and a blob store that mints `blob:null/fake-N`. Answers the parts of every Blob
+ * made, and each URL minted with its Blob, in the order minted.
+ */
+function installed(entries: readonly FileSnapshotEntry[]) {
+    const OriginalBlob = globalThis.Blob;
+    const originalCreate = URL.createObjectURL;
+    const parts: number[] = [];
+    const minted = new Map<string, Blob>();
+    // the platform's Blob and its prototype, the install's captured list reads both, with each construction counted
+    globalThis.Blob = new Proxy(OriginalBlob, {
+        construct: (target, args) => {
+            parts.push((args[0] as BlobPart[]).length);
+            return Reflect.construct(target, args);
+        },
+    });
+    URL.createObjectURL = (blob: Blob) => {
+        const url = `blob:null/fake-${minted.size + 1}`;
+        minted.set(url, blob);
+        return url;
+    };
+    try {
+        new Function(`(${inSandboxFiles.toString()})(${JSON.stringify(entries)});`)();
+        return { parts, minted };
+    } finally {
+        globalThis.Blob = OriginalBlob;
+        URL.createObjectURL = originalCreate;
+        delete (globalThis as any).sandboxFiles;
+    }
+}
+
+// jsdom's Blob has no text(): read through FileReader.
+const textOf = (blob: Blob) => new Promise<string>(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsText(blob);
+});
+
+describe('the view makes every file as a Blob of one part, whatever its edits (in-sandbox-files.ts, inSandboxFiles; BD8:LIM-1)', () => {
+    it('a stylesheet of 4096 cut URLs, one of 4096 slots and a module of 4096 rewritten specifiers: each Blob is of one part, its bytes the file as rewritten', async () => {
+        const n = 4096;
+        const viewFiles = plan(given({ 'cut.css': 'url(zz) '.repeat(n), 'slot.css': 'a{b:url(i.png)}'.repeat(n), 'i.png': 'x' })).viewFiles;
+        const source = "import './a.js';".repeat(n);
+        const edits: (number | string)[] = [];
+        for (let i = 0; i < n; i++) edits.push(i * 16 + 7, i * 16 + 15, '"https://vfs.invalid/a.js"');
+        const module: FileSnapshotEntry = ['m.js', 'text/javascript', btoa(source), edits];
+        const { parts, minted } = installed([...viewFiles, module]);
+
+        expect(parts.length).toBe(viewFiles.length + 1 + 3); // a Blob per file as registered, and one per file rewritten
+        expect(parts.filter(count => count !== 1)).toEqual([]);
+        const urls = [...minted.keys()];
+        const blobs = [...minted.values()];
+        const texts: string[] = [];
+        for (const blob of blobs) texts.push(await textOf(blob));
+        const order = viewFiles.map(entry => entry[0]);
+        expect(texts[order.indexOf('cut.css')]).toBe('url("") '.repeat(n));
+        expect(texts[order.indexOf('slot.css')]).toBe(`a{b:url("${urls[order.indexOf('i.png')]}")}`.repeat(n));
+        expect(texts.at(-1)).toBe('import "https://vfs.invalid/a.js";'.repeat(n));
+    });
+
+    it('in its source, every Blob is constructed from a one-element array literal, so no input can make one of more parts', () => {
+        const source = inSandboxFiles.toString();
+        const constructions = source.match(/construct\(BlobConstructor,/g) ?? [];
+        const ofOnePart = source.match(/construct\(BlobConstructor, \[\[[\w$]+(\([^()]*\))?\], /g) ?? [];
+        expect(constructions.length).toBeGreaterThan(0);
+        expect(ofOnePart).toHaveLength(constructions.length);
+        expect(source).not.toMatch(/new BlobConstructor|BlobConstructor\(/);
+    });
+});
+
 describe('every pass sealed mode runs outside the host page is linear in what it takes (class E-cpu)', () => {
     const BOUND = 24;
     const timed = (make: (n: number) => () => unknown, n: number): ScalingSize => () => ({ run: make(n) });
@@ -206,7 +280,9 @@ describe('every pass sealed mode runs outside the host page is linear in what it
         { name: "viewFilesPlan: network URLs interleaved with registered files' slots", n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'a.css': 'p{a:url(https://a.example/x)url(p.png)}'.repeat(n / 39), 'p.png': 'x' }); return () => plan(files); } },
         { name: 'viewFilesPlan: a chain of stylesheets that import each other, and themselves', n: 120, make: n => { const app: Record<string, string> = {}; for (let i = 0; i < n; i++) app[`s${i}.css`] = `@import url(s${i + 1}.css); @import url(s${i}.css); p { color: red }`; const files = given(app); return () => plan(files); } },
         { name: 'viewFilesPlan: many stylesheets that each name the same 30 images and each other', n: 100, make: n => { const app: Record<string, string> = {}; for (let i = 0; i < 30; i++) app[`i${i}.png`] = 'x'; const sheet = Array.from({ length: 30 }, (_, i) => `p{a:url(i${i}.png)}`).join(''); for (let i = 0; i < n; i++) app[`s${i}.css`] = `${sheet}@import url(s${(i * 7) % n}.css);`; const files = given(app); return () => plan(files); } },
-        { name: 'workerSource: a long entry and many files', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '"</script>";'.repeat(n / 12), 'a.png': 'x'.repeat(n) }); return () => workerSource('P', files, 'main.js', 'm'); } },
+        { name: 'inSandboxFiles: the view installs a stylesheet of cut URLs from its plan', n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'url(zz) '.repeat(n / 8) })).viewFiles; return () => installed(files); } },
+    { name: "inSandboxFiles: the view installs a stylesheet of registered files' slots from its plan", n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'a{b:url(i.png)}'.repeat(n / 15), 'i.png': 'x' })).viewFiles; return () => installed(files); } },
+    { name: 'workerSource: a long entry and many files', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '"</script>";'.repeat(n / 12), 'a.png': 'x'.repeat(n) }); return () => workerSource('P', files, 'main.js', 'm'); } },
         { name: 'entryHoldsNoImport: a run of `import//`', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': 'import//'.repeat(n / 8) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },
         { name: 'entryHoldsNoImport: an unclosed `import/*` run', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': 'import/*'.repeat(n / 8) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },
         { name: 'entryHoldsNoImport: lines of `//import`', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '//import\n'.repeat(n / 9) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },

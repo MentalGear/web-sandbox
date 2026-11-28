@@ -2,6 +2,7 @@ import { test, expect } from './fixture';
 import { reasonText } from '@src/lib/reasons';
 import { MAX_TOTAL_BYTES } from '@src/lib/files';
 import { waitInView, inView } from './strict-view';
+import { lag, quietStall, startLag, STALL_MARGIN } from './host-share';
 
 /**
  * Design 03, "A thinner host" (step 3.7): a sealed build's passes over guest text run in its view and its worker, never in
@@ -17,9 +18,19 @@ import { waitInView, inView } from './strict-view';
  *    the reason `viewFilesTooLarge` (the network modes' store refuses the same app at start() with FILES_QUOTA_EXCEEDED).
  * 3. An entry that holds an import expression is refused in the worker's prelude, before it runs: the build ends with
  *    `entryImport`, never `ready`.
+ * 4. The view makes a stylesheet of many edits as a Blob of one part (in-sandbox-files.ts, inSandboxFiles; BD8:LIM-1): an
+ *    app whose stylesheet is CUTS cut URLs is ready, and the host page's longest stall over its start is within
+ *    CUT_FACTOR times that of the start of the same app with as many URLs the view keeps (no edit), plus the machine's own
+ *    stall and STALL_MARGIN. Both starts run the same scans over the same bytes, so the edits' cost is what the bound
+ *    compares, measured in the same run. Chromium's cost for a Blob of a part per edit grows faster than their number,
+ *    where the view shares the host page's thread (its headless shell); Firefox and WebKit hold the same behaviour.
  */
 
 const TOKEN = 'TK7f3a9c';
+// 32 768 references of 8 bytes, 256 KiB: past Chromium's cost for a Blob of a part per edit, and small enough for a shared machine
+const CUTS = 32768;
+// the cut start takes 1.3 to 2.8 times the kept one on the three engines (headless shell, Firefox, WebKit); 5 leaves the load room
+const CUT_FACTOR = 5;
 
 test.describe("sealed mode: the host page reads no text of the guest's (design 03, \"A thinner host\")", () => {
     test('1. the host realm decodes none of the entry or the stylesheets; the view makes the files: its slot, its cut, and the warnings once each', async ({ sandbox, page, browserName }) => {
@@ -92,5 +103,27 @@ test.describe("sealed mode: the host page reads no text of the guest's (design 0
         expect(await page.evaluate(() => startFresh({ mode: 'sealed', entry: 'main.js' }))).toBe('terminated');
         expect((await sandbox.terminations()).at(-1)?.reason).toBe(reasonText('entryImport'));
         expect(await sandbox.state()).toBe('terminated');
+    });
+
+    test('4. a stylesheet of 32 768 cut URLs: the view makes it as one part, the app is ready, and the host page\'s longest stall is within that of a stylesheet it makes no edit in', async ({ sandbox, page, browserName }) => {
+        test.setTimeout(180000);
+        await page.evaluate(() => startFresh({ mode: 'sealed', entry: 'main.js' }, { files: { 'main.js': '1' } })); // the view's code compiled once
+        const startStall = async (reference: string) => {
+            await startLag(page);
+            const settled = await page.evaluate(async ({ reference, count }) => {
+                const files = { 'main.js': "sandboxView.render('<p id=\"ran\">ran</p>');", 'a.css': reference.repeat(count) };
+                return startFresh({ mode: 'sealed', entry: 'main.js' }, { files });
+            }, { reference, count: CUTS });
+            await page.waitForTimeout(300);
+            return { settled, stall: await lag(page) };
+        };
+        const kept = await startStall('url("") '); // an empty URL, which the view keeps: no edit
+        const quiet = await quietStall(page);
+        const cut = await startStall('url(zz) '); // a URL that names no file, which the view cuts to ""
+        const bound = CUT_FACTOR * kept.stall + quiet + STALL_MARGIN;
+        console.log(`MEASURED ${browserName} ${CUTS} references: kept ${kept.stall} ms, cut ${cut.stall} ms, quiet ${quiet} ms; bound ${bound} ms`);
+        expect(kept.settled).toBe('ready');
+        expect(cut.settled, `terminations: ${JSON.stringify(await sandbox.terminations())}`).toBe('ready');
+        expect(cut.stall).toBeLessThan(bound);
     });
 });
