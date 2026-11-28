@@ -1,6 +1,6 @@
 # 05 · The order of the work
 
-**Status: steps 1 and 2 are built, and of step 3 the rows 3.1 to 3.6, 3.9 and 3.10 (each row says so); the rest is a plan.** Each step ends with the repository's gates passing on both builds and three engines
+**Status: steps 1, 2 and 4 are built, and of step 3 the rows 3.1 to 3.6, 3.9 and 3.10 (each row says so); the rest is a plan.** Each step ends with the repository's gates passing on both builds and three engines
 (CONTRIBUTING.md), and each brings the structural test of its invariant ([the folder's index](README.md)). The plan is
 the one after [review 1](REVIEW-1.md), the owner's [decisions on it](README.md#decided-after-review-1) and
 [review 2](REVIEW-2.md).
@@ -73,6 +73,24 @@ the view does about the policy in force stays, with its test: the refusal of `im
 cut of CSS URLs, the styles applied through the CSSOM (which the file's own policy needs, having no `'unsafe-inline'`),
 the view's Trusted Types probe. A row of `INHERITED_CONTEXT` whose channel now arrives through the file's headers keeps
 its mitigation and moves its test there.
+
+**Built.** Deleted: sealed mode's policy from the kinds of file (`_sealedPolicy`, which no build reached, and its
+template `sealedViewPolicy` with `SEALED_FILE_KINDS`). Out of the default build, into the network modes' code: strict
+mode's `srcdoc` view and its init (`_prepareViewFrame`, `_viewInit`, `_getStrictWorkerSource`), its policy's kinds of file
+(`_viewFileKinds`), the host page's Trusted Types rule (`_trustedTypes`, `_refuseByTrustedTypes`), the scan of its
+entry (`_entryImportRefusal`) and the wrapper-style warning, as methods of `NetworkMethods`
+(`src/lib/network-host.ts`); the `srcdoc` documents (`src/lib/srcdoc-documents.ts`), the one HTML sink and the library's
+Trusted Types policy in the host page (`src/lib/html-sinks.ts`), the policy generator and the host page's Trusted Types
+and `connect-src` reading (`csp-generator.ts`, `host-trusted-types.ts`, `policy-text.ts`, `origin.ts`), and the file
+store's lexing of each file at registration with es-module-lexer (`src/lib/file-rewrites.ts`, `module-specifiers.ts`),
+all `network` modules. What the view does about the policy in force stays, with its tests. The rows of
+`INHERITED_CONTEXT` whose channel reaches a sealed view through the file's headers had their tests moved there with
+3.6 (the `fileHeaders` row; the directive matrix and the realistic host on the file's response); `SEALED_REACH`'s
+`viewPolicy` and `noDelegation` now name the code sealed mode runs. The default build's bundle (`dist/index.js`, not
+minified) went from 602,394 to 505,826 bytes, 411,222 to 373,528 minified (2026-11-28). Held by
+`test/unit/default-build.test.ts` (the module graph, and the default bundle declares none of the deleted or moved
+functions and has no lexer, while the network bundle has each) and `test/unit/host-passes.test.ts` (the element's class
+has none of the moved members, and a sealed build's path reaches no unit of a moved pass, through the file store too).
 
 ## Step 5 · Review
 

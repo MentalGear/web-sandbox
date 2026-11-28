@@ -199,6 +199,41 @@ describe('the bundle: `bun scripts/build-lib.ts` writes the default build from s
         rmSync(path.join(ROOT, 'temp/default-build-test'), { recursive: true, force: true });
     }, 60_000);
 
+    // Design 05, step 4: what the served document made unreachable for sealed mode is not in the default build at all.
+    // Each name is a function of the network modes' modules now, so the test above already fails if one comes back into
+    // a sealed module; this one names them, and the third-party lexer, so that the deletion itself is what is held.
+    it("the default bundle has nothing of a srcdoc view, a policy generator, the host page's Trusted Types path or the passes over guest text that left the host page, and no lexer of guest text", () => {
+        const STEP_4 = {
+            srcdoc: ['setLibrarySrcdoc', 'buildWrapperDocument', 'buildViewDocument', 'buildGuestDocument', 'buildBridgeDocument'],
+            policy: ['strictViewPolicy', 'cooperativePolicy', 'bridgeFramePolicy', 'sealedViewPolicy', 'fileKinds', 'connectSources'],
+            trustedTypes: ['htmlPolicy', 'parseInert', 'browserHasTrustedTypes', 'trustedTypesStance', 'buildRefused', 'executeRefused'],
+            passes: ['dynamicImportAt', 'rewriteModule', 'stylesheetReferences', 'viewStylesheets', 'rewrittenSnapshot', 'moduleSpecifierEdits', 'createFileRewrites'],
+        } as const;
+        const names = Object.values(STEP_4).flat();
+        // a function declaration, or a binding of one (`const browserHasTrustedTypes = () => …`)
+        const defines = (text: string, name: string) => declares(text, name) || new RegExp(`\\b(?:const|let|var) ${name} = `).test(text);
+        const defaultBundle = bundle('default');
+        const networkBundle = bundle('network');
+        // the bundle holds the view's bootstrap as a string (viewScriptHash() hashes it): none of the names is in that text,
+        // so a match below is the bundle's own code
+        for (const name of names) expect(viewBootstrapText().includes(name), name).toBe(false);
+        expect(names.filter(name => defines(defaultBundle, name)), 'the default bundle declares code that step 4 deleted from it').toEqual([]);
+        // positive control: the network build, whose strict, cooperative and worker mode keep them, has each
+        expect(names.filter(name => name !== 'sealedViewPolicy' && !defines(networkBundle, name))).toEqual([]);
+        expect(defines(networkBundle, 'sealedViewPolicy')).toBe(false); // deleted from both
+        // no sealed module's host-realm code writes a srcdoc or creates a Trusted Types policy (the view's own probe of the
+        // policy in force is code of the view's realm, stringified into its bootstrap: its module is left out here), and
+        // the bundle has no es-module-lexer
+        const realmModules = new Set<string>(Object.values(STRINGIFIED).map(row => row.module));
+        const hostRealm = ofClass('sealed').filter(file => !realmModules.has(file));
+        expect(hostRealm).toContain('src/host.ts');
+        for (const file of hostRealm) expect(code(file), file).not.toMatch(/\.srcdoc\s*=|createPolicy\(/);
+        expect(code('src/lib/html-sinks.ts')).toMatch(/\.srcdoc\s*=/); // positive control: the network modes' sink
+        expect(defaultBundle).not.toContain('node_modules/es-module-lexer');
+        expect(networkBundle).toContain('node_modules/es-module-lexer');
+        rmSync(path.join(ROOT, 'temp/default-build-test'), { recursive: true, force: true });
+    }, 60_000);
+
     it('the build script refuses to write a bundle that holds a module of another build', () => {
         const script = readFileSync(path.join(ROOT, 'scripts/build-lib.ts'), 'utf8');
         expect(script).toContain('const allowed = new Set<string>(modulesOf(build));');

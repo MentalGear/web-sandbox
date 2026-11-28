@@ -873,11 +873,21 @@ Per pass, where it went and why:
 | the module rewrite | nowhere: a sealed store reads no file (`FileQuota` `bytes`) | nothing in sealed mode reads a rewrite: a JavaScript file has no URL in the worker (`urlTypes`) and the view gets none |
 | the assembly of the worker's source | the view (`workerSource`, `view-passes.ts`): the host page gives the library's prelude, a function of the global, the files and the entry's path that holds nothing of the guest's (`_workerPrelude`), and the view calls it with the app's files as given and joins the entry and the marker | the code does not allow the worker: the worker is made from that text, and its policy admits no code from strings and its allowlist no `importScripts`, so the entry and the files the entry reads synchronously must be in its script; the view encodes and joins, and reads nothing of the text |
 | the stylesheet scans and the cut | the view, before it makes a file (`viewFilesPlan`): each stylesheet's references to the app's files, their order, the cut of every URL the one rule does not keep, and what the element warns of (`VIEW_FILE_NOTES`, in the texts of strict mode's warnings, once per element) | the view applies the sheets and mints the URLs the slots become; its renderer already runs this tokenizer and this rule over every `<style>` and style value of the guest's, so a registered stylesheet adds text of the same kind to the same parser; in the worker, the edits would cross to the view from a realm that then runs guest code |
-| the policy from the kinds of file, the `srcdoc` and Trusted Types | none (steps 3.2 to 3.6) | the served file's policy is constant |
+| the policy from the kinds of file, the `srcdoc` and Trusted Types | none (steps 3.2 to 3.6); since step 4 the default build has none of their code ([05](05-build-order.md#step-4--delete-what-the-served-document-made-unreachable)) | the served file's policy is constant |
 
 What a sealed build's host realm still does with the app's text is store it: `start()` and a commit check each path and
 count the bytes given, and `_sealedViewInit` hands the files as given, the entry's path and `html` to `INIT_VIEW` (the
 `sealedBuild` row, which carries and passes over nothing).
+
+**As built (step 4).** What strict mode's host page still runs of these passes is the network modes' code, so the default
+build does not have it: the element's class (`src/host.ts`) keeps sealed mode's path, and strict mode's view in its
+`srcdoc` wrapper, its init and worker source, its policy and the scan of its entry are methods of `NetworkMethods`
+(`src/lib/network-host.ts`); the file store (`files.ts`) reads no file of its own, and the network modes hand theirs a
+reading of the files (`FileRewrites`, `src/lib/file-rewrites.ts`: the module rewrite with es-module-lexer, the
+stylesheets' references, their slots and order, and strict mode's cut), so no store of the default build can read one.
+The `srcdoc` documents (`src/lib/srcdoc-documents.ts`), the host page's HTML sink and Trusted Types policy
+(`src/lib/html-sinks.ts`) and the policy generator (`src/lib/csp/csp-generator.ts`) are `network` modules. Sealed mode's
+policy from the kinds of file is deleted. `test/unit/default-build.test.ts` holds the default bundle to none of it.
 
 - **The quota.** `start()` and `commitGuestWrites()` count the bytes given against `MAX_TOTAL_BYTES`, synchronously, and
   refuse with `FILES_QUOTA_EXCEEDED`. The view counts the files as it rewrites them (every file's bytes, a slot as the
