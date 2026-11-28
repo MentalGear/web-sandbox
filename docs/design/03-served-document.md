@@ -553,8 +553,9 @@ response. What the text above left open:
   and hidden by activating a second tab (`test/e2e/background-tab.ts`): five starts of five ready, 75 to 135 ms. On
   Firefox and WebKit a page Playwright drives stays `visible` when a second page of its context is brought to the front
   (CI, 2026-11-28), so the part skips there and a hidden page is not measured on them (`hidden-page` in the engine
-  ledger). With the track canary's same-origin fetch (before `crossorigin`), the 200 loaded starts of part 4 did not
-  finish in 600 s on WebKit, twice; with the CORS fetch they took 1.8 minutes. Why is not known.
+  ledger). Since the track canary, the 200 loaded starts of part 4 did not finish in 600 s on WebKit in three CI
+  runs of six (with the same-origin fetch and with the CORS one), and took 1.8 minutes in the others; the test now
+  stops at the first start that is not ready, or at five minutes, and says which. Not explained yet.
 - **Measured** (2026-11-20, `test/e2e/policy-check.spec.ts`): 200 starts per engine with three cores busy, none refused;
   its cost from insertion to `ready` against a file whose check provokes nothing is within the spread of a first start on
   Chromium and WebKit and 10 to 16 ms on Firefox (docs/API.md#registering-the-element). Against the check's mutants: with
