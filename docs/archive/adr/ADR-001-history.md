@@ -96,3 +96,24 @@ Explicitly **not** on that list: headless worker mode. It is the third "innovati
    hand-rolling message correlation; the differentiation is the isolation and VFS layers, not the
    plumbing. Confirm licence compatibility before committing.
 5. Revisit this ADR when M1 completes, or if any flip condition is met.
+
+## Amendment (2026-11-28): the served document ([ADR-010](../../ADR-010-served-document.md))
+
+Sealed mode became host-served with its policy in the served file's `<meta>` (the owner's decision D8). The passages it replaced, as they stood at commit a053835:
+
+### The scope of a host-served build
+
+A host-served build is therefore scoped as a *CSP-delivery* mode — a second delivery mode, not a
+second origin model. Unique origins are a downgrade; the value is header-delivered CSP. It is an
+open, opt-in item of the [backlog](../../BACKLOG.md#parity-reference).
+
+### The second reason of the decision
+
+2. **Opaque-origin isolation with no server config.** Nothing else in the reference set offers it.
+
+### Consequences 2 and 3
+
+2. The policy is delivered as a `<meta>` tag until a host-served mode exists; its limits are documented
+   (cooperative-mode limits, S44; the pre-policy window, S8).
+3. A host-served mode, if built, is a *CSP-delivery* mode, not a unique-origin mode.
+

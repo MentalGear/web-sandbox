@@ -2,7 +2,9 @@
 
 **Status**: Accepted · **Date**: 2026-10-24 · Amended by [ADR-009](ADR-009-network-modes-build-flag.md): the package as
 built by default holds sealed mode alone, and strict, cooperative and worker mode are in a build only with its flag on.
-What this record says of strict mode describes that build.
+What this record says of strict mode describes that build. Amended by [ADR-010](ADR-010-served-document.md): sealed
+mode's view is the served file `sealed-document.html`, under the file's constant `<meta>` policy; the host page's policy
+does not reach the view or its worker, and a header on the file's response is the policy that can.
 
 ## Context
 
@@ -31,9 +33,10 @@ sandbox.start({ entry: 'main.js', files });                                     
 other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow: ['https://api.example'] } }); // the network
 ```
 
-1. **No network, by construction.** The view's policy comes from its own template, `sealedViewPolicy`, whose input has no
-   `origins` key: every fetch directive is `'none'`, or `blob:` for a kind of registered file, and `connect-src` is
-   `'none'` always (the worker reads its files with `sandboxFiles.read()`, which makes no request). The build takes a
+1. **No network, by construction.** The view's policy is the served file's constant `<meta>` (`POLICY_DIRECTIVES`,
+   [ADR-010](ADR-010-served-document.md)), which has no input at all: every fetch directive is `'none'`, or `blob:` for
+   the view's own files, and `connect-src` is `'none'` (the worker reads its files with `sandboxFiles.read()`, which
+   makes no request). The build takes a
    path of its own (`_prepareSealedFrame`) that reaches no host-site, host-policy, origin-parsing or bridge code; the
    worker has no `fetch`, `XMLHttpRequest` or `WebSocket` at all (`SEALED_WORKER_GLOBALS` is strict mode's allowlist
    without `NETWORK_WORKER_GLOBALS`, so `typeof fetch === 'undefined'` on every engine, and calling one is a
@@ -42,10 +45,12 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
    and the construction one rung up is the name's absence; there is no bridge frame; `sandboxFetch()` stays defined and rejects with `FETCH_NOT_ALLOWED` in the guest's
    realm and sends nothing. (The host's reserved `sandbox:fetch` method stays registered, as before any build, and a guest
    can call it with `bridge.call`; with no bridge in a sealed build it refuses `FETCH_NOT_ALLOWED` and makes no request.) The config schema runs no rule of a network option for a sealed config, so it reads nothing of the host page.
-   The host page's own policy is not the view's: the view and the worker are `srcdoc` and `blob:` documents, which
-   inherit the page's whole policy list, with its text and its reporting endpoints, and every check of that list that
-   refuses makes the browser report it, to the realm that tried and to the page's `report-uri` or `report-to` endpoint
-   (BD6:ISO-1, BD6:ISO-2). So guest code never reaches such a check, by construction: point 2.
+   A policy the library did not write can still be in force beside the file's: a header on the file's response, which
+   the view and the worker inherit (`INHERITED_CONTEXT`, `fileHeaders`; the view's policy check ends the build under one
+   it provokes, ADR-010), and the host page's own, which governs the element's code in the host page's realm. Every
+   check of such a policy that refuses makes the browser report it, to the realm that tried and to that policy's
+   `report-uri` or `report-to` endpoint (BD6:ISO-1, BD6:ISO-2). So guest code never reaches such a check, by
+   construction: point 2.
 2. **No string runs as code, and guest code never makes the browser check the host page's policy.** Before the entry
    runs, the worker's prelude puts the library's own refusal in place of every way the worker compiles a string (`eval`,
    `Function` and the constructor of every function kind, a timer given a string: `CODE_FROM_STRING_SINKS`), an
@@ -63,10 +68,10 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
    violation, no engine message, no report. What would still raise one there is relayed and stopped by the bootstrap's
    first listener, and the fields of `SecurityPolicyViolationEvent` read blank to guest code. The view runs no guest
    code, and applies the guest's styles through the CSSOM, which no `style-src` checks: its parser is never given a
-   `style` attribute or a `<style>` element (ADR-005, "The renderer"), so the page's `style-src` needs nothing for them
-   and reports none of them. What it still has checked against the host page's policy is the library's loads of
-   registered files, which a page whose policy refuses `blob:` gets reports of, naming only `blob`
-   ([Host page policy](API.md#host-page-policy)).
+   `style` attribute or a `<style>` element (ADR-005, "The renderer"), so no `style-src` in force, the file's (which has
+   no `'unsafe-inline'`) or a header's, needs anything for them or reports any of them. The library's loads of
+   registered files are checked against the file's policy, which admits `blob:`, and against a header on the file,
+   whose refusal of one the policy check sees and ends the build for ([ADR-010](ADR-010-served-document.md)).
 3. **A sealed config that names a network option is refused.** `origins` or `fetchBridge`, with any value but
    `undefined`, with `mode: 'sealed'` written or with no `mode`, refuses the whole config: nothing of it is applied, and
    the sandbox terminates with the reason ``origins and fetchBridge open the network, which sealed mode (the default)
@@ -102,8 +107,8 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
 
 - **What leaves the default's path**: the host-site and host-policy decisions, the cookie and connect fact tables,
   `origins` parsing, the fetch bridge and its frame, the request gate (its code is not in the default build), network URLs in the renderer
-  (research 24, §1). Of the 22 rows of the host page's inherited context, 5 do not apply in sealed mode, 2 are reduced and
-  15 remain, each failing closed with a reason, closed by construction (`permissionState`; `secureContext`: the worker
+  (research 24, §1). Each row of the host page's inherited context does not apply in sealed mode, is reduced, or
+  remains, each that remains failing closed with a reason, closed by construction (`permissionState`; `secureContext`: the worker
   keeps nothing only a secure context has and reads `isSecureContext` as false, on every engine), or costing availability
   only ([THREAT-MODEL](THREAT-MODEL.md#the-host-pages-context)). Every name a sealed guest can reach is classified against
   every row ([`SEALED_REACH`](THREAT-MODEL.md#what-a-sealed-guest-can-reach-row-by-row)).
@@ -120,7 +125,8 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
   its guest writes (`fileswritten`) and the auto-resize height. None is a request or runs code, and an embedder that
   forwards one to a network sink, an error reporter or analytics gives the app a channel to whoever reads it
   ([API.md](API.md#app-to-host)).
-- **Two modes share one view**, so drift between them is the risk. The tests that hold sealed mode to "no network" each
+- **Two modes share one view**, its bootstrap and its renderer (in the served file in sealed mode, in a `srcdoc`
+  document in strict mode), so drift between them is the risk. The tests that hold sealed mode to "no network" each
   fail if a network path reaches it, whatever the path (research 24's test plan): the type and the schema
   (`test/unit/sealed-mode.test.ts`), the policy template over every subset of file kinds (the same file), the build's
   wiring and a call-graph scan of its path (`test/unit/sealed-build.test.ts`), the default
@@ -137,3 +143,5 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
 - an app needs a host-pushed file other than a raster image without a rebuild, or more than the 8 MiB file quota;
 - a finding reaches sealed mode through the host page's context: then the row of `INHERITED_CONTEXT` it belongs to, and
   the construction that closes it in every mode.
+
+History: [what this ADR replaced, verbatim](archive/adr/ADR-008-history.md).

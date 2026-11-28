@@ -1,6 +1,8 @@
 # ADR-009: The network modes behind a build flag — the package is sealed mode alone
 
-**Status**: Accepted · **Date**: 2026-11-14
+**Status**: Accepted · **Date**: 2026-11-14 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's view is
+the served file, whose bootstrap is one text in both builds; the element's own hashed bootstrap is strict mode's and the
+fetch bridge's.
 
 ## Context
 
@@ -63,10 +65,12 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
    `NetworkSandboxOptions`, `SandboxOrigins`, `StrictSandboxOrigins`, `FetchBridgeConfig`, `FetchRecord`,
    `FetchErrorCode`, `FETCH_ERROR_CODES`, the `fetch` event and the unsafe capabilities are exports of the network
    build only, so in the default build `{ mode: 'strict' }` is a type error, as it is a refusal at run time.
-7. **The hashed bootstrap is each build's own.** The library has one hashed script. In the network build it runs the
-   view, or the fetch bridge's frame where its script element has that role, as before, and its hash is the one it was.
-   The default build has no bridge frame, so its bootstrap is the view alone and `viewScriptHash()` returns another
-   value. A host page's policy lists the hash of the build it ships.
+7. **The hashed bootstraps.** Sealed mode's view bootstrap is one text in both builds, the view alone with no bridge
+   frame's part (`sealedViewBootstrap()`): the text `sealed-document.html` holds and its own policy admits by hash, so
+   the file is the same in both ([ADR-010](ADR-010-served-document.md)). The network build's element runs its own
+   hashed script, which runs strict mode's view, or the fetch bridge's frame where its script element has that role, and
+   `viewScriptHash()` is its hash. In the default build `viewScriptHash()` is the hash of sealed mode's bootstrap, which
+   no host page's policy needs. A host page's policy lists the hash of the build it ships, for strict mode and the bridge.
 8. **Each test runs against its build, and the wrong pairing fails.** A unit test's build is its imports: a file that
    tests a network mode imports `@src/network`, and any other file's element is the default build's, where a network
    config is refused. An e2e test names its build (`test.use({ build })`, default `'default'`); the fixture tells every
@@ -102,7 +106,8 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
   held by a test: the branches for cooperative and worker mode inside the functions the library stringifies for every
   mode (`inSandboxScript`, the broker), which the default build calls with the literal `'strict'` and `sealed` only; the
   lifecycle reducer's inputs for an announced port; and the parameter by which strict mode hands the view its network
-  (`_prepareViewFrame`, `_getStrictWorkerSource`), which the default build gives `null`. Cutting them means two
+  (`_viewInit`, `_getStrictWorkerSource`), which the default build gives `null`, with the builder of the `srcdoc` view
+  (`_prepareViewFrame`), which only strict mode reaches. Cutting them means two
   versions of the guest's bootstrap, which is sealed mode's reviewed code. The default build's declarations also hold
   the fetch bridge's (`lib/fetch-bridge.d.ts`), reached for a type through the limits registry; no entry exports them.
 - **What an embedder sees.** The package as published has sealed mode alone; a config of another mode ends with a reason
@@ -113,5 +118,6 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
 ### Revisit if
 
 - the network modes are removed, or folded into sealed mode with opt-ins of their own (S49): then the flag goes with them;
-- sealed mode moves to served documents (D8): its build path changes, and the seam stays where it is;
 - a consumer needs both builds from one install: then the second export path, and what it ships by default.
+
+History: [what this ADR replaced, verbatim](archive/adr/ADR-009-history.md).

@@ -5,7 +5,8 @@ decision records say why each part is built the way it is: [ADR-002](docs/ADR-00
 [ADR-003](docs/ADR-003-lifecycle-and-liveness.md) (lifecycle and liveness), [ADR-004](docs/ADR-004-files-as-blob-urls.md)
 (files), [ADR-005](docs/ADR-005-strict-mode.md) (strict mode), [ADR-006](docs/ADR-006-fetch-bridge.md) (the fetch bridge),
 [ADR-007](docs/ADR-007-typed-origins.md) (typed origins), [ADR-008](docs/ADR-008-sealed-mode.md) (sealed mode, the
-default) and [ADR-009](docs/ADR-009-network-modes-build-flag.md) (the other modes behind a build flag). What the design defends, and what it leaves to the
+default), [ADR-009](docs/ADR-009-network-modes-build-flag.md) (the other modes behind a build flag) and
+[ADR-010](docs/ADR-010-served-document.md) (sealed mode's view, a static file the embedder serves). What the design defends, and what it leaves to the
 embedder and the browser, is the [threat model](docs/THREAT-MODEL.md).
 
 The tables below are generated from the values the code declares (`bun run docs:gen`), so they cannot drift from it.

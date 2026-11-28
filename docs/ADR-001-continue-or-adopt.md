@@ -1,6 +1,8 @@
 # ADR-001: Continue `web-sandbox`, or adopt an existing solution?
 
-**Status**: Accepted · **Date**: 2026-08-29
+**Status**: Accepted · **Date**: 2026-08-29 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode is
+host-served with its policy in the served file's `<meta>`, not by header; the embedder serves one static file with no
+header that sets a policy on it.
 
 ## Context
 
@@ -70,9 +72,13 @@ The cost is precise and limited: it requires a host that can set response header
 the same as "requires infrastructure" — a static host with a headers file (Netlify, Cloudflare
 Pages) suffices. What is lost is `file://` and header-less static hosting such as GitHub Pages.
 
-A host-served build is therefore scoped as a *CSP-delivery* mode — a second delivery mode, not a
-second origin model. Unique origins are a downgrade; the value is header-delivered CSP. It is an
-open, opt-in item of the [backlog](BACKLOG.md#parity-reference).
+A host-served build is therefore a second delivery mode, not a second origin model: unique origins
+are a downgrade. Sealed mode is host-served and keeps the `<meta>` ([ADR-010](ADR-010-served-document.md)):
+its policy is in the static file the embedder serves, framed sandboxed, so no user markup ever reaches
+the policy's document (11.2, 11.3) and the host page's policy does not reach the view; `frame-ancestors`
+and reporting, which a `<meta>` cannot carry, stay out of reach, and a header that would set them on the
+file ends the build. A header-delivered mode stays an open, opt-in item of the
+[backlog](BACKLOG.md#parity-reference).
 
 ## Field scan — August 2026
 
@@ -133,7 +139,7 @@ have become commodities and keep the parts nobody else is solving.
 | **Transport / RPC** | **Built in-house** ([ADR-002](ADR-002-host-guest-broker.md)) | Promise-based `postMessage` correlation is small and well understood. The guest side is a function stringified into the guest, so a library would have to be inlined into every guest document; owning it keeps every guarantee next to its test. |
 | **Logic tier** | **Adopt `quickjs-wasi` or the TanStack driver**, if one is built | MIT, browser-capable, actively maintained by established teams. `quickjs-wasi`'s VM snapshot/restore would also answer `reset()` better than recreating a frame. Do not write a JS engine. |
 | **UI / DOM tier** | **Keep — this is the project** | No entrant renders untrusted DOM in an opaque origin. This is the differentiator. |
-| **CSP policy layer** | **Keep** | Research 11 shows what meta delivery costs. The policy is a fixed template per mode ([ADR-007](ADR-007-typed-origins.md)), user markup cannot delete it (S2), and no directive is silently ignored (S7). Nobody else solves it for the local-first case. |
+| **CSP policy layer** | **Keep** | Research 11 shows what meta delivery costs. The policy is a fixed template per mode ([ADR-007](ADR-007-typed-origins.md)), in sealed mode the served file's constant `<meta>` ([ADR-010](ADR-010-served-document.md)), user markup cannot delete it (S2), and no directive is silently ignored (S7). Nobody else solves it for the local-first case. |
 | **Virtual files** | **Keep — but watch `lifo`** | Our VFS is opaque-origin-compatible; theirs is not. If they solve it under opacity, reassess. |
 | **Full OS / Linux tier** | **Do not build** | BrowserPod and Lifo are years ahead and it is not this project's problem. |
 
@@ -169,7 +175,9 @@ What justifies it, in order of durability:
    rationale, the VFS security analysis. This is the knowledge of *which* combination is safe and
    *why*, and it is what an adopter would have to rebuild. It is also the only asset here that is
    genuinely hard to copy: the host element is code anyone could rewrite.
-2. **Opaque-origin isolation with no server config.** Nothing else in the reference set offers it.
+2. **Opaque-origin isolation with no server configuration**: sealed mode needs one static file, served
+   with no header that sets a policy on it ([ADR-010](ADR-010-served-document.md)). Nothing else in the
+   reference set offers it.
 3. **Virtual files over an opaque origin.** The one differentiated *feature* nobody else has.
 
 Explicitly **not** on that list: headless worker mode, which `COMPETITOR_ANALYSIS_2.md` counted as an
@@ -190,9 +198,12 @@ globals allowlist ([ADR-005](ADR-005-strict-mode.md), [ADR-007](ADR-007-typed-or
 
 1. The e2e suite runs in CI on Chromium, Firefox and WebKit, and the claims of the research corpus are
    its assertions. A red suite is the first flip condition.
-2. The policy is delivered as a `<meta>` tag until a host-served mode exists; its limits are documented
-   (cooperative-mode limits, S44; the pre-policy window, S8).
-3. A host-served mode, if built, is a *CSP-delivery* mode, not a unique-origin mode.
+2. The policy is delivered as a `<meta>` tag: in sealed mode in the static file the embedder serves,
+   which no guest markup reaches ([ADR-010](ADR-010-served-document.md)), in the other modes in the
+   documents the element writes; its limits are documented (cooperative-mode limits, S44; the
+   pre-policy window, S8).
+3. The served file is not a unique-origin mode: it is framed sandboxed, with an opaque origin. Nor does
+   it take its policy from a header: a policy header on it ends the build (ADR-010).
 4. Do not build the commodity layer where a component fits. The RPC broker is owned code because it fits
    no library ([ADR-002](ADR-002-host-guest-broker.md)); a logic tier would adopt a QuickJS component.
    The differentiation is the isolation and VFS layers, not the plumbing.
