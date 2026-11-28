@@ -92,7 +92,7 @@ const front = tls ? await startTlsFront() : null;
 const ctx = engine === 'firefox'
     ? await firefox.launchPersistentContext(dir, { headless: !headed, firefoxUserPrefs: FIREFOX_PREFS, viewport: { width: 1100, height: 900 } })
     : await launchChromium(dir, { headless: !headed, disableFeatures, enableFeatures, args: tls ? tlsArgs() : [] });
-emit('lib.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, documentUrl: DOCUMENT_PATH, disableFeatures, enableFeatures, snapshots, date: new Date().toISOString() });
+emit('lib.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, documentUrl: DOCUMENT_PATH, disableFeatures, enableFeatures, snapshots, firefoxPrefs: engine === 'firefox' ? FIREFOX_PREFS : undefined, date: new Date().toISOString() });
 const internals = process.argv.includes('--internals') && engine === 'chromium' ? await ctx.newPage() : null;
 if (internals) await internals.goto('chrome://autofill-internals');
 const p = ctx.pages()[0] ?? (await ctx.newPage());

@@ -38,7 +38,7 @@ suggestion they pick for that field, or text an extension inserts where they typ
 | Owed | When |
 | :--- | :--- |
 | The research 29 harness against the library **in the served document**: **measured on Chromium 158.0.8127.36** (2026-11-28), framed as the element frames it (the file's frame `sandbox="allow-scripts allow-forms"`): one choice gives the guest the chosen field and nothing else, at Chromium's defaults and with `AutofillExtractShadowDomIframes`; no login and no history. The view forwards no event of a field the browser filled besides the chosen one (the run found that it did, with the undone value: one bit per field of the saved profile; fixed in the value model, `b28ee25`, and measured again) ([research 29](../research/29_autofill/README.md#measured-in-the-served-document)) | done |
-| The same in the served document on Firefox (its form history) and WebKit | before the served document is released |
+| The same on **Firefox 159.0**: **measured** (2026-11-28): no login, no form history and no address reached the guest in the served document; Firefox offers no address in a frame inside a shadow root (the plain served document in one was offered only its form history, which the view keeps out), so the value model is what holds if it starts to. WebKit 27.2 (Playwright's build): its control offered nothing, so it measures nothing ([research 29](../research/29_autofill/README.md#firefox-1590-and-webkit-272)) | done |
 | Safari, with the checklist of research 29 | before the docs promise it there |
-| Firefox's saved addresses and cards | the same |
+| Firefox's saved cards (its addresses: the row above) | the same |
 | A password manager's extension, with the checklist of research 29 | the same |

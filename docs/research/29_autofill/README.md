@@ -84,6 +84,8 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   choose stopped it; an unknown token and `type=search` did not. The saved login was filled only in a and d (on load,
   readable by script without a gesture), never in an opaque frame or in e. Firefox's address and card autofill: not
   measured (the control offered no saved address; cards not seeded).
+- **(Firefox 159, served document) Nothing saved reaches the guest**: no login, no form history, and no address, which
+  Firefox does not offer in a frame inside a shadow root ([Firefox 159.0 and WebKit 27.2](#firefox-1590-and-webkit-272)).
 - **(WebKit, Safari) Not measured:** Playwright's WebKit has no Keychain autofill and Safari does not run on Linux; a
   [checklist](#safari-checklist) for a Mac is below.
 
@@ -184,7 +186,9 @@ without an event, but it needs none of its own: the fill is one.
   ([`firefox-prefs.mjs`](firefox-prefs.mjs): `signon.rememberSignons`, `signon.autofillForms`,
   `extensions.formautofill.*`, `browser.formfill.enable`): the login through about:logins "Create New Login"; form
   history by typing the dummies into the host page's own fields named `email`, `name`, `address`, `city`, `zip`, `phone`
-  and submitting; the address written to `autofill-profiles.json` while the browser is closed. Read back
+  and submitting; the address written to `autofill-profiles.json` while the browser is closed, and (since 2026-11-28)
+  `extensions.formautofill.addresses.experiments.enabled` written to `prefs.js`, without which addresses are not
+  available at the browser's start ([why](#firefox-1590-and-webkit-272)). Read back
   ([`results/2026-11-15_firefox/seed.txt`](results/2026-11-15_firefox/seed.txt)): one row in `logins.db` for
   `http://127.0.0.1:18929`, the eight form-history rows. A first attempt wrote `logins.json`, encrypted through the
   browser's own NSS with the profile's `key4.db`: Firefox 159 keeps logins in `logins.db` and never read it (the control
@@ -192,7 +196,8 @@ without an event, but it needs none of its own: the fill is one.
 - **The controls.** Chromium: case a filled the login on load, the address and the card (HTTPS) after the choice, and the
   history value after the choice; every value readable by script after the click. Firefox: case a filled the login on
   load and the form-history values after the choice; **no saved address was ever offered, in the host page either**
-  (only the form-history value of the one field), so Firefox's address autofill is not measured.
+  (only the form-history value of the one field), so Firefox's address autofill is not measured here; with the pref
+  above, the control filled the address ([Firefox 159.0 and WebKit 27.2](#firefox-1590-and-webkit-272)).
 
 ### HTTPS
 
@@ -420,7 +425,7 @@ charged to the view's time budget, so the bound on the host page is unchanged.
 ## Measured in the served document
 
 **Measured 2026-11-28 on Chromium 158.0.8127.36** (Chrome for Testing, the full build, `channel: 'chromium'`, new
-headless; the only browser of that machine), with a profile seeded by [`seed-chromium.mjs`](seed-chromium.mjs) as
+headless), with a profile seeded by [`seed-chromium.mjs`](seed-chromium.mjs) as
 [above](#seeding-and-the-positive-control) (read back in
 [`results/2026-11-28_chromium-158.0.8127.36-served/seed.txt`](results/2026-11-28_chromium-158.0.8127.36-served/seed.txt)).
 Case e is the library as it now runs a sealed app: the element frames `sealed-document.html` in its shadow root and the
@@ -484,24 +489,70 @@ other field. What the worker then receives of the other fields is the user's own
 the login or in the history reached the guest in either set. Reading the view between the steps changed nothing: the
 worker received the same 45 details without those reads (`library-no-snapshots.txt`, before the fix).
 
+### Firefox 159.0 and WebKit 27.2
+
+**Measured 2026-11-28 on Firefox 159.0** (Playwright 1.65.1's build, `firefox-1572`, headless), the default build
+bundled from `1794c7e` (the value model's fix included), on a profile seeded by [`seed-firefox.mjs`](seed-firefox.mjs)
+as [above](#seeding-and-the-positive-control): the login through about:logins, the form history typed and submitted on
+the host page (fields `email`, `name`, `address`, `city`, `zip`, `phone`; `r29note` with `--seed-history`), the address
+in `autofill-profiles.json`. Raw output:
+[`results/2026-11-28_firefox-159.0-served/`](results/2026-11-28_firefox-159.0-served/). Firefox's popup selects on the
+second ArrowDown, so the sequence presses it twice.
+
+**The address control works now.** On 2026-11-15 no saved address was offered in the host page. The cause: the
+formautofill add-on decides at its start whether addresses are available (`FormAutofill.isAutofillTypeAvailable`) and
+registers its actor only then, from `extensions.formautofill.addresses.supported`, which Playwright's `playwright.cfg`
+sets to `"off"`; the launch's `firefoxUserPrefs` turn it on only once the browser runs (the profile's `prefs.js` after a
+run holds no `dom.forms.autocomplete.formautofill`, which the add-on sets when addresses are available at its start).
+A region (`browser.search.region` `US`, `addresses.supportedCountries` `US,CA`) changed nothing. `seed-firefox.mjs` now
+writes `extensions.formautofill.addresses.experiments.enabled` into `prefs.js` while the browser is closed, a pref
+`playwright.cfg` does not name and which makes addresses available from the start; with it the control filled.
+[`probe-firefox-addresses.mjs`](probe-firefox-addresses.mjs) reads the prefs through about:config, which Playwright could
+not open here (its navigation never committed), so the cause rests on the add-on's source and the prefs it leaves.
+
+| Kind (`ac`, `noac`, `hidden`) | Control: host page (a) | Plain served topology (cshadow) | Library (case e) |
+| :--- | :--- | :--- | :--- |
+| Login (`email`, password) | user name and password filled on load | the form-history email in the email field after the choice; no password | nothing offered; nothing received |
+| Address | offered; all 7 filled after the choice | **no address offered**; the form-history value of `name` filled after the choice | nothing offered; nothing received |
+| `partial` | offered; 3 of 4 filled (no second line saved) | no address; the form-history `name` | nothing offered; nothing received |
+| Form history (`r29note`; `ac`, `noac`, and `hidden` in e) | filled after the choice | filled after the choice | nothing offered; nothing received |
+
+So on Firefox nothing saved reached the guest: the view's names and `autocomplete="off"` keep the form history out (the
+plain served document, cshadow, is filled with it), and no login is offered in an opaque document. In every case e the
+worker received the user's own events only: the click, the two ArrowDowns, Enter (which submits the form, the popup being
+closed), the Tab through the fields, each with `""`, and submits whose fields are all `""`.
+
+**Why no address in the served document on Firefox: the shadow root.** Firefox 159 fills an address in a frame of every
+topology but one in a shadow root: b, c, cc and d (the served file framed with `sandbox` and without, its `srcdoc` child, a
+sandboxed `srcdoc`) were offered and filled all 7 fields after the choice; cshadow and dshadow (a frame in an open shadow
+root, opaque or of the host page's own origin) offered the form history only (`plain-frames.txt`, `plain.txt`). That is
+Firefox's behaviour, not the library's; the value model does not depend on it, and is what holds if Firefox changes it.
+
+**WebKit 27.2** (Playwright's build, `webkit-2388`, headless): the control offered nothing. A value typed and submitted
+in the host page's field `r29note` was not offered there again, and nothing was filled in the login or address form
+(`webkit-plain.txt`; the profile is empty, since the build keeps no saved logins, addresses or cards). Playwright's
+WebKit has no autofill, as above; Safari is the browser to measure ([checklist](#safari-checklist)).
+
 ### Not measured in the served document
 
-- **Firefox, WebKit and Safari**: the machine had Chromium only. Firefox's form history in the served document is
-  owed with them; the [checklist](#safari-checklist) for Safari applies to case e as it is now.
+- **Safari**: the [checklist](#safari-checklist) applies to case e as it is now. WebKit is not a substitute (above).
+- **Firefox's saved cards** (the card number needs the OS key store, which the machine has none of) and Firefox's
+  address autofill in the served document while the element's frame is in a shadow root, which Firefox 159 does not
+  offer (above): if Firefox starts to, the Chromium rows are what the view's value model gives.
 - **A password-manager extension** ([below](#a-password-manager-extension-any-browser)).
 - **The markup variants** `junk`, `bare`, `bare-text*`, `renamed-junk` and `search*`, and `fix`: not run; after the fix,
   `noac`, `off` and `renamed` were not run either.
 - **A credential saved for the file's own origin**, autofill on typing, and a guest's programmatic focus.
 - **Repeats**: each cell ran once per set.
+- **Firefox**: `off`, `renamed` and the other variants, and `noac` and `hidden` of the history in the control.
 
 ## Not measured
 
 - **WebKit and Safari.** Playwright's WebKit build has no Keychain or AutoFill integration, and Safari does not run on
   Linux. The checklist below is for a person with a Mac.
-- **Firefox's address and card autofill.** No saved address was offered in the host page's own form (the control
-  failed), with the address written to `autofill-profiles.json` and the formautofill prefs on; Firefox's save prompt is
-  browser UI that Playwright does not drive, and cards need the OS key store. Not measured; nothing is concluded about
-  them.
+- **Firefox's card autofill**, and its address autofill in the runs of 2026-11-15: no saved address was offered in the
+  host page's own form then (the control failed), for a reason found later ([Firefox 159.0 and WebKit
+  27.2](#firefox-1590-and-webkit-272)); cards need the OS key store. Nothing is concluded about cards.
 - **Chromium's password manager across sites** (affiliated sites, a credential saved for the served file's own origin,
   passkeys and WebAuthn conditional UI): not measured. Only the host page's own origin was saved.
 - **`textarea` and `select` as the field the user clicks**, and a `select` among filled fields (country, expiry month):
