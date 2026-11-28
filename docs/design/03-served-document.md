@@ -1,6 +1,7 @@
 # 03 · The served document
 
-**Status: a design, not built.** [The folder's index](README.md) has the invariants (I11 to I15 and I18 are this file's)
+**Status: built in part**: of [step 3](05-build-order.md#step-3--the-served-document) the rows 3.1 to 3.6, 3.9 and
+3.10, each with an "As built" note here that says what holds; the rest is a design. [The folder's index](README.md) has the invariants (I11 to I15 and I18 are this file's)
 and what [review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here. The measurements are
 [research 27](../research/27_served_document_headerless/README.md) and
 [research 28](../research/28_served_topology/README.md), on Chromium 159, Firefox 159 and WebKit 27.2,
@@ -119,8 +120,9 @@ with the app, exactly as the host that serves the library's own script is. A doc
   measured to serve it. Research 32 measured them: Vite's production build and Next.js serve the file unchanged by
   default; webpack's production build minifies it, Rollup, esbuild and Bun do not copy it, and Vite's dev server,
   Parcel and Bun's dev server rewrite it, with no setting found for the last three. So the condition does not hold. The
-  docs carry a recipe per bundler, and the one that works in all of them is the plainest: the file goes into the
-  directory the site serves static files from, and is not imported.
+  docs carry a recipe per bundler, and the plainest, which no bundler's handling of an imported asset touches: the
+  file goes into the directory the site serves static files from, and is not imported (a dev server's static directory
+  is not measured).
 
 ## The check of the file
 
@@ -215,8 +217,8 @@ a report-only header no canary's report is ever sent.
   page's ancestors, which the host page cannot read on every engine; `SAMEORIGIN` on a same-origin file would frame, and
   is refused all the same, as the file is served with no header that sets a policy on it). A `frame-ancestors` directive
   in either policy header is named first. Every other header passes: `Cross-Origin-Resource-Policy` and
-  `Cross-Origin-Embedder-Policy`, one of which Firefox and WebKit need on the file under a host page's `require-corp`
-  (step 3.2), and `Permissions-Policy`, which can only narrow. Report-only headers of other kinds are not named (the
+  `Cross-Origin-Embedder-Policy`, which Firefox and WebKit may need on the file under a host page's embedder policy
+  (which ones, with the library, is not measured: [ADR-010](../ADR-010-served-document.md) has the nearest measurement), and `Permissions-Policy`, which can only narrow. Report-only headers of other kinds are not named (the
   list above, "the check sees policies of the Content-Security-Policy kind").
 - **The order of the findings:** the status and the type, then the bytes, then the headers, so a fallback page that
   carries the site's policy is named as another page, the cause to fix first. Another origin with CORS: the bytes and

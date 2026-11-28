@@ -20,6 +20,8 @@ section has been read (see [CONTRIBUTING](CONTRIBUTING.md#generated-docs-and-the
 Guest content never runs in the host page's realm. The element builds a **wrapper** frame it owns (`frame-src 'none'`,
 an inert base URL, no referrer) and puts the guest inside it, in a frame with an opaque origin and a Content-Security-Policy
 that is one fixed template per mode, to which the embedder adds only exact origins ([ADR-007](docs/ADR-007-typed-origins.md)).
+In sealed mode the wrapper is the file the embedder serves, `sealed-document.html`, whose policy is a constant `<meta>`
+with no input, and the view a frame of its static markup ([ADR-010](docs/ADR-010-served-document.md)).
 What differs between the modes is which realm the guest's code runs in, and whether it has a network:
 
 - **sealed** (the default): strict mode's view and worker, with no network
