@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,10 +36,58 @@ async function until(ready: () => Promise<boolean>, tries = 100): Promise<void> 
     throw new Error('[e2e] background-tab: the page did not get there in time');
 }
 
+const SHUTDOWN_MS = 5000;
+
+/** Resolves true once `chrome` has exited, false after `ms`. */
+function exitedWithin(chrome: ChildProcess, ms: number): Promise<boolean> {
+    if (chrome.exitCode !== null || chrome.signalCode !== null) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), ms);
+        chrome.once('exit', () => {
+            clearTimeout(timer);
+            resolve(true);
+        });
+    });
+}
+
+/** Sends `Browser.close` over the browser's own DevTools endpoint, which ends Chrome with all of its processes. */
+async function closeOverDevTools(endpoint: string): Promise<void> {
+    const { webSocketDebuggerUrl } = await (await fetch(`${endpoint}/json/version`)).json() as { webSocketDebuggerUrl: string };
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+        socket.onopen = resolve;
+        socket.onerror = reject;
+    });
+    socket.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+}
+
+/** Kills the process group Chrome leads (it is spawned detached); a group with no process left is the goal, not an error. */
+function killGroup(chrome: ChildProcess): void {
+    try {
+        process.kill(-chrome.pid!, 'SIGKILL');
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    }
+}
+
+/**
+ * Ends Chrome and every process of it, so that nothing writes to its profile afterwards: `Browser.close`, and where that
+ * fails or takes longer than `SHUTDOWN_MS`, a kill of the whole process group Chrome leads. The group is killed after
+ * the main process's exit as well, for any child that outlived it.
+ */
+async function shutDown(chrome: ChildProcess, endpoint: string): Promise<void> {
+    await closeOverDevTools(endpoint).catch(() => undefined);
+    if (!(await exitedWithin(chrome, SHUTDOWN_MS))) {
+        killGroup(chrome);
+        await exitedWithin(chrome, SHUTDOWN_MS);
+    }
+    killGroup(chrome);
+}
+
 /** A tab of Chrome itself (above), at `url`, once `ready` (an expression) is true there. */
 export async function chromeTab(url: string, ready: string): Promise<BackgroundTab> {
     const profile = mkdtempSync(path.join(tmpdir(), 'background-tab-'));
-    const chrome = spawn(chromium.executablePath(), ['--headless=new', '--remote-debugging-port=0', '--no-sandbox', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+    const chrome = spawn(chromium.executablePath(), ['--headless=new', '--remote-debugging-port=0', '--no-sandbox', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', detached: true });
     let port = '';
     await until(async () => {
         try {
@@ -86,8 +134,7 @@ export async function chromeTab(url: string, ready: string): Promise<BackgroundT
         },
         close: async () => {
             socket.close();
-            chrome.kill();
-            await new Promise(resolve => chrome.once('exit', resolve));
+            await shutDown(chrome, endpoint);
             rmSync(profile, { recursive: true, force: true });
         },
     };
