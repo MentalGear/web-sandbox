@@ -208,7 +208,9 @@ describe("the host realm, the table's third side: every pass of the host realm a
 
     it('every row of HOST_PASSES whose modes include sealed is a name of the host side, and no other is', () => {
         expect(names.filter(entry => entry.domain === 'hostPass').map(entry => entry.name).sort()).toEqual(sealedPasses.map(id => `host:${id}`).sort());
-        expect(sealedPasses).toContain('entryScan');
+        expect(sealedPasses).toContain('sealedBuild');
+        // the passes that read guest text run in sealed mode's view or worker (design 03, "A thinner host")
+        for (const id of ['entryScan', 'moduleRewrite', 'stylesheetReferences', 'viewStylesheets', 'viewBuild'] as const) expect(sealedPasses).not.toContain(id);
         expect(sealedPasses).not.toContain('cooperativeDocument');
     });
 

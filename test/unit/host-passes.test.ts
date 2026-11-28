@@ -174,12 +174,17 @@ describe("no platform parser, loader or markup sink is reachable from the host r
         expect(body).toMatch(/setLibrarySrcdoc\(iframe, buildWrapperDocument\(view, sandboxFlags, \[\]\)\);/);
         expect(body.match(/setLibrarySrcdoc\(/g)).toHaveLength(1);
         expect(body).toMatch(/const strictInit = this\._viewInit\(files, network\);/);
-        // sealed mode's frame: the served file at the registered URL, no document written, the same init
+        // sealed mode's frame: the served file at the registered URL, no document written, its own init (design 03, "A
+        // thinner host"): the library's prelude, the app's files as given and the entry's path, which the view joins
         const sealed = member('_prepareSealedFrame');
         expect(sealed).not.toMatch(/srcdoc|setLibrarySrcdoc|buildViewDocument|buildWrapperDocument|_prepareViewFrame|innerHTML/);
         expect(sealed).toMatch(/const documentUrl = registeredDocumentUrl\(\);/);
         expect(sealed).toMatch(/iframe\.setAttribute\('src', documentUrl\);/);
-        expect(sealed).toMatch(/strictInit: this\._viewInit\(files, null\)/);
+        expect(sealed).toMatch(/strictInit: this\._sealedViewInit\(files\)/);
+        const sealedInit = member('_sealedViewInit');
+        expect(sealedInit).toMatch(/workerPrelude: this\._workerPrelude\(null, marker\),\n\s+appFiles: files,\n/);
+        expect(sealedInit).not.toMatch(/entryText|viewStylesheets|_getStrictWorkerSource|toInlineScriptLiteral|base64/);
+        expect(member('_workerPrelude')).toContain("return `(function (g, files, entry) {${this._preludeStatements(network, marker, 'files')}})`;");
         // `html` and the worker's source are fields of the view's init, and nothing else names them
         const init = member('_viewInit');
         expect([...init.matchAll(/\bhtml\b/g)].length).toBe(3); // its declaration, its default, and the init's `html,`
@@ -197,5 +202,46 @@ describe("no platform parser, loader or markup sink is reachable from the host r
         // sealed mode's view runs under the served file's constant policy: no policy from the kinds of file is built for it
         expect(HOST_PASSES[policyRow].modes).not.toContain('sealed');
         expect(rowOf('src/host.ts#this._sealedPolicy')).toBeUndefined();
+    });
+});
+
+// design 03, "A thinner host": the passes over guest text that strict mode runs in the host page, sealed mode runs in its
+// view or its worker. The run-time half is test/unit/sealed-host-passes.test.ts.
+describe("a sealed build's host realm runs none of the passes that read guest text (design 03, \"A thinner host\")", () => {
+    const MOVED: readonly HostPassId[] = ['entryScan', 'moduleRewrite', 'stylesheetReferences', 'viewStylesheets', 'viewBuild'];
+
+    it('every row strict mode runs and sealed mode does not says where sealed mode runs it instead, and only such a row does', () => {
+        for (const row of ROWS) {
+            const strictOnly = row.modes.includes('strict') && !row.modes.includes('sealed');
+            expect(row.inSealed !== undefined, row.id).toBe(strictOnly);
+        }
+        for (const id of MOVED) expect(HOST_PASSES[id].modes, id).not.toContain('sealed');
+    });
+
+    it("the sealed frame, its init and the prelude reach no unit of those rows", () => {
+        const moved = new Set<string>(MOVED.flatMap(id => [...HOST_PASSES[id].units]));
+        // The file store is one unit of the graph, its lexing included: what a sealed app's store reads is its quota's,
+        // `bytes`, which reads no file (the test below, and the run-time test). Every other path is followed.
+        const STORE = 'src/lib/files.ts#FileStore';
+        const sealedPath = reachFrom(['src/host.ts#this._prepareSealedFrame', 'src/host.ts#this._sealedViewInit', 'src/host.ts#this._workerPrelude']);
+        const reached = [...sealedPath.keys()].filter(unit => moved.has(unit) && !sealedPath.get(unit)!.includes(STORE));
+        expect(reached.map(unit => sealedPath.get(unit)!.join(' → '))).toEqual([]);
+        // positive control: strict mode's frame reaches them
+        expect(reachFrom(['src/host.ts#this._prepareViewFrame']).has('src/host.ts#this._getStrictWorkerSource')).toBe(true);
+    });
+
+    it("the build's refusal reads no entry text in sealed mode: the scan is strict mode's alone, after the served view returns", () => {
+        const refusal = member('_buildRefusal');
+        const served = refusal.indexOf('if (this._viewIsServed()) return null;');
+        expect(served).toBeGreaterThan(refusal.indexOf("return reasonText('entryNotRegistered')"));
+        expect(served).toBeLessThan(refusal.indexOf('dynamicImportAt('));
+        expect(refusal.match(/dynamicImportAt\(|entryText\(/g)).toHaveLength(2);
+    });
+
+    it('a sealed app\'s store reads no file: the store start() makes for it counts the bytes given (FileQuota), and every copy keeps that', () => {
+        const readFiles = unitOf('src/lib/app-start.ts#readFiles')!;
+        expect(readFiles).toMatch(/new FileStore\(undefined, mode === 'sealed' \? 'bytes' : 'rewrites'\)/);
+        expect(unitOf('src/lib/files.ts#FileStore')!).toMatch(/new FileStore\(this\._warn, this\.quota\)/);
+        expect(unitOf('src/lib/files.ts#FileStore')!).toMatch(/for \(const \[path, file\] of this\.quota === 'rewrites' \? put : \[\]\) \{/);
     });
 });

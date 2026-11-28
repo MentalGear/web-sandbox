@@ -1,14 +1,20 @@
 /**
  * The import expressions of a strict or sealed entry (S74, class A: INHERITED_CONTEXT.cspPolicyText and cspReporting;
- * BD6:ISO-2, BD7:CHL-1). Host-only.
+ * BD6:ISO-2, BD7:CHL-1).
  *
- * The guest's worker inherits the host page's policy list through the view, and an import expression is syntax: nothing at
- * run time can take it from the language. Every `import()` the worker runs is checked against that list, and refused (the
- * view's `script-src` is the bootstrap's hash alone, so it can load nothing, registered files included), and a policy of
- * the host page's that refuses it reports the URL the guest chose, path and query, to the page's report endpoint; so would
- * every phase of an import (`import.source(…)`, `import.defer(…)`) an engine runs. So the build refuses an entry that could
- * hold one (the reason `entryImport`, reasons.ts): no import expression reaches the worker, and nothing is lost, since none
- * could load.
+ * The guest's worker inherits its view's policy list (strict mode's: the host page's, through the srcdoc view; sealed
+ * mode's: the served file's, with any header on it), and an import expression is syntax: nothing at run time can take it
+ * from the language. Every `import()` the worker runs is checked against that list, and refused (the view's `script-src`
+ * is the bootstrap's hash alone, so it can load nothing, registered files included), and a policy that refuses it
+ * reports the URL the guest chose, path and query, to its report endpoint; so would every phase of an import
+ * (`import.source(…)`, `import.defer(…)`) an engine runs. So the build refuses an entry that could hold one (the reason
+ * `entryImport`, reasons.ts): no import expression runs in the worker, and nothing is lost, since none could load.
+ *
+ * Where the scan runs (HOST_PASSES.entryScan, host-passes.ts): in strict mode the host page's build runs it
+ * (dynamicImportAt), before any frame exists; in sealed mode the worker's prelude runs the same text, stringified
+ * (entryHoldsNoImport, importExpressionAt, pastTrivia), before the entry, and its finding ends the build (BUILD_FINDINGS,
+ * build-findings.ts; design 03, "A thinner host"), so no parser of guest text runs beside the host page. So the three are
+ * self-contained: each closes over nothing of this module and uses no syntax the build compiles into module-scope helpers.
  *
  * The scan reads the entry's text, not a parse of it: an `import` that is not part of a longer name, followed by `(` or
  * `.` after any whitespace and comments. A lexer's reading can differ from the engine's (a classic script reads `<!--` as
@@ -21,19 +27,6 @@
  * read in one pass from the right, so no part of the text is read once per `import`.
  */
 
-// The characters that continue a name of the ASCII range: `import` right after one is the end of a longer name.
-const NAME_PART = /[A-Za-z0-9_$]/;
-// White space and line terminators of the language (ECMAScript's WhiteSpace and LineTerminator are what `\s` matches).
-const SPACE = /\s/;
-// What follows an `import` token, past trivia, in every form of it that is an expression: ImportCall's `(`, and `.`
-// (ImportMeta, a SyntaxError in a classic script, and every phase of an import: `import.source(…)`, `import.defer(…)`).
-const IMPORT_FORMS: readonly string[] = ['(', '.'];
-
-// A line terminator of the language (LF, CR, LS, PS): a single-line comment ends at one.
-const isLineEnd = (code: number) => code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
-// `\s`, as SPACE reads it: the ASCII white space by code, anything else above ASCII by the expression itself.
-const isSpace = (code: number, text: string, at: number) => (code < 0x80 ? code === 0x20 || (code >= 0x09 && code <= 0x0d) : SPACE.test(text[at]!));
-
 /**
  * For every index of `text` from `from` on (and its length), the index past the whitespace and comments that start
  * there: block, line and HTML-like (`<!--`, `-->`) comments. One pass from the right: what follows a run of trivia is
@@ -43,6 +36,12 @@ const isSpace = (code: number, text: string, at: number) => (code < 0x80 ? code 
  * which is white space in turn; anything else ends the trivia there.
  */
 export function pastTrivia(text: string, from = 0): Uint32Array {
+    // A line terminator of the language (LF, CR, LS, PS): a single-line comment ends at one.
+    const isLineEnd = (code: number) => code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
+    // White space and line terminators of the language (ECMAScript's WhiteSpace and LineTerminator are what `\s` matches):
+    // the ASCII white space by code, anything else above ASCII by the expression itself.
+    const space = /\s/;
+    const isSpace = (code: number, at: number) => (code < 0x80 ? code === 0x20 || (code >= 0x09 && code <= 0x0d) : space.test(text[at]!));
     const length = text.length;
     const past = new Uint32Array(length + 1);
     past[length] = length;
@@ -52,7 +51,7 @@ export function pastTrivia(text: string, from = 0): Uint32Array {
         const code = text.charCodeAt(at);
         if (isLineEnd(code)) lineEnd = at;
         if (text.charCodeAt(at + 2) === 0x2a && text.charCodeAt(at + 3) === 0x2f) close = at + 2;
-        if (isSpace(code, text, at)) {
+        if (isSpace(code, at)) {
             past[at] = past[at + 1]!;
             continue;
         }
@@ -73,13 +72,43 @@ export function pastTrivia(text: string, from = 0): Uint32Array {
  * engine runs is one of these forms: ImportCall, or a phase of it.
  */
 export function dynamicImportAt(source: string): number {
+    return importExpressionAt(source, pastTrivia);
+}
+
+/**
+ * dynamicImportAt's scan, with the reading of trivia it is given ({@link pastTrivia}): self-contained, so that sealed
+ * mode's worker runs this very text in its prelude, before the entry (host.ts, sealedWorkerPrelude; design 03, "A
+ * thinner host"). It closes over nothing of this module and uses no syntax the build compiles into module-scope helpers.
+ */
+export function importExpressionAt(source: string, trivia: typeof pastTrivia): number {
+    // The characters that continue a name of the ASCII range: `import` right after one is the end of a longer name.
+    const namePart = /[A-Za-z0-9_$]/;
+    // What follows an `import` token, past trivia, in every form of it that is an expression: ImportCall's `(`, and `.`
+    // (ImportMeta, a SyntaxError in a classic script, and every phase of an import: `import.source(…)`, `import.defer(…)`).
+    const forms: readonly string[] = ['(', '.'];
     let past: Uint32Array | null = null; // read at the first `import` that stands alone, once
     for (let at = source.indexOf('import'); at >= 0; at = source.indexOf('import', at + 1)) {
-        if (at > 0 && NAME_PART.test(source[at - 1]!)) continue;
+        if (at > 0 && namePart.test(source[at - 1]!)) continue;
         const after = at + 'import'.length;
-        if (after < source.length && NAME_PART.test(source[after]!)) continue;
-        past ??= pastTrivia(source, after);
-        if (IMPORT_FORMS.includes(source[past[after]!] ?? '')) return at;
+        if (after < source.length && namePart.test(source[after]!)) continue;
+        past ??= trivia(source, after);
+        if (forms.includes(source[past[after]!] ?? '')) return at;
     }
     return -1;
+}
+
+/**
+ * Sealed mode's entry scan, in the worker's prelude (stringified: host.ts, _workerPrelude): whether the entry, `entry`
+ * among `files` (the app's files as the worker's source holds them, [path, type, base64]), holds no import expression,
+ * read from its registered bytes decoded as UTF-8, the text the view puts in the worker's source (view-passes.ts,
+ * workerSource). True where there is no entry. It runs after the scope check (assertEntryScoped), before any code of the
+ * guest's, so the names it calls are the platform's.
+ */
+export function entryHoldsNoImport(files: readonly (readonly [path: string, type: string, base64: string, ...rest: unknown[]])[], entry: string, scan: typeof importExpressionAt, trivia: typeof pastTrivia): boolean {
+    for (let i = 0; i < files.length; i++) {
+        if (files[i]![0] !== entry) continue;
+        const text = new TextDecoder().decode(Uint8Array.from(atob(files[i]![2]), (c: string) => c.charCodeAt(0)));
+        return scan(text, trivia) < 0;
+    }
+    return true;
 }

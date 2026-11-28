@@ -19,13 +19,11 @@ import type { LongTimeout } from './long-timer';
 import type { LibraryDetail } from './reasons';
 import type { Complete, Holds } from './utils';
 
-/** What the host posts to a strict view with its two ports (INIT_VIEW). */
-export interface StrictInit {
-    workerSource: string;
+/** What the host posts to the view of strict and sealed mode with its two ports (INIT_VIEW), in both modes. */
+interface ViewInit {
     // The build's marker (entryDoneName): the worker's source ends the entry with its error, which tells the view the
     // entry ran to its end, in the order of the Worker object's errors (backlog S75; in-sandbox-view.ts).
     entryDone: string;
-    viewFiles: FileSnapshotEntry[];
     html: string;
     autoResize: boolean;
     allowAnimations: boolean;
@@ -37,6 +35,24 @@ export interface StrictInit {
     // renderer drops an http(s) URL outside them, so the browser never processes a refusal. Sealed mode has no
     // origins, so its INIT_VIEW has no such field: the renderer then admits no http(s) URL at all.
     origins?: { images: readonly string[]; media: readonly string[] };
+}
+
+/** Strict mode's INIT_VIEW: the worker's source and the view's files as the host page prepared them. */
+export interface StrictInit extends ViewInit {
+    workerSource: string;
+    viewFiles: FileSnapshotEntry[];
+}
+
+/**
+ * Sealed mode's INIT_VIEW (design 03, "A thinner host"): the library's prelude of the worker's source, which holds nothing
+ * of the guest's, the app's files as given (the store's snapshot, which in sealed mode holds no rewrite) and the entry's
+ * path; the view makes its files and the worker's source from them (view-passes.ts), and the worker's prelude scans the
+ * entry (entry-imports.ts).
+ */
+export interface SealedInit extends ViewInit {
+    workerPrelude: string;
+    appFiles: FileSnapshotEntry[];
+    entry: string;
 }
 
 // What a strict view's build takes of the network options (network-host.ts, prepareStrictFrame), and sealed mode's takes
@@ -60,7 +76,7 @@ export interface PreparedNetwork {
 export interface PreparedBuild {
     iframe: HTMLIFrameElement; // the wrapper, its srcdoc written, not in the document
     built: FileStore; // the copy of the store this build delivers (BR:CB4)
-    strictInit: StrictInit | null; // strict and sealed mode: what the wrapper's load hands the view
+    strictInit: StrictInit | SealedInit | null; // strict and sealed mode: what the view is handed at its announcement
     network: PreparedNetwork | null; // the build's network, which _attachBuild starts; none in sealed mode
 }
 

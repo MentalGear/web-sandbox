@@ -109,15 +109,33 @@ export const FRAMES = {
         routes: [{ channel: 'worker', from: ['strict-worker'], to: ['view'] }, { channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: {
             verdicts: { bound: 'not a string', how: "one boolean per start-up gate of the worker's, keyed by the registry's names: the view copies only the registry's names, each as exactly true, and the host reads only those of its build's mode" },
+            findings: { bound: 'not a string', how: "sealed mode: one boolean per finding of the worker's prelude (build-findings.ts, BUILD_FINDINGS: the scan of the entry), keyed by its names, true where the pass found nothing; the view copies only the registry's names, and the host reads them after the verdicts" },
+        },
+    },
+    VIEW_FINDINGS: {
+        purpose: "Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding.",
+        routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
+        fields: {
+            findings: { bound: 'not a string', how: "one boolean per finding of the view's (BUILD_FINDINGS), keyed by its names, false for the one found; the host reads only the registry's names" },
+        },
+    },
+    VIEW_FILE_NOTES: {
+        purpose: "What sealed mode's view noted of the app's stylesheets as it made its files (view-passes.ts, ViewFileNote): a stylesheet it could not read, a reference to a file of the wrong type, a cycle, the URLs it cut. The element says each as the warning strict mode's host page says from its own reading, once per element and text.",
+        routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
+        fields: {
+            notes: { bound: 'cut', how: "at most MAX_FILES notes, each a constant kind with the app's paths (at most MAX_PATH_LENGTH characters), a type of the app's, a kind of load of a closed set, counts, and the first URL the view cut, cut to MAX_PATH_LENGTH characters; the host cuts each string again (viewFileNoteWarning)" },
         },
     },
     INIT_VIEW: {
         purpose: "The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame.",
         routes: [{ channel: 'view-init', from: ['host'], to: ['view'] }],
         fields: {
-            workerSource: { bound: 'host', how: "the worker's source: the prelude and the embedder's entry" },
+            workerSource: { bound: 'host', how: "strict mode: the worker's source, the prelude and the embedder's entry" },
             entryDone: { bound: 'host', how: "the build's marker of the entry's end, drawn by the host" },
-            viewFiles: { bound: 'host', how: 'the registered files the view may show (no type that opens as a document)' },
+            viewFiles: { bound: 'host', how: 'strict mode: the registered files the view may show (no type that opens as a document)' },
+            workerPrelude: { bound: 'host', how: "sealed mode: the library's prelude of the worker's source, a function of the global, the files and the entry's path, which holds nothing of the guest's" },
+            appFiles: { bound: 'host', how: "sealed mode: the app's files as start() and the commits stored them, no rewrite among them, for the view to make its files and the worker's source from" },
+            entry: { bound: 'host', how: "sealed mode: the path of the app's entry, or ''" },
             html: { bound: 'host', how: "the embedder's markup" },
             autoResize: { bound: 'host', how: "the embedder's switch" },
             allowAnimations: { bound: 'host', how: "the embedder's switch" },

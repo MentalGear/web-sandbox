@@ -62,9 +62,9 @@ export const CHOKEPOINTS = {
         token: 'export function refuseCodeFromStrings(',
     },
     entryImportRefusal: {
-        what: 'the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it',
+        what: "the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it: sealed mode's worker scans the entry in its prelude and stops before the entry runs (BUILD_FINDINGS), strict mode's host page before any frame exists",
         file: 'src/lib/entry-imports.ts',
-        token: 'export function dynamicImportAt(',
+        token: 'export function importExpressionAt(',
     },
     strictWorkerAllowlist: {
         what: "strict and sealed mode's worker globals have no `importScripts`",
@@ -127,7 +127,7 @@ export const CHOKEPOINTS = {
         token: 'export function sanitizeRender(',
     },
     cssUrlDrop: {
-        what: "every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `\"\"` before the view applies it, and every one of a registered stylesheet before the view gets it",
+        what: "every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `\"\"` before the view applies it, and every one of a registered stylesheet before the view makes its file (sealed mode: the view's own plan of its files, view-passes.ts)",
         file: 'src/lib/css-references.ts',
         token: 'export function withKeptReferences(',
     },

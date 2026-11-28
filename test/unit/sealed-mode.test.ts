@@ -9,7 +9,7 @@ import { NO_ORIGINS } from '@src/lib/csp/origins';
 import { viewBootstrapHash } from '@src/lib/in-sandbox-view';
 import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
 import { startWith } from './start-app';
-import { frameAndViewFlags, isServed, viewPolicyOf } from './served-view';
+import { frameAndViewFlags, isServed, viewPolicyOf, workerSourceOf } from './served-view';
 import { sealedDocumentPolicy } from '@src/lib/sealed-document';
 import { UNSAFE_CAPABILITIES } from '@src/csp-directives';
 
@@ -249,8 +249,8 @@ describe('T3: sealedViewPolicy can carry no network source', () => {
         expect([...fileKinds(['application/json'])]).toEqual(['connect']); // what strict would add blob: to connect-src for
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(1); // no bridge frame
         expect(Object.keys(el._strictInit)).not.toContain('origins'); // T4, test/unit/sealed-build.test.ts
-        expect(el._strictInit.workerSource).not.toContain('"connect"'); // no gate list: no gate (T4)
-        expect(el._strictInit.workerSource).not.toContain('function requestGate(');
+        expect(workerSourceOf(el._strictInit)).not.toContain('"connect"'); // no gate list: no gate (T4)
+        expect(workerSourceOf(el._strictInit)).not.toContain('function requestGate(');
         expect(wrapperOf(el)!.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
         const writing = startWith(await mount(), { mode: 'sealed', guestWrites: true });
         expect(policyOf(writing)).toBe(sealedDocumentPolicy());

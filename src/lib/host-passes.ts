@@ -25,6 +25,13 @@
  * shapes (scalingRatio), failing for a row it has no shapes for. SEALED_REACH classifies every row a sealed build runs
  * against every row of INHERITED_CONTEXT, as the third side of the class-A table (`host`).
  *
+ * The rows say what holds per mode (`modes`). Sealed mode's view is a document of its own (design 03, "A thinner host"),
+ * so the passes that read guest text run there or in the worker's prelude, never in the host page: the entry scan, the
+ * module rewrite, the stylesheet scans and cut and the assembly of the worker's source are rows of strict mode (and of
+ * the other network modes) alone, and each says where sealed mode runs it instead (`inSealed`: BUILD_FINDINGS,
+ * build-findings.ts, and view-passes.ts). test/unit/host-passes.test.ts holds a sealed build's host realm to that, by the
+ * call graph and at run time.
+ *
  * Values first: the units are the call graph's names (`file#name`; host.ts's element members as `src/host.ts#this.name`).
  * Internal: not exported from the package, and imported by tests and the docs only.
  */
@@ -73,6 +80,7 @@ export const GUEST_ENTRIES: readonly GuestEntry[] = [
     { member: '_prepareDocumentFrame', takes: ['html', 'files'], holds: ['built', 'files', 'this._config.html'] },
     { member: '_prepareViewFrame', takes: ['html', 'entry', 'files'], holds: ['built', 'files'] },
     { member: '_prepareSealedFrame', takes: ['html', 'entry', 'files'], holds: ['built', 'files'] },
+    { member: '_sealedViewInit', takes: ['html', 'entry', 'files'], holds: ['files', 'this._config.entry', 'this._config.html'] },
     { member: '_viewInit', takes: ['html', 'entry', 'files'], holds: ['files', 'this._config.entry', 'this._config.html'] },
     { member: '_attachBuild', takes: ['html', 'entry', 'files'], holds: ['prepared'] },
     { member: '_setupStrictChannels', takes: ['html', 'entry', 'files'], holds: ['this._strictInit'] },
@@ -99,11 +107,17 @@ export interface HostPass {
     readonly cost: string;
     /** `documented`: why it stays. */
     readonly why?: string;
+    /**
+     * A pass strict mode runs in the host page and sealed mode does not: where sealed mode runs it instead, or why it has
+     * none (design 03, "A thinner host").
+     */
+    readonly inSealed?: string;
 }
 
 const ALL: readonly SandboxMode[] = ['strict', 'sealed', 'cooperative', 'worker'];
 const VIEW_MODES: readonly SandboxMode[] = ['strict', 'sealed'];
 const NETWORK_MODES: readonly SandboxMode[] = ['strict', 'cooperative', 'worker'];
+const STRICT: readonly SandboxMode[] = ['strict'];
 const FILES_CAP = 'linear in the files, which MAX_FILES (1000) and MAX_TOTAL_BYTES (8 MiB) cap';
 
 export const HOST_PASSES = {
@@ -131,53 +145,73 @@ export const HOST_PASSES = {
         cost: "constant in `html`: its type and its length",
     },
     entryScan: {
-        does: "the entry's registered bytes are decoded (atob, TextDecoder) and scanned for an import expression (dynamicImportAt): its text, never a parse of it",
-        takes: ['entry'], modes: VIEW_MODES, rule: 'pure',
-        units: ['src/host.ts#this._buildRefusal', 'src/host.ts#entryText', 'src/lib/entry-imports.ts#dynamicImportAt', 'src/lib/entry-imports.ts#pastTrivia', 'src/lib/entry-imports.ts#isLineEnd', 'src/lib/entry-imports.ts#isSpace', 'src/lib/files.ts#isJavaScriptType'],
+        does: "the entry's registered bytes are decoded (atob, TextDecoder) and scanned for an import expression (dynamicImportAt): its text, never a parse of it; at every build, with the check that the entry names a registered JavaScript file, which every strict or sealed build makes and which reads no text",
+        takes: ['entry'], modes: STRICT, rule: 'pure',
+        units: ['src/host.ts#this._buildRefusal', 'src/host.ts#entryText', 'src/lib/entry-imports.ts#dynamicImportAt', 'src/lib/entry-imports.ts#importExpressionAt', 'src/lib/files.ts#isJavaScriptType'],
         cost: `linear in the entry, one pass of its trivia from the right (BD7:LIM-2); ${FILES_CAP}`,
+        inSealed: "the worker's prelude, before the entry runs: the same scan, stringified (entry-imports.ts, entryHoldsNoImport), whose finding goes with the gates' verdicts and ends the build (BUILD_FINDINGS.entryImport)",
     },
     fileStore: {
-        does: "start()'s files and a commit: each path checked against PATH_RULES (a URL parse of the path alone among them), a refusal minted with the rule it breaks, each entry's bytes copied and encoded, the quota counted; snapshot() orders the stylesheets after the files they name (one walk of the reference graph)",
+        does: "start()'s files and a commit: each path checked against PATH_RULES (a URL parse of the path alone among them), a refusal minted with the rule it breaks, each entry's bytes copied and encoded, the quota counted (FileQuota: in sealed mode the bytes given, and no file is read); snapshot() orders the stylesheets after the files they name (one walk of the reference graph, which a sealed store has none of)",
         takes: ['files', 'writes'], modes: ALL, rule: 'pure',
         units: [
             'src/lib/files.ts#FileStore', 'src/lib/files.ts#checkPath', 'src/lib/files.ts#brokenPathRule', 'src/lib/files.ts#describePath', 'src/lib/files.ts#fileError', 'src/lib/minted-errors.ts#mintError', 'src/lib/files.ts#isStylesheetType',
             'src/lib/files.ts#isUint8Array', 'src/lib/files.ts#isValidPath', 'src/lib/files.ts#toBytes', 'src/lib/files.ts#toBase64', 'src/lib/files.ts#referenceCost', 'src/lib/files.ts#rewriteCost',
-            'src/lib/files.ts#stronglyConnectedComponents', 'src/lib/load-kinds.ts#admits',
+            'src/lib/files.ts#stronglyConnectedComponents', 'src/lib/load-kinds.ts#admits', 'src/lib/files.ts#unlexedStylesheetWarning', 'src/lib/files.ts#kindMismatchWarning',
+            'src/lib/files.ts#stylesheetCycleWarning',
         ],
         cost: FILES_CAP,
     },
     moduleRewrite: {
         does: "a registered JavaScript file's relative specifiers, found by es-module-lexer (a library's lexer of the text) and resolved against the file's virtual URL (a URL parse of the specifier), become edits of its bytes",
-        takes: ['files'], modes: ALL, rule: 'pure',
+        takes: ['files'], modes: NETWORK_MODES, rule: 'pure',
         units: ['src/lib/files.ts#rewriteModule', 'src/lib/files.ts#utf8Offsets', 'src/lib/files.ts#utf8Length', 'src/lib/module-specifiers.ts#moduleSpecifierEdits', 'src/lib/module-specifiers.ts#resolveModuleSpecifier'],
         cost: `linear in the file; ${FILES_CAP}`,
+        inSealed: "none: a sealed store reads no file (FileQuota `bytes`), and nothing in sealed mode would read a rewrite, since a JavaScript file has no URL in the worker (in-sandbox-files.ts, `urlTypes`) and the view gets none",
     },
     stylesheetReferences: {
         does: "a registered stylesheet's `url()` and `@import` references, found by the library's tokenizer (css-references.ts, a subset of css-syntax), become ranges of its bytes",
-        takes: ['files'], modes: ALL, rule: 'pure',
+        takes: ['files'], modes: NETWORK_MODES, rule: 'pure',
         units: ['src/lib/files.ts#stylesheetReferences', 'src/lib/css-references.ts#cssUrlReferences', 'src/lib/css-references.ts#cssReferences', 'src/lib/references.ts#virtualPathOf'],
         cost: `linear in the file; ${FILES_CAP}`,
+        inSealed: "the view, which applies the sheets and mints the URLs their slots become: viewFilesPlan (view-passes.ts) finds each stylesheet's references with the same tokenizer, resolves them, orders the files and notes what the element warns of (VIEW_FILE_NOTES)",
     },
     viewStylesheets: {
         does: "at a strict or sealed build, every reference of a registered stylesheet the one rule for a URL in the view does not keep becomes `\"\"` by an edit of the snapshot (viewStylesheets, keepsUrl: a registered file's slot stays; BD7:ISO-1), its slots and its references read in one walk; the element warns once, naming the file and the first URL, each cut",
-        takes: ['files'], modes: VIEW_MODES, rule: 'pure',
-        units: ['src/lib/files.ts#viewStylesheets', 'src/lib/files.ts#slotRanges', 'src/lib/css-references.ts#keepsUrl', 'src/host.ts#viewStylesheetWarning', 'src/host.ts#this._warnOnce', 'src/lib/in-sandbox-view.ts#isViewFileType'],
+        takes: ['files'], modes: STRICT, rule: 'pure',
+        units: ['src/lib/files.ts#viewStylesheets', 'src/lib/files.ts#slotRanges', 'src/lib/css-references.ts#keepsUrl', 'src/lib/in-sandbox-view.ts#isViewFileType'],
         cost: `linear in the stylesheets (BD7:LIM-2's class); ${FILES_CAP}`,
+        inSealed: "the view, before it makes a file: viewFilesPlan (view-passes.ts) cuts each reference the one rule does not keep (keepsUrl, BD7:ISO-1), and counts what the files hold so rewritten against MAX_REWRITTEN_BYTES, past which the build ends (BUILD_FINDINGS.viewFiles)",
     },
     viewBuild: {
-        does: "the strict or sealed build: the entry and the files become the worker's source (the files as an escaped literal, toInlineScriptLiteral), and that source and `html` travel to the view in INIT_VIEW, a structured clone (_viewInit); strict mode's wrapper and view documents are the library's own (the policy and the bootstrap), and sealed mode's view is the served file, which the host realm only frames, so no markup of the guest's reaches a sink or a parser of the host realm (BD7:LIM-1)",
-        takes: ['html', 'entry', 'files'], modes: VIEW_MODES, rule: 'pure',
+        does: "the strict build: the entry and the files become the worker's source (the files as an escaped literal, toInlineScriptLiteral, in the prelude's statements), and that source, the view's files and `html` travel to the view in INIT_VIEW, a structured clone (_viewInit); the wrapper and view documents are the library's own (the policy and the bootstrap), so no markup of the guest's reaches a sink or a parser of the host realm (BD7:LIM-1)",
+        takes: ['html', 'entry', 'files'], modes: STRICT, rule: 'pure',
         units: [
-            'src/host.ts#this._prepareBuild', 'src/host.ts#this._prepareSealedFrame', 'src/lib/network-host.ts#this._prepareNetworkBuild', 'src/lib/network-host.ts#this._prepareStrictFrame', 'src/host.ts#this._prepareViewFrame', 'src/host.ts#this._viewInit',
-            'src/host.ts#this._getStrictWorkerSource', 'src/lib/startup-gates.ts#gatesOf', 'src/lib/startup-gates.ts#gateViolations', 'src/lib/frame-documents.ts#toInlineScriptLiteral', 'src/lib/in-sandbox-view.ts#buildViewDocument',
-            'src/lib/frame-documents.ts#buildWrapperDocument', 'src/lib/frame-documents.ts#escapeAttribute',
-            'src/host.ts#workerGlobalsStatement', 'src/host.ts#workerGlobalsCall', 'src/lib/worker-globals.ts#workerGlobalsFor',
+            'src/lib/network-host.ts#this._prepareNetworkBuild', 'src/lib/network-host.ts#this._prepareStrictFrame', 'src/host.ts#this._prepareViewFrame', 'src/host.ts#this._viewInit',
+            'src/host.ts#this._getStrictWorkerSource', 'src/lib/in-sandbox-view.ts#buildViewDocument', 'src/lib/frame-documents.ts#buildWrapperDocument', 'src/lib/frame-documents.ts#escapeAttribute',
         ],
         cost: `linear in the entry and the files; ${FILES_CAP}`,
+        inSealed: "the view joins the worker's source (view-passes.ts, workerSource) from the library's prelude (_workerPrelude, which the host page builds from no guest content) and the app's files and entry, as INIT_VIEW carries them (sealedBuild)",
+    },
+    workerPrelude: {
+        does: "the statements of the worker's prelude (_preludeStatements): the library's functions and constants, and the expression that holds the files, which in strict mode is their escaped literal (toInlineScriptLiteral, viewBuild) and in sealed mode the prelude's own parameter (_workerPrelude), so a sealed build's prelude holds nothing of the guest's",
+        takes: ['files'], modes: VIEW_MODES, rule: 'pure',
+        units: [
+            'src/host.ts#this._preludeStatements', 'src/lib/startup-gates.ts#gatesOf', 'src/lib/startup-gates.ts#gateViolations', 'src/lib/frame-documents.ts#toInlineScriptLiteral',
+            'src/host.ts#workerGlobalsStatement', 'src/host.ts#workerGlobalsCall', 'src/lib/worker-globals.ts#workerGlobalsFor',
+        ],
+        cost: `linear in the files' literal it is given; ${FILES_CAP}`,
+    },
+    sealedBuild: {
+        does: "the sealed build: one copy of the store and its snapshot (_prepareBuild, the dispatch of every build), and sealed mode's INIT_VIEW (_sealedViewInit): the app's files as given (a sealed store holds no rewrite), the entry's path and `html`, a structured clone, with the library's prelude of the worker's source, which holds nothing of the guest's; the view is the served file, which the host realm only frames (_prepareSealedFrame), so no text of the guest's reaches a pass, a sink or a parser of the host realm (design 03, \"A thinner host\")",
+        takes: ['html', 'entry', 'files'], modes: VIEW_MODES, rule: 'carries',
+        units: ['src/host.ts#this._prepareBuild', 'src/host.ts#this._prepareSealedFrame', 'src/host.ts#this._sealedViewInit'],
+        cost: `linear in the files (the snapshot's copy of each entry); ${FILES_CAP}`,
     },
     policyFromKinds: {
-        does: "each registered file's type, and only its type, chooses which fixed directives of the policy admit `blob:`: the policy holds nothing of the guest's. Not sealed mode's: its view runs under the served file's constant policy (design 03, \"A thinner host\")",
+        does: "each registered file's type, and only its type, chooses which fixed directives of the policy admit `blob:`: the policy holds nothing of the guest's",
         takes: ['files'], modes: NETWORK_MODES, rule: 'pure',
+        inSealed: "none: its view runs under the served file's constant policy (design 03, \"A thinner host\")",
         units: [
             'src/host.ts#this._viewFileKinds', 'src/lib/network-host.ts#this._guestPolicy', 'src/lib/network-host.ts#this._policyInput', 'src/lib/network-host.ts#this._gateConnect',
             'src/lib/csp/csp-generator.ts#strictViewPolicy', 'src/lib/csp/csp-generator.ts#cooperativePolicy',
@@ -243,12 +277,13 @@ export const HOST_PASSES = {
         cost: 'linear in the report, whose strings VIOLATION_MAX_STRING caps',
     },
     viewFrames: {
-        does: "the view's frames: its check-in's numbers, its worker's verdicts (one boolean per name of the start-up gates' registry, read by the registry's names only: verdictFinding), a late finding of its policy check (one boolean per name of POLICY_FINDINGS, read the same way: policyFinding), the notes of what it dropped of the initial view (three constants, which decide the element's warning), the guest's error texts, cut again (viewErrorLine), and a link's request: its index, an integer within the element's own `links`, opens that list's URL (listedLink), never a string of the view's",
+        does: "the view's frames: its check-in's numbers, its worker's verdicts (one boolean per name of the start-up gates' registry, read by the registry's names only: verdictFinding), a late finding of its policy check (one boolean per name of POLICY_FINDINGS, read the same way: policyFinding), what sealed mode's worker and view found in the app (one boolean per name of BUILD_FINDINGS, read the same way: buildFinding), sealed mode's notes of the stylesheets it made, each a constant kind with the app's paths and the first URL it cut, which the element says in the texts of strict mode's warnings (viewFileNoteWarning, once per text), the notes of what it dropped of the initial view (three constants, which decide the element's warning), the guest's error texts, cut again (viewErrorLine), and a link's request: its index, an integer within the element's own `links`, opens that list's URL (listedLink), never a string of the view's",
         takes: ['viewFrames'], modes: VIEW_MODES, rule: 'pure',
-        units: ['src/host.ts#this._onViewMessage', 'src/lib/startup-verdicts.ts#verdictFinding', 'src/lib/startup-verdicts.ts#policyFinding', 'src/lib/startup-verdicts.ts#firstFailed', 'src/lib/startup-verdicts.ts#hasOwn', 'src/host.ts#this._warnAboutStrictHtml', 'src/host.ts#dropsScript', 'src/host.ts#viewErrorLine', 'src/host.ts#uncaughtLine', 'src/host.ts#this._openListedLink', 'src/host.ts#this._openTab', 'src/lib/links.ts#openWhenActivated', 'src/lib/links.ts#listedLink'],
+        units: ['src/host.ts#this._onViewMessage', 'src/lib/startup-verdicts.ts#verdictFinding', 'src/lib/startup-verdicts.ts#policyFinding', 'src/lib/startup-verdicts.ts#buildFinding', 'src/host.ts#viewFileNoteWarning', 'src/host.ts#viewStylesheetWarning', 'src/host.ts#this._warnOnce', 'src/lib/startup-verdicts.ts#firstFailed', 'src/lib/startup-verdicts.ts#hasOwn', 'src/host.ts#this._warnAboutStrictHtml', 'src/host.ts#dropsScript', 'src/host.ts#viewErrorLine', 'src/host.ts#uncaughtLine', 'src/host.ts#this._openListedLink', 'src/host.ts#this._openTab', 'src/lib/links.ts#openWhenActivated', 'src/lib/links.ts#listedLink'],
         cost: "constant, or linear in a text the view cut to guestText.maxLength",
     },
     fetchBridge: {
+        inSealed: "none: sealed mode has no network, and its `sandboxFetch()` refuses in the guest",
         does: "strict mode's `sandboxFetch()`: the request's URL is parsed and checked against `fetchBridge.allow`, its headers and body against their budgets, and the bridge's frame makes it; the response's chunks are counted against `maxBytes`",
         takes: ['fetches'], modes: ['strict', 'cooperative', 'worker'], rule: 'pure',
         units: [

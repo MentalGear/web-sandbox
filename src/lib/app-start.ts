@@ -69,7 +69,7 @@ export function readStart(app: unknown, grants: unknown, hostPage: HostPage): St
     const grantFields = grants === undefined ? NO_FIELDS : readArgument(grants, GRANTS_ARGUMENT, APP_ARGUMENT);
     const { normalised, warnings } = readOptions(appFields, grantFields, hostPage);
     checkServedView(normalised);
-    const files = readFiles(appFields[APP_FILES_KEY]);
+    const files = readFiles(appFields[APP_FILES_KEY], normalised.config.mode);
     checkEntry(normalised, files);
     const methods = readMethods(grantFields[GRANT_METHODS_KEY]);
     return { normalised, files, methods, warnings };
@@ -148,9 +148,12 @@ function startRefusal(refused: unknown): TypeError {
     return refusal(`${reasonText('configRefused', joinDetails(errorName(refused), networkModes()?.refusalDetail(refused) ?? fixedDetail('')))}.`);
 }
 
-/** The app's files, validated as one batch by the file store's rules, into a store of their own. */
-function readFiles(files: unknown): FileStore {
-    const store = new FileStore();
+/**
+ * The app's files, validated as one batch by the file store's rules, into a store of their own, whose quota is the mode's
+ * (FileQuota): sealed mode's counts the bytes given, and reads no file in the host page (design 03, "A thinner host").
+ */
+function readFiles(files: unknown, mode: unknown): FileStore {
+    const store = new FileStore(undefined, mode === 'sealed' ? 'bytes' : 'rewrites');
     if (files === undefined) return store;
     if (typeof files !== 'object' || files === null || Array.isArray(files)) throw fileError('INVALID_FILE', `start() expects the app's files as an object mapping paths to file contents, not ${shown(files)}.`);
     store.apply({ put: new Map(Object.entries(files)) }, 'start()');

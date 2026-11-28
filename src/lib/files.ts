@@ -20,6 +20,17 @@ export const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 export const MAX_FILES = 1000;
 export const MAX_PATH_LENGTH = 256;
 
+/**
+ * Sealed mode: the most bytes the app's files may hold as the view and the worker get them, every file's bytes as given
+ * with each stylesheet's references rewritten (a slot as SLOT_URL_BYTES, a URL the view cuts as `""`). start() and a
+ * commit count the bytes given against MAX_TOTAL_BYTES, without lexing anything in the host page (design 03, "A thinner
+ * host"); the view counts this bound before it makes a file, and a build past it ends with `viewFilesTooLarge`
+ * (view-passes.ts, viewFilesPlan). The same number as MAX_TOTAL_BYTES: an app the store's quota of the network modes takes
+ * (its bytes, plus what every reference that could name a file adds: referenceCost) is within it, since a slot adds at
+ * most SLOT_URL_BYTES and a cut takes away.
+ */
+export const MAX_REWRITTEN_BYTES = MAX_TOTAL_BYTES;
+
 /** A file's content in the app's files ({@link SandboxApp}): a string is stored as UTF-8, a `Uint8Array` is copied. */
 export type FileContent = string | Uint8Array;
 /**
@@ -47,8 +58,9 @@ export interface FileInfo {
  * - `INVALID_FILE`: the batch is not an object, or an entry is not a string, a `Uint8Array` or `{ content, type }` with a
  *   valid type (for a guest write: not a write or a remove, or content that is not a string or bytes, a type given
  *   beside it included).
- * - `FILES_QUOTA_EXCEEDED`: the store after the change would exceed 1000 files or 8 MiB. A JavaScript file counts its
- *   registered bytes plus what its module rewrite adds, and a stylesheet its bytes plus what its references add.
+ * - `FILES_QUOTA_EXCEEDED`: the store after the change would exceed 1000 files or 8 MiB. In sealed mode a file counts
+ *   its registered bytes; in the network modes a JavaScript file counts its registered bytes plus what its module rewrite
+ *   adds, and a stylesheet its bytes plus what its references add.
  * - `FILES_NOT_ALLOWED`: an opt-in is missing, either a guest write while `guestWrites` is off or a commit of a file
  *   whose type is not inert without `{ code: true }`.
  * - `FILES_BUSY`: a guest write past the per-environment rate ({@link GUEST_WRITES_PER_SECOND},
@@ -433,6 +445,18 @@ interface FilePlan {
 }
 
 /**
+ * What a store's quota counts against MAX_TOTAL_BYTES, chosen by the mode when the store is made (app-start.ts,
+ * readFiles), and kept by every copy of it:
+ * - `bytes`: the bytes given, and nothing of the store reads a file. Sealed mode's (design 03, "A thinner host"): its
+ *   view finds a stylesheet's references and its worker reads no module rewrite (in strict and sealed mode a JavaScript
+ *   file has no URL in the worker, so its specifiers never resolve there: in-sandbox-files.ts, `urlTypes`), so no lexer of
+ *   guest text runs in the host page; the view bounds what the rewrites add (MAX_REWRITTEN_BYTES).
+ * - `rewrites`: the bytes given, plus what each JavaScript file's module rewrite and each stylesheet's references add,
+ *   lexed and tokenized at registration in the host page (rewriteModule, stylesheetReferences). The network modes'.
+ */
+export type FileQuota = 'bytes' | 'rewrites';
+
+/**
  * The files of one element. Every mutation goes through apply(), which validates the whole change against
  * the store it would produce before changing anything, so a refused call leaves the store exactly as it was.
  * register(), unregister() and the guest-write commit (guest-writes.ts) are thin wrappers over it: path and
@@ -444,8 +468,9 @@ export class FileStore {
     private _warnedCycles = new Set<string>(); // reference cycles already warned about (snapshot)
     private _warnedKinds = new Set<string>(); // references to a file of a type their load does not admit, warned about (snapshot)
 
-    // Lexer failures are reported here, once per registration of the file (console.warn by default).
-    constructor(private readonly _warn: (message: string) => void = message => console.warn(message)) {}
+    // Lexer failures are reported here, once per registration of the file (console.warn by default). `quota`: what the
+    // quota counts, and whether the store reads any file (FileQuota).
+    constructor(private readonly _warn: (message: string) => void = message => console.warn(message), readonly quota: FileQuota = 'rewrites') {}
 
     /**
      * Adds or replaces the given files. Returns the paths whose content or type changed (sorted);
@@ -475,7 +500,7 @@ export class FileStore {
      * mutated, only replaced. Warnings are shared with this store, so a build's snapshot warns once per element.
      */
     copy(): FileStore {
-        const copy = new FileStore(this._warn);
+        const copy = new FileStore(this._warn, this.quota);
         copy._files = new Map(this._files);
         copy._totalBytes = this._totalBytes;
         copy._warnedCycles = this._warnedCycles;
@@ -510,10 +535,11 @@ export class FileStore {
         let totalBytes = registeredBytes;
 
         // Then with what each module rewrite (rewriteCost) and each stylesheet's references
-        // (referenceCost) add. Lexed and tokenized now, still before any change.
+        // (referenceCost) add. Lexed and tokenized now, still before any change; a store that counts the bytes given reads
+        // no file (FileQuota).
         const rewrites = new Map<string, ModuleRewrite>();
         const stylesheets = new Map<string, StylesheetReferences>();
-        for (const [path, file] of put) {
+        for (const [path, file] of this.quota === 'rewrites' ? put : []) {
             if (isJavaScriptType(file.type)) {
                 const rewrite = rewriteModule(path, file.bytes);
                 rewrites.set(path, rewrite);
@@ -546,7 +572,7 @@ export class FileStore {
             changed.push(path);
             // once per file registration, and only for a file that changed: delivered as registered
             if (rewrite?.failure) this._warn(`[Sandbox] ${describePath(path)} is registered as JavaScript but could not be lexed as a module (${rewrite.failure}), so its relative imports were not rewritten and will fail in the guest. The file is delivered unchanged.`);
-            if (stylesheet?.failure) this._warn(`[Sandbox] ${describePath(path)} is registered as CSS but is ${stylesheet.failure}, so its url() and @import references were not rewritten and will fail in the guest. The file is delivered unchanged.`);
+            if (stylesheet?.failure) this._warn(unlexedStylesheetWarning(path, stylesheet.failure));
         }
         this._totalBytes = totalBytes;
         return changed.sort();
@@ -665,7 +691,7 @@ export class FileStore {
     }
 
     private _warnKindMismatch(from: string, target: string, type: string, kind: LoadKindName) {
-        const message = `[Sandbox] the stylesheet ${describePath(from)} names ${describePath(target)} as ${kind === 'style' ? 'a stylesheet (@import)' : kind === 'font' ? 'a font (@font-face)' : 'an image (url())'}, but its type is ${type}, so the reference is left as written and will not load in the guest.`;
+        const message = kindMismatchWarning(from, target, type, kind);
         if (this._warnedKinds.has(message)) return;
         this._warnedKinds.add(message);
         this._warn(message);
@@ -683,13 +709,28 @@ export class FileStore {
         for (const paths of members.values()) {
             const cyclic = paths.length > 1 || targets.get(paths[0]!)!.includes(paths[0]!);
             if (!cyclic) continue;
-            const names = paths.sort().map(describePath);
-            const message = `[Sandbox] the stylesheets ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''} reference each other in a cycle, so the references between them are left as written and will not load in the guest. Their other references still resolve.`;
+            const sorted = paths.sort();
+            const message = stylesheetCycleWarning(sorted.slice(0, 5), sorted.length);
             if (this._warnedCycles.has(message)) continue;
             this._warnedCycles.add(message);
             this._warn(message);
         }
     }
+}
+
+/** The warning for a stylesheet the store or the view could not read (`failure`: why): none of its references resolve. */
+export function unlexedStylesheetWarning(path: string, failure: string): string {
+    return `[Sandbox] ${describePath(path)} is registered as CSS but is ${failure}, so its url() and @import references were not rewritten and will fail in the guest. The file is delivered unchanged.`;
+}
+
+/** The warning for a stylesheet's reference to a registered file of a type its kind of load does not admit (FR:W1). */
+export function kindMismatchWarning(from: string, target: string, type: string, kind: 'style' | 'font' | 'image' | LoadKindName): string {
+    return `[Sandbox] the stylesheet ${describePath(from)} names ${describePath(target)} as ${kind === 'style' ? 'a stylesheet (@import)' : kind === 'font' ? 'a font (@font-face)' : 'an image (url())'}, but its type is ${type}, so the reference is left as written and will not load in the guest.`;
+}
+
+/** The warning for the stylesheets of one reference cycle: `first`, at most five of them in path order, of `count`. */
+export function stylesheetCycleWarning(first: readonly string[], count: number): string {
+    return `[Sandbox] the stylesheets ${first.slice(0, 5).map(describePath).join(', ')}${count > 5 ? ', …' : ''} reference each other in a cycle, so the references between them are left as written and will not load in the guest. Their other references still resolve.`;
 }
 
 /**
@@ -835,9 +876,9 @@ export interface ViewStylesheetDrop {
 
 
 // The labels of UTF-8 (Encoding Standard), and the UTF-16 ones, which a stylesheet's @charset reads as UTF-8 (CSS Syntax).
-const UTF8_CHARSETS = ['unicode-1-1-utf-8', 'unicode11utf8', 'unicode20utf8', 'utf-8', 'utf8', 'x-unicode20utf8', 'utf-16be', 'utf-16le'];
+export const UTF8_CHARSETS = ['unicode-1-1-utf-8', 'unicode11utf8', 'unicode20utf8', 'utf-8', 'utf8', 'x-unicode20utf8', 'utf-16be', 'utf-16le'];
 // The @charset rule as the browser reads it: these bytes at the very start of the file (CSS Syntax, the fallback encoding).
-const CHARSET_RULE = /^@charset "([^"]{0,1014})";/;
+export const CHARSET_RULE = /^@charset "([^"]{0,1014})";/;
 
 /**
  * Strict and sealed mode's registered stylesheets as the view gets them: with only the URLs the one rule for a URL in the

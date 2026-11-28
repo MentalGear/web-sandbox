@@ -17,6 +17,10 @@ import type { FrameType } from './frames';
 import { VERSION_ATTRIBUTE } from './document-digest';
 import { GATE_CANARIES, gateNames, gateViolations, type GateName } from './startup-gates';
 import { policyCheckOptions, type PolicyCheckOptions } from './policy-check';
+import { viewFilesPlan, workerSource, type ViewFileRules } from './view-passes';
+import { CHARSET_RULE, MAX_FILES, MAX_PATH_LENGTH, MAX_REWRITTEN_BYTES, SLOT_URL_BYTES, UTF8_CHARSETS } from './files';
+import { findingsOf } from './build-findings';
+import { entryHoldsNoImport, importExpressionAt, pastTrivia } from './entry-imports';
 
 /**
  * Strict mode's view and worker prelude (ADR-005).
@@ -1851,6 +1855,15 @@ export interface ViewOptions {
     gateStyleColor: string;
     gateBase: string;
     gateCookie: string;
+    /** Sealed mode's passes over the app's files (view-passes.ts): the constants viewFilesPlan is given. */
+    appFiles: ViewFileRules;
+    /** BUILD_FINDINGS (build-findings.ts): the names of the worker's findings, which the view hands on, and its own. */
+    findings: { worker: readonly string[]; view: readonly string[] };
+    /**
+     * Sealed mode's entry scan as a function of the files and the entry's path (entry-imports.ts, entryHoldsNoImport,
+     * with its scan), for the worker the view starts where the entry did not start.
+     */
+    entryScan: string;
 }
 
 /**
@@ -1870,7 +1883,7 @@ export interface ViewOptions {
  * announced itself from the first frame of the element's frame, and only when they are its own (host.ts,
  * _onViewAnnouncement; startup-verdicts.ts).
  */
-export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames) {
+export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames, planFiles: typeof viewFilesPlan, joinWorkerSource: typeof workerSource) {
     const g = globalThis as any;
     const runs = (g.__sandboxViewRuns || 0) + 1;
     g.__sandboxViewRuns = runs;
@@ -3929,12 +3942,19 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (body) observer.observe(body);
     };
 
+    // What sealed mode's view found (BUILD_FINDINGS, VIEW_FINDINGS): each of its names, true but the one `found`.
+    const viewFindings = (found: string): Record<string, boolean> => {
+        const out: Record<string, boolean> = {};
+        for (let i = 0; i < options.findings.view.length; i++) out[options.findings.view[i]!] = options.findings.view[i] !== found;
+        return out;
+    };
+
     // The verdicts the view hands on from its worker's first message (WORKER_VERDICTS): for each of `names`, true only
-    // where the worker said exactly true.
-    const verdictsOf = (data: any, names: readonly string[]): Record<string, boolean> => {
+    // where the worker said exactly true, of its gates' verdicts (`field` 'verdicts') or its findings ('findings').
+    const verdictsOf = (data: any, names: readonly string[], field: 'verdicts' | 'findings' = 'verdicts'): Record<string, boolean> => {
         const has = Object.prototype.hasOwnProperty;
         const frame = data !== null && typeof data === 'object' && data.type === 'WORKER_VERDICTS' ? data : null;
-        const said = frame === null ? null : frame.verdicts;
+        const said = frame === null ? null : frame[field];
         const given = said !== null && typeof said === 'object' ? said : {};
         const out: Record<string, boolean> = {};
         for (let i = 0; i < names.length; i++) {
@@ -3947,7 +3967,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     addEventListener('message', (event: MessageEvent) => {
         if (initialised || event.source !== parent.parent) return;
         const data = event.data;
-        if (!data || data.type !== 'INIT_VIEW' || typeof data.workerSource !== 'string' || event.ports.length !== 2) return;
+        // strict mode's host page prepared the worker's source; sealed mode's gives the library's prelude, and the app's
+        // files and entry, which this view joins (view-passes.ts)
+        const sealedInit = sealed && data && typeof data.workerPrelude === 'string' && Array.isArray(data.appFiles) && /^[A-Za-z_$][\w$]*$/.test(String(data.entryDone));
+        const givenEntry = sealedInit ? data.entry : '';
+        const entryPath = typeof givenEntry === 'string' ? givenEntry : '';
+        if (!data || data.type !== 'INIT_VIEW' || !(sealed ? sealedInit : typeof data.workerSource === 'string') || event.ports.length !== 2) return;
         event.stopImmediatePropagation();
         initialised = true;
         const logicPort = event.ports[0]!;
@@ -3978,6 +4003,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             viewPort.postMessage({ type: 'TRUSTED_TYPES_REFUSED' });
             return;
         }
+        // Sealed mode's passes over the app's files (view-passes.ts; design 03, "A thinner host"), before anything of the
+        // app is shown and before any file is made: the stylesheets' slots and the URLs the one rule cuts, and the bound on
+        // what the files hold so rewritten (MAX_REWRITTEN_BYTES), past which the build ends here (VIEW_FINDINGS), before
+        // the check-in, so the build is never `ready`. Strict mode's host page made the same files (files.ts).
+        const plan = sealed ? planFiles(data.appFiles, options.appFiles, scanCss, keepsUrlRule) : null;
+        if (plan !== null && plan.bytes > options.appFiles.maxBytes) {
+            viewPort.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('viewFiles') });
+            return;
+        }
         // The check-in (R1:R3-1): the first frame on the view port, which only this bootstrap holds. The
         // host is 'ready' on it, never on the frame's load alone, which fires also when this script did not run.
         // It carries the view's size: a host page whose style-src refuses the wrapper's style leaves it 150 px high,
@@ -3995,9 +4029,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         for (let i = 0; i < outbox.length; i++) viewPort.postMessage(outbox[i]);
         outbox.length = 0;
 
+        // What sealed mode's view noted of the app's stylesheets, for the element's warnings (host.ts, viewFileNoteWarning).
+        if (plan !== null && plan.notes.length > 0) viewPort.postMessage({ type: 'VIEW_FILE_NOTES', notes: plan.notes });
+
         // The view's own blob: URLs for the registered files it may show (no JavaScript among them): with the ones it
         // mints for raster-image guest writes (showWrite, R1:R4-4), the only blob: URLs the renderer keeps (A8).
-        const entries = Array.isArray(data.viewFiles) ? data.viewFiles : [];
+        const entries = plan !== null ? plan.viewFiles : Array.isArray(data.viewFiles) ? data.viewFiles : [];
         const files = installFiles(entries);
         // the registered stylesheets a render can link or import: the still rules their text names (stillNamed)
         for (let i = 0; !switches.animations && i < entries.length; i++) {
@@ -4138,7 +4175,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         };
         let worker: Worker | null = null;
         try {
-            const url = URL.createObjectURL(new Blob([data.workerSource], { type: 'text/javascript' }));
+            const source = sealed ? joinWorkerSource(data.workerPrelude, data.appFiles, entryPath, data.entryDone) : data.workerSource;
+            const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
             sourceUrl = url;
             trusted((value) => { worker = new Worker(value as string); }, url, 'createScriptURL');
         } catch (error: any) {
@@ -4173,6 +4211,39 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             probeWorker!.onmessage = () => done(false);
             probeWorker!.onerror = () => done(true);
         };
+        // Sealed mode's entry scan for an entry that did not start (BUILD_FINDINGS.entryImport): the worker's prelude scans
+        // the entry before it runs, but an entry that does not parse stops its own script, the prelude with it, so no
+        // verdict comes. Then, and only then, the same scan runs in a worker of the view's own whose source holds the
+        // entry as a string literal, which always parses, and no code of the guest's (options.entryScan): an import
+        // expression ends the build with its reason, as the prelude's finding does; otherwise `fallBack` says the entry's
+        // error. Not in this document: no parser of guest text runs beside the value model (design 03, "A thinner host").
+        let workerSpoke = false;
+        const scanEntry = (fallBack: () => void) => {
+            if (!sealed || workerSpoke) {
+                fallBack();
+                return;
+            }
+            let entryFile: unknown = null;
+            for (let i = 0; i < data.appFiles.length; i++) if (data.appFiles[i] && data.appFiles[i][0] === entryPath) entryFile = data.appFiles[i];
+            let scanWorker: Worker | null = null;
+            let url = '';
+            const done = (holds: boolean) => {
+                if (scanWorker) scanWorker.terminate();
+                URL.revokeObjectURL(url);
+                if (holds) fallBack();
+                else viewPort!.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('entryImport') });
+            };
+            try {
+                const text = `'use strict';postMessage(${options.entryScan}(${JSON.stringify(entryFile === null ? [] : [entryFile])}, ${JSON.stringify(entryPath)}) === true);`;
+                url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+                trusted((value) => { scanWorker = new Worker(value as string); }, url, 'createScriptURL');
+            } catch {
+                done(true);
+                return;
+            }
+            scanWorker!.onmessage = (message: MessageEvent) => done(message.data !== false);
+            scanWorker!.onerror = () => done(true);
+        };
         worker!.onerror = (error: ErrorEvent) => {
             const text = error.message;
             // The marker, looked for only until it came, and only where the engines put it (`Uncaught Error: <name>`,
@@ -4186,13 +4257,13 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             if (!entryRan && !text) {
                 probe((refused) => {
                     if (refused) viewPort!.postMessage({ type: 'WORKER_REFUSED' });
-                    else toHostGuestText('GUEST_ERROR', 'the entry did not parse (this browser gives no detail)');
+                    else scanEntry(() => toHostGuestText('GUEST_ERROR', 'the entry did not parse (this browser gives no detail)'));
                 });
                 return;
             }
             const message = String(text || 'the worker failed');
             if (!entryRan) {
-                toHostGuestText('GUEST_ERROR', message);
+                scanEntry(() => toHostGuestText('GUEST_ERROR', message));
                 return;
             }
             error.preventDefault();
@@ -4204,7 +4275,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         // guest's, and is not this view's to hear. Handed on to the host as booleans by the registry's names, nothing else.
         worker!.onmessage = (message: MessageEvent) => {
             worker!.onmessage = null;
-            viewPort!.postMessage({ type: 'WORKER_VERDICTS', verdicts: verdictsOf(message.data, options.gates.worker) });
+            workerSpoke = true;
+            viewPort!.postMessage({ type: 'WORKER_VERDICTS', verdicts: verdictsOf(message.data, options.gates.worker), findings: verdictsOf(message.data, options.findings.worker, 'findings') });
         };
         worker!.postMessage({ type: 'INIT_WORKER' }, [logicPort, channel.port2]);
 
@@ -5112,6 +5184,19 @@ export const VIEW_OPTIONS: ViewOptions = {
     gates: { view: gateNames('view'), worker: [...new Set([...gateNames('worker').sealed, ...gateNames('worker').strict])], violations: gateViolations() },
     policy: policyCheckOptions(),
     ...GATE_CANARIES,
+    appFiles: {
+        root: VIRTUAL_ROOT,
+        viewTypes: VIEW_FILE_TYPES,
+        kinds: { style: LOAD_KINDS.style, font: LOAD_KINDS.font, image: LOAD_KINDS.image },
+        charsets: UTF8_CHARSETS,
+        charsetRule: CHARSET_RULE.source,
+        slotBytes: SLOT_URL_BYTES,
+        maxBytes: MAX_REWRITTEN_BYTES,
+        maxUrl: MAX_PATH_LENGTH,
+        maxNotes: MAX_FILES,
+    },
+    findings: { worker: findingsOf('worker'), view: findingsOf('view') },
+    entryScan: `(function (files, entry) { return (${entryHoldsNoImport.toString()})(files, entry, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
 };
 
 // The bootstrap's text and its hash, with the bridge frame's part they were built for (the network modes', or none).
@@ -5161,7 +5246,7 @@ export function environmentGate(host: string, stopParsing: boolean, body: string
  * null: a build without the network modes has no such frame, and its bootstrap runs the view alone.
  */
 export function viewBootstrapSource(options: ViewOptions, bridge: string | null = bridgeBootstrap()): string {
-    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()});`;
+    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, ${viewFilesPlan.toString()}, ${workerSource.toString()});`;
     // The gate first (environment-check.ts): a refusal goes to the host page's window, which is the view's grandparent
     // and the bridge frame's parent.
     if (bridge === null) return `(function () {${environmentGate('parent.parent', false, view)}})();`;

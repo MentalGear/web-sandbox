@@ -132,16 +132,18 @@ describe('the stringified sources: what no import shows', () => {
         const inDefault = stringifiers('inSandboxScript').filter(file => classOf(file) === 'sealed');
         expect(inDefault).toEqual(['src/host.ts']);
         const users = [...graphOf('src/host.ts').units].filter(([, text]) => text.includes('inSandboxScript.toString()')).map(([name]) => name);
-        expect(users).toEqual(['this._getStrictWorkerSource']);
-        expect(member('_getStrictWorkerSource')).toContain("(${inSandboxScript.toString()})(${scriptUnsafe}, 'strict', console,");
-        // with no network (the default build's only call: _prepareSealedFrame hands _viewInit null), the features say `sealed`, have no gate list,
+        // the prelude's statements, which strict mode's source (_getStrictWorkerSource) and sealed mode's prelude (_workerPrelude) both hold
+        expect(users).toEqual(['this._preludeStatements']);
+        expect(member('_preludeStatements')).toContain("(${inSandboxScript.toString()})(${scriptUnsafe}, 'strict', console,");
+        // with no network (the default build's only call: _sealedViewInit hands _workerPrelude null), the features say `sealed`, have no gate list,
         // and the bootstrap is given no request gate (a network module's function: only a build with a network hands it one)
-        expect(member('_getStrictWorkerSource')).toContain("listeners: bootstrapListeners('sealed'), uncaught: { ...UNCAUGHT_BUDGET }, sealed: true,");
-        expect(member('_getStrictWorkerSource')).toContain("${network ? `, undefined, ${network.requestGateSource}` : ''});`");
+        expect(member('_preludeStatements')).toContain("listeners: bootstrapListeners('sealed'), uncaught: { ...UNCAUGHT_BUDGET }, sealed: true,");
+        expect(member('_preludeStatements')).toContain("${network ? `, undefined, ${network.requestGateSource}` : ''});`");
         expect(code('src/host.ts')).not.toContain('request-gate');
         expect(stringifiers('requestGate').map(file => classOf(file))).toEqual(['network']);
-        // the sealed frame hands the view's init no network: its one call of what builds the worker's source
-        expect(member('_prepareSealedFrame')).toMatch(/strictInit: this\._viewInit\(files, null\), network: null \};\s*$/);
+        // the sealed frame hands the view's init no network: its one call of what builds the worker's prelude
+        expect(member('_prepareSealedFrame')).toMatch(/strictInit: this\._sealedViewInit\(files\), network: null \};\s*$/);
+        expect(member('_sealedViewInit')).toMatch(/workerPrelude: this\._workerPrelude\(null, marker\),/);
     });
 
     it("the default build's hashed bootstrap runs the view alone: it has no fetch bridge frame's part", () => {

@@ -137,6 +137,7 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     ['INIT_PORT', 'type', "'INIT_PORT'"],
     // startup-gates.ts, workerGates: the strict worker's first message, to the view (its verdicts)
     ['WORKER_VERDICTS', 'verdicts', 'verdicts'],
+    ['WORKER_VERDICTS', 'findings', 'found'],
     // in-bridge-frame.ts, inBridgeFrame: the fetch bridge's frame, to the host page (bridge port)
     ['BRIDGE_READY', 'type', "'BRIDGE_READY'"],
     ['BRIDGE_HEAD', 'type', "'BRIDGE_HEAD'"],
@@ -183,6 +184,12 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     ['VIEW_POLICY', 'policy', 'policyVerdicts()'],
     ['WORKER_VERDICTS', 'type', "'WORKER_VERDICTS'"],
     ['WORKER_VERDICTS', 'verdicts', 'verdictsOf(message.data, options.gates.worker)'],
+    ['WORKER_VERDICTS', 'findings', "verdictsOf(message.data, options.findings.worker, 'findings')"],
+    ['VIEW_FINDINGS', 'type', "'VIEW_FINDINGS'"],
+    ['VIEW_FINDINGS', 'findings', "viewFindings('viewFiles')"],
+    ['VIEW_FINDINGS', 'findings', "viewFindings('entryImport')"],
+    ['VIEW_FILE_NOTES', 'type', "'VIEW_FILE_NOTES'"],
+    ['VIEW_FILE_NOTES', 'notes', 'plan.notes'],
     ['VIEW_READY', 'type', "'VIEW_READY'"],
     ['VIEW_READY', 'width', 'g.innerWidth'],
     ['VIEW_READY', 'height', 'g.innerHeight'],
