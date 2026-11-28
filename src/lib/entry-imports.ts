@@ -98,17 +98,14 @@ export function importExpressionAt(source: string, trivia: typeof pastTrivia): n
 }
 
 /**
- * Sealed mode's entry scan, in the worker's prelude (stringified: host.ts, _workerPrelude): whether the entry, `entry`
- * among `files` (the app's files as the worker's source holds them, [path, type, base64]), holds no import expression,
- * read from its registered bytes decoded as UTF-8, the text the view puts in the worker's source (view-passes.ts,
- * workerSource). True where there is no entry. It runs after the scope check (assertEntryScoped), before any code of the
- * guest's, so the names it calls are the platform's.
+ * Sealed mode's entry scan, in the worker's prelude (stringified: host.ts, _workerPrelude): whether the entry's text holds
+ * no import expression. `text` is the one string the view decoded and joined into the worker's source (view-passes.ts,
+ * workerSource), given to the prelude as a literal, so the scan judges exactly the text the worker runs and decodes
+ * nothing of its own (BD8:TST-1); `''` where there is no entry. Anything but a string holds one: the scan fails closed. It
+ * runs after the scope check (assertEntryScoped), before any code of the guest's, so the names it calls are the
+ * platform's.
  */
-export function entryHoldsNoImport(files: readonly (readonly [path: string, type: string, base64: string, ...rest: unknown[]])[], entry: string, scan: typeof importExpressionAt, trivia: typeof pastTrivia): boolean {
-    for (let i = 0; i < files.length; i++) {
-        if (files[i]![0] !== entry) continue;
-        const text = new TextDecoder().decode(Uint8Array.from(atob(files[i]![2]), (c: string) => c.charCodeAt(0)));
-        return scan(text, trivia) < 0;
-    }
-    return true;
+export function entryHoldsNoImport(text: string, scan: typeof importExpressionAt, trivia: typeof pastTrivia): boolean {
+    if (typeof text !== 'string') return false;
+    return scan(text, trivia) < 0;
 }

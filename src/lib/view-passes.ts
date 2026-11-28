@@ -17,7 +17,8 @@ import type { cssReferences, keepsUrl } from './css-references';
  *   stylesheet adds text of the same kind to the same parser, and no edit crosses from a realm that runs guest code.
  * - workerSource: the assembly of the worker's source from the library's prelude (host.ts, _workerPrelude), the app's
  *   files and its entry. It runs in the view because the view makes the worker from that text (the policy admits no code
- *   from strings, so the worker cannot take the entry later); it encodes and joins, and reads nothing of the guest's text.
+ *   from strings, so the worker cannot take the entry later); it decodes the entry once, the one text every scan of it
+ *   reads (BD8:TST-1), encodes and joins, and reads nothing of the guest's text.
  *
  * What the view finds that ends the build is a name of BUILD_FINDINGS (build-findings.ts): the app's files, its
  * stylesheets rewritten, past `rules.maxBytes` (MAX_REWRITTEN_BYTES), which the view checks before it makes a file. The
@@ -311,21 +312,44 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
     return { viewFiles: files, notes, bytes };
 }
 
+/** What workerSource answers: the worker's source, and the entry's text as the source holds it. */
+export interface JoinedWorker {
+    /** The worker's source, as the view makes the worker from it. */
+    readonly source: string;
+    /**
+     * The entry's text, decoded once (workerSource): what the source runs between the prelude and the marker, and what
+     * the prelude is given to scan. Every scan of the entry in sealed mode reads this string and no decoding of its own.
+     * `''` where there is no entry.
+     */
+    readonly entryText: string;
+}
+
 /**
  * The worker's source, as the view makes it from what INIT_VIEW gave: the library's prelude (a function of the global,
- * the files and the entry's path: host.ts, _workerPrelude), called with the app's files and the entry's path as
- * literals, then the entry's text in a function scope of its own, then the line that marks it as having run to its end
- * (`marker`, the build's entryDoneName). The entry's text is its registered bytes decoded as UTF-8, which is what the
- * prelude's scan reads (entry-imports.ts, entryHoldsNoImport): the scan and the worker read one text.
+ * the files and the entry's text: host.ts, _workerPrelude), called with the app's files and the entry's text as
+ * literals, then the same text in a function scope of its own, then the line that marks it as having run to its end
+ * (`marker`, the build's entryDoneName).
+ *
+ * The entry is found and decoded here, once, and nowhere else (BD8:TST-1): the prelude's scan (entry-imports.ts,
+ * entryHoldsNoImport) reads the literal of the very string the source runs, and the view's scan of an entry that does not
+ * parse reads `entryText`, so no two readings of the entry's bytes exist to differ. The decoding is UTF-8 as the Encoding
+ * Standard reads a script's bytes, the rule of strict mode's entryText (network-host.ts) too:
+ * - a leading BOM is taken off: it marks the encoding and is not the guest's text (kept, U+FEFF would be white space
+ *   after `{`, the same program);
+ * - an invalid sequence reads as U+FFFD, which is neither white space nor part of a name, so it can neither form an
+ *   `import` nor hide one from the scan: the decoding is total, and its result is well-formed, so the Blob the view makes
+ *   of the source holds it byte for byte and the worker reads back the string the scan read.
  */
-export function workerSource(prelude: string, entries: readonly FileSnapshotEntry[], entry: string, marker: string): string {
+export function workerSource(prelude: string, entries: readonly FileSnapshotEntry[], entry: string, marker: string): JoinedWorker {
     // escaping "<" means the literal can never contain "</script>" or "<!--" (frame-documents.ts, toInlineScriptLiteral)
     const literal = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
+    const decode = (base64: string) => new TextDecoder('utf-8').decode(Uint8Array.from(atob(base64), (c: string) => c.charCodeAt(0)));
     let text = '';
     for (let i = 0; i < entries.length; i++) {
         if (entries[i]![0] !== entry) continue;
-        text = new TextDecoder().decode(Uint8Array.from(atob(entries[i]![2]), (c: string) => c.charCodeAt(0)));
+        text = decode(entries[i]![2]);
         break;
     }
-    return `${prelude}(this, ${literal(entries)}, ${literal(entry)});\n(function () {\n${text}\n}).call(this);\n${marker}();\n`;
+    const source = `${prelude}(this, ${literal(entries)}, ${literal(text)});\n(function () {\n${text}\n}).call(this);\n${marker}();\n`;
+    return { source, entryText: text };
 }

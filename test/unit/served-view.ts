@@ -68,7 +68,7 @@ export function announceView(el: any): { posted: { data: any; ports: MessagePort
  */
 export function workerSourceOf(init: any): string {
     if (typeof init.workerSource === 'string') return init.workerSource;
-    return workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone);
+    return workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone).source;
 }
 
 /**

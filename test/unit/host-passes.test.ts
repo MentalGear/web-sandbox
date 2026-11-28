@@ -184,7 +184,7 @@ describe("no platform parser, loader or markup sink is reachable from the host r
         const sealedInit = member('_sealedViewInit');
         expect(sealedInit).toMatch(/workerPrelude: this\._workerPrelude\(null, marker\),\n\s+appFiles: files,\n/);
         expect(sealedInit).not.toMatch(/entryText|viewStylesheets|_getStrictWorkerSource|toInlineScriptLiteral|base64/);
-        expect(member('_workerPrelude')).toContain("return `(function (g, files, entry) {${this._preludeStatements(network, marker, 'files')}})`;");
+        expect(member('_workerPrelude')).toContain("return `(function (g, files, entrySource) {${this._preludeStatements(network, marker, 'files')}})`;");
         // `html` and the worker's source are fields of the view's init, and nothing else names them
         const init = member('_viewInit');
         expect([...init.matchAll(/\bhtml\b/g)].length).toBe(3); // its declaration, its default, and the init's `html,`

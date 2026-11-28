@@ -1999,10 +1999,11 @@ export class WebSandbox extends ElementBase {
 
 
     // Sealed mode's prelude (design 03, "A thinner host"): the same statements in a function of the global, the files and
-    // the entry's path, which holds nothing of the guest's; the view calls it with the app's files and joins the entry and
-    // the marker after it, as strict mode's source has them (view-passes.ts, workerSource).
+    // the entry's text, which holds nothing of the guest's; the view calls it with the app's files and the entry's text it
+    // decoded once, and joins that text and the marker after it, as strict mode's source has them (view-passes.ts,
+    // workerSource; BD8:TST-1).
     private _workerPrelude(network: null, marker: string): string {
-        return `(function (g, files, entry) {${this._preludeStatements(network, marker, 'files')}})`;
+        return `(function (g, files, entrySource) {${this._preludeStatements(network, marker, 'files')}})`;
     }
 
     // The statements of the worker's prelude, strict-mode code: the scope check; in sealed mode the scan of the entry
@@ -2027,7 +2028,7 @@ export class WebSandbox extends ElementBase {
         return STRICT_DIRECTIVE
             + `(${assertEntryScoped.toString()})(g);`
             // sealed mode's scan of the entry, before anything of the guest's runs; strict mode's host page scanned it (_buildRefusal)
-            + (sealed ? `var findings = { ${entryFinding}: (${entryHoldsNoImport.toString()})(files, entry, ${importExpressionAt.toString()}, ${pastTrivia.toString()}) };` : '')
+            + (sealed ? `var findings = { ${entryFinding}: (${entryHoldsNoImport.toString()})(entrySource, ${importExpressionAt.toString()}, ${pastTrivia.toString()}) };` : '')
             // the start-up gates (startup-gates.ts): the listener that takes their canaries' violations, then the canaries
             // that need the worker's own names before the allowlist, the rest after it; then the verdicts go to the view,
             // and a failed gate stops the script there

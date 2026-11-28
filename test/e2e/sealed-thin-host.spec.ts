@@ -17,7 +17,9 @@ import { lag, quietStall, startLag, STALL_MARGIN } from './host-share';
  *    image would pass it as the view rewrites them, is taken by start(); its build ends, before the worker starts, with
  *    the reason `viewFilesTooLarge` (the network modes' store refuses the same app at start() with FILES_QUOTA_EXCEEDED).
  * 3. An entry that holds an import expression is refused in the worker's prelude, before it runs: the build ends with
- *    `entryImport`, never `ready`.
+ *    `entryImport`, never `ready`. The scan judges the text the worker runs (view-passes.ts, workerSource; BD8:TST-1):
+ *    so too for an entry that is not the first of the files, led by a BOM, whose `import` is parted from its `(` by a
+ *    separator above ASCII the engine reads as white space (U+2028, U+00A0, U+FEFF).
  * 4. The view makes a stylesheet of many edits as a Blob of one part (in-sandbox-files.ts, inSandboxFiles; BD8:LIM-1): an
  *    app whose stylesheet is CUTS cut URLs is ready, and the host page's longest stall over its start is within
  *    CUT_FACTOR times that of the start of the same app with as many URLs the view keeps (no edit), plus the machine's own
@@ -103,6 +105,14 @@ test.describe("sealed mode: the host page reads no text of the guest's (design 0
         expect(await page.evaluate(() => startFresh({ mode: 'sealed', entry: 'main.js' }))).toBe('terminated');
         expect((await sandbox.terminations()).at(-1)?.reason).toBe(reasonText('entryImport'));
         expect(await sandbox.state()).toBe('terminated');
+    });
+
+    test('3b. the scan judges the text the worker runs: an entry in the middle of the files, led by a BOM, its import() parted by a separator above ASCII, is refused before it runs', async ({ sandbox, page }) => {
+        for (const separator of ['\u2028', '\u00a0', '\ufeff']) {
+            const files = { 'a.js': 'void 0;', 'main.js': `\ufeffsandboxView.render('<p id="ran">ran</p>'); import${separator}('./x.js');`, 'z.js': 'void 0;' };
+            expect(await page.evaluate(app => startFresh({ mode: 'sealed', entry: 'main.js' }, { files: app }), files), JSON.stringify(separator)).toBe('terminated');
+            expect((await sandbox.terminations()).at(-1)?.reason, JSON.stringify(separator)).toBe(reasonText('entryImport'));
+        }
     });
 
     test('4. a stylesheet of 32 768 cut URLs: the view makes it as one part, the app is ready, and the host page\'s longest stall is within that of a stylesheet it makes no edit in', async ({ sandbox, page, browserName }) => {

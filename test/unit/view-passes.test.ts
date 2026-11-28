@@ -3,7 +3,7 @@ import { FileStore, MAX_REWRITTEN_BYTES, MAX_TOTAL_BYTES, kindMismatchWarning, s
 import { viewFilesPlan, workerSource, type ViewFileNote } from '@src/lib/view-passes';
 import { entryHoldsNoImport, importExpressionAt, pastTrivia, dynamicImportAt } from '@src/lib/entry-imports';
 import { cssReferences, keepsUrl } from '@src/lib/css-references';
-import { isViewFileType, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { inSandboxView, isViewFileType, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { BUILD_FINDINGS, findingsOf } from '@src/lib/build-findings';
 import { buildFinding } from '@src/lib/startup-verdicts';
 import { reasonText, TERMINATION_REASONS } from '@src/lib/reasons';
@@ -23,7 +23,8 @@ import { inSandboxFiles } from '@src/lib/in-sandbox-files';
  *   are the host's (FileStore's reading and snapshot, then viewStylesheets), and its notes are the host's warnings.
  * - The bound: an app the network modes' quota takes is within MAX_REWRITTEN_BYTES; one past it, whose bytes given fit,
  *   is found by the plan, and the element ends its build with the reason (`viewFilesTooLarge`).
- * - The source the view joins holds the entry as the scan reads it.
+ * - The source the view joins holds one text of the entry, decoded once, which the prelude is given to scan and runs, and
+ *   which the view's scan of an entry that did not parse reads too (BD8:TST-1).
  * - Every pass is linear in what it takes (scalingRatio), on its adversarial shapes, and so is the install that makes the
  *   view's files from the plan (in-sandbox-files.ts, inSandboxFiles), whose every Blob is of one part (BD8:LIM-1): a
  *   Blob's cost is the browser's, and Chromium's for one of many parts grows faster than linear in their number.
@@ -173,31 +174,96 @@ describe('what the passes find ends the build with its reason, read by the regis
     });
 });
 
-describe("the worker's source as the view joins it holds the entry the worker's prelude scans (view-passes.ts, workerSource)", () => {
+describe("the worker's source holds one text of the entry, which every scan of it reads (view-passes.ts, workerSource; BD8:TST-1)", () => {
     const bytes = (text: string) => new TextEncoder().encode(text);
-    const entries: Record<string, string | Uint8Array> = {
-        plain: 'sandboxView.render("<p>x</p>");',
-        bom: new Uint8Array([0xef, 0xbb, 0xbf, ...bytes('x = 1;')]),
-        broken: new Uint8Array([...bytes('x = "'), 0xff, 0xc3, ...bytes('";')]),
-        imports: '/* */ import /* */ ( "https://x.example" );',
-        hidden: new Uint8Array([...bytes('// '), 0xff, ...bytes('\nimport.source(u)')]),
+    const PRELUDE = '(function (g, files, entrySource) {})';
+    const OPEN = ');\n(function () {\n';
+    const TAIL = '\n}).call(this);\nmarker_1();\n';
+    /**
+     * The source cut into what the prelude is given (the files and the entry's text, read back from their literals, which
+     * hold no line break) and the text it runs between the prelude and the marker.
+     */
+    const partsOf = (source: string) => {
+        const call = `${PRELUDE}(this, `;
+        expect(source.startsWith(call)).toBe(true);
+        expect(source.endsWith(TAIL)).toBe(true);
+        const open = source.indexOf(OPEN);
+        const [files, given] = JSON.parse(`[${source.slice(call.length, open)}]`) as [unknown, unknown];
+        return { files, given, runs: source.slice(open + OPEN.length, source.length - TAIL.length) };
+    };
+    // Each entry's bytes, the text they read as (UTF-8, a leading BOM taken off, an invalid sequence as U+FFFD), and whether
+    // that text holds no import expression.
+    const CASES: Record<string, { content: string | Uint8Array; text: string; holds: boolean }> = {
+        plain: { content: 'sandboxView.render("<p>x</p>");', text: 'sandboxView.render("<p>x</p>");', holds: true },
+        'white space at both ends': { content: '\n\t x = 1;  \n', text: '\n\t x = 1;  \n', holds: true },
+        'a BOM first': { content: new Uint8Array([0xef, 0xbb, 0xbf, ...bytes('x = 1;')]), text: 'x = 1;', holds: true },
+        'a BOM first, then import()': { content: new Uint8Array([0xef, 0xbb, 0xbf, ...bytes("import('https://x/')")]), text: "import('https://x/')", holds: false },
+        'a BOM past the start': { content: 'x;﻿y;', text: 'x;﻿y;', holds: true },
+        'invalid UTF-8': { content: new Uint8Array([...bytes('x = "'), 0xff, 0xc3, ...bytes('";')]), text: 'x = "��";', holds: true },
+        'import() among comments': { content: '/* */ import /* */ ( "https://x.example" );', text: '/* */ import /* */ ( "https://x.example" );', holds: false },
+        'import.source() after invalid UTF-8 in a comment': { content: new Uint8Array([...bytes('// '), 0xff, ...bytes('\nimport.source(u)')]), text: '// �\nimport.source(u)', holds: false },
+        'U+2028 between import and (': { content: "import ('https://x/')", text: "import ('https://x/')", holds: false },
+        'U+00A0 between import and (': { content: "import ('https://x/')", text: "import ('https://x/')", holds: false },
+        'U+FEFF between import and (': { content: "import﻿('https://x/')", text: "import﻿('https://x/')", holds: false },
+        'an invalid byte between import and (': { content: new Uint8Array([...bytes('import'), 0xff, ...bytes("('https://x/')")]), text: "import�('https://x/')", holds: true },
     };
 
-    it.each(Object.keys(entries))('%s: the text between the prelude and the marker is the text the scan reads, and the scan finds what dynamicImportAt finds in it', (name) => {
-        const files = given({ 'main.js': entries[name]!, 'z.png': 'x' });
-        const source = workerSource('(function (g, files, entry) {})', files, 'main.js', 'marker_1');
-        const head = `(function (g, files, entry) {})(this, ${JSON.stringify(files)}, "main.js");\n(function () {\n`;
-        expect(source.startsWith(head)).toBe(true);
-        expect(source.endsWith('\n}).call(this);\nmarker_1();\n')).toBe(true);
-        const text = source.slice(head.length, source.length - '\n}).call(this);\nmarker_1();\n'.length);
-        expect(entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia)).toBe(dynamicImportAt(text) < 0);
-        expect(entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia), name).toBe(!['imports', 'hidden'].includes(name));
+    it.each(Object.keys(CASES))('%s, the entry in the middle of the files: the prelude is given the text the source runs, decoded once, and the scan judges it', (name) => {
+        const { content, text, holds } = CASES[name]!;
+        const files = given({ 'a.js': "import('https://a/')", 'main.js': content, 'z.js': 'import.source(z)' });
+        expect(files.map(file => file[0])).toEqual(['a.js', 'main.js', 'z.js']);
+        const joined = workerSource(PRELUDE, files, 'main.js', 'marker_1');
+        const parts = partsOf(joined.source);
+        expect(parts.files).toEqual(files);
+        expect(joined.entryText, name).toBe(text);
+        expect(parts.given, 'the prelude is given the very text the source runs').toBe(joined.entryText);
+        expect(parts.runs).toBe(joined.entryText);
+        expect(entryHoldsNoImport(joined.entryText, importExpressionAt, pastTrivia), name).toBe(holds);
+        expect(dynamicImportAt(parts.runs) < 0, "strict mode's scan of the text the worker runs").toBe(holds);
     });
 
-    it('no entry: an empty function, and the scan holds', () => {
+    it('the entry is the file of its path, first, in the middle or last, and no other file is read for it', () => {
+        const app = { 'a.js': "import('https://a/')", 'b.js': 'b();', 'c.js': "import.defer('https://c/')" };
+        const files = given(app);
+        for (const entry of Object.keys(app) as (keyof typeof app)[]) {
+            const joined = workerSource(PRELUDE, files, entry, 'marker_1');
+            expect(joined.entryText, entry).toBe(app[entry]);
+            expect(partsOf(joined.source).given, entry).toBe(app[entry]);
+            expect(entryHoldsNoImport(joined.entryText, importExpressionAt, pastTrivia), entry).toBe(entry === 'b.js');
+        }
+    });
+
+    it('a separator above ASCII between `import` and `(` is white space to the engine, which runs an import there; an invalid byte there reads as U+FFFD, which is not', () => {
+        for (const separator of [' ', ' ', '﻿']) {
+            const text = `import${separator}('https://x/')`;
+            expect(() => new Function(text), JSON.stringify(separator)).not.toThrow(); // in a script, `import (` parses only as an ImportCall
+            expect(entryHoldsNoImport(workerSource(PRELUDE, given({ 'main.js': text }), 'main.js', 'm').entryText, importExpressionAt, pastTrivia)).toBe(false);
+        }
+        expect(() => new Function("import�('https://x/')")).toThrow(SyntaxError);
+    });
+
+    it('no entry: an empty function, the prelude is given the empty text, and the scan holds', () => {
         const files = given({ 'a.png': 'x' });
-        expect(workerSource('P', files, '', 'm')).toBe(`P(this, ${JSON.stringify(files)}, "");\n(function () {\n\n}).call(this);\nm();\n`);
-        expect(entryHoldsNoImport(files, '', importExpressionAt, pastTrivia)).toBe(true);
+        const joined = workerSource('P', files, '', 'm');
+        expect(joined).toEqual({ source: `P(this, ${JSON.stringify(files)}, "");\n(function () {\n\n}).call(this);\nm();\n`, entryText: '' });
+        expect(entryHoldsNoImport(joined.entryText, importExpressionAt, pastTrivia)).toBe(true);
+    });
+
+    it("every scan of the entry in sealed mode reads workerSource's text and decodes nothing of its own", () => {
+        // the worker's scan takes a text, not the files, and holds an import for anything but a string (it fails closed)
+        expect(entryHoldsNoImport.length).toBe(3);
+        expect(entryHoldsNoImport.toString()).not.toMatch(/atob|TextDecoder|files/);
+        for (const value of [undefined, null, 1, ['x'], { toString: () => '' }]) expect(entryHoldsNoImport(value as unknown as string, importExpressionAt, pastTrivia), String(value)).toBe(false);
+        // the view's scan of an entry that did not parse is a function of that text alone, as the worker's is
+        const viewScan = new Function(`return ${VIEW_OPTIONS.entryScan};`)() as (text: string) => boolean;
+        expect(viewScan.length).toBe(1);
+        for (const { text, holds } of Object.values(CASES)) expect(viewScan(text), text).toBe(holds);
+        // the view reads the entry's path only to join the source, and gives its fallback scan the join's text
+        const view = inSandboxView.toString();
+        expect(view.match(/\bentryPath\b/g), 'declared, then given to joinWorkerSource').toHaveLength(2);
+        expect(view).toMatch(/joinWorkerSource\(data\.workerPrelude, data\.appFiles, entryPath, data\.entryDone\)/);
+        expect(view).toContain('entryText = joined.entryText;');
+        expect(view).toContain('${options.entryScan}(${JSON.stringify(entryText)})');
     });
 });
 
@@ -283,9 +349,9 @@ describe('every pass sealed mode runs outside the host page is linear in what it
         { name: 'inSandboxFiles: the view installs a stylesheet of cut URLs from its plan', n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'url(zz) '.repeat(n / 8) })).viewFiles; return () => installed(files); } },
     { name: "inSandboxFiles: the view installs a stylesheet of registered files' slots from its plan", n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'a{b:url(i.png)}'.repeat(n / 15), 'i.png': 'x' })).viewFiles; return () => installed(files); } },
     { name: 'workerSource: a long entry and many files', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '"</script>";'.repeat(n / 12), 'a.png': 'x'.repeat(n) }); return () => workerSource('P', files, 'main.js', 'm'); } },
-        { name: 'entryHoldsNoImport: a run of `import//`', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': 'import//'.repeat(n / 8) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },
-        { name: 'entryHoldsNoImport: an unclosed `import/*` run', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': 'import/*'.repeat(n / 8) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },
-        { name: 'entryHoldsNoImport: lines of `//import`', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '//import\n'.repeat(n / 9) }); return () => entryHoldsNoImport(files, 'main.js', importExpressionAt, pastTrivia); } },
+        { name: 'entryHoldsNoImport: a run of `import//`', n: SCALING_CACHE_BYTES / 8, make: n => { const text = 'import//'.repeat(n / 8); return () => entryHoldsNoImport(text, importExpressionAt, pastTrivia); } },
+        { name: 'entryHoldsNoImport: an unclosed `import/*` run', n: SCALING_CACHE_BYTES / 8, make: n => { const text = 'import/*'.repeat(n / 8); return () => entryHoldsNoImport(text, importExpressionAt, pastTrivia); } },
+        { name: 'entryHoldsNoImport: lines of `//import`', n: SCALING_CACHE_BYTES / 8, make: n => { const text = '//import\n'.repeat(n / 9); return () => entryHoldsNoImport(text, importExpressionAt, pastTrivia); } },
     ];
     it.each(SHAPES.map(shape => [shape.name, shape] as const))('%s', { timeout: SCALING_TIMEOUT_MS }, (_, shape) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -23,6 +23,7 @@ import { reasonText } from '@src/lib/reasons';
 import { inheritedContext } from '../../tools/docgen/extractors/inherited-context';
 import { startWith } from './start-app';
 import { isServed, noteViewFiles, viewPolicyOf, workerSourceOf } from './served-view';
+import { workerSource } from '@src/lib/view-passes';
 import { sealedDocumentPolicy } from '@src/lib/sealed-document';
 
 /**
@@ -609,12 +610,14 @@ describe("sealed mode's wirings are held by the unit run: the code-from-string r
             startWith(el, { entry: 'main.js' }, { files: { 'main.js': entry } });
             expect([el.state, el._buildRefusal()], entry).toEqual(['loading', null]);
             const init = el._strictInit;
-            // the prelude holds the scan, after the scope check and before the gates' call, and nothing of the entry
-            expect(init.workerPrelude.indexOf(`var findings = { entryImport: (${entryHoldsNoImport.toString()})(files, entry, ${importExpressionAt.toString()}, ${pastTrivia.toString()}) };`), entry).toBeGreaterThan(init.workerPrelude.indexOf(assertEntryScoped.toString()));
+            // the prelude holds the scan of the entry's text it is given (its third parameter: view-passes.ts, workerSource;
+            // BD8:TST-1), after the scope check and before the gates' call, and nothing of the entry
+            expect(init.workerPrelude.startsWith('(function (g, files, entrySource) {'), entry).toBe(true);
+            expect(init.workerPrelude.indexOf(`var findings = { entryImport: (${entryHoldsNoImport.toString()})(entrySource, ${importExpressionAt.toString()}, ${pastTrivia.toString()}) };`), entry).toBeGreaterThan(init.workerPrelude.indexOf(assertEntryScoped.toString()));
             expect(init.workerPrelude.indexOf('gates(findings);')).toBeGreaterThan(init.workerPrelude.indexOf('var findings = {'));
             expect(init.workerPrelude.includes(entry), 'the prelude holds no text of the entry').toBe(false);
-            // what the scan finds over the files the view joins into the source, handed on as the view hands it on
-            const held = entryHoldsNoImport(init.appFiles, init.entry, importExpressionAt, pastTrivia);
+            // what the scan finds in the text the view joins into the source, handed on as the view hands it on
+            const held = entryHoldsNoImport(workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone).entryText, importExpressionAt, pastTrivia);
             expect(held, entry).toBe(entry === NONE);
             handOn(el, { entryImport: held });
             await vi.waitFor(() => expect(el.state).toBe(entry === NONE ? 'loading' : 'terminated'));

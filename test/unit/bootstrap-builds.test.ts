@@ -71,15 +71,16 @@ describe('every generated source starts strict', () => {
         it(`${mode} mode: the worker source is the prelude's function, strict from its first statement, then the entry in its own function, then the marker`, async () => {
             const el = await element({ mode, entry: 'main.js' }, { 'main.js': 'void "the entry"' });
             const init = el._prepareBuild().strictInit;
-            const source: string = mode === 'sealed' ? workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone) : init.workerSource;
-            expect(source.startsWith(mode === 'sealed' ? `(function (g, files, entry) {${STRICT_DIRECTIVE}` : `(function (g) {${STRICT_DIRECTIVE}`)).toBe(true);
-            // after the prelude's call, only the entry's function and the marker's call
-            const head = mode === 'sealed' ? '"main.js");\n(function () {\n' : '})(this);\n(function () {\n';
+            const source: string = mode === 'sealed' ? workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone).source : init.workerSource;
+            expect(source.startsWith(mode === 'sealed' ? `(function (g, files, entrySource) {${STRICT_DIRECTIVE}` : `(function (g) {${STRICT_DIRECTIVE}`)).toBe(true);
+            // after the prelude's call (in sealed mode its last argument is the entry's text, as a literal: BD8:TST-1), only
+            // the entry's function and the marker's call
+            const head = mode === 'sealed' ? `${JSON.stringify('void "the entry"')});\n(function () {\n` : '})(this);\n(function () {\n';
             const entry = `${head}void "the entry"\n}).call(this);\n`;
             const at = source.lastIndexOf(entry);
             expect(at, "the prelude's function, called, then the entry").toBeGreaterThan(0);
             expect(source.slice(at + entry.length)).toMatch(/^[A-Za-z_$][\w$]*\(\);\n$/);
-            expect(source.indexOf('void "the entry"'), 'the entry is nowhere else').toBe(at + head.length);
+            expect(source.indexOf('void "the entry"'), "the entry's code is nowhere else").toBe(at + head.length);
         });
     }
 

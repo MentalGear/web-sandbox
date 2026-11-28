@@ -1858,8 +1858,9 @@ export interface ViewOptions {
     /** BUILD_FINDINGS (build-findings.ts): the names of the worker's findings, which the view hands on, and its own. */
     findings: { worker: readonly string[]; view: readonly string[] };
     /**
-     * Sealed mode's entry scan as a function of the files and the entry's path (entry-imports.ts, entryHoldsNoImport,
-     * with its scan), for the worker the view starts where the entry did not start.
+     * Sealed mode's entry scan as a function of the entry's text (entry-imports.ts, entryHoldsNoImport, with its scan),
+     * for the worker the view starts where the entry did not start: given the text the view joined into the worker's
+     * source (view-passes.ts, workerSource; BD8:TST-1).
      */
     entryScan: string;
 }
@@ -4169,9 +4170,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             onRender(event);
         };
         let worker: Worker | null = null;
+        // Sealed mode's entry text, decoded once where the source is joined: what the prelude's scan and scanEntry read (BD8:TST-1).
+        let entryText = '';
         try {
-            const source = sealed ? joinWorkerSource(data.workerPrelude, data.appFiles, entryPath, data.entryDone) : data.workerSource;
-            const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+            const joined = sealed ? joinWorkerSource(data.workerPrelude, data.appFiles, entryPath, data.entryDone) : { source: data.workerSource, entryText: '' };
+            entryText = joined.entryText;
+            const url = URL.createObjectURL(new Blob([joined.source], { type: 'text/javascript' }));
             sourceUrl = url;
             trusted((value) => { worker = new Worker(value as string); }, url, 'createScriptURL');
         } catch (error: any) {
@@ -4218,8 +4222,6 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 fallBack();
                 return;
             }
-            let entryFile: unknown = null;
-            for (let i = 0; i < data.appFiles.length; i++) if (data.appFiles[i] && data.appFiles[i][0] === entryPath) entryFile = data.appFiles[i];
             let scanWorker: Worker | null = null;
             let url = '';
             const done = (holds: boolean) => {
@@ -4229,7 +4231,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 else viewPort!.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('entryImport') });
             };
             try {
-                const text = `'use strict';postMessage(${options.entryScan}(${JSON.stringify(entryFile === null ? [] : [entryFile])}, ${JSON.stringify(entryPath)}) === true);`;
+                const text = `'use strict';postMessage(${options.entryScan}(${JSON.stringify(entryText)}) === true);`;
                 url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
                 trusted((value) => { scanWorker = new Worker(value as string); }, url, 'createScriptURL');
             } catch {
@@ -5208,7 +5210,7 @@ export const VIEW_OPTIONS: ViewOptions = {
         maxNotes: MAX_FILES,
     },
     findings: { worker: findingsOf('worker'), view: findingsOf('view') },
-    entryScan: `(function (files, entry) { return (${entryHoldsNoImport.toString()})(files, entry, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
+    entryScan: `(function (text) { return (${entryHoldsNoImport.toString()})(text, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
 };
 
 // The bootstrap's text and its hash, with the bridge frame's part they were built for (the network modes', or none).

@@ -27,7 +27,7 @@ export interface BuildFindingRow {
 export const BUILD_FINDINGS = {
     entryImport: {
         realms: ['worker', 'view'],
-        pass: "the entry scan (entry-imports.ts, entryHoldsNoImport): the entry's registered bytes, decoded as the worker's source holds them, scanned for an import expression, in the worker's prelude; for an entry that does not parse (its script, the prelude with it, never runs), in a worker the view starts with the entry as a string literal and nothing of the guest's to run, which the view's finding reports",
+        pass: "the entry scan (entry-imports.ts, entryHoldsNoImport): the entry's text, which the view decodes once and joins into the worker's source (view-passes.ts, workerSource), scanned for an import expression, in the worker's prelude; for an entry that does not parse (its script, the prelude with it, never runs), in a worker the view starts with the entry as a string literal and nothing of the guest's to run, which the view's finding reports",
         finds: 'an import expression in the entry: its build ends before the entry runs, so no import is ever asked of a policy',
         reason: 'entryImport',
     },
