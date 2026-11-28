@@ -234,6 +234,17 @@ describe('the host reads the verdicts by its own registry (startup-verdicts.ts)'
         expect(announcementFinding({ version: 'v1', verdicts: {} }, 'sealed', 'v1')).toBe(reasonText('gateFraming'));
         expect(announcementFinding({ version: null, verdicts: allHeld('view', 'strict') }, 'strict', null)).toBeNull();
     });
+
+    it("the served view's version is compared whole with the digest: a prefix of it, it with more after it, another case of it, or it in a box is another version's", () => {
+        const verdicts = allHeld('view', 'sealed');
+        const policy = { csp: true, cspReportOnly: true };
+        const digest = 'k3Z1bQ0XvW9yA4tR8sN2mL6pJ0hG5fD7cB1aE9wU3iO=';
+        expect(announcementFinding({ version: digest, verdicts, policy }, 'sealed', digest)).toBeNull();
+        const others: unknown[] = [digest.slice(0, 8), digest.slice(0, -1), `${digest}x`, ` ${digest}`, digest.toLowerCase(), [digest], { toString: () => digest }, ''];
+        for (const version of others) {
+            expect(announcementFinding({ version, verdicts, policy }, 'sealed', digest), String(version)).toBe(reasonText('documentVersion'));
+        }
+    });
 });
 
 describe("the view's gates in jsdom's document, which reads as a sandbox document's (sandbox-environment.ts) but is top-level, and keeps cookies and storage", () => {
