@@ -30,6 +30,15 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S87](#s87) | ⏳ open (P3 · S) · low | A `fileswritten` listener that calls `listGuestWrites()` copies every pending write's bytes each time (S74 board BD5:LIM-3; availability only) |
 | [S89](#s89) | ⏳ open (P3 · S) · low | A resizable `ArrayBuffer`'s maximum is reserved by the browser before any receiver measures it (review 3 of the design, finding 5; availability only) |
 | [S90](#s90) | ⏳ open (P3 · M) · to measure | On Chromium a page's policy does not govern requests to an installed extension's web-accessible resources (research 34) |
+| [S91](#s91) | ⏳ open (P3 · M) · low | A hidden page (a background tab) is not measured on Firefox and WebKit |
+| [S92](#s92) | ⏳ open (P3 · M) · low, compatibility | Which headers on the served file let Firefox and WebKit frame it under a host page's Cross-Origin-Embedder-Policy |
+| [S93](#s93) | ⏳ open (P3 · S) · low, docs | Dev servers' static directories: the recipe's caveats are from docs and source, not measured |
+| [S94](#s94) | ⏸️ decide (P3 · S) · low | Refusing every origin off http(s) except those named, in place of a list of extension schemes |
+| [S95](#s95) | ⏳ open (P3 · S) · low | `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox |
+| [S96](#s96) | ⏳ open (P3 · M) · medium, availability only | WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` |
+| [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
+| [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
+| [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -830,6 +839,109 @@ context, the extension loaded as research 34's `probe-ext.mjs` loads one):
 The test is a strict guest with a network option that asks for an installed extension's web-accessible resource, and a
 sealed guest that tries every name it has; the answer is a row of `INHERITED_CONTEXT` or a documented limit of the
 network options, as the measurement says.
+
+### <a id="s91"></a>S91 · A hidden page (a background tab) is not measured on Firefox and WebKit — ⏳ **open** (P3 · M · low)
+
+Class E-cpu and the start's checks under a page the browser has throttled; measured on Chromium alone, deferred as low:
+the check waits only for loads that HTML requires to start when they are issued, so no visibility gate is known to
+touch it, and an embedder that starts a sandbox in a background tab is not a configuration the library refuses.
+
+**Evidence.** Playwright treats every page as active by design ([microsoft/playwright#3570](https://github.com/microsoft/playwright/issues/3570),
+[#12099](https://github.com/microsoft/playwright/issues/12099)), so `test/e2e/policy-check.spec.ts` part 4c skips on
+Firefox and WebKit (engine ledger row `hidden-page`). Research into the engines' sources found no visibility gate on
+track loading in Gecko's `HTMLTrackElement.cpp` or WebKit's `HTMLTrackElement.cpp` and `TextTrackLoader.cpp`; that is
+reading, not a run.
+
+**Candidate.** A stock Firefox (125 or later) driven over WebDriver BiDi: `browsingContext.activate` and `create` hide the
+previous tab (Bugzilla [1876604](https://bugzilla.mozilla.org/show_bug.cgi?id=1876604),
+[1877469](https://bugzilla.mozilla.org/show_bug.cgi?id=1877469); the pref `browser.tabs.remote.unloadDelayMs`). WebKit:
+no known way to hide a page under automation. Safari belongs to step 5's Safari pass ([S76](#s76)).
+
+**Measure first.** That the hidden tab really reports `document.hidden`, then part 4c's start on it.
+
+### <a id="s92"></a>S92 · Which headers on the served file let Firefox and WebKit frame it under a host page's Cross-Origin-Embedder-Policy — ⏳ **open** (P3 · M · low, compatibility)
+
+**What is measured** (directive matrix, 2026-11-28): sealed mode under a host page's `require-corp` ends
+`documentSilent` on Firefox and WebKit; Chromium frames it, since the element's iframe is `credentialless`, which only
+Chromium implements. Under `credentialless` Firefox ends `documentSilent`. [ADR-010](ADR-010-served-document.md) and the
+README state it as not measured; it is a compatibility limit, not a leak: the sandbox ends with a named reason and
+nothing runs.
+
+**Candidate, from the specification and not run.** HTML's "check a navigation response's adherence to its embedder
+policy" with Fetch's CORP check (forNavigation) admits the file when it carries `Cross-Origin-Embedder-Policy:
+require-corp` and `Cross-Origin-Resource-Policy: cross-origin`.
+
+**Measure first**, on three engines: that the file frames under each host policy with those headers, and that the file's
+`blob:` worker and its `srcdoc` child still start under the file's own COEP. Then the README's "Serving the sealed
+document" states the headers, and `test/e2e/served-file-server.ts` gets a variant for them.
+
+### <a id="s93"></a>S93 · Dev servers' static directories: the recipe's caveats are from docs and source, not measured — ⏳ **open** (P3 · S · low, docs)
+
+**Research** (docs and source, not run, 2026-11-28): a file in Vite's `public/`, webpack-dev-server's `static`, Next.js
+`public/`, esbuild `--servedir`, Astro `public/`, SvelteKit `static/`, Angular's assets/public and Rsbuild's `public/` is
+served unchanged in dev. Parcel has no static directory: its HTML goes through its pipeline. Bun's is not documented. A
+file name that collides with an emitted asset, a route or a fallback loses on webpack, Rsbuild and esbuild.
+webpack-dev-server's main branch adds `Cross-Origin-Resource-Policy: same-origin` to responses, which the check of the
+file accepts.
+
+**To do.** Measure two or three of them (the bytes served against the file on disk, the headers), then state the
+recipe's caveats in README "Serving the sealed document". Docs only; no code changes.
+
+### <a id="s94"></a>S94 · Refusing every origin off http(s) except those named, in place of a list of extension schemes — ⏸️ **decide** (P3 · S · low)
+
+Class C (a list of bad cases). `EXTENSION_SCHEMES` (`src/lib/document-url.ts`) lists six schemes; an extension scheme a
+browser adds would be admitted as an app's own origin until it gets a row. `documentUrl` is the embedder's own value, so
+a missing row is a wrong deployment, not a hole a guest opens: low.
+
+**By construction.** Admit off-http(s) origins only for `file:` (Electron) and for an app scheme the embedder names in a
+new definition key, and refuse the rest. The cost is a public name and a change to the owner's decision 3 (an app's own
+standard scheme is admitted without opt-in), so this needs the owner's decision before work starts.
+
+### <a id="s95"></a>S95 · `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox — ⏳ **open** (P3 · S · low)
+
+On Firefox, in a document not laid out yet, `getComputedStyle` reads `''` for every property (length 0), so the list of
+animating longhands is the known list alone, and that list is cached. It decides no policy
+(`test/unit/structural.test.ts` allowlists the read).
+
+**Candidate.** Derive the list without layout (from a fixed table kept in step by a structural test). **Measure first**
+which longhands a laid-out and an unlaid-out document report on each engine.
+
+### <a id="s96"></a>S96 · WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` — ⏳ **open** (P3 · M · medium, availability only)
+
+Class E-mem. Measured 2026-11-28, WebKit 27.2 (WPE): about 11 MB per frame stays after the frame is removed (9 MB for
+`controls`). The policy check no longer makes such a frame on WebKit (its media-src canaries are preload links of a
+track). A guest's own `<track default>`, or its `<audio controls>` or `<video controls>`, still does, one per view, and
+removing the element does not give the memory back, which the availability rule (CONTRIBUTING.md, "Availability
+findings") assumes. Medium, availability only.
+
+**Candidate by construction.** The renderer keeps no `default` on a `<track>` and no `controls` on WebKit, so the state is
+not built; failing that, a documented limit with the bound (11 MB per view). **Measure first** on Safari, whether it
+shares the engine's behaviour, and how many views a page can hold before the cost shows.
+
+### <a id="s97"></a>S97 · WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process — ⏳ **open** (P3 · M · low, availability only)
+
+Not explained. Measured 2026-11-28: 200 threads after 200 starts, about +0.7 GB, with a check that provokes nothing, so
+it is not the media canaries ([S96](#s96)). Availability only. **Measure first** which part of a start creates the
+thread (a bisect over the start's steps), then a bound in docs/API.md or a start that does not make it.
+
+### <a id="s98"></a>S98 · The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track — ⏳ **open** (P3 · S · low)
+
+If a future Firefox fires `load` on a preload of a track without fetching it, the refused canary is never seen and starts
+end as `documentSilent` (policy-check parts 1 and 4 would show it). That is a failure to start, not a leak.
+
+**Candidate.** A check that the admitted preload was fetched (a resource-timing entry), or a watch on the engine ledger
+row for it. **Measure first** that Firefox's entry for a fetched and an unfetched preload differ.
+
+### <a id="s99"></a>S99 · Console noise and one start error text that names only the host page's policy — ⏳ **open** (P3 · S · low, cosmetic)
+
+- Every sealed start prints refusal lines for the gates' and the policy check's canaries in the developer console
+  (docs/API.md, "Registering the element" says so).
+- WebKit logs `'allow-orientation-lock' is an invalid sandbox flag`.
+- An enforced `base-uri` header on the file ends the build with `environmentBase`, whose text names only the host page's
+  policy.
+
+No data effect. The third is a wording fix; the first two need an engine's own switch or a different probe, to measure
+first.
 
 ---
 
