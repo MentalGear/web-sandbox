@@ -256,10 +256,10 @@ export const CHOKEPOINTS = {
         file: 'src/lib/in-sandbox-view.ts',
         token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
     },
-    heldLinkedSheets: {
-        what: "a stylesheet `<link>` is inserted with `media=\"not all\"` and gets the guest's media only once its rules and its imports' have been admitted (stateSelectors), so no rule of a linked sheet applies before",
+    admittedStylesheets: {
+        what: "every registered stylesheet is made admitted (stateSelectors, stateProperties): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1)",
         file: 'src/lib/in-sandbox-view.ts',
-        token: 'const holdLinkedSheets = (fragment: DocumentFragment) => {',
+        token: 'const admittedStylesheet = (text: string): string => {',
     },
     stateProperties: {
         what: "`field-sizing`, which sizes a control by what it shows (the browser's suggestion while one is previewed), is taken out of every style attribute and of every rule and keyframe of the guest's sheets (VIEW_STATE_PROPERTIES); `set({ css })` cannot name it",
@@ -948,7 +948,7 @@ export const SEALED_REACH = {
             viewApi: remains(['userField'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which no rule of its own can tie to the browser's state of a field (stateSelectors, stateProperties, filledControlRenewal)"),
             styleElement: neutralised(['stateSelectors', 'stateProperties'], "its sheet keeps no rule whose selector names a state the browser keeps of a field (`:autofill`, `:placeholder-shown`, or any name off the allowlists), and no `field-sizing`"),
             styleAttribute: neutralised(['stateProperties'], 'a declaration names no selector, and `field-sizing` is taken out of it'),
-            linkRelation: neutralised(['heldLinkedSheets', 'stateSelectors', 'stateProperties'], "a linked stylesheet and its imports apply only once their rules are admitted as a `<style>`'s are"),
+            linkRelation: neutralised(['admittedStylesheets', 'stateSelectors', 'stateProperties'], "a linked stylesheet and every one it imports are files the view made admitted, as a `<style>`'s rules are: their URLs name no other text"),
             'html:button': neutralised(['valueModel', 'controlNames'], "a button's value and name are the guest's to the guest: no store fills one, and a value put into one is undone before it is forwarded"),
             'html:input@value': neutralised(['valueModel', 'filledControlRenewal'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded, and a field the browser filled keeps none of the browser's state of it"),
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),

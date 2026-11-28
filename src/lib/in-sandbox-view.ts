@@ -3458,84 +3458,94 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // press Escape) or fills, and keeps it after the value model undid the fill; a preview turns `:placeholder-shown` off.
     // A guest rule on such a state is layout the guest reads back (`rect`, scroll extents, whether a `set({ scroll })`
     // scrolls), one bit a field of the user's saved data, and what that layout did persists after the state ends (a scroll
-    // position the shorter layout clamped stays clamped after Escape, measured). So no rule of the guest's names one: every
-    // sheet the view applies (a <style>'s constructed sheet, a linked registered stylesheet and its imports) keeps only the
-    // style rules and `@scope` bounds whose selectors name pseudo-classes and pseudo-elements of the allowlists
-    // (selectorAdmitted), before anything is laid out with it, and no declaration of VIEW_STATE_PROPERTIES in any rule or
-    // keyframe. The CSSOM is read through the instances: no guest script runs here, and its objects have no named properties.
-    // A sheet whose rules cannot all be read or removed applies nothing (`admitRules` false).
+    // position the shorter layout clamped stays clamped after Escape, measured). So no rule of the guest's names one: the
+    // guest's CSS reaches the view's document only as admitted rules, a <style>'s constructed sheet (ruledSheet) and every
+    // registered stylesheet as the view makes its file, which is all a `<link>` or an `@import` loads (admittedStylesheet).
+    // One admission (admittedText) keeps only the style rules and `@scope` bounds whose selectors name pseudo-classes and
+    // pseudo-elements of the allowlists (selectorAdmitted), and no declaration of VIEW_STATE_PROPERTIES in any rule or
+    // keyframe, before anything is laid out with them. The CSSOM is read through the instances: no guest script runs here,
+    // and its objects have no named properties. A sheet whose rules cannot all be read applies nothing.
     const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), options.render.selectors.classes, options.render.selectors.elements) : String(text).indexOf(':') < 0);
-    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, ImportRuleFound = g.CSSImportRule, KeyframesRuleFound = g.CSSKeyframesRule;
+    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, MediaRuleFound = g.CSSMediaRule, SupportsRuleFound = g.CSSSupportsRule;
+    const ContainerRuleFound = g.CSSContainerRule, LayerBlockRuleFound = g.CSSLayerBlockRule, LayerStatementRuleFound = g.CSSLayerStatementRule, StartingStyleRuleFound = g.CSSStartingStyleRule;
     const removeDeclared = CSSStyleDeclaration.prototype.removeProperty;
-    const withoutState = (style: CSSStyleDeclaration | null | undefined) => {
-        for (let i = 0; style && i < options.render.stateProperties.length; i++) call(removeDeclared, style, [options.render.stateProperties[i]!]);
-    };
-    const admitList = (owner: any, rules: any) => {
-        if (!rules) return;
-        for (let i = rules.length - 1; i >= 0; i--) {
-            const rule = rules[i];
-            if (StyleRuleFound && rule instanceof StyleRuleFound) {
-                if (!admits((rule as CSSStyleRule).selectorText)) {
-                    owner.deleteRule(i);
-                    continue;
-                }
-                withoutState((rule as CSSStyleRule).style);
-                admitList(rule, (rule as any).cssRules); // nested rules
-                continue;
-            }
-            if (ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)))) {
-                owner.deleteRule(i);
-                continue;
-            }
-            if (ImportRuleFound && rule instanceof ImportRuleFound) {
-                const imported = rule.styleSheet;
-                if (imported) admitList(imported, imported.cssRules);
-                continue;
-            }
-            if (KeyframesRuleFound && rule instanceof KeyframesRuleFound) {
-                for (let k = 0; k < rule.cssRules.length; k++) withoutState(rule.cssRules[k].style);
-                continue;
-            }
-            if (rule.cssRules) admitList(rule, rule.cssRules); // a grouping rule: @media, @supports, @container, @layer, @scope, @starting-style
-            else withoutState(rule.style); // nested declarations
+    // Takes every declaration of VIEW_STATE_PROPERTIES out of `style`; whether there was one.
+    const withoutState = (style: CSSStyleDeclaration | null | undefined): boolean => {
+        let removed = false;
+        for (let i = 0; style && i < options.render.stateProperties.length; i++) {
+            if (String(call(removeDeclared, style, [options.render.stateProperties[i]!])) !== '') removed = true;
         }
+        return removed;
     };
-    const admitRules = (sheet: CSSStyleSheet): boolean => {
-        try {
-            admitList(sheet, sheet.cssRules);
-            return true;
-        } catch {
-            return false;
-        }
+    // The text a grouping rule opens with, from its own fields as the engine serializes them (each parses back to the rule
+    // it was on each of the three engines: research 29); null for a kind of rule the view does not write itself.
+    const headerOf = (rule: any): string | null => {
+        if (StyleRuleFound && rule instanceof StyleRuleFound) return rule.selectorText;
+        if (MediaRuleFound && rule instanceof MediaRuleFound) return '@media ' + rule.media.mediaText;
+        if (SupportsRuleFound && rule instanceof SupportsRuleFound) return '@supports ' + rule.conditionText;
+        if (ContainerRuleFound && rule instanceof ContainerRuleFound) return '@container ' + rule.conditionText;
+        if (LayerBlockRuleFound && rule instanceof LayerBlockRuleFound) return '@layer ' + rule.name;
+        if (ScopeRuleFound && rule instanceof ScopeRuleFound) return '@scope' + (rule.start !== null ? ' (' + rule.start + ')' : '') + (rule.end !== null ? ' to (' + rule.end + ')' : '');
+        if (StartingStyleRuleFound && rule instanceof StartingStyleRuleFound) return '@starting-style';
+        return null;
     };
-    // A stylesheet <link> applies nothing until its rules are admitted: a render inserts it with `media="not all"` (its
-    // serialization, counted with it, stays so), and its `load`, once the sheet and its imports are in, admits the rules
-    // and only then gives the sheet the guest's own media, through the CSSOM. One whose rules cannot be read stays as it
-    // was held. The work is measured and charged to the time budget like the event path's.
-    const LINK_HOLD_MEDIA = 'not all';
-    const heldLinks = new WeakMap<Element, string>();
-    const linkSheetOf = getter(HTMLLinkElement.prototype, 'sheet');
-    const holdLinkedSheets = (fragment: DocumentFragment) => {
-        const links = call(DocumentFragment.prototype.querySelectorAll, fragment, ['link']) as NodeListOf<Element>;
-        const length = call(nodeListLength, links, []) as number;
+    // What one walk of a sheet's rules found: the rules left out, those that hold one at some depth, and whether anything
+    // was left out or taken out of a declaration.
+    type Admission = { left: Set<unknown>; holding: Set<unknown>; changed: boolean };
+    // Walks `rules` at every depth; whether one of them, or of theirs, is left out. Nothing is deleted from the CSSOM, whose
+    // deleteRule moves every rule after the one it deletes: taking every other rule out of one list that way costs the
+    // square of its length (20 to 32 s for 4 MiB of rules on the three engines, measured), and the text is linear.
+    const admitList = (rules: any, admission: Admission): boolean => {
+        let leftOut = false;
+        const length = rules ? rules.length : 0;
         for (let i = 0; i < length; i++) {
-            const link = call(NodeList.prototype.item, links, [i]) as Element;
-            if (!STYLESHEET_LINK.test(relOf(link) || '')) continue;
-            heldLinks.set(link, call(E.getAttribute, link, ['media']) || '');
-            call(E.setAttribute, link, ['media', LINK_HOLD_MEDIA]);
+            const rule = rules[i];
+            const offStyle = StyleRuleFound && rule instanceof StyleRuleFound && !admits(rule.selectorText);
+            const offScope = ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)));
+            if (offStyle || offScope) {
+                admission.left.add(rule);
+                leftOut = true;
+                continue;
+            }
+            if (withoutState(rule.style)) admission.changed = true; // a rule's own declarations, a keyframe's, nested ones
+            if (!rule.cssRules || !admitList(rule.cssRules, admission)) continue;
+            leftOut = true;
+            // a grouping rule the view does not write is left out with what it holds
+            if (headerOf(rule) === null) admission.left.add(rule);
+            else admission.holding.add(rule);
+        }
+        if (leftOut) admission.changed = true;
+        return leftOut;
+    };
+    // The text of `rules` as admitted: a rule left out is not in it, one that holds such a rule is written from its header,
+    // its own declarations and its rules' text, and every other rule is its own serialization (`cssText`).
+    const textOf = (rules: any, admission: Admission): string => {
+        let text = '';
+        const length = rules.length;
+        for (let i = 0; i < length; i++) {
+            const rule = rules[i];
+            if (admission.left.has(rule)) continue;
+            if (!admission.holding.has(rule)) {
+                text += rule.cssText + '\n';
+                continue;
+            }
+            const own = StyleRuleFound && rule instanceof StyleRuleFound ? rule.style.cssText + '\n' : '';
+            text += headerOf(rule) + ' {\n' + own + textOf(rule.cssRules, admission) + '}\n';
+        }
+        return text;
+    };
+    // The admission, the one every sheet of the guest's goes through: the admitted text of `sheet`'s rules, or null where
+    // nothing was left out or taken out (the text the sheet was parsed from is admitted as it is); '' for a sheet whose
+    // rules cannot all be read, which applies nothing.
+    const admittedText = (sheet: CSSStyleSheet): string | null => {
+        try {
+            const admission: Admission = { left: new Set(), holding: new Set(), changed: false };
+            admitList(sheet.cssRules, admission);
+            return admission.changed ? textOf(sheet.cssRules, admission) : null;
+        } catch {
+            return '';
         }
     };
-    call(EventTarget.prototype.addEventListener, document, ['load', (event: Event) => {
-        const link = event.target;
-        const media = event.isTrusted && link instanceof Element ? heldLinks.get(link) : undefined;
-        if (media === undefined) return;
-        heldLinks.delete(link as Element);
-        const started = performance.now();
-        const sheet = call(linkSheetOf, link, []) as CSSStyleSheet | null;
-        if (sheet && admitRules(sheet)) sheet.media.mediaText = media;
-        const now = performance.now();
-        judge(budget.measured(now - started, now - started, now, true));
-    }, true]);
 
     // The guest's stylesheets (S74, class A: INHERITED_CONTEXT.cspReporting; docs/research/25_cssom_styles/README.md).
     // A <style> element is an inline style that the host page's style-src checks and reports to its endpoint; a
@@ -3564,11 +3574,54 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const CSS_TYPE = /^(text\/css)?$/i;
     const sheetText = (element: Element) => (CSS_TYPE.test(call(E.getAttribute, element, ['type']) || '') ? String(call(textContentOf, element, [])) : '');
     // A sheet's rules as the view applies them (INHERITED_CONTEXT.autofill, BD8:ISO-1): its text, and then, before anything
-    // is laid out with it, without every rule whose selector or `@scope` bounds name a pseudo-class or pseudo-element off
-    // the view's allowlists (selectorAdmitted) and without every declaration of VIEW_STATE_PROPERTIES (admitRules).
+    // is laid out with it, its admitted text where the admission left a rule or a declaration out (admittedText).
     const ruledSheet = (sheet: CSSStyleSheet, text: string) => {
         call(replaceSync!, sheet, [text]);
-        if (!admitRules(sheet)) call(replaceSync!, sheet, ['']);
+        const ruled = admittedText(sheet);
+        if (ruled !== null) call(replaceSync!, sheet, [ruled]);
+    };
+    // A registered stylesheet as the view makes its file (inSandboxFiles, `admitStylesheet`; BD8:ISO-1): the text its URL
+    // names, which is all a `<link>` or an `@import` of the view's loads, so no rule of a linked sheet or of its imports
+    // applies before the view admitted it, and nothing is held while it loads: a loaded sheet cannot be admitted with all
+    // its imports on Chromium, where the sheet of an import whose URL names nothing (a reference left as written) throws as
+    // its rules are read (research 29). Its head, the leading @imports (cssReferences,
+    // `head`), stays as written: a constructed sheet reads no @import, and each import loads a file the view made, admitted
+    // so too, or nothing (its URL is a slot or cut: viewFilesPlan; files.ts, viewStylesheets). The rest is a constructed
+    // sheet's rules, admitted. The head stays only where the engine's own parser reads it as @layer statements alone, ending
+    // where a rule can begin (headHolds); else its imports are left out. Without constructable stylesheets the file applies
+    // nothing. Once per build and file, bounded by MAX_TOTAL_BYTES: a parse of the text, the walk, and the serialization where
+    // a rule was left out (docs/API.md, "Forms and the browser's autofill").
+    const HEAD_END = 'head-end';
+    // Whether `head` parses to @layer statements alone (a constructed sheet leaves its @imports out), and, `followed` by a
+    // rule of the view's, ends where that rule begins: then that rule is the last one parsed, as written.
+    const headHolds = (head: string, followed: boolean): boolean => {
+        const sheet = new SheetConstructor!();
+        call(replaceSync!, sheet, [followed ? head + '\n' + HEAD_END + ' {}' : head]);
+        const rules = sheet.cssRules;
+        const statements = rules.length - (followed ? 1 : 0);
+        if (statements < 0) return false;
+        for (let i = 0; i < statements; i++) if (!LayerStatementRuleFound || !(rules[i] instanceof LayerStatementRuleFound)) return false;
+        if (!followed) return true;
+        const last = rules[statements] as CSSStyleRule;
+        return !!StyleRuleFound && last instanceof StyleRuleFound && last.selectorText === HEAD_END && last.style.length === 0 && (!last.cssRules || last.cssRules.length === 0);
+    };
+    const admittedStylesheet = (text: string): string => {
+        if (!SheetConstructor || !replaceSync) return '';
+        try {
+            const head = { end: 0 };
+            scanCss(text, 'files', '', head);
+            const rest = text.slice(head.end);
+            const sheet = new SheetConstructor();
+            call(replaceSync, sheet, [rest]);
+            const ruled = admittedText(sheet);
+            const body = ruled === null ? rest : ruled;
+            if (head.end === 0) return body;
+            const start = text.slice(0, head.end);
+            if (rest === '') return headHolds(start, false) ? start : '';
+            return headHolds(start, true) ? start + '\n' + body : body;
+        } catch {
+            return '';
+        }
     };
     const sheetOf = (element: Element): CSSStyleSheet | null => {
         const known = sheets.get(element);
@@ -3680,7 +3733,6 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             context.sheets!.length = 0;
             context.marked!.length = 0;
         }
-        holdLinkedSheets(template.content); // no linked sheet applies before its rules are admitted (BD8:ISO-1)
         const fresh = newLoads(context.loads, template.content, context.sheets!, context.css!);
         // The characters the body would hold (R1:R1-1): its serialization outside the target, plus the cleaned fragment's
         // (what the target's serialization becomes: the same nodes, moved; never more, and less only inside a raw-text
@@ -4316,9 +4368,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (plan !== null && plan.notes.length > 0) viewPort.postMessage({ type: 'VIEW_FILE_NOTES', notes: plan.notes });
 
         // The view's own blob: URLs for the registered files it may show (no JavaScript among them): with the ones it
-        // mints for raster-image guest writes (showWrite, R1:R4-4), the only blob: URLs the renderer keeps (A8).
+        // mints for raster-image guest writes (showWrite, R1:R4-4), the only blob: URLs the renderer keeps (A8). A stylesheet's
+        // URL names its admitted text (admittedStylesheet; BD8:ISO-1), the only text a `<link>` or an `@import` loads here.
         const entries = plan !== null ? plan.viewFiles : Array.isArray(data.viewFiles) ? data.viewFiles : [];
-        const files = installFiles(entries);
+        const files = installFiles(entries, null, null, admittedStylesheet);
         // the registered stylesheets a render can link or import: the still rules their text names (stillNamed)
         for (let i = 0; !switches.animations && i < entries.length; i++) {
             if (entries[i][1] !== 'text/css' || typeof entries[i][2] !== 'string') continue;

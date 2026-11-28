@@ -40,6 +40,10 @@ import type { FileSnapshotEntry } from './files';
  * file not made yet (which the host's order never produces) keeps its bytes as registered, where it
  * fails closed. Nothing here follows a reference, so nothing can loop.
  *
+ * In strict and sealed mode's view, a stylesheet's URL names the text the view admits for it (`admitStylesheet`,
+ * BD8:ISO-1): made after the files it names, an @import of one loads a stylesheet made so too, so the browser loads no
+ * rule of the guest's that the view did not admit, and no stylesheet is held while it loads.
+ *
  * A lookup is an exact Map lookup of the given string: nothing is resolved, decoded or normalised,
  * so `../x`, `%2e%2e/x`, `/x` or another instance's path is simply absent. Every failed lookup is the
  * same plain Error with an own `code: 'NOT_FOUND'` (the B7 shape), minted here, and its message
@@ -68,7 +72,13 @@ import type { FileSnapshotEntry } from './files';
 // a type it would show itself: a URL for any other type (an SVG) is one the view could be made to load as CSS. Any other
 // file is read() and text() only; url() of it is NOT_FOUND with a message of its own (it is there, it has no URL; BD3:NEW-4).
 // Null or absent: every file gets one (cooperative, worker).
-export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((request: unknown) => Promise<unknown>) | null, urlTypes?: readonly string[] | null) {
+// `admitStylesheet` (strict and sealed mode's view, INHERITED_CONTEXT.autofill, BD8:ISO-1): what a stylesheet's URL names
+// is the text it answers for the file's text (after its edits), so a `<link>` or an `@import` of the view's loads only
+// rules the view admitted, and an imported stylesheet is a file made so too; the file's bytes as registered stay what
+// read() and text() return. Only a file of the snapshot gets a URL: what the guest writes gets none (`url` null), so it is
+// never linked or imported. Null or absent: every file is loaded as made (the guest's own document in cooperative mode,
+// the workers, which apply no stylesheet).
+export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((request: unknown) => Promise<unknown>) | null, urlTypes?: readonly string[] | null, admitStylesheet?: ((text: string) => string) | null) {
     // ---- The captured list (R2:C-1): sandboxFiles' methods run whenever guest code calls them, so what they
     // use is taken here, before any guest code runs, and nothing below reads a global or a prototype guest code can
     // replace (a unit test scans the text). Promises are made with the captured Promise and chained with the captured
@@ -114,6 +124,9 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
     const isView = ArrayBuffer.isView;
     const encoder = new TextEncoder();
     const encode = TextEncoder.prototype.encode;
+    // read only where a stylesheet is admitted (the view's), so no other realm's install depends on them
+    const decoder = admitStylesheet ? new TextDecoder() : null;
+    const decodeText = admitStylesheet ? TextDecoder.prototype.decode : null;
     const charCodeAt = String.prototype.charCodeAt;
     const numberText = Number.prototype.toString;
     // Uint8Array.fromBase64 where the engine has it (much faster), else atob and a copy loop
@@ -225,13 +238,24 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
         copyRange(out, written, bytes, at, lengthOf(bytes));
         return out;
     };
+    // Whether the URL of a file of `type` names other bytes than the registered ones: its edits, or the view's admission.
+    const admits = (type: string) => !!admitStylesheet && type === 'text/css';
+    // The bytes the file's URL names: the edited file, and a stylesheet the view admits as the text admitStylesheet answers
+    // for it, encoded once: still one array, the Blob's only part (BD8:LIM-1).
+    const loadedBytes = (bytes: Uint8Array<ArrayBuffer>, edits: unknown[] | undefined, type: string): Uint8Array<ArrayBuffer> => {
+        const made = edits ? edited(bytes, edits) : bytes;
+        if (!admits(type)) return made;
+        const text = apply(decodeText as typeof TextDecoder.prototype.decode, decoder, [made]) as string;
+        return apply(encode, encoder, [(admitStylesheet as (text: string) => string)(text)]) as Uint8Array<ArrayBuffer>;
+    };
     for (let e = 0; e < entries.length; e++) {
         const entry = entries[e]!;
+        const type = entry[1];
         const bytes = decode(entry[2]);
-        const blob = construct(BlobConstructor, [[bytes], { type: entry[1] }]) as Blob;
+        const blob = construct(BlobConstructor, [[bytes], { type }]) as Blob;
         const edits = entry[3];
-        const loaded = edits ? construct(BlobConstructor, [[edited(bytes, edits)], { type: entry[1] }]) as Blob : blob;
-        set(files, entry[0], { blob, url: mints(entry[1]) ? apply(createURL, URLConstructor, [loaded]) as string : null });
+        const loaded = edits || admits(type) ? construct(BlobConstructor, [[loadedBytes(bytes, edits, type)], { type }]) as Blob : blob;
+        set(files, entry[0], { blob, url: mints(type) ? apply(createURL, URLConstructor, [loaded]) as string : null });
     }
 
     // Every failed lookup's error: a plain Error with an own `code` (defined, so no setter guest code put on a prototype

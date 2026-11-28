@@ -525,14 +525,36 @@ preview.
 
 **What the view does** (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
 `VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_STATE_PROPERTIES`): a guest rule applies only when its selector names pseudo-classes
-and pseudo-elements of the allowlists, at any depth, in a `<style>` or a linked stylesheet and its imports (held with
-`media="not all"` until admitted); `field-sizing` is taken out of every declaration; and a field the browser filled and
+and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered stylesheet, which the view makes
+admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted text; `field-sizing` is taken out
+of every declaration; and a field the browser filled and
 the model undid is replaced by a new element of the view's, which holds the value the model accepted and no
 `:autofill` (the table's last row; a value set to itself, as the model's undo in the fill's own event, leaves the state
 set). Its cost, measured 2026-11-28 with the admission's algorithm over
 a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `replaceSync` alone on Chromium 158,
 Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
-sheet (a linked sheet's: in its `load`, measured and charged to the time budget the same way).
+sheet.
+
+**A registered stylesheet is made admitted.** A sheet the browser loads cannot be admitted before it applies but by
+holding it, and a hold cannot always end on Chromium: a `<link>` inserted with `media="not all"`, whose rules and whose
+imports' rules the view would admit at its `load`, loads, but where one of its imports names a stylesheet whose own
+`@import` names nothing (a reference on a cycle, left as written, which resolves to nothing against a `blob:` URL), the
+sheet of that inner import throws a `SecurityError` as its rules are read, so the admission fails and the hold stays
+(measured on Chromium 158 with a plain page: `load` fires, the walk throws at the third sheet; Firefox 159 reads it, and
+WebKit 27.2 has no sheet there); and the URL of the file names its text unadmitted, for whatever else loads it. So the
+view admits each registered stylesheet as it makes its file, and the file's URL names that text: a constructed sheet's rules, admitted, and written again where a rule was left out (from each rule's own
+serialization, and a grouping rule's header from its fields, which parse back to the same rule on the three engines,
+measured), or the text as given where nothing was. An inert document's `<style>` would keep the `@import` rules, but on
+Chromium 158 it is checked against the document's `style-src` like a `<style>` of its own, refused, and reported to the
+host page's endpoint (Firefox and WebKit parse it, unchecked, and load nothing); a constructed sheet keeps no `@import`
+on any engine. So the stylesheet's head, its leading `@import`s, is cut from it by the library's tokenizer
+(`cssReferences`, `head`) and kept as written: each import loads a file the view made admitted, or nothing (its URL is a
+slot or cut). The head stays only where the engine's own parser reads it, followed by a rule of the view's, as `@layer`
+statements and that rule alone; else its imports are left out. The cost, once a build, measured 2026-11-28 with the
+view's own code on Chromium 158, Firefox 159 and WebKit 27.2: 8 MiB with no rule left out 0.77, 0.75 and 1.37 s; a third
+left out, in `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out 2.77, 2.66 and 8.43 s; linear (1 MiB:
+0.10, 0.11 and 0.12 s; 0.14, 0.12 and 0.61 s; 0.29, 0.24 and 1.01 s). The view deletes no rule from a CSSOM: taking every other rule out of one list with
+`deleteRule`, which moves every rule after the one it deletes, took 20 to 32 s for 4 MiB on the three engines.
 
 ### Firefox 159.0 and WebKit 27.2
 

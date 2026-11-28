@@ -4,6 +4,9 @@ import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, sanitizeRen
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
 import { cssReferences, keepsUrl, withKeptReferences } from '@src/lib/css-references';
+import { FileStore } from '@src/lib/files';
+import { viewFilesPlan } from '@src/lib/view-passes';
+import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
 
 /**
  * What the guest's CSS may select (INHERITED_CONTEXT.autofill, BD8:ISO-1): no state the browser keeps of its own on the
@@ -74,22 +77,47 @@ describe("every way the guest's CSS reaches the view's document goes through the
     const view = inSandboxView.toString();
     const renderer = sanitizeRender.toString();
 
-    it("a constructed sheet gets its rules in one place, which admits them before anything is laid out", () => {
+    // the text of the view's function named `name`, up to the next one of `names` after it
+    const section = (name: string, next: string) => {
+        const start = view.indexOf(`const ${name} = `);
+        const end = view.indexOf(`const ${next} = `, start);
+        expect(start, name).toBeGreaterThan(0);
+        expect(end, next).toBeGreaterThan(start);
+        return { start, end, text: view.slice(start, end) };
+    };
+
+    it('there is one admission: every sheet the view parses of the guest\'s goes through admittedText, and nothing is deleted from a CSSOM', () => {
+        const ruled = section('ruledSheet', 'HEAD_END');
+        const head = section('headHolds', 'admittedStylesheet');
+        const made = section('admittedStylesheet', 'sheetOf');
         const sets = [...view.matchAll(/call\(replaceSync!?, /g)].map(match => match.index!);
-        const ruled = view.indexOf('const ruledSheet = ');
-        const end = view.indexOf('const sheetOf = ', ruled);
-        expect(sets.length).toBe(2);
-        for (const at of sets) expect(at > ruled && at < end, 'replaceSync outside ruledSheet').toBe(true);
-        expect(view.slice(ruled, end)).toContain('admitRules(sheet)');
+        // a <style>'s text and its admitted text; a registered stylesheet's rules; the check of its head, whose rules it reads
+        // for nothing but that check
+        expect(sets.length).toBe(4);
+        for (const at of sets) expect([ruled, head, made].some(part => at > part.start && at < part.end), 'replaceSync outside the admission').toBe(true);
+        expect(ruled.text).toContain('const ruled = admittedText(sheet);');
+        expect(made.text).toContain('const ruled = admittedText(sheet);');
+        // the walk is admittedText's alone (and its own, at every depth), and it takes a rule out of the text, never the CSSOM
+        expect([...view.matchAll(/admitList\(/g)].length).toBe(2); // its recursion, and admittedText's call
+        expect([...view.matchAll(/admittedText\(/g)].length).toBe(2); // ruledSheet's, and admittedStylesheet's
+        expect(view).not.toMatch(/deleteRule\(|\.deleteRule\b/);
         expect([...view.matchAll(/ruledSheet\(/g)].length).toBe(2); // a new <style>'s sheet, and a changed one's text
     });
 
-    it('a stylesheet <link> is held before a render inserts it, and its media is given only after its rules are admitted', () => {
-        const hold = view.indexOf('holdLinkedSheets(template.content)');
-        const insert = view.indexOf('call(E.replaceChildren, target, [template.content])');
-        expect(hold).toBeGreaterThan(0);
-        expect(hold).toBeLessThan(insert);
-        expect(view).toContain('if (sheet && admitRules(sheet)) sheet.media.mediaText = media;');
+    it('no stylesheet <link> is held: the view makes every registered stylesheet admitted, and that is the text its URL names', () => {
+        // nothing of a hold is left: no media the view sets, no load listener, no walk into an imported sheet
+        for (const gone of ['holdLinkedSheets', 'heldLinks', "'not all'", 'linkSheetOf', '.styleSheet', 'CSSImportRule']) expect(view, gone).not.toContain(gone);
+        expect(view).not.toMatch(/addEventListener, document, \['load'/);
+        // the one install of the view's files is given the admission
+        expect([...view.matchAll(/installFiles\(/g)].length).toBe(1);
+        expect(view).toContain('installFiles(entries, null, null, admittedStylesheet)');
+        // and the install names a stylesheet's admitted text by its URL: the Blob the URL is minted for holds loadedBytes,
+        // which, for a stylesheet, is what admitStylesheet answers
+        const install = inSandboxFiles.toString();
+        expect(install).toMatch(/const admits = \(type\) => !!admitStylesheet && type === ["']text\/css["']/);
+        expect(install).toMatch(/const loaded = edits \|\| admits\(type\) \? construct\(BlobConstructor, \[\[loadedBytes\(bytes, edits, type\)\], \{ type \}\]\) : blob/);
+        expect(install).toMatch(/url: mints\(type\) \? apply\(createURL, URLConstructor, \[loaded\]\) : null/);
+        expect(install).toMatch(/if \(!admits\(type\)\) return made;\s+const text = [^;]+;\s+return apply\(encode, encoder, \[admitStylesheet\(text\)\]\);/);
         // the renderer keeps a <link> only for these relations; only `stylesheet` applies rules
         expect(RENDER_RULES.linkRelations).toEqual(['stylesheet', 'icon']);
     });
@@ -216,5 +244,172 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         await new Promise(resolve => setTimeout(resolve, 50));
         expect($('org')).toBe(org);
         expect(org.value).toBe('');
+    });
+});
+
+// The registered stylesheets as the view makes them (admittedStylesheet, given to inSandboxFiles; BD8:ISO-1): the text a
+// stylesheet's URL names is admitted, so a `<link>` or an `@import` of the view's loads no rule off the allowlists. The
+// view's own admission is taken from its bootstrap, run in this document with its install recorded; the engines' parse and
+// serialization are test/e2e/view-autofill-state.spec.ts's.
+describe('a registered stylesheet is made admitted: the text its URL names holds no rule off the allowlists (inSandboxFiles, admittedStylesheet)', () => {
+    const originalWorker = (globalThis as any).Worker;
+    const originalCreate = URL.createObjectURL;
+    afterEach(() => {
+        (globalThis as any).Worker = originalWorker;
+        URL.createObjectURL = originalCreate;
+        delete (globalThis as any).__sandboxViewRuns;
+        delete (globalThis as any).__admission;
+        delete (globalThis as any).sandboxFiles;
+    });
+
+    /** The admission the view gives its install of the files: the view's bootstrap run once, its install recorded. */
+    function viewAdmission(): (text: string) => string {
+        (globalThis as any).Worker = class {
+            onerror: unknown = null;
+            postMessage() {}
+        };
+        const install = `(entries, writes, types, admit) => { globalThis.__admission = admit; return (${inSandboxFiles.toString()})(entries, writes, types, admit); }`;
+        new Function(`(${inSandboxView.toString()})(${install}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined, ${selectorAdmitted.toString()});`)();
+        const a = new MessageChannel(), b = new MessageChannel();
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html: '', allowAnimations: true }, source: window, ports: [a.port1, b.port1] }));
+        const admit = (globalThis as any).__admission;
+        expect(typeof admit).toBe('function');
+        return admit;
+    }
+
+    // jsdom's Blob has no text(): read through FileReader.
+    const textOf = (blob: Blob) => new Promise<string>(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsText(blob);
+    });
+
+    /** Every rule of `text` as a constructed sheet parses it, at every depth. */
+    const rulesOf = (text: string): CSSRule[] => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        const out: CSSRule[] = [];
+        const walk = (list: CSSRuleList | undefined) => {
+            for (let i = 0; list && i < list.length; i++) {
+                out.push(list[i]!);
+                walk((list[i] as CSSGroupingRule).cssRules);
+            }
+        };
+        walk(sheet.cssRules);
+        return out;
+    };
+    const offList = (text: string) => {
+        const off: string[] = [];
+        for (const rule of rulesOf(text)) {
+            if (rule instanceof CSSStyleRule && !admitted(rule.selectorText)) off.push(rule.selectorText);
+            if (/field-sizing/.test(rule.cssText)) off.push(rule.cssText);
+        }
+        return off;
+    };
+
+    const STATE = '#o:autofill { height: 38px; } #p:placeholder-shown { width: 77px; } form:has(:autofill) #k { width: 91px; } textarea { field-sizing: content; } '
+        + '@media all { #q:-webkit-autofill { width: 5px; } .m { color: rgb(1, 1, 1); } } #k:has(#o:autofill) { color: red; } .n { color: blue; field-sizing: content; }';
+
+    it("a stylesheet and one it imports, made from the plan: each file's text keeps its allowed rules and the import, and no rule or declaration off the lists", async () => {
+        const admit = viewAdmission();
+        const store = new FileStore(() => {});
+        store.register({ 'theme.css': `@import url(parts.css);\n${STATE} #k { background-color: rgb(4, 5, 6); }`, 'parts.css': `${STATE} #q { color: rgb(7, 8, 9); }` });
+        const entries = viewFilesPlan(store.snapshot(), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl).viewFiles;
+        const made = new Map<string, Blob>();
+        URL.createObjectURL = (blob: Blob) => {
+            const url = `blob:null/made-${made.size + 1}`;
+            made.set(url, blob);
+            return url;
+        };
+        const files = inSandboxFiles(entries, null, null, admit);
+        const texts: Record<string, string> = {};
+        for (const path of ['theme.css', 'parts.css']) texts[path] = await textOf(made.get(files.url(path))!);
+        for (const path of ['theme.css', 'parts.css']) {
+            expect(offList(texts[path]!), path).toEqual([]);
+            expect(texts[path], path).toContain('.m');
+            expect(texts[path], path).toContain('.n');
+        }
+        expect(texts['theme.css']).toContain('background-color: rgb(4, 5, 6)');
+        expect(texts['parts.css']).toContain('color: rgb(7, 8, 9)');
+        // the head stays as written, its import the view's URL for the stylesheet made before it
+        expect(texts['theme.css']!.startsWith(`@import url("${files.url('parts.css')}");\n`)).toBe(true);
+    });
+
+    it('a stylesheet with nothing off the lists is made as it was given; one whose rules cannot be read applies nothing', () => {
+        const admit = viewAdmission();
+        const plain = '@import url("blob:null/x");\n/* a comment */ .a { color: red; } @media screen { .b:hover { color: blue; } }';
+        expect(admit(plain)).toBe('@import url("blob:null/x");\n\n/* a comment */ .a { color: red; } @media screen { .b:hover { color: blue; } }');
+        // the view takes replaceSync when it starts: a sheet whose rules throw as they are read, from a view started so
+        const replace = CSSStyleSheet.prototype.replaceSync;
+        CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
+            replace.call(this, text);
+            Object.defineProperty(this, 'cssRules', { configurable: true, get: () => { throw new Error('unreadable'); } });
+        };
+        try {
+            delete (globalThis as any).__sandboxViewRuns;
+            expect(viewAdmission()('.a { color: red; } .b:autofill { width: 1px; }')).toBe('');
+        } finally {
+            CSSStyleSheet.prototype.replaceSync = replace;
+        }
+    });
+
+    it('a head the engine does not read as statements alone loses its imports, never its admission', () => {
+        const admit = viewAdmission();
+        // the head (cssReferences, `head`) ends at the import's `;`; what follows is a rule, admitted
+        expect(admit('@import url("blob:null/x"); #o:autofill { width: 1px; } .a { color: red; }')).toMatch(/^@import url\("blob:null\/x"\);\n\.a \{ color: red; \}\n$/);
+        // a head that holds a rule by the engine's reading (an engine that parses it so, stood in for) is left out whole
+        const replace = CSSStyleSheet.prototype.replaceSync;
+        CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
+            replace.call(this, text.startsWith('@import') ? `#o:autofill { width: 1px; } ${text}` : text);
+        };
+        try {
+            delete (globalThis as any).__sandboxViewRuns;
+            const made = viewAdmission()('@import url("blob:null/x"); .a { color: red; }');
+            expect(made).not.toContain('@import');
+            expect(offList(made)).toEqual([]);
+        } finally {
+            CSSStyleSheet.prototype.replaceSync = replace;
+        }
+    });
+
+    it('is linear in the stylesheet, every other rule of one list off the lists (no deleteRule, whose cost is the square of the list)', { timeout: SCALING_TIMEOUT_MS }, () => {
+        const admit = viewAdmission();
+        const sized = (n: number): ScalingSize => () => {
+            const text = '.a{}x:autofill{}'.repeat(n / 16);
+            return { run: () => admit(text), verify: (out) => expect(String(out)).not.toContain('autofill') };
+        };
+        const result = scalingRatio(sized(SCALING_CACHE_BYTES / 4), sized(SCALING_CACHE_BYTES * 2), { bound: 24 });
+        expect(result.ratio, result.message).toBeLessThan(24);
+    });
+});
+
+describe("a stylesheet's head (cssReferences, `head`): its leading @charset, @layer statements and @imports, and nothing after the first other item", () => {
+    const headOf = (source: string) => {
+        const head = { end: 0 };
+        cssReferences(source, 'files', '', head);
+        return source.slice(0, head.end);
+    };
+
+    it('ends just past the last @import of the head, or at the end of the input where that @import runs to it', () => {
+        const cases: [source: string, head: string][] = [
+            ['@import url(a.css); p { }', '@import url(a.css);'],
+            ['@charset "utf-8"; @layer a, b; @import "x" layer(a) supports(content: ";") screen; @import url(y);\n.r { }', '@charset "utf-8"; @layer a, b; @import "x" layer(a) supports(content: ";") screen; @import url(y);'],
+            ['/* c */ @import url(a); /* @import url(b); */ .r { }', '/* c */ @import url(a);'],
+            ['@import url(a)', '@import url(a)'],
+            ['@import url(a) supports(', '@import url(a) supports('],
+            ['@import url(a); @layer z; p { } @import url(b);', '@import url(a);'],
+        ];
+        for (const [source, head] of cases) expect(headOf(source), source).toBe(head);
+    });
+
+    it('is empty where the first item is anything else: a rule, another at-rule, a block, a stray token', () => {
+        for (const source of ['p { } @import url(a);', '@layer x { } @import url(a);', '@namespace s url(q); @import url(a);', '@import url(a) { } @import url(b);', '; @import url(a);', '.a:autofill { } @import url(a);']) {
+            expect(headOf(source), source).toBe('');
+        }
+    });
+
+    it('reads no further than the head', () => {
+        const references = cssReferences('@import url(a.css); p { background: url(i.png) }', 'files', '', { end: 0 });
+        expect(references.map(reference => reference.url)).toEqual(['a.css']);
     });
 });

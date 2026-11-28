@@ -1889,17 +1889,23 @@ see included.
   every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
   preview turns `:placeholder-shown` off. A rule on such a state would lay the field out by what the user's saved data
   holds, which the guest reads back (`rect`, scroll extents). So the view applies a rule of the guest's, in a `<style>` or
-  in a linked stylesheet and its imports, only when its selector names pseudo-classes and pseudo-elements of its lists
+  in a registered stylesheet, only when its selector names pseudo-classes and pseudo-elements of its lists
   (`:hover`, `:focus`, `:checked`, `:valid`, `:has()`, `::placeholder`, `::-webkit-scrollbar` and the rest of
   VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, and
-  `field-sizing` is taken out of every declaration. A field the browser filled while the user was in another one is
-  replaced by a new element with the value the guest gave it, so it keeps no mark (BD8:ISO-1).
+  `field-sizing` is taken out of every declaration. A registered stylesheet is made so as the view makes its files: the
+  URL a `<link>` or an `@import` names loads its admitted text, so no rule of it applies unadmitted, an imported one
+  included. A field the browser filled while the user was in another one is replaced by a new element with the value the
+  guest gave it, so it keeps no mark (BD8:ISO-1).
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
   encoding. A rule that names `:placeholder-shown` (a floating label), `:autofill`, a prefixed or internal pseudo-class, or
   a pseudo-element off the list does not apply: style the empty state from the guest's own value (a class it sets with
-  `render()`). `field-sizing: content` has no effect: size a growing field with `set({ css: { height } })`.
+  `render()`). `field-sizing: content` has no effect: size a growing field with `set({ css: { height } })`. The view
+  admits each registered stylesheet once a build, before the app is shown: a parse of it, a walk of its rules, and, where
+  a rule is left out, its rules written again; bounded by the files' 8 MiB ([Outside the bound](#d-outside-the-bound)).
+  An `@import` of one stays as written only where the engine reads the stylesheet's leading `@import`s as such alone;
+  otherwise they are left out.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 
 ## Modes
@@ -2656,6 +2662,7 @@ This list is closed: a cost of the view not listed here and not inside (a) or (b
 | What else runs on its own, which `allowAnimations: false` does not stop: animated images, indeterminate `<progress>`, autoplaying media with `allowAutoplay: true` | 2 000 animated PNGs: WebKit 39% (+22 points), Firefox 12%; 5 000 `<progress>`: up to +4 points; 20 looping videos: up to +6 points | research 16 |
 | Relayout after image decodes or font swaps: the browser's work after the frame the meter measured; only the load rate and the caps of (c) bound it | One render of 1 000 admitted images without dimensions above 15 000 paragraphs, the responses spread over 2 s, so that each arrival lays the paragraphs out again: over the 3 s after it, Chromium 40%, Firefox 22%, WebKit 37% busy, longest gap 226, 55 and 289 ms (the loads themselves included; (a)'s flood of images with dimensions, 3–8%). One `@font-face` swap over 15 000 paragraphs: 2%, 5% and 23% busy over the 3 s around it, longest gap 31, 54 and 214 ms. | [review round 5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md), "What remains"; `test/e2e/view-bound.spec.ts` (d), on demand |
 | The documented single-operation stalls, each one operation's own cost: CSS filters, bidirectional text, small CSS changes over many elements, selectors whose matching grows faster than the elements, `<img>` in Chromium, and WebKit's first value of a 250 000-character textarea | 10 `blur()`s on 1 000 elements: WebKit 3.7 s (100 on 1 000: over 180 s); 240 000 characters of bidirectional text in one paragraph: tens of seconds in Chromium and WebKit; a 31-character `text()` into a `<style>` over 46 000 elements: Firefox 7 s; a rule whose `:has()` looks at every later sibling, over 24 000 elements: Chromium 4.2 s, Firefox 8.9–9.2 s, WebKit 7.1–8.6 s; 6 500 `<img alt>`: Chromium 1.9–2.6 s, Firefox and WebKit about 150 ms (an example, measured 2026-10-18); the first `set()` of a 250 000-character textarea: WebKit over 2 s, an overrun the sandbox survives. Past `VIEW_MAX_OPERATION_MS` each is an overrun, after the stall: charged in full, and the second within `VIEW_OVERRUN_WINDOW_MS` ends the sandbox ((b)). | [broad review](archive/reviews/BROAD-REVIEW-2026-10-14.md), review rounds [1](archive/reviews/REVIEW-ROUND-1-2026-10-15.md), [4](archive/reviews/REVIEW-ROUND-4-2026-10-18.md) and [5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md) |
+| The admission of the registered stylesheets, once a build as the view makes its files ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)): a parse of each, a walk of its rules, and its rules written again where one is left out; bounded by the files' 8 MiB | Measured 2026-11-28 on Chromium 158, Firefox 159 and WebKit 27.2, with the view's own code: 8 MiB of rules none of which is left out, 0.77, 0.75 and 1.37 s; a third of them left out, inside `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out, 2.77, 2.66 and 8.43 s (1 MiB: 0.29, 0.24 and 1.01 s). Linear in the stylesheet: the view deletes no rule from a CSSOM, whose `deleteRule` costs the square of the list. | [research 29](research/29_autofill/README.md#the-browsers-state-of-a-field-bd8iso-1) |
 | Memory: not bounded | No budget counts it. The caps of (c) bound what the document holds, not what that costs in memory (decoded images, the caches of up to `VIEW_MAX_DISTINCT_URLS` URLs, layout structures); measured only where it ended a run: a flood of large rejections took Firefox's content process to 7 GB before the uncaught budget ended such floods | [review round 5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md), N-1 |
 | `:hover` restyles driven by the user's pointer over many elements | 80–100% busy while the pointer moves (5 000 elements under a `:hover ~` rule) | research 16 |
 | Firefox's cost of the worker's unhandled rejections, which it reports on the view's thread, cancelled or not | Within `UNCAUGHT_PER_SECOND`: 1 000 cancelled a second idle, 1 000 handled a tick later 4–7% busy, 1 Mi characters a second 6%; one rejection of 16 Mi characters about 0.5 s, after which the sandbox ends. A relay worker does not change it. The characters of every object's `name` and `message` count, whatever its `Symbol.toStringTag` says. | `src/lib/egress.ts`; [research 19](research/19_relay_worker/README.md) |
