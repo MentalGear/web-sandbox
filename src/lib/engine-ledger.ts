@@ -150,11 +150,11 @@ export const ENGINE_DIFFERENCES = {
         tests: [`${E2E}strict-entry-scope-and-links.spec.ts`],
     },
     'coep-require-corp': {
-        what: "A host page with `Cross-Origin-Embedder-Policy: require-corp` (without COOP)",
-        chromium: "Strict mode runs",
-        firefox: "Strict mode runs",
-        webkit: "Strict mode runs",
-        why: "Whether an engine applies a CORP check to a `blob:` worker made by an opaque-origin document, which a blob (it has no CORP header) would fail. No API reads a page's COEP, so the library cannot decide before the build",
+        what: "A host page with `Cross-Origin-Embedder-Policy` (`require-corp` or `credentialless`) without COOP, which does not make it cross-origin isolated",
+        chromium: "Strict mode runs. Sealed mode runs under either value: the element's frame is credentialless, so the served file is framed without opting in",
+        firefox: "Strict mode runs. Sealed mode ends with `documentSilent` under either value: the frame of a served file whose response does not opt in is refused",
+        webkit: "Strict mode runs. Sealed mode ends with `documentSilent` under `require-corp`, as Firefox's; under `credentialless` it runs",
+        why: "Whether an engine applies the page's embedder policy to a frame the element made credentialless, and to a `blob:` worker made by an opaque-origin document (none refuses the worker). No API reads a page's COEP, so the library cannot decide before the build: a refused frame ends it with the named reason. Which header on the served file makes Firefox and WebKit frame it is not measured with the library (ADR-010)",
         tests: [`${E2E}host-policy.spec.ts`, `${E2E}directive-matrix.ts`],
     },
     'coop-coep-isolation': {
