@@ -35,6 +35,8 @@ import { BRIDGE_REQUEST_OPTIONS } from '@src/lib/in-bridge-frame';
  *     (sandbox-log.ts, toLogDetail): a differential test of the two ends of one budget.
  *   - Every error made in host-realm code is made by the one factory (class P; BD7:CHL-2, minted-errors.ts), which
  *     chooses what a guest receives for it: a scan of src/ outside the functions stringified into a guest's realm.
+ *   - What a policy decided of a library stylesheet is the CSSOM's record of it (class B; in-sandbox-view.ts,
+ *     `admitted`): a scan of src/ for every computed style, against the one use that decides no policy.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -1134,5 +1136,68 @@ describe('every error the library makes in host-realm code is made by the one fa
             "import { ConfigRefusal, DEFAULT } from './x';",
         ];
         expect(NONE.map(flagged)).toEqual(NONE.map(() => 0));
+    });
+});
+
+/**
+ * Whether a policy admitted a stylesheet of the library's is read from the CSSOM, the browser's own decision, never
+ * re-derived from a computed style (class B; in-sandbox-view.ts, `admitted`): a document the engine has not laid out yet computes nothing on Firefox, where every
+ * property reads '', so a reading of a computed style there is a refusal no policy made (the wrapper-style warning, the
+ * still stylesheet's check, the style gate). The one computed style read in src/ is `animatingProperties`', which
+ * decides no policy: it adds the engine's own animation longhands to the known ones.
+ */
+describe('the view reads what a policy decided of a stylesheet from the CSSOM, never from a computed style (class B)', () => {
+    const COMPUTED_STYLE_APIS = new Set(['getComputedStyle', 'computedStyleMap', 'getDefaultComputedStyle']);
+    const MAY_COMPUTE: readonly [string, string][] = [['src/lib/in-sandbox-view.ts', 'animatingProperties']];
+    // the token range of the body of `const <name> = (…) => {…}`
+    const arrowBodyOf = (tokens: Token[], name: string): [number, number] => {
+        const at = tokens.findIndex((token, i) => token.text === name && tokens[i - 1]?.kind === SyntaxKind.ConstKeyword);
+        if (at < 0) throw new Error(`no const ${name}`);
+        let open = at;
+        while (tokens[open]!.kind !== SyntaxKind.EqualsGreaterThanToken) open++;
+        while (tokens[open]!.kind !== SyntaxKind.OpenBraceToken) open++;
+        let depth = 0;
+        for (let i = open; i < tokens.length; i++) {
+            if (tokens[i]!.kind === SyntaxKind.OpenBraceToken) depth++;
+            if (tokens[i]!.kind === SyntaxKind.CloseBraceToken && --depth === 0) return [open, i];
+        }
+        throw new Error(`unbalanced in ${name}`);
+    };
+    const computedStyleUses = (file: string, text: string): { outside: string[]; inside: number } => {
+        const tokens = tokenize(text);
+        const allowed = MAY_COMPUTE.filter(([module]) => module === file).map(([, name]) => arrowBodyOf(tokens, name));
+        const outside: string[] = [];
+        let inside = 0;
+        for (let i = 0; i < tokens.length; i++) {
+            const token = tokens[i]!;
+            if (token.kind !== SyntaxKind.Identifier || !COMPUTED_STYLE_APIS.has(token.text)) continue;
+            if (allowed.some(([open, close]) => i > open && i < close)) inside++;
+            else outside.push(`${file}: ${token.text} at ${token.start}`);
+        }
+        return { outside, inside };
+    };
+
+    it("no code of src/ reads a computed style but animatingProperties, and each probe of a library stylesheet asks `admitted`", () => {
+        const outside: string[] = [];
+        let inside = 0;
+        for (const file of sourceFiles('src')) {
+            const uses = computedStyleUses(file.split(path.sep).join('/'), read(file));
+            outside.push(...uses.outside);
+            inside += uses.inside;
+        }
+        expect(outside).toEqual([]);
+        expect(inside).toBe(1); // positive control: the scan sees the one there is
+        const view = tokenize(read('src/lib/in-sandbox-view.ts'));
+        for (const name of ['stillStyleInForce', 'wrapperStyleInForce']) {
+            const [open, close] = arrowBodyOf(view, name);
+            const body = view.slice(open, close);
+            expect(body.some(token => token.text === 'admitted'), name).toBe(true);
+        }
+    });
+
+    it('and the scan flags each way to read a computed style', () => {
+        const flagged = (line: string) => computedStyleUses('src/lib/x.ts', line).outside.length;
+        const READS = ['getComputedStyle(body).marginTop;', 'g.getComputedStyle(el);', 'el.computedStyleMap().get("color");', 'const { getComputedStyle: c } = window;', 'getDefaultComputedStyle(el);'];
+        expect(READS.map(flagged)).toEqual(READS.map(() => 1));
     });
 });

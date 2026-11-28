@@ -16,7 +16,8 @@ import { reasonText, type FixedReasonId } from '@src/lib/reasons';
  *
  *  1. Each mutant ends the build with its gate's own reason, before the view is given anything: no `<meta>`, a weakened
  *     `script-src`, `connect-src`, `img-src`, `style-src` or `base-uri`, a view that is not opaque; and in the worker, a
- *     network name the allowlist left, where no call reaches the worker and its entry never runs.
+ *     network name the allowlist left, where no call reaches the worker and its entry never runs. The file's mutants do so
+ *     in a part of the page that is not shown too, where the view is not laid out.
  *  2. The library's file is never refused, over many starts per engine, and dispatches no violation of its canaries.
  *  3. No canary reaches the network: the only requests of a start, the library's file included, are the page's own and
  *     the file's, under a mutant that admits every canary too.
@@ -36,25 +37,37 @@ function session() {
     };
 }
 
-async function startAt(page: Page, url: string): Promise<Outcome> {
+// `container`: the style of the element's parent (served-file-page.ts, startSandbox)
+async function startAt(page: Page, url: string, container = ''): Promise<Outcome> {
     await page.goto(url);
     await page.waitForFunction(() => (window as any).harnessReady === true);
-    return page.evaluate(async () => { const { outcome, reason } = await (window as any).startSandbox(); return { outcome, reason }; });
+    return page.evaluate(async (container) => { const { outcome, reason } = await (window as any).startSandbox(undefined, container); return { outcome, reason }; }, container);
 }
 
+const MUTANTS: [string, Record<string, string | string[]>, FixedReasonId][] = [
+    ['no <meta>: the first gate that sees it is code from strings', { meta: 'none' }, 'gateStringCode'],
+    ["'unsafe-eval' in script-src", { add: "script-src:'unsafe-eval'" }, 'gateStringCode'],
+    ['connect-src * data: blob:', { set: 'connect-src:* data: blob:' }, 'gateConnect'],
+    ['img-src * data: blob:', { set: 'img-src:* data: blob:' }, 'gateImage'],
+    ["style-src 'unsafe-inline' blob:", { set: "style-src:'unsafe-inline' blob:" }, 'gateStyle'],
+    ['base-uri *', { set: 'base-uri:*' }, 'gateBase'],
+];
+
 test.describe('1. each gate under the mutant that provokes it ends the build with its own reason', () => {
-    const cases: [string, Record<string, string | string[]>, FixedReasonId][] = [
-        ['no <meta>: the first gate that sees it is code from strings', { meta: 'none' }, 'gateStringCode'],
-        ["'unsafe-eval' in script-src", { add: "script-src:'unsafe-eval'" }, 'gateStringCode'],
-        ['connect-src * data: blob:', { set: 'connect-src:* data: blob:' }, 'gateConnect'],
-        ['img-src * data: blob:', { set: 'img-src:* data: blob:' }, 'gateImage'],
-        ["style-src 'unsafe-inline' blob:", { set: "style-src:'unsafe-inline' blob:" }, 'gateStyle'],
-        ['base-uri *', { set: 'base-uri:*' }, 'gateBase'],
-    ];
-    for (const [name, query, reason] of cases) {
+    for (const [name, query, reason] of MUTANTS) {
         test(name, async ({ page }) => {
             const server = session();
             expect(await startAt(page, server.page(server.file(query)))).toEqual({ outcome: 'terminated', reason: reasonText(reason) });
+        });
+    }
+
+    // A view in a part of the page that is not shown is not laid out, and on Firefox a document not laid out computes no
+    // style (every property reads ''): a gate that read a computed style passed there whatever the policy said. Each gate
+    // reads the browser's decision itself (the style gate: whether its <style> got a sheet; in-sandbox-view.ts, admitted).
+    for (const [name, query, reason] of MUTANTS) {
+        test(`${name}, in a part of the page that is not shown`, async ({ page }) => {
+            const server = session();
+            expect(await startAt(page, server.page(server.file(query)), 'display:none')).toEqual({ outcome: 'terminated', reason: reasonText(reason) });
         });
     }
 

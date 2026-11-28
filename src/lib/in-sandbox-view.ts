@@ -1848,11 +1848,9 @@ export interface ViewOptions {
      * and the canaries' fixed values.
      */
     policy: PolicyCheckOptions;
-    /** The start-up gates' fixed canaries (startup-gates.ts, GATE_CANARIES): the image, the stylesheet and its target and colour, the base URL and the cookie's name. */
+    /** The start-up gates' fixed canaries (startup-gates.ts, GATE_CANARIES): the image, the stylesheet, the base URL and the cookie's name. */
     gateImage: string;
     gateStyle: string;
-    gateStyleTarget: string;
-    gateStyleColor: string;
     gateBase: string;
     gateCookie: string;
     /** Sealed mode's passes over the app's files (view-passes.ts): the constants viewFilesPlan is given. */
@@ -2975,10 +2973,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
 
     // `allowAnimations: false` (research 16): the still stylesheet (options.stillStyle, VIEW_STILL_STYLE) becomes the
     // head's first element, before anything is rendered, so its anonymous layer is the first layer of the document and
-    // every guest sheet comes after it. Whether it is in force is then asked of the engine itself, not assumed: a probe
-    // element with an inline transition and animation (set through the CSSOM, which no style-src governs) must compute
-    // to none. The sheet is an inline style, so a host page whose style-src has neither 'unsafe-inline' nor its hash
-    // refuses it (a srcdoc document inherits the host page's policy); false then.
+    // every guest sheet comes after it. Whether it is in force is then asked of the engine itself, not assumed, through
+    // the CSSOM, which a document has whether or not it is laid out yet (admitted): the policy gave the <style> its style
+    // sheet, and the engine kept the sheet's anonymous layer. The sheet is an inline style, so a host page whose style-src has neither
+    // 'unsafe-inline' nor its hash refuses it (a srcdoc document inherits the host page's policy); false then.
     //
     // Its rules for pseudo-elements (R5:M-1; VIEW_STILL_PSEUDO_ELEMENTS) are appended to its anonymous layer
     // through the CSSOM, one per name, and only for what can need one. Every such rule costs style work for every element
@@ -3050,14 +3048,21 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     };
     const headOf = getter(Document.prototype, 'head');
     const firstChildOf = getter(Node.prototype, 'firstChild');
-    const styleOfElement = getter(HTMLElement.prototype, 'style');
-    // The one place the view makes a <style>: a text of the library's own (the still stylesheet, or the wrapper's sizing
-    // sheet it tries), never one of the guest's.
+    // The one place the view makes a <style>: a text of the library's own (the still stylesheet, the wrapper's sizing
+    // sheet it tries, or the style gate's canary), never one of the guest's.
     const librarySheet = (text: typeof options.stillStyle | typeof options.wrapperStyle | typeof options.gateStyle): HTMLStyleElement => {
         const sheet = call(D.createElement, document, ['style']);
         call(Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!.set!, sheet, [text]);
         return sheet as HTMLStyleElement;
     };
+    // Whether the policies in force admitted a library <style> just inserted into the document: the policy's own
+    // decision, as the CSSOM records it, never one re-derived (class B). A <style> whose inline style a policy refuses gets no style sheet (HTML, "update
+    // a style block", returns before creating one), one it admits gets its sheet at once, on every engine and whether or
+    // not the document is laid out. A computed style is no such evidence: a document the engine has not laid out yet (a
+    // frame in a part of the page that is not shown, or one the host page has not laid out yet) computes nothing on
+    // Firefox, where every property reads '' (test/e2e/view-size-warning.spec.ts, startup-gates.spec.ts).
+    const styleSheetOf = getter(HTMLStyleElement.prototype, 'sheet');
+    const admitted = (style: HTMLStyleElement): boolean => call(styleSheetOf, style, []) !== null;
     const stillStyleInForce = (): boolean => {
         const head = call(headOf, document, []);
         if (!head) return false;
@@ -3069,34 +3074,23 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         for (let i = 0; stillLayer && i < names.length; i++) {
             if (cssFound.supports('selector(*::' + names[i] + ')') || names[i]!.indexOf('-webkit-') === 0) stillPending.push(names[i]!);
         }
-        const probe = call(D.createElement, document, ['span']);
-        const inline = call(styleOfElement, probe, []) as CSSStyleDeclaration;
-        call(CSSStyleDeclaration.prototype.setProperty, inline, ['transition-duration', '1s']);
-        call(CSSStyleDeclaration.prototype.setProperty, inline, ['animation-name', 'probe']);
-        call(Node.prototype.appendChild, head, [probe]);
-        const computed = getComputedStyle(probe);
-        const held = computed.getPropertyValue('transition-duration') === '0s' && computed.getPropertyValue('animation-name') === 'none';
-        call(Node.prototype.removeChild, head, [probe]);
-        return held;
+        return admitted(sheet) && stillLayer !== null;
     };
 
     // Whether the policies this document inherits admit the wrapper's sizing sheet (frame-documents.ts, WRAPPER_STYLE;
     // R1:R3-1): the wrapper is the document they come from, and this document's own policy admits any inline style, so a
-    // <style> of the very same text applies here exactly where the wrapper's applied there. Tried once, at the check-in,
-    // before anything is rendered: it takes the default margin off the body, and is removed at once. A body that has no
-    // default margin to take tells nothing, and is not a refusal. Not the view's size: that reaches this document when the
-    // engine has laid the host page out, which the check-in can precede.
+    // <style> of the very same text is admitted here exactly where the wrapper's was there. Tried once, at the check-in,
+    // before anything is rendered, and removed at once; the answer is the policy's (admitted), not the body's margin
+    // nor the view's size, which reach this document only once the engine has laid it out, and the check-in can precede
+    // that.
     const wrapperStyleInForce = (): boolean => {
         const head = call(headOf, document, []);
-        const body = call(bodyOf, document, []);
-        if (!head || !body) return true;
-        const marginOf = () => getComputedStyle(body).getPropertyValue('margin-top');
-        if (marginOf() === '0px') return true;
+        if (!head) return true;
         const sheet = librarySheet(options.wrapperStyle);
         call(Node.prototype.appendChild, head, [sheet]);
-        const applied = marginOf() === '0px';
+        const inForce = admitted(sheet);
         call(Node.prototype.removeChild, head, [sheet]);
-        return applied;
+        return inForce;
     };
 
     // The distinct URLs this view has loaded or holds (R5:M-4; VIEW_MAX_DISTINCT_URLS), without their
@@ -4014,8 +4008,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         // The check-in (R1:R3-1): the first frame on the view port, which only this bootstrap holds. The
         // host is 'ready' on it, never on the frame's load alone, which fires also when this script did not run.
-        // It carries the view's size: a host page whose style-src refuses the wrapper's style leaves it 150 px high,
-        // which only this side can see (frame-documents.ts, WRAPPER_STYLE); the host warns.
+        // It carries whether the host page's style-src refuses the wrapper's style (wrapperStyleInForce), which only this
+        // side can see (frame-documents.ts, WRAPPER_STYLE), and the view's size: the host warns where the refusal leaves
+        // the view 150 px high in a taller frame.
         // The view's switches (RenderSwitches), from the element's configuration: anything but a literal true is false,
         // the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
         // host page's policy refused it, the guest's stylesheets go instead, and the check-in says so (the host warns).
@@ -4348,19 +4343,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             image.src = options.gateImage;
         }),
         style: () => {
-            // the bootstrap runs in the head, before the body exists: the target is in the head, whose elements render
-            // nothing and still compute their style
+            // the bootstrap runs in the head, before the body exists; the policy's decision is the sheet's (admitted),
+            // which a document not laid out yet records as one that is
             const head = call(headOf, document, []);
             if (!head) return false;
-            const target = call(D.createElement, document, ['p']);
-            call(Object.getOwnPropertyDescriptor(Element.prototype, 'id')!.set!, target, [options.gateStyleTarget]);
-            call(Node.prototype.appendChild, head, [target]);
             const sheet = librarySheet(options.gateStyle);
             call(Node.prototype.appendChild, head, [sheet]);
-            const applied = getComputedStyle(target).getPropertyValue('color') === options.gateStyleColor;
+            const refused = !admitted(sheet);
             call(Node.prototype.removeChild, head, [sheet]);
-            call(Node.prototype.removeChild, head, [target]);
-            return !applied;
+            return refused;
         },
         base: () => {
             const head = call(headOf, document, []);

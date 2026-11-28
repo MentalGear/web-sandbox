@@ -42,3 +42,37 @@ test("strict mode: a check-in read before the frame grew warns nothing", async (
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
     expect(warnings.filter(text => text.includes("refuses the wrapper's style"))).toEqual([]);
 });
+
+/**
+ * The view's finding itself is no reading of its layout either. A view that checks in before the engine laid it out
+ * (here, by construction: its element is not shown until the element's own handler of the check-in, so the view
+ * computes no style on Firefox, where every property of a document not laid out reads '') finds what the policies it
+ * inherits decided: the harness page admits the wrapper's style and the still stylesheet, so it finds neither refused,
+ * and the element warns of neither. With a computed style as the evidence, Firefox's view found both refused: the
+ * element warned that the view was 0 px high in a frame of 400 px, and dropped the guest's stylesheets.
+ */
+test("strict mode: a view that checks in before it is laid out finds no refusal the policy did not make", async ({ sandbox, page }) => {
+    const warnings: string[] = [];
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
+    await page.evaluate(() => {
+        const el = document.querySelector('web-sandbox') as any;
+        el.style.display = 'none';
+        el.style.height = '400px';
+        const prototype = Object.getPrototypeOf(el);
+        const original = prototype._onViewMessage;
+        prototype._onViewMessage = function (this: any, port: unknown, data: any) {
+            if (data && data.type === 'VIEW_READY') {
+                (window as any).checkIn = { height: data.height, frame: this._iframe.clientHeight, wrapperStyleRefused: data.wrapperStyleRefused ?? null, stillStyleRefused: data.stillStyleRefused ?? null };
+                this.style.display = 'block';
+            }
+            return Reflect.apply(original, this, [port, data]);
+        };
+    });
+    expect(await sandbox.mount({ mode: 'strict' })).toBe('ready');
+    const checkIn = await page.evaluate(() => (window as any).checkIn);
+    // the precondition the test made: the frame was not shown when the view checked in
+    expect(checkIn.frame).toBe(0);
+    expect({ wrapperStyleRefused: checkIn.wrapperStyleRefused, stillStyleRefused: checkIn.stillStyleRefused }).toEqual({ wrapperStyleRefused: null, stillStyleRefused: null });
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+    expect(warnings.filter(text => text.includes("refuses the wrapper's style") || text.includes('stops animations'))).toEqual([]);
+});

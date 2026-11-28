@@ -678,10 +678,14 @@ registry is `STARTUP_GATES` (`src/lib/startup-gates.ts`, filled by step 3.5); th
 - **The wrapper-style warning.** The view's size at its check-in can precede the host page's layout of the frame (row
   3.2), so the size is no evidence of anything. The warning's one cause, a host page's `style-src` that refuses the
   wrapper's style, is found by the view itself: the policies it inherits are the wrapper's, its own policy admits any
-  inline style, so a `<style>` of the wrapper's very text applies in the view exactly where the wrapper's applied
-  (`wrapperStyleInForce`); VIEW_READY says `wrapperStyleRefused`, and the element warns only then. A check-in at
-  150 px whose view found no refusal warns nothing (`test/e2e/view-size-warning.spec.ts` makes the check-in precede the
-  frame's size; `test/unit/view-size-check.test.ts`).
+  inline style, so a `<style>` of the wrapper's very text is admitted in the view exactly where the wrapper's was
+  (`wrapperStyleInForce`); VIEW_READY says `wrapperStyleRefused`, and the element warns only then. The view reads the
+  policy's decision from the CSSOM (`admitted`: a refused `<style>` gets no sheet), never from a computed style, which a
+  document not laid out yet does not have on Firefox (every property reads `''`); the still stylesheet's check and the
+  style gate read it the same way, and `test/unit/structural.test.ts` keeps every other computed style out of `src/`.
+  A check-in at 150 px whose view found no refusal warns nothing, and neither does one before the view was laid out
+  (`test/e2e/view-size-warning.spec.ts` makes the check-in precede the frame's size, and precede the view's layout;
+  `test/unit/view-size-check.test.ts`).
 
 **Measured** (research 31, Q1 and Q7, a fixture of this order with a library worker): it works on all three engines. The
 right file announced itself and received the app in 100 of 100 starts per engine, half of them with the host page's
@@ -746,9 +750,10 @@ worker's listener for its canaries' violations (`takeGateViolations`) is the one
 code, and is under the capture scan (class G); the
 bootstrap and the worker's source are given the names each mode runs (`gatesOf`), and the host reads the verdicts by them
 (`startup-verdicts.ts`); `test/unit/startup-gates.test.ts` holds the tables to the registry, and
-`test/e2e/startup-gates.spec.ts` runs each gate under its mutant on three engines.
+`test/e2e/startup-gates.spec.ts` runs each gate under its mutant on three engines, and each of the file's mutants again in
+a part of the page that is not shown, where the view is not laid out.
 
-<!-- describes: startup-gates sig:6a94 -->
+<!-- describes: startup-gates sig:98c1 -->
 <!-- generated:begin startup-gates -->
 | Gate | Runs in | Modes | Provokes | Passes | Fails | Ends the build with | Its mutant |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -757,7 +762,7 @@ bootstrap and the worker's source are given the names each mode runs (`gatesOf`)
 | `stringCode` | view, worker | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | builds a function from the empty string (`new Function('')`) | it throws: the policy runs no code from strings | the function is built | `gateStringCode`: a start-up gate failed: the sandbox's view or its worker can run a string as code, which its policy forbids: this browser did not enforce it, so nothing of the app was sent | `'unsafe-eval'` in `script-src`; no `<meta>` |
 | `connect` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | requests a `blob:` URL of the view's own with `fetch` (the worker has no name that makes a request: the allowlist took them, and `allowlist` confirms it) | the request is refused, before it leaves the realm | the request is answered | `gateConnect`: a start-up gate failed: a request of the sandbox's view was not refused, though its policy forbids every connection: this browser did not enforce it, so nothing of the app was sent | `connect-src * data: blob:`; no `<meta>` |
 | `image` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | loads a `data:` image (an empty SVG) | the image's `error` event | its `load` event | `gateImage`: a start-up gate failed: the sandbox's view loaded an image its policy forbids: this browser did not enforce it, so nothing of the app was sent | `img-src * data: blob:`; no `<meta>` |
-| `style` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | inserts a `<style>` of a text the policy does not admit by hash, for an element of its own | the element's computed colour is not the sheet's | it is the sheet's | `gateStyle`: a start-up gate failed: the sandbox's view applied a stylesheet its policy forbids: this browser did not enforce it, so nothing of the app was sent | `style-src 'unsafe-inline' blob:`; no `<meta>` |
+| `style` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | inserts a `<style>` of a text the policy does not admit by hash | the element gets no style sheet (its `sheet` is null), whether or not the view is laid out | it gets one | `gateStyle`: a start-up gate failed: the sandbox's view applied a stylesheet its policy forbids: this browser did not enforce it, so nothing of the app was sent | `style-src 'unsafe-inline' blob:`; no `<meta>` |
 | `base` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | inserts a `<base href="http://gate.invalid/">` (a reserved name: nothing is requested) | the document's base URL is unchanged | it is the canary's | `gateBase`: a start-up gate failed: the sandbox's view took a <base> its policy forbids: this browser did not enforce it, so nothing of the app was sent | `base-uri *`; no `<meta>` |
 | `cookie` | view | sealed, strict | writes a cookie of a fixed name, for 5 seconds | the write throws, or the cookie is not kept | it is kept | `gateCookie`: a start-up gate failed: the sandbox's view kept a cookie, which an opaque document cannot: this browser did not keep its frames sandboxed, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |
 | `storage` | view, worker | sealed, strict | `localStorage` in the view, `indexedDB.open` in the worker | it throws | a store opens | `gateStorage`: a start-up gate failed: the sandbox's view or its worker opened a store, which an opaque document cannot: this browser did not keep its frames sandboxed, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |

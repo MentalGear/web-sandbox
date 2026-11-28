@@ -100,9 +100,9 @@ export const STARTUP_GATES = {
     },
     style: {
         realms: ['view'], modes: ['sealed'], modesWhy: PROVOKES_A_POLICY,
-        provokes: 'inserts a `<style>` of a text the policy does not admit by hash, for an element of its own',
-        pass: "the element's computed colour is not the sheet's",
-        fail: "it is the sheet's",
+        provokes: 'inserts a `<style>` of a text the policy does not admit by hash',
+        pass: 'the element gets no style sheet (its `sheet` is null), whether or not the view is laid out',
+        fail: 'it gets one',
         reason: 'gateStyle', raises: 'style-src',
         mutant: "`style-src 'unsafe-inline' blob:`; no `<meta>`",
     },
@@ -166,14 +166,12 @@ export function gateNames(realm: GateRealm): { readonly sealed: readonly GateNam
 
 /**
  * The view's canaries' fixed values: nothing of them is the guest's, and none names a host that answers. The image is an
- * empty SVG as a `data:` URL; the stylesheet is not admitted by any hash of the file's policy and colours its own target;
+ * empty SVG as a `data:` URL; the stylesheet is not admitted by any hash of the file's policy;
  * the base URL is on a reserved name (`.invalid`), and a `<base>` requests nothing.
  */
 export const GATE_CANARIES = {
     gateImage: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221%22%20height%3D%221%22%2F%3E',
     gateStyle: '#web-sandbox-gate{color:rgb(9,9,9)}',
-    gateStyleTarget: 'web-sandbox-gate',
-    gateStyleColor: 'rgb(9, 9, 9)',
     gateBase: 'http://gate.invalid/',
     gateCookie: 'web-sandbox-gate',
 } as const;

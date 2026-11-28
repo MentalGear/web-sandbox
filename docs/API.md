@@ -2683,7 +2683,7 @@ sandboxes, never widens them. What your page's policy must allow:
   sandbox runs) leaves the sandbox running and fails the bridge closed: every `sandboxFetch()` rejects with `FETCH_FAILED`,
   each `fetch` record is `refused` with a `reason` that names the hash, and the element warns once. A refused wrapper style leaves the frame 150 px
   high, and the element warns with the hash to allow, once the view found the refusal itself (it tries the wrapper's
-  text under the policies it inherits; the view's size at its check-in, which can precede the frame's layout, decides nothing); so does a refused animation stylesheet (`allowAnimations` `false`, the default),
+  text under the policies it inherits, and reads whether they gave it a style sheet; neither the view's size at its check-in, which can precede the frame's layout, nor its computed style, which a view not laid out yet does not have, decides anything); so does a refused animation stylesheet (`allowAnimations` `false`, the default),
   whose view then shows no guest stylesheet.
 - **Cooperative and worker mode need `'unsafe-inline'` in your page's `script-src`**, and that has a price. Their
   bootstrap is inline and its hash changes with every build, so no hash or nonce can name it. Next to a hash or a nonce a

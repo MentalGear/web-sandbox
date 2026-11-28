@@ -142,7 +142,7 @@ describe('the view bootstrap: the switches from INIT_VIEW', () => {
         expect(document.head.firstElementChild).toBe(stillSheets()[0]);
         expect(document.getElementById('p')!.getAttribute('style')).not.toMatch(/animation/);
         expect(document.getElementById('v')!.hasAttribute('autoplay')).toBe(false);
-        // jsdom applies no cascade layers, so the view's probe finds the sheet not in force: the guest's stylesheets go
+        // jsdom has no `CSS` namespace, so the view takes no hold of the sheet's layer and finds it not in force: the guest's stylesheets go
         // (the path a host page's style-src that refuses the sheet takes in a browser), and the check-in says so
         expect(ready.stillStyleRefused).toBe(true);
         expect(document.getElementById('s')).toBeNull();
