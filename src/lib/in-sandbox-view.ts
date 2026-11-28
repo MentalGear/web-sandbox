@@ -4435,9 +4435,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         };
         // A `<track>` of an `<audio>` with no source of its own (POLICY_CANARIES' media-src): HTML fetches its text track once
         // its mode is not `disabled`, which a media element's own resource, whose fetch a browser may put off while the page
-        // is hidden, is not; an `<audio>` without `controls` renders nothing.
+        // is hidden, is not; an `<audio>` without `controls` renders nothing. A track is fetched in the mode its media
+        // element's `crossorigin` names: with none, a same-origin fetch, which Firefox refuses for a canary's URL before any
+        // policy is asked, so no violation comes; `anonymous` makes it a CORS fetch, which the policy is asked about first on
+        // every engine, and the view's own `blob:` URL is of its origin either way.
         const textTrack = (url: string): Element => {
-            const audio = element('audio', {}, body);
+            const audio = element('audio', { crossorigin: 'anonymous' }, body);
             const track = element('track', { kind: 'metadata' }, audio);
             call(E.setAttribute, track, ['src', url]);
             (track as HTMLTrackElement).track.mode = 'hidden';

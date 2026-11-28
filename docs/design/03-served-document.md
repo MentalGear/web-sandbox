@@ -525,7 +525,10 @@ response. What the text above left open:
     new headless mode, with the tab hidden before the element was inserted and just after: 2 of 2 each; the same page
     shown was ready). Chrome's headless shell, which the suite drives, has no such deferral. `media-src`'s two canaries are
     a `<track>`'s text track instead, of an `<audio>` with no source of its own: HTML fetches a text track once its mode
-    is not `disabled`, and checks it against `media-src`.
+    is not `disabled`, and checks it against `media-src`. The `<audio>` has `crossorigin="anonymous"`: a track is
+    fetched in the mode its media element's `crossorigin` names, and with none Firefox makes a same-origin fetch, whose
+    check refuses a canary's URL before the policy is asked, so no violation came and every sealed start on Firefox ended
+    as `documentSilent` (CI, 2026-11-28); a CORS fetch is asked of the policy first on every engine.
 
   `test/e2e/policy-check.spec.ts` starts a sandbox in each of the three kinds of parent (part 4b) and in a page that is
   hidden (part 4c), and `test/unit/policy-check.test.ts` holds the check's source to no object, embed,

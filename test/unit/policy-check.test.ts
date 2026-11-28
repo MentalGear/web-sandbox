@@ -126,9 +126,9 @@ describe("the view's canaries are the registry's: one table each, keyed by its l
         const check = functionText(inSandboxView.toString(), 'runPolicyCheck');
         for (const name of ['object', 'embed', 'video', 'source']) expect(check, name).not.toMatch(new RegExp(`['"]${name}['"]`));
         expect(check).not.toMatch(/preload|new Audio\b/);
-        // its one media element is the parent of a <track>, made with no attribute
+        // its one media element is the parent of a <track>, made with no source of its own and a CORS fetch's crossorigin
         expect(check.match(/['"]audio['"]/g)).toHaveLength(1);
-        expect(check).toMatch(/element\(['"]audio['"], \{\}, body\)/);
+        expect(check).toMatch(/element\(['"]audio['"], \{ crossorigin: ['"]anonymous['"] \}, body\)/);
         expect(POLICY_CANARIES['media-src']).toMatchObject({ admitted: 'track', refused: 'track' });
     });
 
