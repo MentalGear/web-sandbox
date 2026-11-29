@@ -48,13 +48,16 @@ export interface ViewFileRules {
     readonly maxUrl: number;
     /** The most notes one plan makes. */
     readonly maxNotes: number;
+    /** The deepest a stylesheet may nest blocks and functions to get a URL in the view (in-sandbox-view.ts, VIEW_MAX_CSS_DEPTH). */
+    readonly maxCssDepth: number;
 }
 
 /**
  * One thing the element warns of, by the texts of files.ts and host.ts: a stylesheet that is not UTF-8 (`unlexed`: none
  * of its references name a file), a reference to a registered file of a type its load does not admit (`type`), the
  * stylesheets of one cycle (`cycle`: at most five, and how many), the URLs the view cut from a stylesheet (`cut`: the
- * first, and how many), and a stylesheet the view gets no URL of (`unreadable`). Paths are the app's, at most
+ * first, and how many), and a stylesheet the view gets no URL of (`unreadable`: not UTF-8, a `@charset` of another
+ * encoding, or nested deeper than `maxCssDepth`). Paths are the app's, at most
  * MAX_PATH_LENGTH; a URL is cut to `maxUrl`.
  */
 export type ViewFileNote =
@@ -62,7 +65,7 @@ export type ViewFileNote =
     | readonly [note: 'type', from: string, target: string, type: string, load: string]
     | readonly [note: 'cycle', paths: readonly string[], count: number]
     | readonly [note: 'cut', path: string, first: string, count: number]
-    | readonly [note: 'unreadable', path: string, why: 'utf8' | 'charset'];
+    | readonly [note: 'unreadable', path: string, why: 'utf8' | 'charset' | 'depth'];
 
 /** What viewFilesPlan answers: the view's files, in the order to make them, with their edits; the notes; the bytes. */
 export interface ViewFilesPlan {
@@ -268,9 +271,16 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
         const slots = slotsOf.get(path) ?? [];
         const edits: [start: number, end: number, replacement: string | FileSlot][] = [];
         for (let i = 0; i < slots.length; i++) edits[edits.length] = [slots[i]!.start, slots[i]!.end, [slots[i]!.target]];
+        // The references, and the nesting no parser of the view's is given past `maxCssDepth` (BD9:LIM-2), in one scan.
+        const outline = { depth: 0 };
+        const found = scan(source, 'loads', '', undefined, outline);
+        if (outline.depth > rules.maxCssDepth) {
+            note(['unreadable', path, 'depth']);
+            continue;
+        }
         // The slots and the references, both in source order, are read in one walk: the slots that end before a reference
         // starts end before every later one starts too.
-        const references = scan(source, 'loads').sort((a, b) => a.start - b.start);
+        const references = found.sort((a, b) => a.start - b.start);
         let first = '';
         let cut = 0;
         let at = 0;

@@ -56,6 +56,19 @@ export interface CssReference {
     text: boolean;
 }
 
+/**
+ * What one scan reads of the structure of a CSS text besides its references (cssReferences, `outline`).
+ */
+export interface CssOutline {
+    /**
+     * The deepest nesting of blocks (`{`, `(`, `[`) and functions, as CSS Syntax consumes them: a closing token closes
+     * the innermost one only where it matches it, and is a token of it otherwise. That is the nesting an engine's parser
+     * recurses through, whatever it recovers from; the view gives no parser a text nested deeper than VIEW_MAX_CSS_DEPTH
+     * (in-sandbox-view.ts; BD9:LIM-2).
+     */
+    depth: number;
+}
+
 // The tokens: a type only, so nothing of it is left in the function below, which must close over nothing of this module.
 type Token =
     | { type: 'whitespace' }
@@ -100,11 +113,14 @@ type Token =
  * from the rules it admits there (in-sandbox-view.ts, admittedStylesheet; BD8:ISO-1), and checks the cut with the
  * engine's own parser, so a head this scan reads wrongly only loses its imports.
  *
+ * `outline`, when given, is filled with what the same pass reads of the structure of `source` (CssOutline): complete
+ * only for a scan without `head`, which stops early.
+ *
  * Self-contained: it closes over nothing of this module, and uses no syntax the build compiles into module-scope
  * helpers, because the strict view runs it too, stringified into its bootstrap (realms.ts, STRINGIFIED). Never throws,
  * one linear pass.
  */
-export function cssReferences(source: string, scope: 'files' | 'loads', property = '', head?: { end: number }): CssReference[] {
+export function cssReferences(source: string, scope: 'files' | 'loads', property = '', head?: { end: number }, outline?: CssOutline): CssReference[] {
     // Character classes by UTF-16 code unit. At the end of the input a code is NaN, which is in no class.
     const isNewline = (c: number) => c === 0x0a || c === 0x0d || c === 0x0c;
     const isWhitespace = (c: number) => c === 0x20 || c === 0x09 || isNewline(c);
@@ -356,8 +372,24 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
     const references: CssReference[] = [];
     const loads = scope === 'loads';
 
-    // Open blocks and functions, innermost last. `fontFace`: the block of an @font-face rule.
-    const stack: { closer: ')' | ']' | '}'; imageSet: boolean; urlStrings: boolean; fontFace: boolean }[] = [];
+    // Open blocks and functions, innermost last. `fontFace`: the block of an @font-face rule. How many of them are `{`
+    // blocks and @font-face blocks is counted as they open and close, so that no token reads the whole stack: the scan
+    // stays linear however deep the text nests (BD9:LIM-2).
+    type Open = { closer: ')' | ']' | '}'; imageSet: boolean; urlStrings: boolean; fontFace: boolean };
+    const stack: Open[] = [];
+    let blocks = 0;
+    let fontFaces = 0;
+    const enter = (entry: Open) => {
+        stack.push(entry);
+        if (entry.closer === '}') blocks++;
+        if (entry.fontFace) fontFaces++;
+    };
+    const leave = (): Open => {
+        const entry = stack.pop()!;
+        if (entry.closer === '}') blocks--;
+        if (entry.fontFace) fontFaces--;
+        return entry;
+    };
     // An at-rule prelude in progress: 'import' until its first token, then 'skip'; 'skip' for any other
     // at-rule. It ends at ";" or "{" at the depth it started, or when its enclosing block closes.
     let prelude: 'none' | 'import' | 'skip' = 'none';
@@ -400,9 +432,20 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
     const push = (start: number, end: number, url: string, kind: CssReference['kind'], text: boolean) => {
         references.push({ start, end, url, kind, property: declaration === 'value' && !mismatched ? declared : '', text });
     };
-    const inFontFace = () => stack.some(entry => entry.fontFace);
+    const inFontFace = () => fontFaces > 0;
+    // The blocks and functions open as CSS Syntax matches them (CssOutline.depth): their closing tokens, innermost last.
+    const nest: string[] = [];
+    const measure = (token: Token) => {
+        if (token.type === 'function' || token.type === 'open') {
+            nest.push(token.type === 'open' ? token.closer : ')');
+            if (nest.length > outline!.depth) outline!.depth = nest.length;
+        } else if (token.type === 'close' && nest.length > 0 && nest[nest.length - 1] === token.char) {
+            nest.pop();
+        }
+    };
 
     for (let token = next(); token !== null; token = next()) {
+        if (outline) measure(token);
         if (token.type === 'whitespace') continue;
         const argumentKind = urlArgument;
         urlArgument = null;
@@ -435,7 +478,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 if ((token.closed || loads) && accepted) push(token.start, token.end, token.value, kind, false);
                 break;
             case 'function':
-                stack.push({ closer: ')', imageSet: IMAGE_SET.indexOf(token.name) >= 0, urlStrings: URL_STRINGS.indexOf(token.name) >= 0, fontFace: false });
+                enter({ closer: ')', imageSet: IMAGE_SET.indexOf(token.name) >= 0, urlStrings: URL_STRINGS.indexOf(token.name) >= 0, fontFace: false });
                 if (token.name === 'url' && accepted) urlArgument = kind;
                 else if (firstOfImport) importArgument = stack.length;
                 break;
@@ -454,18 +497,18 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 // the block an at-rule's prelude ends with; it is an @font-face block when that rule was one
                 const opensRule = token.closer === '}' && prelude !== 'none' && stack.length === preludeDepth;
                 if (opensRule) prelude = 'none';
-                stack.push({ closer: token.closer, imageSet: false, urlStrings: false, fontFace: opensRule && preludeName === 'font-face' });
+                enter({ closer: token.closer, imageSet: false, urlStrings: false, fontFace: opensRule && preludeName === 'font-face' });
                 if (token.closer === '}') startDeclarations();
                 break;
             }
             case 'close': {
-                const closesBlock = token.char === '}' && stack.some(entry => entry.closer === '}');
+                const closesBlock = token.char === '}' && blocks > 0;
                 if (stack.at(-1)?.closer === token.char) {
-                    stack.pop();
+                    leave();
                 } else {
                     mismatched = true;
                     // a block closes whatever is still open inside it
-                    if (closesBlock) while (stack.pop()!.closer !== '}') { /* popped */ }
+                    if (closesBlock) while (leave().closer !== '}') { /* popped */ }
                 }
                 if (prelude !== 'none' && stack.length < preludeDepth) prelude = 'none';
                 if (closesBlock) startDeclarations(); // a stray `}` is part of the declaration it is in

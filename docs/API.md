@@ -414,7 +414,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
   set into one or `set({ css })`, each reported as a `violation` of its directive (`img-src`, `style-src`, `font-src`). A
   registered stylesheet reaches the view with only its references to registered files as well, with one warning per file
   (one that is not UTF-8, or whose `@charset` names another encoding with no byte order mark before it, gets no URL in
-  the view; the view reads every other one as UTF-8, whatever it names). So nothing loads from
+  the view, as does one nested deeper than [`VIEW_MAX_CSS_DEPTH`](#guest-styles); the view reads every other one as
+  UTF-8, whatever it names). So nothing loads from
   `styles` or `fonts` in strict mode: register the stylesheets and fonts the guest needs. The rule has no exception, per origin or otherwise: an
   asset whose server does not answer with CORS is either made to answer it (`Access-Control-Allow-Origin: *`), or
   fetched by your page and given as [a file of the app's](#startapp-grants), which the view shows from a `blob:` URL.
@@ -1701,7 +1702,14 @@ whose `type` is not CSS applies nothing; an `@import` in a `<style>` loads nothi
 `<link rel="stylesheet">`, whose `@import`s load); a `title` makes no alternative style sheet; and a selector that names
 `style` matches none of them. A `style` attribute that declares `all` (outside its comments and strings, however its
 name is escaped) is removed whole: through an element's declaration `all` is hundreds of properties set and serialized
-per element in Firefox and WebKit, where a stylesheet's `all` is not; write it in a `<style>`. Applying the styles this
+per element in Firefox and WebKit, where a stylesheet's `all` is not; write it in a `<style>`. No CSS text of the
+guest's nests blocks (`{`, `(`, `[`) and functions deeper than `VIEW_MAX_CSS_DEPTH` (256) levels where a parser of the
+view's reads it: an engine's parser recurses through that nesting with no bound of its own, and 5 000 nested rules (18 KB)
+ended Chromium's renderer, `:is()` 20 000 deep WebKit's, with your page in it where the view shares its process
+(BD9:LIM-2). A `style` attribute, a `<style>`'s text, text set
+into one, or a `set({ css })` value nested deeper applies as the empty text (no rule, no declaration, nothing loads);
+a registered stylesheet nested deeper gets no URL in the view, with one warning. The library's tokenizer reads the depth
+in the pass that reads the text's URLs, linear in the text however deep it nests. Applying the styles this
 way is the operation's own time, inside [the view's budget](#a-the-long-run-bound), and costs about what inline styles
 did. Measured (examples, 2026-11-07, Chromium 145, Firefox 146, WebKit 26, headless on a shared 4-core VM;
 [research 25](research/25_cssom_styles/README.md#the-cost)): a render of 1 500 elements with a `style` attribute
@@ -2478,6 +2486,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Strict: loads of the view per second (URL-bearing attributes rendered, and every other load or refused load the browser reports) | 200 | — |
 | Strict: distinct URLs one view loads, over its life | 10000 | — |
 | Strict: nesting depth below the view's body | 256 | — |
+| Strict: nesting of blocks and functions in a CSS text of the guest's (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); a stylesheet nested deeper gets no URL in the view, and any other text applies as the empty text | 256 | — |
 | Strict: characters of one event detail, all strings together | 262144 | — |
 | Strict: frames of the view's events the worker has not acknowledged, past which the view holds pointer moves, wheel and scroll events back, coalesced (at most one per pointer or element, sent at most once per animation frame) | 1 | `VIEW_INPUT_IN_FLIGHT` |
 | Strict: style properties one `sandboxView.set(id, { css })` names | 16 | — |
@@ -2725,6 +2734,7 @@ The first three rows are (a)'s and (b)'s; the rest bound what the view's meter c
 | `VIEW_MAX_DISTINCT_URLS` | 10000 | Distinct URLs one view loads over its life: what stays in the engine's caches (WebKit's stalls grew with it: 1.2 s near 8 000, 8.8 s near 43 000). |
 | `VIEW_MAX_ELEMENTS` | 50000 | Elements the body holds: what any restyle, relayout or repaint, seen or not, covers. |
 | `VIEW_MAX_DEPTH` | 256 | Nesting below the body. |
+| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through, which ended a renderer past 5 000 levels; a text nested deeper applies nothing, a stylesheet gets no URL ([guest styles](#guest-styles)). |
 | `VIEW_MAX_CHARACTERS` | 1048576 | Characters the body holds (its serialization: text, attributes and markup). |
 | `VIEW_RENDER_CHARACTERS_PER_SECOND` | 1048576 | Characters of markup the view parses per second, refused renders included, counted as its parser is given them: with each `<style>` and `style` attribute renamed (the view applies them through the CSSOM), which makes such markup longer than the guest wrote it. |
 | `VIEW_RENDER_MAX_LENGTH` | 262144 | Characters of one operation. |

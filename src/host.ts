@@ -42,7 +42,7 @@ import { detachEnvironment, releaseEnvironment, type EnvironmentFields } from ".
 import { errorName, hostLine, reasonText } from "./lib/reasons";
 import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE } from "./lib/environment-check";
 import { INITIAL_LIFECYCLE, runNotices, step as runStep, type BuildContext, type Generation, type LcInput, type LcState, type LifecycleHost, type Notice } from "./lib/lifecycle";
-import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
+import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, VIEW_CSS_TOO_DEEP, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
 
 /**
  * The options of one of the modes the build has ({@link SandboxConfigByMode}), the app's and the embedder's together: a
@@ -714,7 +714,7 @@ function viewFileNoteWarning(note: unknown): string | null {
     if (kind === 'type' && (d === 'style' || d === 'font' || d === 'image')) return kindMismatchWarning(text(a), text(b), text(c), d);
     if (kind === 'cycle' && Array.isArray(a)) return stylesheetCycleWarning(a.slice(0, 5).map(text), count(b));
     if (kind === 'cut') return viewStylesheetWarning('sealed', text(a), text(b), count(c), null);
-    if (kind === 'unreadable') return viewStylesheetWarning('sealed', text(a), '', 1, b === 'charset' ? 'its @charset names an encoding other than UTF-8' : 'it is not UTF-8');
+    if (kind === 'unreadable') return viewStylesheetWarning('sealed', text(a), '', 1, b === 'charset' ? 'its @charset names an encoding other than UTF-8' : b === 'depth' ? VIEW_CSS_TOO_DEEP : 'it is not UTF-8');
     return null;
 }
 

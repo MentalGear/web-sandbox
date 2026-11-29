@@ -20,7 +20,7 @@ import { MAX_RESPONSE_HEAD } from './in-bridge-frame';
 import { GUEST_WRITE_BYTES_PER_SECOND, GUEST_WRITES_PER_SECOND } from './guest-writes';
 import { LINK_ACTIVATION_WAIT_MS, LINK_TABS_PER_SECOND, MAX_LINK_LENGTH, MAX_LINKS } from './links';
 import {
-    VIEW_APPLY_MS_PER_SECOND, VIEW_EVENT_LIMITS, VIEW_INPUT_IN_FLIGHT, VIEW_SET_STYLE_LIMITS, VIEW_MAX_CHARACTERS, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS,
+    VIEW_APPLY_MS_PER_SECOND, VIEW_EVENT_LIMITS, VIEW_INPUT_IN_FLIGHT, VIEW_SET_STYLE_LIMITS, VIEW_MAX_CHARACTERS, VIEW_MAX_CSS_DEPTH, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS,
     VIEW_MAX_OPERATION_MS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_OVERRUN_WINDOW_MS, VIEW_RENDER_CHARACTERS_PER_SECOND,
     VIEW_RENDER_MAX_LENGTH, VIEW_TARGET_MAX_LENGTH, VIEW_URLS_PER_SECOND,
 } from './in-sandbox-view';
@@ -93,6 +93,7 @@ export const LIMITS = {
     VIEW_URLS_PER_SECOND: { value: VIEW_URLS_PER_SECOND, unit: 'count', label: 'Strict: loads of the view per second (URL-bearing attributes rendered, and every other load or refused load the browser reports)', enforced: `${VIEW}, viewBudget`, exported: false },
     VIEW_MAX_DISTINCT_URLS: { value: VIEW_MAX_DISTINCT_URLS, unit: 'count', label: 'Strict: distinct URLs one view loads, over its life', enforced: VIEW, exported: false },
     VIEW_MAX_DEPTH: { value: VIEW_MAX_DEPTH, unit: 'count', label: 'Strict: nesting depth below the view\'s body', enforced: `${VIEW}, sanitizeRender`, exported: false },
+    VIEW_MAX_CSS_DEPTH: { value: VIEW_MAX_CSS_DEPTH, unit: 'count', label: 'Strict: nesting of blocks and functions in a CSS text of the guest\'s (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); a stylesheet nested deeper gets no URL in the view, and any other text applies as the empty text', enforced: `${VIEW}, its keptCss and admittedStylesheet; view-passes.ts, viewFilesPlan; file-rewrites.ts, viewStylesheets`, exported: false },
     'VIEW_EVENT_LIMITS.maxTotal': { value: VIEW_EVENT_LIMITS.maxTotal, unit: 'characters', label: 'Strict: characters of one event detail, all strings together', enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },
     'VIEW_EVENT_LIMITS.maxString': { value: VIEW_EVENT_LIMITS.maxString, unit: 'characters', label: null, enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },
     'VIEW_EVENT_LIMITS.maxIds': { value: VIEW_EVENT_LIMITS.maxIds, unit: 'count', label: null, enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },

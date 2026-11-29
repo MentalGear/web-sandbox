@@ -101,7 +101,11 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
     ],
     moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.js': text }); } }],
-    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } }],
+    stylesheetReferences: [
+        { name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } },
+        // the tokenizer read its whole stack for every token: the square of the depth (BD9:LIM-2)
+        { name: 'a stylesheet nested as deep as it is long', n: 4000, make: n => { const text = chars(n, 'a{') + 'b { background: url(i.png) }'; return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } },
+    ],
     viewStylesheets: [
         {
             // each network URL is followed by a registered file's slot, as the snapshot gives it: the slots and the references
@@ -117,6 +121,7 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
             },
         },
         { name: 'a stylesheet of network URLs only', n: 2000, make: n => { const entries = snapshotOf({ 'a.css': Array.from({ length: n }, (_, i) => `b${i} { background: url(https://n.example/${i}.png) }`).join('\n') }); return () => viewStylesheets(entries); } },
+        { name: 'a stylesheet of parentheses a `}` closes none of', n: 4000, make: n => { const entries = snapshotOf({ 'a.css': chars(n, '(') + chars(n, '}') }); return () => viewStylesheets(entries); } },
     ],
     viewBuild: [
         { name: "the worker's source of a long entry that holds </script>", n: 64 * 1024, make: n => { const el = element; const entry = '"</script><!--"; '.repeat(n / 16); return () => el._getStrictWorkerSource([], entry); } },

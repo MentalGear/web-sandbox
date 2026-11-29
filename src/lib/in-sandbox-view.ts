@@ -68,6 +68,23 @@ export const VIEW_MAX_ELEMENTS = 50000;
 export const VIEW_MAX_DEPTH = 256;
 
 /**
+ * The deepest the guest's CSS may nest blocks (`{`, `(`, `[`) and functions, as CSS Syntax matches them (cssReferences,
+ * `outline`; BD9:LIM-2). An engine's parser recurses through that nesting and has no bound of its own short of the
+ * thread's stack: 5 000 nested style rules (18 KB) ended the Chromium renderer's process in `replaceSync`, and with it the
+ * host page where the view shares it (the headless shell, Android WebView), and `:is()` 20 000 deep ended WebKit's;
+ * Firefox stops at about 74 nested rules, WebKit at about 128. So no parser of the view's is given a text nested deeper:
+ * a registered stylesheet gets no URL in the view (viewFilesPlan; files.ts, viewStylesheets) and the admission makes
+ * none of it (admittedStylesheet), and a `<style>`'s text, a `style` attribute or a `set({ css })` value applies as
+ * the empty text (the view's `keptCss`), the one scan that reads its URLs reading its depth. A stylesheet nests a
+ * few levels (rules in `@media`, a selector in `:is()`, `calc()` in `var()`); 256 levels of every form parse on the
+ * three engines with a margin of 16 times to the shallowest that ended a renderer.
+ */
+export const VIEW_MAX_CSS_DEPTH = 256;
+
+/** Why a registered stylesheet nested past VIEW_MAX_CSS_DEPTH gets no URL in the view, in the element's warning. */
+export const VIEW_CSS_TOO_DEEP = `it nests blocks and functions deeper than ${VIEW_MAX_CSS_DEPTH} levels, which the view gives no CSS parser`;
+
+/**
  * The most characters the view's body may hold, counted like its elements over the document a render would leave
  * (R1:R1-1): the length of the body's serialization, so text, comments, attributes and markup alike. Text would
  * otherwise escape every other budget: renders of 261 Ki characters of text into 200 targets every 20 ms keep the host
@@ -1970,6 +1987,8 @@ export interface ViewOptions {
     overrunWindow: number;
     /** VIEW_MAX_DISTINCT_URLS */
     maxDistinctUrls: number;
+    /** VIEW_MAX_CSS_DEPTH: the deepest nesting of a CSS text of the guest's that a parser of the view's is given. */
+    maxCssDepth: number;
     violationLimit: number;
     /** VIOLATION_DIRECTIVES: the directive names counted apart; every other name shares one count (violationBucket, violation.ts). */
     violationDirectives: readonly string[];
@@ -3508,7 +3527,16 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // each one dropped goes to `refused` with its directive, as the renderer's own.
     const keeps = (url: string, property: string, text: boolean) => keepsUrlRule(url, isMinted, property, text);
     const keepsMarkup = (url: string) => keepsUrlRule(url, isMinted);
-    const keptCss = (css: string, dropped: [kind: string, url: string][], property: string) => keepCss(css, scanCss, keeps, dropped as [kind: 'style' | 'font' | 'image', url: string][], property);
+    // And no text nested deeper than VIEW_MAX_CSS_DEPTH reaches a parser (BD9:LIM-2): the scan that reads its URLs reads its
+    // depth (cssReferences, `outline`), and a text past the cap is the empty text, which applies nothing and loads nothing.
+    const keptCss = (css: string, dropped: [kind: string, url: string][], property: string) => {
+        const outline = { depth: 0 };
+        const scanned: typeof scanCss = (source, scope, of = '') => scanCss(source, scope, of, undefined, outline);
+        const kept = keepCss(css, scanned, keeps, dropped as [kind: 'style' | 'font' | 'image', url: string][], property);
+        if (outline.depth <= options.maxCssDepth) return kept;
+        dropped.length = 0;
+        return '';
+    };
     const cssInto = (text: string, refused: [directive: string, url: string][], property = ''): string => {
         const dropped: [string, string][] = [];
         const kept = keptCss(text, dropped, property);
@@ -3699,6 +3727,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const admittedStylesheet = (text: string): string => {
         if (!SheetConstructor || !replaceSync) return '';
         try {
+            // nested deeper than VIEW_MAX_CSS_DEPTH, it reaches no parser (BD9:LIM-2; the plan gave it no URL: viewFilesPlan)
+            const outline = { depth: 0 };
+            scanCss(text, 'files', '', undefined, outline);
+            if (outline.depth > options.maxCssDepth) return '';
             const head = { end: 0 };
             scanCss(text, 'files', '', head);
             const rest = text.slice(head.end);
@@ -5630,6 +5662,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     maxOperation: VIEW_MAX_OPERATION_MS,
     overrunWindow: VIEW_OVERRUN_WINDOW_MS,
     maxDistinctUrls: VIEW_MAX_DISTINCT_URLS,
+    maxCssDepth: VIEW_MAX_CSS_DEPTH,
     violationLimit: 100, // VIOLATION_EVENT_LIMIT (violation.ts); a test keeps them equal
     violationDirectives: VIOLATION_DIRECTIVES,
     violationMaxString: 2048, // VIOLATION_MAX_STRING (violation.ts); a test keeps them equal
@@ -5660,6 +5693,7 @@ export const VIEW_OPTIONS: ViewOptions = {
         maxBytes: MAX_REWRITTEN_BYTES,
         maxUrl: MAX_PATH_LENGTH,
         maxNotes: MAX_FILES,
+        maxCssDepth: VIEW_MAX_CSS_DEPTH,
     },
     findings: { worker: findingsOf('worker'), view: findingsOf('view') },
     entryScan: `(function (text) { return (${entryHoldsNoImport.toString()})(text, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
