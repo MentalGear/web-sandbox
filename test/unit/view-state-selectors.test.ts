@@ -469,6 +469,32 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         const form = details().find(d => d.type === 'submit').form;
         expect(form.filter(([name]: [string]) => name === 'r' || name === 'org' || name === 'name')).toEqual([['name', 'typed'], ['org', 'guest'], ['r', '2']]);
     });
+
+    it("a control the user typed into and left before its change is renewed with the model's state: its value is what they typed, a value set without them is undone to it, and its change is still theirs", async () => {
+        const { fire, details, $ } = await startView(RENEWAL_FORM);
+        const before = elementsOf($);
+        // the user types into #org, whose `value` attribute is another, and presses into #line2; #org's change is to come
+        fire('pointerdown', before.org);
+        (before.org as HTMLInputElement).focus();
+        (before.org as HTMLInputElement).value = 'typed';
+        fire('input', before.org, { inputType: 'insertText' });
+        fire('pointerdown', before.line2);
+        (before.line2 as HTMLInputElement).focus();
+        // a value set without the user, with a trusted event, is undone, and the controls are renewed
+        (before.t as unknown as HTMLTextAreaElement).value = 'set by script';
+        fire('input', before.t);
+        await until(() => $('org') !== before.org);
+        const renewed = $('org');
+        expect([renewed.value, renewed.getAttribute('value')]).toEqual(['typed', 'guest']);
+        // the change of what the user typed comes now, on the new element: it commits their value, and is forwarded
+        fire('change', renewed);
+        renewed.value = 'later';
+        fire('submit', $('f'), { submitter: $('go') });
+        await until(() => details().some(d => d.type === 'submit'));
+        const seen = details().filter(d => d.type !== 'input').map(d => [d.type, d.target.id, d.target.value]);
+        expect(seen).toEqual([['change', 'org', 'typed'], ['submit', 'f', '']]);
+        expect(details().find(d => d.type === 'submit').form[1]).toEqual(['org', 'typed']);
+    });
 });
 
 // The registered stylesheets as the view makes them (admittedStylesheet, given to inSandboxFiles; BD8:ISO-1): the text a
