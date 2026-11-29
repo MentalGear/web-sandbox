@@ -38,7 +38,7 @@ limits ([S44](BACKLOG.md#s44)); worker mode is frozen ([S49](BACKLOG.md#s49)).
 
 **The review board's scope is sealed mode** (owner, 2026-10-24): sealed mode at its default configuration, with its own
 opt-ins (`allowAnimations`, `allowAutoplay`, `guestWrites`, `autoResize`, `watchdogTimeout`, `workerExecutionTimeout`,
-`capabilities`, `callLimits`). A data finding that reaches only strict mode's network options (`origins`,
+`capabilities`, `callLimits`, `allowFieldContentStyles`). A data finding that reaches only strict mode's network options (`origins`,
 `fetchBridge`) does not count against a clean pass: it is fixed, or documented as a limit of those options, as
 cooperative mode's are ([S74](BACKLOG.md#s74)). `scriptUnsafe` is for testing and outside the scope.
 
