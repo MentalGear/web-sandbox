@@ -234,3 +234,18 @@ describe('the configuration: allowAnimations and allowAutoplay', () => {
         port1.close();
     });
 });
+
+// Strict mode's view is told the grant by the network build's host (network-host.ts, _viewInit), sealed mode's by the
+// element (host.ts; test/unit/view-state-selectors.test.ts): both pass the stored value, true unless it is false.
+describe('the configuration: allowFieldContentStyles in strict mode', () => {
+    it('left out or true, the view is told true; false, false', async () => {
+        const { defineWebSandbox } = await import('@src/host');
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const told = (config: Record<string, unknown>) => {
+            const el = document.body.appendChild(document.createElement('web-sandbox')) as any;
+            return startWith(el, { mode: 'strict', ...config })._strictInit.allowFieldContentStyles;
+        };
+        expect([told({}), told({ allowFieldContentStyles: undefined }), told({ allowFieldContentStyles: true }), told({ allowFieldContentStyles: false })]).toEqual([true, true, true, false]);
+    });
+});
