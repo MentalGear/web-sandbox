@@ -31,15 +31,22 @@ const admittedGranted = (text: string) => selectorAdmitted(text, VIEW_STYLE_ADMI
  */
 const BROWSER_STATE_CLASSES = ['autofill', '-webkit-autofill', '-internal-autofill-previewed', '-internal-autofill-selected', 'placeholder-shown', '-moz-placeholder-shown', '-moz-autofill', '-moz-autofill-preview', '-webkit-autofill-strong-password', '-webkit-autofill-strong-password-viewable', '-webkit-autofill-and-obscured'];
 const BROWSER_STATE_ELEMENTS = ['-webkit-contacts-auto-fill-button', '-webkit-credentials-auto-fill-button', '-webkit-credit-card-auto-fill-button', '-webkit-strong-password-auto-fill-button', '-webkit-caps-lock-indicator', '-internal-input-suggested'];
+// What names a state of the browser's, or a box that exists only by one, however an engine spells the name it adds next:
+// its internal prefix, autofill and its AutoFill buttons, the preview's pseudo-class, the caps-lock and password parts.
+const BROWSER_STATE_NAME = /^-internal-|auto-?fill|placeholder-shown|caps-lock|strong-password/;
 
 describe('the allowlists of what a selector of the guest\'s may name (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS)', () => {
     it('name no state of the browser\'s, and list each name once, in lower case', () => {
-        for (const name of BROWSER_STATE_CLASSES) expect(VIEW_SELECTOR_PSEUDO_CLASSES as readonly string[], name).not.toContain(name);
-        for (const name of BROWSER_STATE_ELEMENTS) expect(VIEW_SELECTOR_PSEUDO_ELEMENTS as readonly string[], name).not.toContain(name);
-        for (const list of [VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS] as readonly (readonly string[])[]) {
+        const lists = { classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS } as Record<string, readonly string[]>;
+        for (const [listed, list] of Object.entries(lists)) {
+            // a state is out of both lists, as either kind: an engine's parser may read a name of one as the other (`:before`)
+            for (const name of [...BROWSER_STATE_CLASSES, ...BROWSER_STATE_ELEMENTS]) expect(list, `${listed}: ${name}`).not.toContain(name);
+            for (const name of list) expect(name, `${listed}: ${name}`).not.toMatch(BROWSER_STATE_NAME);
             expect(new Set(list).size).toBe(list.length);
             for (const name of list) expect(name).toMatch(/^-?[a-z][a-z-]*$/);
         }
+        // the domain is the pattern's: every state named above matches it
+        for (const name of [...BROWSER_STATE_CLASSES, ...BROWSER_STATE_ELEMENTS]) expect(name).toMatch(BROWSER_STATE_NAME);
     });
 
     it('the two admissions are of one base: the grant adds the field-content pseudo-class and stops taking its property out, and nothing else', () => {
