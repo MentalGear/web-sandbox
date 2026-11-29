@@ -35,7 +35,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S93](#s93) | ⏳ open (P3 · S) · low, docs | Dev servers' static directories: the recipe's caveats are from docs and source, not measured |
 | [S94](#s94) | ⏸️ decide (P3 · S) · low | Refusing every origin off http(s) except those named, in place of a list of extension schemes |
 | [S95](#s95) | ⏳ open (P3 · S) · low | `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox |
-| [S96](#s96) | ⏳ open (P3 · M) · medium, availability only | WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` |
+| [S96](#s96) | ⏳ open (P3 · M) · medium, availability only | WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` (per control) |
 | [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
 | [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
@@ -908,15 +908,26 @@ which longhands a laid-out and an unlaid-out document report on each engine.
 
 ### <a id="s96"></a>S96 · WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` — ⏳ **open** (P3 · M · medium, availability only)
 
-Class E-mem. Measured 2026-11-28, WebKit 27.2 (WPE): about 11 MB per frame stays after the frame is removed (9 MB for
-`controls`). The policy check no longer makes such a frame on WebKit (its media-src canaries are preload links of a
-track). A guest's own `<track default>`, or its `<audio controls>` or `<video controls>`, still does, one per view, and
-removing the element does not give the memory back, which the availability rule (CONTRIBUTING.md, "Availability
-findings") assumes. Medium, availability only.
+Class E-mem. Measured 2026-11-28, WebKit 27.2 (WPE): about 11 MB per frame that held a `<track>` stays after the frame is
+removed. The policy check no longer makes such a frame on WebKit (its media-src canaries are preload links of a track). A
+guest's own `<track default>` still does, one per view.
+
+The memory of a media control is not one per view, it is one per control the guest held ([BD8:LIM-3](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-3),
+RSS of `WebKitWebProcess`, five sandboxes of each shape, ready, shown 2 s, removed, read 4 s later): 300 `<audio controls>`
+a sandbox +932 MB in all (about 186 MB a sandbox, 0.6 MB a control), 300 `<video controls>` +368 MB (about 74 MB a
+sandbox, 0.25 MB a control), one `<audio controls>` +62 MB (about 12 MB a sandbox), a plain `<p>` +17 MB (S97). In one view
+that rendered and cleared 300 `<audio controls>` 20 times the RSS plateaued near +270 MB and kept +286 MB after removal,
+so what WebKit keeps follows the controls held at once. Removing the sandbox frees none of it, which the availability
+rule (CONTRIBUTING.md, "Availability findings") assumes: the embedder cannot end it, and the bound is only
+`VIEW_MAX_ELEMENTS` times the cost per control, which projects to tens of GB; the ledger records the host page's web process
+"stopped answering" near 10 GB. The full projection was not run.
+
+**Severity.** Medium, availability only, as measured; **high** under exception 1 (a bound that nothing the library states
+sets, and the embedder cannot end it) if the projection to `VIEW_MAX_ELEMENTS` holds.
 
 **Candidate by construction.** The renderer keeps no `default` on a `<track>` and no `controls` on WebKit, so the state is
-not built; failing that, a documented limit with the bound (11 MB per view). **Measure first** on Safari, whether it
-shares the engine's behaviour, and how many views a page can hold before the cost shows.
+not built; failing that, a documented limit with the per-control bound. **Measure first** on Safari, whether it shares the
+engine's behaviour, and the projection to `VIEW_MAX_ELEMENTS` controls on a machine that can take it.
 
 ### <a id="s97"></a>S97 · WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process — ⏳ **open** (P3 · M · low, availability only)
 
