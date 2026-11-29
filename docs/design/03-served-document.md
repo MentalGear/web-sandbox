@@ -933,7 +933,18 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
   `//import`); to `ready`, 4.1 s against 3.9 s for the stylesheets, where the view's application of the sheet, the same
   before and after, is most of it. Where the view shares the host page's thread (Firefox, WebKit, Chromium's headless
   shell), the view's passes are that thread's time too: the longest task of the stylesheets' start was 2.6 s before and
-  3.3 s after, since the plan now runs in the view's task. Not measured on Firefox and WebKit.
+  3.3 s after, since the plan now runs in the view's task: that 3.3 s is of 256 KiB of stylesheets with a Blob of a part
+  per edit, which Chromium joins at a cost that grows faster than the edits (512 KiB of cuts held the host page 46 s);
+  the install is one part now (BD8:LIM-1), and the same shape with 32 768 cuts held the host page's longest stall
+  139 to 191 ms (Chromium 158 headless shell, 2026-11-28).
+- **Measured on Firefox and WebKit** (2026-11-28, Firefox 159 and WebKit 27.2, the host page's longest stall, 8 MiB at the
+  caps, the plan, the install, the admission and the join in one task): 1 M cut URLs in the cap, ready, 10.3 to 15.1 s
+  and 10.6 to 12.2 s; 160 k slots, 4.1 to 4.6 s and 2.9 to 4.1 s; slots past the cap, ended by the plan with
+  `viewFilesTooLarge`, 4.7 to 5.7 s and 2.4 to 2.8 s; an 8 MiB entry (the join), 0.34 to 0.57 s and 0.34 to 0.49 s; a
+  small app, at most 0.11 s. Once per build and linear, bounded by `MAX_TOTAL_BYTES`; the embedder cannot end it where
+  the view shares the host page's thread. docs/API.md lists it in
+  [(d)](../API.md#d-outside-the-bound), with the browser's parse of a stylesheet the guest links (1.0 to 1.8 s for 3.5
+  MiB).
 
 ## Optional: the file on a second hostname
 
