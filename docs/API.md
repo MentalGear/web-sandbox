@@ -1708,6 +1708,20 @@ did. Measured (examples, 2026-11-07, Chromium 145, Firefox 146, WebKit 26, headl
 (100 000 characters) took 24, 39–41 and 37 ms, against 24–25, 29 and 32–35 ms as inline styles; one of 500 `<style>`s,
 26, 20–25 and 27–40 ms, against 22–31, 17–18 and 24–27 ms.
 
+<a id="which-css-rules-apply"></a>**Which rules apply.** The view applies a rule of a `<style>` or of a registered stylesheet only
+when its selector names pseudo-classes and pseudo-elements of the lists below, at any depth (inside `:not()`, `:is()`,
+`:has()`, a nested rule, the bounds of an `@scope`). A rule is its whole selector list: `a:hover, b:autofill { … }` is one
+rule, and it is left out whole, `a:hover` with it, so write a selector that may be left out as a rule of its own. A name
+off the lists leaves its rule out of the sheet, silently: `:autofill`, a prefixed or internal name, `:state(x)`, `:host`,
+`:-moz-focusring`, a name an engine adds later (it is out until it is listed), and, with `allowFieldContentStyles: false`,
+`:placeholder-shown` ([why](#forms-and-the-browsers-autofill)). The rest of the sheet applies.
+
+<!-- describes: style-admission sig:020d -->
+<!-- generated:begin style-admission -->
+- **Pseudo-classes** (a functional one by its name alone: `:not`, `:nth-child`): `:is`, `:where`, `:not`, `:has`, `:scope`, `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child`, `:nth-child`, `:nth-last-child`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type`, `:nth-last-of-type`, `:dir`, `:lang`, `:defined`, `:any-link`, `:link`, `:visited`, `:local-link`, `:target`, `:target-within`, `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:current`, `:past`, `:future`, `:playing`, `:paused`, `:seeking`, `:buffering`, `:stalled`, `:muted`, `:volume-locked`, `:open`, `:closed`, `:modal`, `:fullscreen`, `:picture-in-picture`, `:popover-open`, `:enabled`, `:disabled`, `:read-only`, `:read-write`, `:default`, `:checked`, `:indeterminate`, `:valid`, `:invalid`, `:in-range`, `:out-of-range`, `:required`, `:optional`, `:user-valid`, `:user-invalid`, `:before`, `:after`, `:first-line`, `:first-letter`.
+- **Pseudo-elements**: `::before`, `::after`, `::marker`, `::placeholder`, `::selection`, `::first-line`, `::first-letter`, `::backdrop`, `::file-selector-button`, `::cue`, `::cue-region`, `::grammar-error`, `::spelling-error`, `::target-text`, `::highlight`, `::details-content`, `::picker`, `::picker-icon`, `::checkmark`, `::scroll-marker`, `::scroll-marker-group`, `::scroll-button`, `::column`, `::-webkit-scrollbar`, `::-webkit-scrollbar-button`, `::-webkit-scrollbar-thumb`, `::-webkit-scrollbar-track`, `::-webkit-scrollbar-track-piece`, `::-webkit-scrollbar-corner`, `::-webkit-resizer`, `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-inner-spin-button`, `::-webkit-outer-spin-button`, `::-webkit-search-cancel-button`, `::-webkit-search-decoration`, `::-webkit-input-placeholder`, `::-moz-placeholder`, `::-webkit-file-upload-button`, `::-moz-selection`, `::-moz-focus-inner`, `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`, `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`, `::-webkit-meter-even-less-good-value`, `::-webkit-details-marker`, `::-webkit-color-swatch`, `::-webkit-color-swatch-wrapper`, `::-moz-color-swatch`, `::-webkit-calendar-picker-indicator`, `::-webkit-datetime-edit`, `::-webkit-datetime-edit-fields-wrapper`, `::-webkit-datetime-edit-text`, `::-webkit-datetime-edit-year-field`, `::-webkit-datetime-edit-month-field`, `::-webkit-datetime-edit-day-field`, `::-webkit-datetime-edit-hour-field`, `::-webkit-datetime-edit-minute-field`, `::-webkit-datetime-edit-second-field`, `::-webkit-datetime-edit-millisecond-field`, `::-webkit-datetime-edit-ampm-field`, `::-webkit-datetime-edit-week-field`.
+<!-- generated:end -->
+
 Not available in strict mode: `use`, markers, SVG filters, SVG `image`, `foreignObject` and animation; `canvas`,
 `slot`, `selectedcontent` (customizable `select`); popovers (`popover`, `popovertarget`) and invoker commands
 (`commandfor`, `command`); `autofocus`, `contenteditable`; form `action`, `formaction`, `method` and `target`;
@@ -1919,7 +1933,7 @@ see included.
   holds, which the guest reads back (`rect`, scroll extents). So the view applies a rule of the guest's, in a `<style>` or
   in a registered stylesheet, only when its selector names pseudo-classes and pseudo-elements of its lists
   (`:hover`, `:focus`, `:checked`, `:valid`, `:has()`, `::placeholder`, `::-webkit-scrollbar` and the rest of
-  VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, `:autofill`,
+  [the lists](#which-css-rules-apply), at any depth); any other rule is left out whole, `:autofill`,
   `:-webkit-autofill` and the `-internal-` states among them, whatever the configuration. A registered stylesheet is
   made so as the view makes its files: the URL a `<link>` or an `@import` names loads its admitted text, so no rule of it
   applies unadmitted, an imported one included. The view reads the file as UTF-8 and the URL's bytes are the admitted

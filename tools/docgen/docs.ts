@@ -26,9 +26,10 @@ import type { Extractor } from './extractors/markdown';
 import { modules } from './extractors/modules';
 import { reasons } from './extractors/reasons';
 import { sealedReach } from './extractors/sealed-reach';
+import { styleAdmission } from './extractors/style-admission';
 import { surface } from './extractors/surface';
 
-export const EXTRACTORS: readonly Extractor[] = [api, budgets, build, config, connectFacts, cookieFacts, csp, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, modules, policyCheck, reasons, sealedReach, startupGates, surface];
+export const EXTRACTORS: readonly Extractor[] = [api, budgets, build, config, connectFacts, cookieFacts, csp, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, modules, policyCheck, reasons, sealedReach, startupGates, styleAdmission, surface];
 
 export const plugin: Plugin = {
     extractors: {},
