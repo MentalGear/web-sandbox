@@ -500,7 +500,9 @@ response. What the text above left open:
 - **One host per load and scheme** (`font-http.canary.invalid`, `font-https.canary.invalid`), not per load: an engine that
   upgrades the `http:` canary (`upgrade-insecure-requests`, Chromium's upgrade of mixed media) or cuts it to its origin
   still names the canary it was issued as. The check waits for each refused load in one scheme at least: on an `https:`
-  host page the `http:` twin is blocked as mixed content, which no policy is asked about, so it may raise nothing.
+  host page the `http:` twin may raise nothing where an engine blocks it as mixed content before any policy is asked (on
+  Chromium, Firefox and WebKit measured, it still raised the violations), and a header that names only `https:` sources
+  admits one scheme: the check does not need both.
 - **The worker's half is the view's canary worker.** A `blob:` worker inherits the policies of the document that makes
   it, which are fixed when that document is created, so the guest's worker, made later by the same view, runs under
   exactly the policies the canary worker ran under, and the canary worker's findings come before anything of the guest's
@@ -559,8 +561,9 @@ response. What the text above left open:
   makes its Trusted Types policy, after its announcement, and ends the build then; Firefox logs the admitted font's
   rejection by its font sanitizer. WebKit sees a header that names the canaries' host (`policy-canary-host` in the engine
   ledger).
-- **On an `https:` host page** (part 4d), where the `http:` twin of each refused canary is mixed content, blocked (or,
-  for an image, upgraded) before any policy is asked: the check answers through the `https:` twins, 20 starts of 20 are
+- **On an `https:` host page** (part 4d), where the `http:` canaries still raised violations on each engine, so a
+  build with no `https:` twin passes it too (the twin stays for a header that names only `https:` sources, or an engine
+  that blocks mixed content first): 20 starts of 20 are
   ready on each engine (2026-11-28; medians from insertion 71 to 78 ms on Chromium, 98 on Firefox, 90 on WebKit, the
   last two in CI), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
   canaries see, ends the build with its kind's reason. A media element's resource as the canary crashed the renderer
