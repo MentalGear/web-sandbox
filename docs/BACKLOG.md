@@ -45,6 +45,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S104](#s104) | ⏳ open (P3 · M) · low, availability only | The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit (BD9:ISO-2's fix) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
+| [S106](#s106) | ⏳ open (P3 · M) · medium, availability only | 8 MiB of `all:var()` rules with one left out holds the host page 15 to 22 s at start-up on Firefox and WebKit (after BD9:LIM-1's fix) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -1049,6 +1050,20 @@ let the prelude read them from the source's own text instead of a second literal
 
 ## T · Tests
 
+
+### <a id="s106"></a>S106 · 8 MiB of `all:var()` rules with one left out holds the host page 15 to 22 s at start-up on Firefox and WebKit — ⏳ **open** (P3 · M · medium, availability only)
+
+Since [BD9:LIM-1](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-lim-1)'s fix the text a stylesheet is admitted as is never
+longer than the file, and the cost is linear. But the engines expand `all` while they parse, and the admission parses a
+file with a rule left out twice (the file, then the cut text for its check), so a registered stylesheet of 8 MiB of
+`a{all:var(--x);color:red}` with one rule left out took 3.5–4.2 s on Chromium 158, 17.4–22.4 s on Firefox 159 and
+15.1–16.0 s on WebKit 27.2 (measured 2026-11-29), one start-up task on the view's thread, which is the host page's on
+Firefox and WebKit. Bounded by the files' 8 MiB and stated in docs/API.md (d); a documented availability cost under
+CONTRIBUTING's rule, but a large single stall.
+
+**Leads.** Decide from the tokenizer's items alone whether a file needs the engine's parse at all (a file whose items name
+nothing off the lists and no `all` needs none of the first parse's walk); parse once, and check the cut text only where
+the cut changed it; or cap the count of `all` declarations a file may hold.
 ### <a id="t10"></a>T10 · A run reruns every spec for every change, from files served live — ⏳ **open** (P2 · M)
 
 *The owner's go-ahead, 2026-11-19.* The whole e2e suite takes about 1.2 hours on four cores with one engine after the
