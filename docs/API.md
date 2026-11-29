@@ -1925,7 +1925,9 @@ see included.
   text after a UTF-8 byte order mark, which decides their decoding over a `@charset` rule, so the browser parses the text
   the view admitted whatever encoding the file names (BD9:ISO-1). After a fill, every control the browser can fill (every `input` but a
   file, hidden, image, submit, reset or button one; every `select` and `textarea`) but the one the user is in is
-  replaced by a new element with the value the guest gave it or the user entered, so none keeps a mark (BD8:ISO-1).
+  replaced by a new element of the same name, with its attributes, its inline style, its children and the value the model
+  accepted for it (the last the guest set or the user entered, a field the user typed in and left included), so none
+  keeps a mark (BD8:ISO-1).
   Every such control is replaced, whether the fill reached it or not: a new element differs from the old one in what the
   browser keeps of an element it laid out (its last remembered size, which `content-visibility` and
   `contain-intrinsic-size: auto` lay out), so replacing only the fields the fill reached would say which fields the saved
@@ -1944,8 +1946,9 @@ see included.
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
   encoding. A rule that names `:autofill`, a prefixed or internal pseudo-class, or a pseudo-element off the list does not
-  apply. After the user takes a suggestion of the browser's, every other control is a new element: its scroll position,
-  its selection, its `:user-valid` or `:user-invalid` state and its animations start again, and the guest's own
+  apply. After the user takes a suggestion of the browser's, every other control is a new element, and a new node keeps nothing
+  that only the old one had: its scroll position, its selection, its undo history (what the user could undo in it with
+  the keyboard), its `:user-valid` or `:user-invalid` state and its animations start again, and the guest's own
   layout of it is the new element's (a remembered size it had is gone). With `allowFieldContentStyles: false`, a rule that names `:placeholder-shown` (a floating label) does not apply
   either (style the empty state from the guest's own value: a class it sets with `render()`), and `field-sizing:
   content` has no effect (size a growing field with `set({ css: { height } })`); by default both work. The view
