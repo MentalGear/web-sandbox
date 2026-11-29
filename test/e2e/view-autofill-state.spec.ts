@@ -40,6 +40,12 @@ const SHEET_RULES = `(() => {
         imports,
     };
 })()`;
+// A registered stylesheet that names another encoding than the UTF-8 its bytes are (BD9:ISO-1): a UTF-8 BOM, then
+// `@charset "gbk"`, then rules on a state of the browser's inside a string of its UTF-8 text, where GBK reads `中\` as two
+// characters and so ends the string before them. The view admits its UTF-8 text and the browser parses that text: none of
+// them applies (every encoding: test/e2e/view-stylesheet-encoding.spec.ts).
+const HIDDEN_IN_A_STRING = '#o:not(:autofill){height:38px}#p:placeholder-shown{width:77px}#q:not(:-webkit-autofill){width:55px}';
+const NAMES_GBK = `\uFEFF@charset "gbk";\n#k{color:rgb(4,5,6)}\na{--x:"中\\"}${HIDDEN_IN_A_STRING}b{--y:\\""}\n`;
 // Whether the engine has `field-sizing` at all: one that does not drops the declaration as it parses it.
 const HAS_FIELD_SIZING = `'fieldSizing' in document.documentElement.style`;
 
@@ -78,6 +84,25 @@ for (const granted of [true, false]) {
                 oHeight: expect.not.stringMatching(/^38px$/), kColor: 'rgb(1, 2, 3)', kWidth: '40px',
                 sizing: !sizes ? 'none' : granted ? 'content content content' : 'fixed fixed fixed',
                 sheets: { autofillRules: '', placeholderShown: granted, fieldSizing: granted && sizes, imports: 0 },
+            });
+        });
+
+        test('a linked stylesheet whose bytes start with a BOM and @charset "gbk" applies no rule its UTF-8 text holds in a string: none on :autofill, :placeholder-shown or :-webkit-autofill', async ({ sandbox, page, browserName }) => {
+            const markup = '<link rel="stylesheet" href="app.css"><form><input id="o"><input id="p" placeholder="P"><input id="q"><input id="k"></form><p id="ready">ready</p>';
+            expect(await sandbox.registerFiles({ 'app.css': NAMES_GBK, 'main.js': `sandboxView.render(${JSON.stringify(markup)});` })).toBe('ok');
+            expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', ...grants })).toBe('ready');
+            await waitInView(page, browserName, `!!document.getElementById('ready')`);
+            await waitInView(page, browserName, `getComputedStyle(document.getElementById('k')).color === 'rgb(4, 5, 6)'`);
+            const seen = await inView<Record<string, unknown>>(page, browserName, `(() => {
+                const style = (id) => getComputedStyle(document.getElementById(id));
+                // the selectors of the linked sheet's style rules: the hidden rules' text is in the value of a's --x
+                const selectors = [];
+                for (const rule of document.querySelector('link[rel="stylesheet"]').sheet.cssRules) if (rule.selectorText) selectors.push(rule.selectorText);
+                return { oHeight: style('o').height, pWidth: style('p').width, qWidth: style('q').width, selectors };
+            })()`);
+            expect(seen).toEqual({
+                oHeight: expect.not.stringMatching(/^38px$/), pWidth: expect.not.stringMatching(/^77px$/), qWidth: expect.not.stringMatching(/^55px$/),
+                selectors: ['#k', 'a'],
             });
         });
 

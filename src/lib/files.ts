@@ -637,6 +637,12 @@ export function stylesheetCycleWarning(first: readonly string[], count: number):
 // The labels of UTF-8 (Encoding Standard), and the UTF-16 ones, which a stylesheet's @charset reads as UTF-8 (CSS Syntax).
 export const UTF8_CHARSETS = ['unicode-1-1-utf-8', 'unicode11utf8', 'unicode20utf8', 'utf-8', 'utf8', 'x-unicode20utf8', 'utf-16be', 'utf-16le'];
 // The @charset rule as the browser reads it: these bytes at the very start of the file (CSS Syntax, the fallback encoding).
+// A file that starts with a BOM has none: the BOM decides its encoding. The host's passes decode a stylesheet with the BOM
+// kept as U+FEFF at offset 0, so their offsets stay those of the registered bytes; this rule does not match past it, and
+// the tokenizer skips it (cssReferences), so they read the text the view reads, the file as UTF-8 with its BOM taken off
+// (in-sandbox-files.ts, loadedBytes). The view's URL of a stylesheet names its admitted text after a UTF-8 BOM, which the
+// browser reads as UTF-8 whatever the file names (BD9:ISO-1): a stylesheet whose @charset names another encoding gets no
+// URL because its text as UTF-8 is not the text its author wrote, not because the view's sheet would read otherwise.
 export const CHARSET_RULE = /^@charset "([^"]{0,1014})";/;
 
 interface ParsedFile {

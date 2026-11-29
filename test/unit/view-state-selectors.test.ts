@@ -5,7 +5,7 @@ import { CONFIG_SCHEMA, defaultConfig } from '@src/lib/config-schema';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
 import { cssReferences, keepsUrl, withKeptReferences } from '@src/lib/css-references';
-import { FileStore } from '@src/lib/files';
+import { FileStore, type FileSnapshotEntry } from '@src/lib/files';
 import { viewFilesPlan } from '@src/lib/view-passes';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
 import { startWith } from './start-app';
@@ -185,7 +185,7 @@ describe("every way the guest's CSS reaches the view's document goes through the
         expect(install).toMatch(/const admits = \(type\) => !!admitStylesheet && type === ["']text\/css["']/);
         expect(install).toMatch(/const loaded = edits \|\| admits\(type\) \? construct\(BlobConstructor, \[\[loadedBytes\(bytes, edits, type\)\], \{ type \}\]\) : blob/);
         expect(install).toMatch(/url: mints\(type\) \? apply\(createURL, URLConstructor, \[loaded\]\) : null/);
-        expect(install).toMatch(/if \(!admits\(type\)\) return made;\s+const text = [^;]+;\s+return apply\(encode, encoder, \[admitStylesheet\(text\)\]\);/);
+        expect(install).toMatch(/if \(!admits\(type\)\) return made;\s+const text = [^;]+;\s+return apply\(encode, encoder, \[UTF8_BOM \+ admitStylesheet\(text\)\]\);/);
         // the renderer keeps a <link> only for these relations; only `stylesheet` applies rules
         expect(RENDER_RULES.linkRelations).toEqual(['stylesheet', 'icon']);
     });
@@ -402,6 +402,11 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         reader.onload = () => resolve(reader.result as string);
         reader.readAsText(blob);
     });
+    const bytesOf = (blob: Blob) => new Promise<Uint8Array>(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+        reader.readAsArrayBuffer(blob);
+    });
 
     /** Every rule of `text` as a constructed sheet parses it, at every depth. */
     const rulesOf = (text: string): CSSRule[] => {
@@ -462,6 +467,36 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         expect(texts['parts.css']).toContain('color: rgb(7, 8, 9)');
         // the head stays as written, its import the view's URL for the stylesheet made before it
         expect(texts['theme.css']!.startsWith(`@import url("${files.url('parts.css')}");\n`)).toBe(true);
+    });
+
+    // BD9:ISO-1: the browser decodes a stylesheet's bytes by a leading BOM before a type's charset or a `@charset` rule, so
+    // bytes that start with the UTF-8 BOM are read as the text after it, whatever the file names (the engines' reading:
+    // test/e2e/view-stylesheet-encoding.spec.ts).
+    it('the bytes a stylesheet\'s URL names are a UTF-8 BOM and the admitted text of the file read as UTF-8, one leading BOM taken off, whatever encoding it names', async () => {
+        const read: string[] = [];
+        const admit = (text: string) => {
+            read.push(text);
+            return `/* admitted */ ${text}`;
+        };
+        const cases: [name: string, bytes: Uint8Array, text: string][] = [
+            ['no BOM', new TextEncoder().encode('@charset "gbk"; a { --x: "中\\" }'), '@charset "gbk"; a { --x: "中\\" }'],
+            ['a BOM', Uint8Array.of(0xef, 0xbb, 0xbf, ...new TextEncoder().encode('@charset "gbk"; a{}')), '@charset "gbk"; a{}'],
+            ['two BOMs', Uint8Array.of(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x61, 0x7b, 0x7d), '\uFEFFa{}'],
+            ['a sequence that is not UTF-8 (which the host gives no URL), as U+FFFD', Uint8Array.of(0x61, 0xe9, 0x7b, 0x7d), 'a\uFFFD{}'],
+        ];
+        const made = new Map<string, Blob>();
+        URL.createObjectURL = (blob: Blob) => {
+            const url = `blob:null/made-${made.size + 1}`;
+            made.set(url, blob);
+            return url;
+        };
+        const entries: FileSnapshotEntry[] = cases.map(([, bytes], i) => [`s${i}.css`, 'text/css', Buffer.from(bytes).toString('base64')]);
+        const files = inSandboxFiles(entries, null, null, admit);
+        expect(read).toEqual(cases.map(([, , text]) => text));
+        for (let i = 0; i < cases.length; i++) {
+            const bytes = await bytesOf(made.get(files.url(`s${i}.css`))!);
+            expect([...bytes], cases[i]![0]).toEqual([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(`/* admitted */ ${cases[i]![2]}`)]);
+        }
     });
 
     it('a stylesheet with nothing off the lists is made as it was given; one whose rules cannot be read applies nothing', () => {

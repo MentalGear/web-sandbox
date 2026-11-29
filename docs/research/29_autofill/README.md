@@ -581,6 +581,21 @@ left out, in `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out 2
 0.10, 0.11 and 0.12 s; 0.14, 0.12 and 0.61 s; 0.29, 0.24 and 1.01 s). The view deletes no rule from a CSSOM: taking every other rule out of one list with
 `deleteRule`, which moves every rule after the one it deletes, took 20 to 32 s for 4 MiB on the three engines.
 
+**The bytes of an admitted stylesheet decide their own decoding** (BD9:ISO-1).
+The admission reads a file as UTF-8, and the browser reads the bytes of its URL by the Encoding Standard's `decode`
+(CSS Syntax): a leading byte order mark first, then the type's charset, then a `@charset` rule, then the referrer's
+encoding. Bytes that carried the admitted text with no BOM were read by its `@charset` where the file kept one: a file
+that starts with a BOM and `@charset "gbk"` passes the host's check (the BOM decides the file's own encoding) and was
+served without the BOM, so the browser read it as GBK, in which the UTF-8 bytes of `中` and a backslash are two
+characters, and a string the admission read ended early, leaving the rules after it live (measured on the three
+engines, both values of `allowFieldContentStyles`; end to end on Chromium with a seeded profile, a dismissed preview
+clamped exactly the scrollers of the fields the profile holds). So the view's URL of a stylesheet names the admitted
+text after a UTF-8 BOM, so the text the browser parses is the text admitted, whatever the file names; a BOM was chosen
+over a `charset=utf-8` parameter on the Blob's type because it ranks first in that order and is in the bytes themselves.
+`test/e2e/view-stylesheet-encoding.spec.ts` registers a stylesheet with a BOM and a `@charset` of every encoding, with
+none, and with a UTF-16 BOM or Latin-1 bytes (which get no URL), and compares each linked sheet's rules with the rules the
+view admits for its text.
+
 ### Firefox 159.0 and WebKit 27.2
 
 **Measured 2026-11-28 on Firefox 159.0** (Playwright 1.65.1's build, `firefox-1572`, headless), the default build

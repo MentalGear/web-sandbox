@@ -3626,7 +3626,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // names, which is all a `<link>` or an `@import` of the view's loads, so no rule of a linked sheet or of its imports
     // applies before the view admitted it, and nothing is held while it loads: a loaded sheet cannot be admitted with all
     // its imports on Chromium, where the sheet of an import whose URL names nothing (a reference left as written) throws as
-    // its rules are read (research 29). Its head, the leading @imports (cssReferences,
+    // its rules are read (research 29). `text` is the file read as UTF-8, and the URL's bytes are the answer after a UTF-8
+    // BOM, which the browser's decoding reads before a `@charset`, so it parses this answer whatever encoding the file
+    // names (BD9:ISO-1). Its head, the leading @imports (cssReferences,
     // `head`), stays as written: a constructed sheet reads no @import, and each import loads a file the view made, admitted
     // so too, or nothing (its URL is a slot or cut: viewFilesPlan; files.ts, viewStylesheets). The rest is a constructed
     // sheet's rules, admitted. The head stays only where the engine's own parser reads it as @layer statements alone, ending

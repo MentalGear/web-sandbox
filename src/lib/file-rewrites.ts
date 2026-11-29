@@ -244,6 +244,8 @@ interface ModuleRewrite {
     failure?: string; // why the file is delivered unchanged
 }
 
+// A stylesheet's bytes as UTF-8, a BOM kept as U+FEFF at offset 0 so that offsets stay those of the bytes (files.ts,
+// CHARSET_RULE: the text the view reads).
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 interface StylesheetReferences {
@@ -346,8 +348,10 @@ export interface ViewStylesheetDrop {
  * through the snapshot's own edits, whatever it names: a network URL (no attribute reaches a load that CSS makes, so it
  * would carry the listed origin's cookies on Firefox and WebKit: S74, BD2:ISO-2, docs/research/21_crossorigin_loads), a
  * URL of any other scheme (which the host page's policy refuses and reports with its scheme whole), or a relative URL
- * that names no registered file. The browser must read the file as the tokenizer did, so a stylesheet that is not UTF-8,
- * or whose `@charset` names another encoding, gets no URL in the view at all (its references fail closed). `entries` are
+ * that names no registered file. The browser reads the file as the tokenizer did, as UTF-8 (the view's URL of it names
+ * its admitted text after a UTF-8 BOM: in-sandbox-files.ts, loadedBytes; BD9:ISO-1), so a stylesheet that is not UTF-8,
+ * or whose `@charset` names another encoding with no BOM before it (CHARSET_RULE), gets no URL in the view at all (its
+ * references fail closed). `entries` are
  * the view's files (FileSnapshotEntry); every other entry is returned as it is. Each stylesheet that lost something is in
  * `dropped`, for the element's warning.
  */

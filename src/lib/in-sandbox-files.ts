@@ -42,7 +42,9 @@ import type { FileSnapshotEntry } from './files';
  *
  * In strict and sealed mode's view, a stylesheet's URL names the text the view admits for it (`admitStylesheet`,
  * BD8:ISO-1): made after the files it names, an @import of one loads a stylesheet made so too, so the browser loads no
- * rule of the guest's that the view did not admit, and no stylesheet is held while it loads.
+ * rule of the guest's that the view did not admit, and no stylesheet is held while it loads. Its bytes are that text after
+ * a UTF-8 BOM, which decides their decoding over a `@charset` rule, a charset of the type and the referrer's encoding, so
+ * the text the browser parses is the text admitted, whatever encoding the file names (BD9:ISO-1).
  *
  * A lookup is an exact Map lookup of the given string: nothing is resolved, decoded or normalised,
  * so `../x`, `%2e%2e/x`, `/x` or another instance's path is simply absent. Every failed lookup is the
@@ -73,11 +75,11 @@ import type { FileSnapshotEntry } from './files';
 // file is read() and text() only; url() of it is NOT_FOUND with a message of its own (it is there, it has no URL; BD3:NEW-4).
 // Null or absent: every file gets one (cooperative, worker).
 // `admitStylesheet` (strict and sealed mode's view, INHERITED_CONTEXT.autofill, BD8:ISO-1): what a stylesheet's URL names
-// is the text it answers for the file's text (after its edits), so a `<link>` or an `@import` of the view's loads only
-// rules the view admitted, and an imported stylesheet is a file made so too; the file's bytes as registered stay what
-// read() and text() return. Only a file of the snapshot gets a URL: what the guest writes gets none (`url` null), so it is
-// never linked or imported. Null or absent: every file is loaded as made (the guest's own document in cooperative mode,
-// the workers, which apply no stylesheet).
+// is the text it answers for the file's text (after its edits, read as UTF-8), after a UTF-8 BOM (BD9:ISO-1), so a
+// `<link>` or an `@import` of the view's parses only rules the view admitted, and an imported stylesheet is a file made
+// so too; the file's bytes as registered stay what read() and text() return. Only a file of the snapshot gets a URL: what
+// the guest writes gets none (`url` null), so it is never linked or imported. Null or absent: every file is loaded as
+// made (the guest's own document in cooperative mode, the workers, which apply no stylesheet).
 export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((request: unknown) => Promise<unknown>) | null, urlTypes?: readonly string[] | null, admitStylesheet?: ((text: string) => string) | null) {
     // ---- The captured list (R2:C-1): sandboxFiles' methods run whenever guest code calls them, so what they
     // use is taken here, before any guest code runs, and nothing below reads a global or a prototype guest code can
@@ -240,13 +242,20 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
     };
     // Whether the URL of a file of `type` names other bytes than the registered ones: its edits, or the view's admission.
     const admits = (type: string) => !!admitStylesheet && type === 'text/css';
+    // The byte order mark an admitted stylesheet's bytes start with (BD9:ISO-1). A stylesheet's bytes are decoded by the
+    // Encoding Standard's `decode` (CSS Syntax), which reads a leading UTF-8 BOM before anything else: the bytes are then
+    // UTF-8, whatever the response's charset, a `@charset` rule or the referring document say, and the BOM is not part of
+    // the text. So the browser parses exactly the text the admission returned, `@charset` and all.
+    const UTF8_BOM = '\uFEFF';
     // The bytes the file's URL names: the edited file, and a stylesheet the view admits as the text admitStylesheet answers
-    // for it, encoded once: still one array, the Blob's only part (BD8:LIM-1).
+    // for it, encoded once after the BOM: still one array, the Blob's only part (BD8:LIM-1). The admission reads the file
+    // as the browser reads bytes that start with that BOM: UTF-8, one leading BOM of the file's taken off, an invalid
+    // sequence as U+FFFD (the default decoder); the text it answers is then the only text the URL's bytes can decode to.
     const loadedBytes = (bytes: Uint8Array<ArrayBuffer>, edits: unknown[] | undefined, type: string): Uint8Array<ArrayBuffer> => {
         const made = edits ? edited(bytes, edits) : bytes;
         if (!admits(type)) return made;
         const text = apply(decodeText as typeof TextDecoder.prototype.decode, decoder, [made]) as string;
-        return apply(encode, encoder, [(admitStylesheet as (text: string) => string)(text)]) as Uint8Array<ArrayBuffer>;
+        return apply(encode, encoder, [UTF8_BOM + (admitStylesheet as (text: string) => string)(text)]) as Uint8Array<ArrayBuffer>;
     };
     for (let e = 0; e < entries.length; e++) {
         const entry = entries[e]!;

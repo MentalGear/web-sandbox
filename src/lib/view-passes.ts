@@ -97,6 +97,7 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
     };
     const isStylesheet = (type: string) => admits('style', type);
     const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c: string) => c.charCodeAt(0));
+    // a BOM kept as U+FEFF at offset 0, so that offsets stay those of the bytes (files.ts, CHARSET_RULE)
     const fatal = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const decoded = (base64: string): string | null => {
         try {
