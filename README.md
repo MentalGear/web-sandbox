@@ -128,7 +128,7 @@ for the build with the network modes), or build the package
 the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` serves the playground on port 4444 only
 (`strictPort`).
 
-**Your page's own policy.** Sealed mode's view is the served file, whose one policy is its own `<meta>`: your page's
+**Your page's own policy.** Sealed mode's frame is the served file, which holds the view and whose one policy is its own `<meta>`: your page's
 policy does not reach it, and needs only to admit `documentUrl` in `frame-src`. The frames of the other modes are
 `srcdoc` documents, which inherit the host page's Content-Security-Policy, Trusted Types and
 Cross-Origin-Embedder-Policy. A host policy that refuses what the sandbox needs ends the build with a reason that names
@@ -141,8 +141,10 @@ or hash-based script policy, so prefer sealed mode (the default) or strict mode.
 
 ### Serving the sealed document
 
-Sealed mode's view is `sealed-document.html`, one static file per version of the package: no backend, and no server
-configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)).
+Sealed mode's frame is `sealed-document.html`, one static file per version of the package: no backend, and no server
+configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)). The file holds the view, an `<iframe srcdoc>`
+where the app's markup renders; a test tool finds the app's DOM in the file's frame's first child frame
+(`frame.childFrames()[0]` in Playwright), not in the frame of the element's shadow root.
 
 *   **Serve it unchanged**, as `text/html`, at the URL you give as `documentUrl`, and **with no response header that sets
     a policy on it**: no `Content-Security-Policy`, no `Content-Security-Policy-Report-Only`, no `X-Frame-Options`, and

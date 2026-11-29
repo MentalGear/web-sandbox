@@ -191,7 +191,11 @@ and another app is another element. Until `start()` the element builds nothing: 
 | `state` | `'idle' \| 'loading' \| 'ready' \| 'terminated'` (read-only) | Where the element is in its lifecycle (`SandboxState`). It already has the new value when `ready` or `terminated` is dispatched. |
 <!-- generated:end -->
 
-The frame lives in an open shadow root and fills the element (`width: 100%; height: 100%`). The element is a block
+<a id="the-two-frames"></a>The frame lives in an open shadow root and fills the element (`width: 100%; height: 100%`). In sealed mode
+"the view" is the second of two frames: the frame of the shadow root is the served file (`documentUrl`), which holds the
+view in an `<iframe sandbox srcdoc>` of its own, an `about:srcdoc` document where the app's markup renders. A test tool or a
+debugger that looks for the app's DOM (a form, a field) finds it in the served file's frame's first child frame (in
+Playwright, `frame.childFrames()[0]`), not in the frame of the shadow root. The element is a block
 (`:host { display: block }`, a constructed stylesheet your page's `style-src` does not govern; your own CSS for the
 element wins); give it a height:
 
@@ -1937,7 +1941,7 @@ only when it is built with its flag ([Builds](#builds)).
 | Guest markup | `html` is the initial view, rendered without scripts or handlers; then `sandboxView.render()` | as sealed | `html` | none |
 | How code starts | `entry` | `entry`, `execute()` | markup scripts, `execute()` | `execute()` |
 | Strings run as code | never: `eval`, `Function`, the other function constructors and a timer given a string throw the library's `EvalError`; an entry that calls `import()` is refused; `scriptUnsafe: true` makes `start()` throw | as sealed, unless `scriptUnsafe` | with `scriptUnsafe` | with `scriptUnsafe` |
-| The host page's policy | does not reach the view or its worker (the view is the served file, under its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
+| The host page's policy | does not reach the view or its worker (the served file holds the view and sets its policy in its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
 | Network | none: the view's fetch directives are `'none'` or `blob:` for registered files, `connect-src 'none'`; grants that name `origins` or `fetchBridge` make `start()` throw | `origins`, `fetchBridge` | `origins`, `fetchBridge` | `origins`, `fetchBridge` |
 | `autoResize` | ✓ | ✓ | ✓ | — |
 | `workerExecutionTimeout` | — (no `execute()`) | ✓ | — | ✓ |
@@ -1953,8 +1957,8 @@ network source, and `sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`. A config 
 `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``,
 and one that sets `scriptUnsafe: true` with
 `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``.
-In sealed mode your page's Content-Security-Policy does not reach the view or its worker: the view is the served file,
-under its own `<meta>` policy, and what can add a policy to it is a header on the file (ended by the checks of
+In sealed mode your page's Content-Security-Policy does not reach the view or its worker: the view is held by the served
+file, under its own `<meta>` policy, and what can add a policy to it is a header on the file (ended by the checks of
 [Registering the element](#registering-the-element)). So guest code never asks the browser for anything your page's
 policy decides, and your report endpoint hears nothing of it. In strict mode the view and the worker are `srcdoc`
 documents that inherit your page's policy, its text and its report endpoints with it, and the browser reports every
@@ -2697,8 +2701,8 @@ page with one loop where it shares its thread ([Modes](#modes)).
 ## Host page policy
 
 <!-- describes: api:viewScriptHash sig:ce76 -->
-Sealed mode's view is the served file, `sealed-document.html` at your `documentUrl` ([Registering the
-element](#registering-the-element)): a document of its own, whose one policy is the file's own `<meta>`, so your
+Sealed mode's frame is the served file, `sealed-document.html` at your `documentUrl` ([Registering the
+element](#registering-the-element)), which holds the view ([the two frames](#the-two-frames)): a document of its own, whose one policy is the file's own `<meta>`, so your
 page's policy does not reach it. What your page's policy decides for sealed mode is only whether the element may frame
 the file: `frame-src` (or `child-src`, or `default-src`, which it falls back to) must admit `documentUrl`. The frames of
 strict, cooperative and worker mode are `srcdoc` documents, and a `srcdoc` document inherits the policies of the page
