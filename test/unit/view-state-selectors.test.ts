@@ -667,6 +667,22 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         }
     });
 
+    it('a file that is only its head keeps it where the engine reads it as statements alone, and is left empty where it does not', () => {
+        const head = '@import url("blob:null/x");\n@import url("blob:null/y") screen;';
+        expect(viewAdmission()(head)).toBe(head);
+        // the same head, by an engine that reads a rule in it (stood in for): nothing after it to keep, so the file is empty
+        const replace = CSSStyleSheet.prototype.replaceSync;
+        CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
+            replace.call(this, text.startsWith('@import') ? `#o:autofill { width: 1px; } ${text}` : text);
+        };
+        try {
+            delete (globalThis as any).__sandboxViewRuns;
+            expect(viewAdmission()(head)).toBe('');
+        } finally {
+            CSSStyleSheet.prototype.replaceSync = replace;
+        }
+    });
+
     it('is linear in the stylesheet, every other rule of one list off the lists (no deleteRule, whose cost is the square of the list)', { timeout: SCALING_TIMEOUT_MS }, () => {
         const admit = viewAdmission();
         const sized = (n: number): ScalingSize => () => {
