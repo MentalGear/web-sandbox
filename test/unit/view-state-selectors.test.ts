@@ -694,7 +694,8 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
 
     it('a file that is only its head keeps it where the engine reads it as statements alone, and is left empty where it does not', () => {
         const head = '@import url("blob:null/x");\n@import url("blob:null/y") screen;';
-        expect(viewAdmission()(head)).toBe(head);
+        const made = (url: string) => url === 'blob:null/x' || url === 'blob:null/y'; // both stylesheets the view made
+        expect(viewAdmission()(head, made)).toBe(head);
         // the same head, by an engine that reads a rule in it (stood in for): nothing after it to keep, so the file is empty
         const replace = CSSStyleSheet.prototype.replaceSync;
         CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
@@ -702,7 +703,7 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         };
         try {
             delete (globalThis as any).__sandboxViewRuns;
-            expect(viewAdmission()(head)).toBe('');
+            expect(viewAdmission()(head, made)).toBe('');
         } finally {
             CSSStyleSheet.prototype.replaceSync = replace;
         }
