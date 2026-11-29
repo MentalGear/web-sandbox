@@ -1887,7 +1887,8 @@ page in Chromium and Firefox, with no user activation (measured; cooperative mod
 <!-- describes: view-forms, inherited-context sig:5378fc24 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
-receives from a control only what the user entered into that control ([research 29](research/29_autofill/README.md); the
+receives from a control only what the user entered into that control, besides two residuals (that a fill happened, and,
+by default, which fields a preview filled: below) ([research 29](research/29_autofill/README.md); the
 `autofill` row of the [threat model](THREAT-MODEL.md#the-host-pages-context)). The browser keeps the user's data for every
 site (the history of what they typed, keyed by a field's name; their addresses, cards and logins) and fills a form's
 fields from it, several at one choice: a guest that names a field `email` would otherwise be offered what the user typed

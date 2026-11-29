@@ -171,7 +171,9 @@ row is N/A there when sealed mode makes no request (the referrer, the host site'
 guest document (`ancestorOrigins`, the shared UI surfaces); `autofill` is reduced: no
 store of the browser matches a control of the view, and only what is written into the field the user is in, while they
 are in it, reaches the guest, with the fact that a fill happened (every other control is a new element after it,
-whatever the fill reached: BD9:ISO-2) ([API.md](API.md#forms-and-the-browsers-autofill)); `fileHeaders` is sealed mode's own
+whatever the fill reached: BD9:ISO-2) and, by default (`allowFieldContentStyles`, true, owner 2026-11-29), on Chromium
+during a preview, which fields of the saved profile hold a value, one bit a field, never the values (the `fieldContent`
+residual) ([API.md](API.md#forms-and-the-browsers-autofill)); `fileHeaders` is sealed mode's own
 and reduced: a policy on the served file's response that the policy check sees ends the build, and one it cannot
 provoke finds no load of the guest's to report. Every row that remains fails closed
 with a reason, is availability, or is closed by construction (`permissionState`: the worker has no permission API;
@@ -236,7 +238,8 @@ gives every video `disablepictureinpicture` and every video and audio `disablere
 The `autofill` column classifies the form controls: the renderer gives each a name of the view's (`RENDER_NAMED_CONTROLS`,
 `controlNames`) and every `form`, `input`, `select` and `textarea` `autocomplete="off"` (`forcedAutocompleteOff`), and the
 view forwards a control's value only as the user entered it (`valueModel`); what is written into the field the user is in,
-while they are in it, is the row's residual.
+while they are in it, is the row's residual `userField`, and with `allowFieldContentStyles` (true by default) the
+residual `fieldContent` is the other: `:placeholder-shown` and `field-sizing` still lay a field out by a preview.
 
 What keeps it closed: `test/unit/sealed-reach.test.ts` fails on a name of either allowlist that has no surface, on a row
 that has no column, on a chokepoint whose declaration or statement the code no longer has, and on a `remains` cell that
@@ -486,7 +489,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   frames (other sandboxes' views, guest frames and bridge frames, and the bodies their fetches carry), so it does not
   separate one sandbox from another ([S79](BACKLOG.md#s79)).
 - **Browser extensions**, which can read and change any frame. What one writes into a field of the view reaches a
-  strict or sealed guest only as the `autofill` row says: from the field the user is in, while they are in it. On
+  strict or sealed guest only as the `autofill` row says: from the field the user is in, while they are in it (on Firefox that includes a test tool's `fill()`). On
   Chromium a page's policy does not govern requests to an installed extension's web-accessible resources (measured in
   [research 34](research/34_non_http_host/README.md)'s fixture, under `connect-src 'none'`), so a strict-mode guest with a
   network option could detect installed extensions; with the library this is not yet measured ([S90](BACKLOG.md#s90)).

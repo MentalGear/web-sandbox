@@ -106,7 +106,7 @@ bundle, so those functions close over nothing, and the tests scan their text).
 Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
 logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
 there (sealed mode's has no `fetch`, `XMLHttpRequest` or `WebSocket` at all; strict mode keeps them behind the request gate). The **view** has the DOM and none of the guest's code: it cleans the markup the worker asks to render (whatever it
-keeps loads without credentials: [API.md](docs/API.md#the-views-loads)), moves it into its document, applies the guest's styles through the CSSOM (never as an inline style, which the host page's policy would check: [API.md](docs/API.md#guest-styles)), names the guest's form controls itself, forwards a control's value only as the user entered it and applies no rule of the guest's on a state the browser keeps of a field (`:autofill`), so the browser's autofill reaches no guest ([API.md](docs/API.md#forms-and-the-browsers-autofill)), and enforces the view's budgets. They talk on the render port, which the host is not on, so the host's own code never
+keeps loads without credentials: [API.md](docs/API.md#the-views-loads)), moves it into its document, applies the guest's styles through the CSSOM (never as an inline style, which the host page's policy would check: [API.md](docs/API.md#guest-styles)), names the guest's form controls itself, forwards a control's value only as the user entered it and applies no rule of the guest's on a state the browser keeps of a field (`:autofill`), so the browser's autofill reaches no guest but as the user's own field and, by default, as the `fieldContent` residual of `allowFieldContentStyles` ([API.md](docs/API.md#forms-and-the-browsers-autofill)), and enforces the view's budgets. They talk on the render port, which the host is not on, so the host's own code never
 carries a render (the view's work still runs on the host page's thread where the browser places the view there, and is
 bounded: [API.md](docs/API.md#the-views-cost-to-the-host-page)). The host talks to each on a port of its own, and watches the view for liveness always and
 the worker's with `watchdogTimeout`. The view speaks first: it announces itself to the host page with the version its
@@ -173,7 +173,9 @@ with its network options left empty: the sealed path never reaches the code that
   parser is never given a `style` attribute or a `<style>` element (`src/lib/style-markup.ts`), and the guest's styles
   are applied through the CSSOM, so the host page's `style-src` checks and reports none of them. Its form controls carry
   names of the view's and `autocomplete="off"`, and it forwards a control's value only as the user entered it, so no store
-  of the browser's autofill reaches the guest from a field the user is not in
+  of the browser's autofill reaches the guest from a field the user is not in. Two residuals remain: the guest can tell
+  that a fill happened, and with `allowFieldContentStyles` (true by default) it can read, on Chromium during an autofill
+  preview, which fields of the user's saved address or card hold a value, never the values
   ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
