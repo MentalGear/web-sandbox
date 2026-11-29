@@ -39,6 +39,10 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
 | [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
+| [S100](#s100) | ⏳ open (P3 · M) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
+| [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
+| [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
+| [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -953,6 +957,60 @@ row for it. **Measure first** that Firefox's entry for a fetched and an unfetche
 
 No data effect. The third is a wording fix; the first two need an engine's own switch or a different probe, to measure
 first.
+
+### <a id="s100"></a>S100 · The library's own console lines name the broken rule and quote no guest text — ⏳ **open** (P3 · S · low, no data effect)
+
+BD8:CHL-1, class P. The documented limit is in docs/API.md, "Guest text in your console": a refused guest write's path, an
+embedder method's engine message and a cut stylesheet's URL reach the host page's `console.warn`, where a
+console-capturing reporter collects them. This item is the code side, so the lines stop holding guest text by
+construction:
+
+- `reportWithheld` (`src/lib/rpc.ts`) takes a closed value built from fixed tables (the method, the code, the broken
+  rule's fixed text from `PATH_RULES`), not a string; a refusal of a guest write mints its `FileError` with a rule key
+  and no `describePath` text (the guest knows its own path).
+- The `cut` note (`viewFileNoteWarning`, `src/host.ts`) renders a count and the registered path, never the first URL.
+- A structural test lists every `console.*` call of the sealed modules (`BUILD_MODULES`), each with where its arguments
+  come from (fixed, the embedder's, a library table); a new site, or an argument made from a frame, fails it.
+
+An embedder method's own engine message stays: printing none would reverse the documented promise that each text the app
+does not receive goes to the console (BD5:LIM-2, BD5:DOC-1), which is the owner's to change. Existing tests that assert the
+quoted text change with it (`test/unit/rpc-what-crosses.test.ts`).
+
+### <a id="s101"></a>S101 · An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends — ⏳ **open** (P3 · S · low, correctness)
+
+BD8:CHL-2, class D/L. An entry such as `}).call(this); let Promise = 1; (function () {` passes `assertEntryScoped` (it checks
+non-configurable function-valued globals, which a `let` leaves none of); the prelude posts its verdicts, then throws by
+the temporal dead zone before the comms exist: the build reaches `ready` and then ends with "the guest entry failed to
+start". The entry never runs and no data moves; the cost is that `ready` promised the worker's verdicts held.
+
+**By construction.** The prelude posts its verdicts as its last statement, after every statement that can fail and right
+before the entry, so a prelude that throws has posted none. **Test:** each escape form (`function`, `let`, `const`,
+`class`, over a name the prelude reads) never yields `ready`; the reproduction is `test/e2e/zz-p8chl-early.spec.ts` of the
+pass 8 reviewer (not committed).
+
+### <a id="s102"></a>S102 · Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms — ⏳ **open** (P3 · S · low, test infrastructure)
+
+`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) expects the removal of an endlessly rendering frame
+under 5 000 ms on WebKit and on Chromium where the view shares the thread. The library's specs measure against the
+machine's own idle baseline instead ([T7](archive/backlog/BACKLOG-done.md#t7), `test/e2e/host-share.ts`). A loaded CI
+runner took 5 371 ms on 9cebf20; locally the removal takes 11 to 13 ms.
+
+**By construction.** The bound is a multiple of the same page's idle stall, measured in the run (`quietStall`), as the
+specs of `host-share.ts` do, and the probe stays out of the specs' meters (`test/unit/host-share.test.ts` covers
+`test/e2e/` and does not cover the research folder: extend it to).
+
+### <a id="s103"></a>S103 · A WebVTT `STYLE` block is CSS the view never cuts — ⏳ **open** (P3 · S · low, to measure)
+
+`viewFilesPlan` cuts the references of `text/css` only (`src/lib/view-passes.ts`), and `text/vtt` is a type the view shows;
+a `STYLE` block of a WebVTT file holds CSS for `::cue`, whose `background-image: url(…)` is a property `::cue` allows. Pass
+8's probe (`test/e2e/zz-p8iso-vtt-style.spec.ts`, not committed): a registered VTT whose `STYLE` names
+`https://vtt-style.example/…`, a playing `<video>` with the track showing and its cue active, on Chromium, Firefox and
+WebKit (headless): no violation and no routed request. So no engine loaded it there; it is a CSS source outside the one URL
+rule, and a guest-chosen load under a header the policy check cannot see, or sees late (`lateFinding`), if an engine renders
+it. Not a finding today.
+
+**Classify, with the probe as its test.** Add `text/vtt` `STYLE` to the URL rule's enumeration as "not applied" with the
+probe committed as its spec on all three engines; where an engine applies it, cut or refuse it by construction.
 
 ---
 
