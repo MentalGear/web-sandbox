@@ -10,7 +10,7 @@ import { LOG_EVENTS_PER_SECOND } from './sandbox-log';
 import { UNCAUGHT_CHARACTERS_PER_SECOND } from './egress';
 import { KIND_DIRECTIVES } from './csp/origin-kinds';
 import { VIOLATION_DIRECTIVES } from './violation';
-import { cssReferences, keepsUrl, withKeptReferences } from './css-references';
+import { cssReferences, keepsUrl, withKeptReferences, type CssItem, type CssOutline } from './css-references';
 import { styleMarkup, type StyleMarkup } from './style-markup';
 import { GUEST_IMAGE_TYPES } from './guest-bytes';
 import type { FrameType } from './frames';
@@ -889,7 +889,8 @@ export const VIEW_SELECTOR_PSEUDO_ELEMENTS = [
  * a declaration keep the property, as any admitted name: on Chromium, during a preview, the guest can then read back which
  * fields of the user's saved profile hold a value, never the values (the `autofill` row's residual `fieldContent`).
  * Without it a rule that names the pseudo-class is left out, as one naming an unlisted one, and the property is taken out
- * of every style attribute (sanitizeRender) and of every rule and keyframe of the guest's sheets (the view's sheets).
+ * of every style attribute (sanitizeRender) and of every rule and keyframe of the guest's sheets (the view's sheets), where
+ * a declaration of `all`, which sets it too, is cut with it (cutSource).
  * `set({ css })` names neither, whatever the grant: VIEW_STYLE_PROPERTIES is what a gesture moves.
  */
 export const VIEW_FIELD_CONTENT_STYLES = { pseudoClasses: ['placeholder-shown'], properties: ['field-sizing'] } as const;
@@ -916,9 +917,10 @@ export const VIEW_STYLE_ADMISSIONS = {
 } as const satisfies Readonly<Record<'granted' | 'withheld', StyleAdmission>>;
 
 /**
- * Whether a selector, as a sheet serializes it (a rule's `selectorText`, an `@scope`'s bounds), names only pseudo-classes
- * of `classes` and pseudo-elements of `elements` (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS): every
- * `:name` and `::name` at any depth, an escaped name decoded and compared in ASCII lower case, strings and attribute
+ * Whether a selector, as a sheet serializes it (a rule's `selectorText`, an `@scope`'s bounds) or as the guest wrote it
+ * (a rule's prelude, which the admission cuts by: in-sandbox-view.ts, cutSource), names only pseudo-classes of `classes`
+ * and pseudo-elements of `elements` (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS): every `:name` and
+ * `::name` at any depth, an escaped name decoded and compared in ASCII lower case, strings, comments and attribute
  * selectors skipped. Stringified into the view; self-contained.
  */
 export function selectorAdmitted(text: string, classes: readonly string[], elements: readonly string[]): boolean {
@@ -961,6 +963,11 @@ export function selectorAdmitted(text: string, classes: readonly string[], eleme
         if (c === '"' || c === "'") {
             for (i++; i < length && text[i] !== c; i++) if (text[i] === '\\') i++;
             i++;
+            continue;
+        }
+        if (c === '/' && text[i + 1] === '*') {
+            const close = text.indexOf('*/', i + 2);
+            i = close < 0 ? length : close + 2;
             continue;
         }
         if (c !== ':') {
@@ -3583,8 +3590,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // rule or keyframe, before anything is laid out with them. The CSSOM is read through the instances: no guest script
     // runs here, and its objects have no named properties. A sheet whose rules cannot all be read applies nothing.
     const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), styleAdmission.classes, styleAdmission.elements) : String(text).indexOf(':') < 0);
-    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, MediaRuleFound = g.CSSMediaRule, SupportsRuleFound = g.CSSSupportsRule;
-    const ContainerRuleFound = g.CSSContainerRule, LayerBlockRuleFound = g.CSSLayerBlockRule, LayerStatementRuleFound = g.CSSLayerStatementRule, StartingStyleRuleFound = g.CSSStartingStyleRule;
+    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, LayerStatementRuleFound = g.CSSLayerStatementRule;
     const removeDeclared = CSSStyleDeclaration.prototype.removeProperty;
     // Takes every declaration of the admission's `stripped` out of `style`; whether there was one.
     const withoutState = (style: CSSStyleDeclaration | null | undefined): boolean => {
@@ -3594,71 +3600,58 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         return removed;
     };
-    // The text a grouping rule opens with, from its own fields as the engine serializes them (each parses back to the rule
-    // it was on each of the three engines: research 29); null for a kind of rule the view does not write itself.
-    const headerOf = (rule: any): string | null => {
-        if (StyleRuleFound && rule instanceof StyleRuleFound) return rule.selectorText;
-        if (MediaRuleFound && rule instanceof MediaRuleFound) return '@media ' + rule.media.mediaText;
-        if (SupportsRuleFound && rule instanceof SupportsRuleFound) return '@supports ' + rule.conditionText;
-        if (ContainerRuleFound && rule instanceof ContainerRuleFound) return '@container ' + rule.conditionText;
-        if (LayerBlockRuleFound && rule instanceof LayerBlockRuleFound) return '@layer ' + rule.name;
-        if (ScopeRuleFound && rule instanceof ScopeRuleFound) return '@scope' + (rule.start !== null ? ' (' + rule.start + ')' : '') + (rule.end !== null ? ' to (' + rule.end + ')' : '');
-        if (StartingStyleRuleFound && rule instanceof StartingStyleRuleFound) return '@starting-style';
-        return null;
-    };
-    // What one walk of a sheet's rules found: the rules left out, those that hold one at some depth, and whether anything
-    // was left out or taken out of a declaration.
-    type Admission = { left: Set<unknown>; holding: Set<unknown>; changed: boolean };
-    // Walks `rules` at every depth; whether one of them, or of theirs, is left out. Nothing is deleted from the CSSOM, whose
+    // Whether `rules`, at any depth, hold a style rule or an `@scope` whose selectors the admission leaves out, or a
+    // declaration of its `stripped` (a rule's own, a keyframe's, a nested one's). Nothing is deleted from the CSSOM, whose
     // deleteRule moves every rule after the one it deletes: taking every other rule out of one list that way costs the
-    // square of its length (20 to 32 s for 4 MiB of rules on the three engines, measured), and the text is linear.
-    const admitList = (rules: any, admission: Admission): boolean => {
-        let leftOut = false;
+    // square of its length (20 to 32 s for 4 MiB of rules on the three engines, measured).
+    const offList = (rules: any): boolean => {
         const length = rules ? rules.length : 0;
         for (let i = 0; i < length; i++) {
             const rule = rules[i];
-            const offStyle = StyleRuleFound && rule instanceof StyleRuleFound && !admits(rule.selectorText);
-            const offScope = ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)));
-            if (offStyle || offScope) {
-                admission.left.add(rule);
-                leftOut = true;
-                continue;
-            }
-            if (withoutState(rule.style)) admission.changed = true; // a rule's own declarations, a keyframe's, nested ones
-            if (!rule.cssRules || !admitList(rule.cssRules, admission)) continue;
-            leftOut = true;
-            // a grouping rule the view does not write is left out with what it holds
-            if (headerOf(rule) === null) admission.left.add(rule);
-            else admission.holding.add(rule);
+            if (StyleRuleFound && rule instanceof StyleRuleFound && !admits(rule.selectorText)) return true;
+            if (ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)))) return true;
+            if (withoutState(rule.style)) return true;
+            if (rule.cssRules && offList(rule.cssRules)) return true;
         }
-        if (leftOut) admission.changed = true;
-        return leftOut;
+        return false;
     };
-    // The text of `rules` as admitted: a rule left out is not in it, one that holds such a rule is written from its header,
-    // its own declarations and its rules' text, and every other rule is its own serialization (`cssText`).
-    const textOf = (rules: any, admission: Admission): string => {
+    // Whether the admission leaves `item` of `source` out of its text (cssReferences, CssItem): a rule whose prelude, or
+    // an `@scope` whose bounds, name what it does not admit; a declaration of its `stripped`, and without the grant one of
+    // `all`, which sets each of them; and an `@import` at the top level, which a constructed sheet leaves out, so the rules
+    // the text is admitted by load none (admittedStylesheet keeps a file's head apart).
+    const leftOut = (item: CssItem, source: string): boolean => {
+        if (item.kind === 'rule' || (item.kind === 'at' && item.name === 'scope')) return !admits(source.slice(item.start, item.body));
+        if (item.kind === 'at') return item.name === 'import' && item.level === 0;
+        return styleAdmission.stripped.indexOf(item.name) >= 0 || (styleAdmission.stripped.length > 0 && item.name === 'all');
+    };
+    // `source` with every item the admission leaves out cut (BD9:LIM-1): its own text, never longer, so the caps on what
+    // the guest writes bound it. No rule's serialization is written: an engine writes `a{all:var(--x);color:red}` (25
+    // characters) back as every longhand of `all`, 7 500 to 13 400 characters, measured. A cut makes no token of two: it
+    // starts at an item's first token and ends at its `;` or `}`, or before the `}` of its block.
+    const cutSource = (source: string): string => {
+        const outline: CssOutline = { depth: 0, items: [] };
+        scanCss(source, 'files', '', undefined, outline);
+        const items = outline.items!;
         let text = '';
-        const length = rules.length;
-        for (let i = 0; i < length; i++) {
-            const rule = rules[i];
-            if (admission.left.has(rule)) continue;
-            if (!admission.holding.has(rule)) {
-                text += rule.cssText + '\n';
-                continue;
-            }
-            const own = StyleRuleFound && rule instanceof StyleRuleFound ? rule.style.cssText + '\n' : '';
-            text += headerOf(rule) + ' {\n' + own + textOf(rule.cssRules, admission) + '}\n';
+        let at = 0;
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i]!;
+            if (item.start < at || !leftOut(item, source)) continue; // inside a cut already, or kept
+            text += source.slice(at, item.start);
+            at = item.end;
         }
-        return text;
+        return text + source.slice(at);
     };
-    // The admission, the one every sheet of the guest's goes through: the admitted text of `sheet`'s rules, or null where
-    // nothing was left out or taken out (the text the sheet was parsed from is admitted as it is); '' for a sheet whose
-    // rules cannot all be read, which applies nothing.
-    const admittedText = (sheet: CSSStyleSheet): string | null => {
+    // The admission, the one every sheet of the guest's goes through: null where `sheet`, parsed from `source`, holds
+    // nothing off the lists (the source is admitted as it is); else the source with what the admission leaves out cut
+    // (cutSource), which `check` is then parsed from and must hold nothing off the lists either, as the engine reads it, or
+    // the admission is ''; '' too for a sheet whose rules cannot all be read. '' applies nothing.
+    const admittedText = (sheet: CSSStyleSheet, source: string, check: CSSStyleSheet): string | null => {
         try {
-            const admission: Admission = { left: new Set(), holding: new Set(), changed: false };
-            admitList(sheet.cssRules, admission);
-            return admission.changed ? textOf(sheet.cssRules, admission) : null;
+            if (!offList(sheet.cssRules)) return null;
+            const text = cutSource(source);
+            call(replaceSync!, check, [text]);
+            return offList(check.cssRules) ? '' : text;
         } catch {
             return '';
         }
@@ -3691,11 +3684,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const CSS_TYPE = /^(text\/css)?$/i;
     const sheetText = (element: Element) => (CSS_TYPE.test(call(E.getAttribute, element, ['type']) || '') ? String(call(textContentOf, element, [])) : '');
     // A sheet's rules as the view applies them (INHERITED_CONTEXT.autofill, BD8:ISO-1): its text, and then, before anything
-    // is laid out with it, its admitted text where the admission left a rule or a declaration out (admittedText).
+    // is laid out with it, its admitted text where the admission left a rule or a declaration out (admittedText), which the
+    // admission parses into the sheet itself, or no rule. `text` went through the view's keptCss (cleanSheet, cssInto), so
+    // it nests no deeper than VIEW_MAX_CSS_DEPTH (BD9:LIM-2).
     const ruledSheet = (sheet: CSSStyleSheet, text: string) => {
         call(replaceSync!, sheet, [text]);
-        const ruled = admittedText(sheet);
-        if (ruled !== null) call(replaceSync!, sheet, [ruled]);
+        if (admittedText(sheet, text, sheet) === '') call(replaceSync!, sheet, ['']);
     };
     // A registered stylesheet as the view makes its file (inSandboxFiles, `admitStylesheet`; BD8:ISO-1): the text its URL
     // names, which is all a `<link>` or an `@import` of the view's loads, so no rule of a linked sheet or of its imports
@@ -3708,8 +3702,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // so too, or nothing (its URL is a slot or cut: viewFilesPlan; files.ts, viewStylesheets). The rest is a constructed
     // sheet's rules, admitted. The head stays only where the engine's own parser reads it as @layer statements alone, ending
     // where a rule can begin (headHolds); else its imports are left out. Without constructable stylesheets the file applies
-    // nothing. Once per build and file, bounded by MAX_TOTAL_BYTES: a parse of the text, the walk, and the serialization where
-    // a rule was left out (docs/API.md, "Forms and the browser's autofill").
+    // nothing. Once per build and file, linear in the file and bounded by MAX_TOTAL_BYTES: a parse of the text and the walk,
+    // and where a rule was left out the cut, a parse of the text cut and its walk (docs/API.md, "Forms and the browser's
+    // autofill"); the text answered is never longer than the file (BD9:LIM-1).
     const HEAD_END = 'head-end';
     // Whether `head` parses to @layer statements alone (a constructed sheet leaves its @imports out), and, `followed` by a
     // rule of the view's, ends where that rule begins: then that rule is the last one parsed, as written.
@@ -3736,7 +3731,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             const rest = text.slice(head.end);
             const sheet = new SheetConstructor();
             call(replaceSync, sheet, [rest]);
-            const ruled = admittedText(sheet);
+            const ruled = admittedText(sheet, rest, new SheetConstructor());
             const body = ruled === null ? rest : ruled;
             if (head.end === 0) return body;
             const start = text.slice(0, head.end);

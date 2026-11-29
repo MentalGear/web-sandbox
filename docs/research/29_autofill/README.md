@@ -569,18 +569,21 @@ imports' rules the view would admit at its `load`, loads, but where one of its i
 sheet of that inner import throws a `SecurityError` as its rules are read, so the admission fails and the hold stays
 (measured on Chromium 158 with a plain page: `load` fires, the walk throws at the third sheet; Firefox 159 reads it, and
 WebKit 27.2 has no sheet there); and the URL of the file names its text unadmitted, for whatever else loads it. So the
-view admits each registered stylesheet as it makes its file, and the file's URL names that text: a constructed sheet's rules, admitted, and written again where a rule was left out (from each rule's own
-serialization, and a grouping rule's header from its fields, which parse back to the same rule on the three engines,
-measured), or the text as given where nothing was. An inert document's `<style>` would keep the `@import` rules, but on
+view admits each registered stylesheet as it makes its file, and the file's URL names that text: a constructed sheet's
+rules, admitted, and where a rule was left out the file's own text with the items the admission leaves out cut (the
+library's tokenizer reads the rules, at-rules and declarations as CSS Syntax does), which the engine parses again and
+whose rules must hold nothing off the lists, or the file applies nothing; or the text as given where nothing was left
+out. The text is never longer than the file (BD9:LIM-1): the rules were at first written again from their serializations,
+which an engine makes hundreds of times longer than the source (`a{all:var(--x);color:red}`, 25 characters, came back
+as 13 357 on Chromium 158, 7 498 on Firefox 159 and 9 706 on WebKit 27.2, every longhand of `all`), so 1 MiB of such
+rules with one left out ended WebKit's host page. An inert document's `<style>` would keep the `@import` rules, but on
 Chromium 158 it is checked against the document's `style-src` like a `<style>` of its own, refused, and reported to the
 host page's endpoint (Firefox and WebKit parse it, unchecked, and load nothing); a constructed sheet keeps no `@import`
 on any engine. So the stylesheet's head, its leading `@import`s, is cut from it by the library's tokenizer
 (`cssReferences`, `head`) and kept as written: each import loads a file the view made admitted, or nothing (its URL is a
 slot or cut). The head stays only where the engine's own parser reads it, followed by a rule of the view's, as `@layer`
-statements and that rule alone; else its imports are left out. The cost, once a build, measured 2026-11-28 with the
-view's own code on Chromium 158, Firefox 159 and WebKit 27.2: 8 MiB with no rule left out 0.77, 0.75 and 1.37 s; a third
-left out, in `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out 2.77, 2.66 and 8.43 s; linear (1 MiB:
-0.10, 0.11 and 0.12 s; 0.14, 0.12 and 0.61 s; 0.29, 0.24 and 1.01 s). The view deletes no rule from a CSSOM: taking every other rule out of one list with
+statements and that rule alone; else its imports are left out. The cost, once a build, is linear in the file: what it measures
+now is in docs/API.md's [(d)](../../API.md#d-outside-the-bound). The view deletes no rule from a CSSOM: taking every other rule out of one list with
 `deleteRule`, which moves every rule after the one it deletes, took 20 to 32 s for 4 MiB on the three engines.
 
 **The bytes of an admitted stylesheet decide their own decoding** (BD9:ISO-1).

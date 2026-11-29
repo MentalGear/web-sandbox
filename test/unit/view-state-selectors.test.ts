@@ -4,7 +4,7 @@ import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, type Render
 import { CONFIG_SCHEMA, defaultConfig } from '@src/lib/config-schema';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
-import { cssReferences, keepsUrl, withKeptReferences } from '@src/lib/css-references';
+import { cssReferences, keepsUrl, withKeptReferences, type CssOutline } from '@src/lib/css-references';
 import { FileStore, type FileSnapshotEntry } from '@src/lib/files';
 import { viewFilesPlan } from '@src/lib/view-passes';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
@@ -165,18 +165,30 @@ describe("every way the guest's CSS reaches the view's document goes through the
         const ruled = section('ruledSheet', 'HEAD_END');
         const head = section('headHolds', 'admittedStylesheet');
         const made = section('admittedStylesheet', 'sheetOf');
+        const admitted = section('admittedText', 'sheets');
         const sets = [...view.matchAll(/call\(replaceSync!?, /g)].map(match => match.index!);
-        // a <style>'s text and its admitted text; a registered stylesheet's rules; the check of its head, whose rules it reads
-        // for nothing but that check
-        expect(sets.length).toBe(4);
-        for (const at of sets) expect([ruled, head, made].some(part => at > part.start && at < part.end), 'replaceSync outside the admission').toBe(true);
-        expect(ruled.text).toContain('const ruled = admittedText(sheet);');
-        expect(made.text).toContain('const ruled = admittedText(sheet);');
+        // a <style>'s text, and no rule where its admission fails; a registered stylesheet's rules; the check of its head,
+        // whose rules it reads for nothing but that check; and the admission's parse of the text it cut (BD9:LIM-1)
+        expect(sets.length).toBe(5);
+        for (const at of sets) expect([ruled, head, made, admitted].some(part => at > part.start && at < part.end), 'replaceSync outside the admission').toBe(true);
+        expect(ruled.text).toMatch(/if \(admittedText\(sheet, text, sheet\) === ["']{2}\) call\(replaceSync, sheet, \[["']{2}\]\);/);
+        expect(made.text).toContain('const ruled = admittedText(sheet, rest, new SheetConstructor());');
         // the walk is admittedText's alone (and its own, at every depth), and it takes a rule out of the text, never the CSSOM
-        expect([...view.matchAll(/admitList\(/g)].length).toBe(2); // its recursion, and admittedText's call
+        expect([...view.matchAll(/offList\(/g)].length).toBe(3); // its recursion, and admittedText's two: the sheet, and the text it cut
         expect([...view.matchAll(/admittedText\(/g)].length).toBe(2); // ruledSheet's, and admittedStylesheet's
         expect(view).not.toMatch(/deleteRule\(|\.deleteRule\b/);
         expect([...view.matchAll(/ruledSheet\(/g)].length).toBe(2); // a new <style>'s sheet, and a changed one's text
+    });
+
+    // BD9:LIM-1: an engine writes a rule back as every longhand of `all` (7 500 to 13 400 characters from 25), so the
+    // admitted text is the guest's own with items cut, never a serialization
+    it("the admission writes no rule's serialization: what it admits is cut from the guest's text, which it parses again", () => {
+        const admission = section('StyleRuleFound', 'sheets').text;
+        expect(admission).not.toMatch(/cssText|selectorText \+|mediaText|conditionText/);
+        const cut = section('cutSource', 'admittedText').text;
+        expect(cut).toContain('text += source.slice(at, item.start);');
+        expect(cut).toContain('return text + source.slice(at);');
+        expect(section('admittedText', 'sheets').text).toMatch(/return offList\(check\.cssRules\) \? ["']{2} : text;/);
     });
 
     it('no stylesheet <link> is held: the view makes every registered stylesheet admitted, and that is the text its URL names', () => {
@@ -650,8 +662,9 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
 
     it('a head the engine does not read as statements alone loses its imports, never its admission', () => {
         const admit = viewAdmission();
-        // the head (cssReferences, `head`) ends at the import's `;`; what follows is a rule, admitted
-        expect(admit('@import url("blob:null/x"); #o:autofill { width: 1px; } .a { color: red; }')).toMatch(/^@import url\("blob:null\/x"\);\n\.a \{ color: red; \}\n$/);
+        // the head (cssReferences, `head`) ends at the import's `;`; what follows is the rules, admitted: the rule off the
+        // lists cut from them
+        expect(admit('@import url("blob:null/x"); #o:autofill { width: 1px; } .a { color: red; }')).toBe('@import url("blob:null/x");\n  .a { color: red; }');
         // a head that holds a rule by the engine's reading (an engine that parses it so, stood in for) is left out whole
         const replace = CSSStyleSheet.prototype.replaceSync;
         CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
@@ -683,6 +696,58 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         }
     });
 
+    // BD9:LIM-1: the rules are not written back, so no serialization of an engine's can make the text longer than the file
+    it("the text a stylesheet is admitted as is its own, with what the admission leaves out cut, whatever an engine writes a rule back as", () => {
+        // every rule an engine parses writes itself back 100 000 characters long, and every declaration block too
+        const replace = CSSStyleSheet.prototype.replaceSync;
+        const long = { configurable: true, get: () => 'x'.repeat(100000) };
+        const lengthen = (list: CSSRuleList | undefined) => {
+            for (let i = 0; list && i < list.length; i++) {
+                const rule = list[i]! as CSSStyleRule & CSSGroupingRule;
+                Object.defineProperty(rule, 'cssText', long);
+                if (rule.style) Object.defineProperty(rule.style, 'cssText', long);
+                lengthen(rule.cssRules);
+            }
+        };
+        CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
+            replace.call(this, text);
+            lengthen(this.cssRules);
+        };
+        delete (globalThis as any).__sandboxViewRuns;
+        const admit = viewAdmission({ allowFieldContentStyles: false });
+        const source = '/* a */ .a { all: var(--x); color: red; } #o:autofill { width: 1px; } @media screen { .b:hover { field-sizing: content; color: blue; } :placeholder-shown { x: y } }'
+            + ' .c { --v: { a: b }; & :autofill { width: 2px; } width: 3px; FIELD-SIZING: content } @scope (.d:autofill) { e { f: g } } @scope (.h) { i { j: k } }';
+        let made: string;
+        try {
+            made = admit(source);
+        } finally {
+            CSSStyleSheet.prototype.replaceSync = replace;
+        }
+        expect(made).toBe('/* a */ .a {  color: red; }  @media screen { .b:hover {  color: blue; }  }'
+            + ' .c { --v: { a: b };  width: 3px; }  @scope (.h) { i { j: k } }');
+        expect(made.length).toBeLessThan(source.length);
+        expect(offList(made)).toEqual([]);
+    });
+
+    it('a cut text the engine reads with a rule off the lists applies nothing', () => {
+        // an engine that reads the cut text otherwise than the tokenizer does, stood in for: its parse of it holds a rule on
+        // :autofill
+        const replace = CSSStyleSheet.prototype.replaceSync;
+        let parses = 0;
+        CSSStyleSheet.prototype.replaceSync = function (this: CSSStyleSheet, text: string) {
+            replace.call(this, ++parses === 2 ? `${text} #o:autofill { width: 1px; }` : text);
+        };
+        try {
+            delete (globalThis as any).__sandboxViewRuns;
+            parses = -100;
+            const admit = viewAdmission();
+            parses = 0;
+            expect(admit('.a { color: red; } #o:autofill { width: 1px; }')).toBe('');
+        } finally {
+            CSSStyleSheet.prototype.replaceSync = replace;
+        }
+    });
+
     it('is linear in the stylesheet, every other rule of one list off the lists (no deleteRule, whose cost is the square of the list)', { timeout: SCALING_TIMEOUT_MS }, () => {
         const admit = viewAdmission();
         const sized = (n: number): ScalingSize => () => {
@@ -691,6 +756,51 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         };
         const result = scalingRatio(sized(SCALING_CACHE_BYTES / 4), sized(SCALING_CACHE_BYTES * 2), { bound: 24 });
         expect(result.ratio, result.message).toBeLessThan(24);
+    });
+});
+
+// The items the admission cuts by (cssReferences, `outline`; BD9:LIM-1), as CSS Syntax reads them.
+describe("a text's items (cssReferences, `outline`): its rules, at-rules and declarations, as CSS Syntax reads them", () => {
+    const itemsOf = (source: string) => {
+        const outline: CssOutline = { depth: 0, items: [] };
+        cssReferences(source, 'files', '', undefined, outline);
+        return outline.items!.map(item => [item.kind, item.level, item.name, source.slice(item.start, item.body), source.slice(item.start, item.end)]);
+    };
+
+    it('reads rules, at-rules and declarations at each level, a block of rules in a rule or an at-rule', () => {
+        expect(itemsOf('a, b:hover { color: red; & :focus { x: y } --v: {c;d}; } @media screen { e { f: g } } @layer x; h{}')).toEqual([
+            ['rule', 0, '', 'a, b:hover ', 'a, b:hover { color: red; & :focus { x: y } --v: {c;d}; }'],
+            ['declaration', 1, 'color', 'color: red;', 'color: red;'],
+            ['rule', 1, '', '& :focus ', '& :focus { x: y }'],
+            ['declaration', 2, 'x', 'x: y ', 'x: y '],
+            ['declaration', 1, '--v', '--v: {c;d};', '--v: {c;d};'],
+            ['at', 0, 'media', '@media screen ', '@media screen { e { f: g } }'],
+            ['rule', 1, '', 'e ', 'e { f: g }'],
+            ['declaration', 2, 'f', 'f: g ', 'f: g '],
+            ['at', 0, 'layer', '@layer x;', '@layer x;'],
+            ['rule', 0, '', 'h', 'h{}'],
+        ]);
+    });
+
+    it('reads `ident:` with a block after it in a block as a rule, and escapes and case in a name as the property', () => {
+        expect(itemsOf('p { a:hover { b: c } d:e f {} \\67 AP: 1px; }').map(item => item.slice(0, 3))).toEqual([
+            ['rule', 0, ''], ['rule', 1, ''], ['declaration', 2, 'b'], ['rule', 1, ''], ['declaration', 1, 'gap'],
+        ]);
+    });
+
+    it('reads the top level as a list of rules: a `;` or a stray `}` is part of a prelude; the end closes what is open', () => {
+        expect(itemsOf('a; b } c { d: e } f:autofill { g: h')).toEqual([
+            ['rule', 0, '', 'a; b } c ', 'a; b } c { d: e }'],
+            ['declaration', 1, 'd', 'd: e ', 'd: e '],
+            ['rule', 0, '', 'f:autofill ', 'f:autofill { g: h'],
+            ['declaration', 1, 'g', 'g: h', 'g: h'],
+        ]);
+    });
+
+    it('reads no item in a string, a comment, a function or a block of a value', () => {
+        expect(itemsOf('a { b: "}{;" /* } x { */ calc((1px; 2px)) [}] ; c: d }').map(item => item.slice(0, 3))).toEqual([
+            ['rule', 0, ''], ['declaration', 1, 'b'], ['declaration', 1, 'c'],
+        ]);
     });
 });
 

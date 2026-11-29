@@ -67,6 +67,33 @@ export interface CssOutline {
      * (in-sandbox-view.ts; BD9:LIM-2).
      */
     depth: number;
+    /**
+     * Given, every item of the text, in source order (CssItem): the rules, at-rules and declarations at the top level and
+     * in each block of rules, as CSS Syntax reads them. The view's admission cuts those it leaves out from the text
+     * (in-sandbox-view.ts, cutSource; BD9:LIM-1).
+     */
+    items?: CssItem[];
+}
+
+/**
+ * One item of a CSS text as CSS Syntax reads it (https://drafts.csswg.org/css-syntax/#consume-stylesheet-contents): at
+ * the top level, a qualified rule (its prelude up to its block, `;` and a stray `}` included) or an at-rule (up to its
+ * `;` or through its block); in a block of rules, the same, or a declaration: an identifier and a `:` first, up to its
+ * `;` or the end of the block, unless a `{` follows at its level, which makes it a rule, as a declaration with a block
+ * and other values cannot be one (a custom property's value holds any block). An item at an engine's error recovery is
+ * read as the syntax reads it, so it errs only where an engine departs from the syntax.
+ */
+export interface CssItem {
+    /** [start, end): its first token through its last. */
+    start: number;
+    end: number;
+    /** Where its block starts (its `{`): [start, body) is a rule's prelude; `end` where it has none. */
+    body: number;
+    /** The blocks of rules it is in: 0 at the top level. */
+    level: number;
+    kind: 'rule' | 'at' | 'declaration';
+    /** An at-rule's name or a declaration's property, escapes decoded, in ASCII lower case; '' for a rule. */
+    name: string;
 }
 
 // The tokens: a type only, so nothing of it is left in the function below, which must close over nothing of this module.
@@ -148,6 +175,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
         const at = (index: number) => source.charCodeAt(index); // NaN past the end
         // A leading byte order mark is not part of the stylesheet (the decoder strips it).
         let i = at(0) === 0xfeff ? 1 : 0;
+        let tokenStart = i;
 
         const validEscape = (index: number) => at(index) === BACKSLASH && !isNewline(at(index + 1));
         const startsIdent = (index: number) => {
@@ -312,6 +340,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                     i = close === -1 ? n : close + 2; // an unclosed comment runs to the end
                     continue;
                 }
+                tokenStart = i;
                 if (isWhitespace(c)) {
                     while (isWhitespace(at(i))) i++;
                     return WHITESPACE;
@@ -358,8 +387,8 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 return OTHER;
             }
         };
-        // and the offset just past the token it read last
-        return { next: nextToken, offset: () => i };
+        // and the offsets of the token it read last: where it starts, and just past it
+        return { next: nextToken, start: () => tokenStart, offset: () => i };
     };
 
     const IMAGE_SET = ['image-set', '-webkit-image-set'];
@@ -435,7 +464,62 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
     const inFontFace = () => fontFaces > 0;
     // The blocks and functions open as CSS Syntax matches them (CssOutline.depth): their closing tokens, innermost last.
     const nest: string[] = [];
-    const measure = (token: Token) => {
+    // The blocks of rules open (CssOutline.items), innermost last: the nest's length inside each, its item in progress,
+    // and how far that item has been read: as a declaration ('name' after its identifier, 'value' after the `:`), or not.
+    type Level = { inside: number; item: CssItem | null; reading: 'name' | 'value' | 'other' };
+    const levels: Level[] = [{ inside: 0, item: null, reading: 'other' }];
+    const items = outline && outline.items;
+    const endItem = (level: Level, end: number) => {
+        if (level.item === null) return;
+        level.item.end = end;
+        if (level.item.body < 0) level.item.body = end;
+        level.item = null;
+    };
+    // The item `token` starts in `level`: an at-rule, a declaration where it may be one, or a rule.
+    const startItem = (level: Level, token: Token, from: number, depth: number) => {
+        const at = token.type === 'at-keyword';
+        const named = depth > 0 && token.type === 'ident';
+        const name = at || named ? asciiLower((token as { name: string }).name) : '';
+        level.item = { start: from, end: from, body: -1, level: depth, kind: at ? 'at' : named ? 'declaration' : 'rule', name };
+        level.reading = named ? 'name' : 'other';
+        items![items!.length] = level.item;
+    };
+    // `token`, from `from` to `to`, at the level of the innermost block of rules.
+    const readItem = (level: Level, token: Token, from: number, to: number) => {
+        const depth = levels.length - 1;
+        if (token.type === 'whitespace') return;
+        if (token.type === 'close' && token.char === '}' && depth > 0) { // the block ends, and the rule it is the block of
+            endItem(level, from);
+            levels.pop();
+            endItem(levels[levels.length - 1]!, to);
+            return;
+        }
+        const opens = token.type === 'open' && token.closer === '}';
+        if (level.item === null) {
+            if (token.type === 'semicolon' && depth > 0) return; // nothing between two items of a block
+            startItem(level, token, from, depth);
+            if (!opens) return;
+        } else if (level.reading === 'name') {
+            level.reading = token.type === 'colon' ? 'value' : 'other';
+            if (token.type !== 'colon') {
+                level.item.kind = 'rule';
+                level.item.name = '';
+            }
+        }
+        const item = level.item!;
+        if (token.type === 'semicolon' && (depth > 0 || item.kind === 'at')) return endItem(level, to);
+        if (!opens) return;
+        if (item.kind === 'declaration' && item.name.slice(0, 2) === '--') return; // a block of a custom property's value
+        if (item.kind === 'declaration') {
+            item.kind = 'rule';
+            item.name = '';
+        }
+        item.body = from;
+        levels[levels.length] = { inside: nest.length + 1, item: null, reading: 'other' };
+    };
+    const outlineStep = (token: Token, from: number, to: number) => {
+        const level = levels[levels.length - 1]!;
+        if (items && nest.length === level.inside) readItem(level, token, from, to);
         if (token.type === 'function' || token.type === 'open') {
             nest.push(token.type === 'open' ? token.closer : ')');
             if (nest.length > outline!.depth) outline!.depth = nest.length;
@@ -445,7 +529,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
     };
 
     for (let token = next(); token !== null; token = next()) {
-        if (outline) measure(token);
+        if (outline) outlineStep(token, tokens.start(), tokens.offset());
         if (token.type === 'whitespace') continue;
         const argumentKind = urlArgument;
         urlArgument = null;
@@ -518,6 +602,8 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
     }
     // an @import of the head that the end of the input closes
     if (head && prelude !== 'none' && preludeDepth === 0 && preludeName === 'import') head.end = source.length;
+    // the items the end of the input closes, innermost first
+    for (let i = levels.length - 1; items && i >= 0; i--) endItem(levels[i]!, source.length);
     return references;
 }
 
