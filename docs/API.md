@@ -1639,7 +1639,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
 | `text` | `(id: string, text: string) => void` | Makes `text` the only content of the element with that id, as text: the view assigns it and parses nothing, so nothing needs escaping. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). Shares its slot with `render`: the latest of the two per target wins. |
 | `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element, sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
-| `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
+| `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The handler's `detail` is [described below](#the-event-detail). The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
 
 The renderer is an allowlist: what it does not list is gone before insertion.
 
@@ -1801,7 +1801,7 @@ What is left to the app is which of your links it opens and when: a few bits per
 or key anywhere on it, not only the click the app's handler reacts to). Never build the address from the app's text, and do not list an address whose server forwards its query (a redirector).
 `test/unit/attacker-text-docs.test.ts` runs this snippet as written and holds that no address but a listed one is opened.
 
-An event handler receives:
+<a id="the-event-detail"></a>An event handler receives:
 
 ```ts
 {
@@ -1825,6 +1825,13 @@ An event handler receives:
     truncated?: true,                    // something in this detail was cut
 }
 ```
+
+The detail of a `submit` carries the form's fields in `form`, as `[name, value]` pairs under the app's own names (the view's
+names for them are mapped back), in the form's order and with a pair for each text value of a control the app named,
+the `submit` button that was pressed included; a file and a nameless control give none, and the pairs are cut at the
+limit below. Its `target` is the `form` itself (its `value` is `''`, its `checked` `false`). A `change` and an `input` carry
+the control's own state in `target` (`value` as the view accepted it, [Forms](#forms-and-the-browsers-autofill); `checked`
+for a checkbox or a radio) and the ids of the control and its ancestors in `ids`; only a `submit` has `form`.
 
 Never a URL. Strings are cut at 65536 characters, `ids` at 32 entries, `form` at 1000 fields, and all strings of
 one detail together at 262144 characters (of one frame of events, when the view sends several at once); a detail that
@@ -2398,8 +2405,8 @@ rather than catch. Read them with `sandboxFiles.read()` or `text()`, which make 
 ### Input
 
 `sandboxView.on(type, id, handler)` delivers the user's input to the app: the example reads a `submit` (the form's fields
-arrive in `event.form`, under the app's own names) and a `change` (the checkbox), and clears the field with
-`sandboxView.set('new', { value: '' })`. The browser's autofill does not reach the app's form, and its fields carry only
+arrive in `event.form`, as `[name, value]` pairs under the app's own names) and a `change` (the checkbox; `event.target.checked`), and clears the field with
+`sandboxView.set('new', { value: '' })`; the whole [shape of the detail](#the-event-detail) is one block. The browser's autofill does not reach the app's form, and its fields carry only
 what the user entered ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)): a value the user did not
 type is undone in the view before it is forwarded, and what a test tool does to a field depends on how its engine puts
 the text there. Playwright's `fill()` is undone on Chromium and WebKit (a click then submitted the field as it was, empty);
