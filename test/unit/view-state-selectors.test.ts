@@ -236,6 +236,8 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
     const originalWorker = (globalThis as any).Worker;
     const originalAdd = window.addEventListener;
     const originalMatches = Element.prototype.matches;
+    // the two names of the engines' fill state, the standard one and its alias; an engine may parse one and not the other
+    const FILL_STATES = [':autofill', ':-webkit-autofill'];
     afterEach(() => {
         (globalThis as any).Worker = originalWorker;
         window.addEventListener = originalAdd;
@@ -246,12 +248,15 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         vi.restoreAllMocks();
     });
 
-    async function startView(html: string, grants: { allowFieldContentStyles?: boolean } = {}) {
+    // `fillStates`: the names of the fill state the engine parses, each true of the elements of `filled`; it throws on the
+    // other one, as an engine throws on a selector it does not parse
+    async function startView(html: string, grants: { allowFieldContentStyles?: boolean } = {}, fillStates: readonly string[] = FILL_STATES) {
         const adopted: CSSStyleSheet[][] = [];
         Object.defineProperty(Document.prototype, 'adoptedStyleSheets', { configurable: true, get: () => adopted[adopted.length - 1] ?? [], set: (list: CSSStyleSheet[]) => { adopted.push(list); } });
         const filled = new WeakSet<Element>();
         (Element.prototype as any).matches = function (this: Element, selector: string) {
-            if (selector === ':autofill' || selector === ':-webkit-autofill') return filled.has(this);
+            if (fillStates.includes(selector)) return filled.has(this);
+            if (FILL_STATES.includes(selector)) throw new DOMException(`'${selector}' is not a valid selector`, 'SyntaxError');
             return originalMatches.call(this, selector);
         };
         const listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -417,6 +422,23 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         expect(renewedOf(before, $)).toEqual(FILLABLE_BUT_NAME);
         expect($('name').value).toBe('Saved Name');
     });
+
+    // inBrowserFill asks for either name: an engine that parses only one of them (and throws on the other) marks its fill
+    // by that one, and a fill that reached only the user's field, which no undo shows, renews the others all the same
+    for (const fillState of FILL_STATES) {
+        it(`on an engine whose fill state is ${fillState} alone, a fill that reached only the user's field renews every other control the browser can fill`, async () => {
+            const { fire, filled, $ } = await startView(RENEWAL_FORM, {}, [fillState]);
+            const before = elementsOf($);
+            fire('pointerdown', before.name);
+            (before.name as HTMLInputElement).focus();
+            (before.name as HTMLInputElement).value = 'Saved Name';
+            filled.add(before.name);
+            fire('input', before.name);
+            fire('change', before.name);
+            await until(() => $('line2') !== before.line2);
+            expect(renewedOf(before, $)).toEqual(FILLABLE_BUT_NAME);
+        });
+    }
 
     it("what the user enters that the engine marks as no fill renews nothing; a control the user checked keeps its group's state when the others are renewed", async () => {
         const { fire, filled, details, $ } = await startView(RENEWAL_FORM);
