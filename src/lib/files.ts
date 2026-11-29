@@ -28,8 +28,10 @@ export const MAX_PATH_LENGTH = 256;
  * commit count the bytes given against MAX_TOTAL_BYTES, without lexing anything in the host page (design 03, "A thinner
  * host"); the view counts this bound before it makes a file, and a build past it ends with `viewFilesTooLarge`
  * (view-passes.ts, viewFilesPlan). The same number as MAX_TOTAL_BYTES: an app the store's quota of the network modes takes
- * (its bytes, plus what every reference that could name a file adds: referenceCost) is within it, since a slot adds at
- * most SLOT_URL_BYTES and a cut takes away.
+ * (its bytes, plus what every reference that could name a file adds: referenceCost, at least 72 bytes) is within it, since
+ * a slot adds at most SLOT_URL_BYTES and a cut replaces the URL by `""`, which adds a byte to a URL of one character. An app
+ * only the bytes-given quota takes is not: stylesheets of one-character URLs, at MAX_TOTAL_BYTES, pass this bound and end
+ * with `viewFilesTooLarge`.
  */
 export const MAX_REWRITTEN_BYTES = MAX_TOTAL_BYTES;
 

@@ -894,7 +894,9 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
   48 bytes of its URL, a cut URL as `""`) against `MAX_REWRITTEN_BYTES`, the same number, before it makes a file, and a
   build past it ends with `viewFilesTooLarge` (`VIEW_FINDINGS`), before the worker starts. An app the network modes'
   quota takes is within the bound (that quota counts every reference that could name a file at its path plus 72 bytes;
-  a slot adds at most 48 and a cut takes away): `test/unit/view-passes.test.ts` holds it on 3000 generated apps.
+  a slot adds at most 48 and a cut replaces the URL by `""`, which adds a byte to a URL of one character, which the
+  72 bytes per reference cover): `test/unit/view-passes.test.ts` holds it on 3000 generated apps. An app only the bytes-given quota takes can pass
+  the bound: stylesheets of one-character URLs at `MAX_TOTAL_BYTES` end with `viewFilesTooLarge`.
 - **The files.** The view makes every file of the plan as a Blob of one part (`inSandboxFiles`, BD8:LIM-1): a
   stylesheet's kept byte ranges and the texts of its slots and cuts are copied into one array, sized from its edits
   before anything is copied, and that array is the Blob. The edits are as many as the stylesheet's references, and
