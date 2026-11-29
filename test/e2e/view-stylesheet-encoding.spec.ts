@@ -1,7 +1,6 @@
 import { test, expect } from './fixture';
 import { inView, waitInView } from './strict-view';
 import { CHARSET_RULE, UTF8_CHARSETS } from '../../src/lib/files';
-import { keptCss } from '../../src/lib/css-references';
 
 /**
  * The text the browser parses of a registered stylesheet is the text the view's cut judged for it, whatever encoding its
@@ -13,7 +12,8 @@ import { keptCss } from '../../src/lib/css-references';
  * encoding with no BOM before it, gets no URL, and its `<link>` is not kept.
  *
  * Each case links a registered stylesheet, and a `<style>` beside it holds the file's UTF-8 text after the cut of URLs
- * (keptCss, the one rule: a network URL becomes `""`), with no decoding at all: the rules of the sheet the link loaded, at
+ * (CUT: the one network URL the body names outside a string becomes `""`; the cut keeps every string, which no browser
+ * parses as a URL), with no decoding at all: the rules of the sheet the link loaded, at
  * every depth, are the rules of that `<style>`'s sheet. The body names the UTF-8 bytes of `中` and of U+0081 before a
  * backslash: in GBK, Big5 and Shift_JIS a lead byte takes the backslash, so the string the cut read ends early there, and
  * the rules after it (one loading a network URL the cut read as text in a string) are live; in any other encoding than
@@ -21,7 +21,8 @@ import { keptCss } from '../../src/lib/css-references';
  */
 
 const HIDDEN = '#o{height:38px}#p{width:77px}#q{background-image:url(https://n.example/hidden.png)}#r{width:66px}';
-const BODY = `#k{color:rgb(4,5,6)}\na{--x:"中\\"}${HIDDEN}b{--y:\\""}\nc{--z:"\u0081\\"}#r{height:44px}d{--w:\\""}\ne{--v:"é表"}\nf{background-image:url(https://n.example/cut.png)}\n`;
+const CUT = ['url(https://n.example/cut.png)', 'url("")'] as const;
+const BODY = `#k{color:rgb(4,5,6)}\na{--x:"中\\"}${HIDDEN}b{--y:\\""}\nc{--z:"\u0081\\"}#r{height:44px}d{--w:\\""}\ne{--v:"é表"}\nf{background-image:${CUT[0]}}\n`;
 
 // One label of each encoding of the Encoding Standard (iso-2022-kr is one of the replacement encoding's), and labels that
 // name one of them otherwise.
@@ -79,7 +80,7 @@ function cutSource(bytes: number[]): string | null {
     }
     const charset = CHARSET_RULE.exec(kept);
     if (charset && !UTF8_CHARSETS.includes(charset[1]!.trim().toLowerCase())) return null;
-    return keptCss(new TextDecoder().decode(Uint8Array.from(bytes)), []);
+    return new TextDecoder().decode(Uint8Array.from(bytes)).replace(CUT[0], CUT[1]);
 }
 
 // Each linked sheet's rules at every depth beside those of the <style> of the same text, in the view; a case whose
