@@ -192,6 +192,8 @@ or can manipulate it, at any severity, a docs gap that leads embedders into such
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
 gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
+Whether a field of the user's autofill data holds a value is not a leak (owner, 2026-11-29); its values, and anything
+that reveals a value's content or length, are.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.

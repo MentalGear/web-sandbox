@@ -43,9 +43,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
 | [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
-| [S104](#s104) | ⏳ open (P3 · M) · low, availability only | The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit (BD9:ISO-2's fix) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
-| [S106](#s106) | ⏳ open (P3 · M) · medium, availability only | 8 MiB of `all:var()` rules with one left out holds the host page 15 to 22 s at start-up on Firefox and WebKit (after BD9:LIM-1's fix) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -332,7 +330,9 @@ docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's 
 board is **clean** (owner, 2026-10-21) when none of a pass's confirmed findings leaks data or can manipulate it, at
 any severity, a documentation gap that leads embedders into such a leak included. DoS and availability-only findings
 are backlogged and do not count against a pass. Docs drift, test gaps and correctness bugs with no data effect do not
-count either, and are fixed right away where that makes sense. The board clears after **two consecutive clean passes**.
+count either, and are fixed right away where that makes sense. Whether a field of the user's autofill data holds a value
+is not a leak (owner, 2026-11-29); its values, and anything that reveals a value's content or length, are. The board
+clears after **two consecutive clean passes**.
 **Scope (owner, 2026-10-21; replaced on 2026-10-24 by sealed mode, below): strict mode first.** Strict mode at its
 default configuration, with its two opt-ins (`origins` and `fetchBridge`), was the supported baseline: only findings
 that reached it counted toward a clean pass.
@@ -1015,23 +1015,6 @@ it. Not a finding today.
 **Classify, with the probe as its test.** Add `text/vtt` `STYLE` to the URL rule's enumeration as "not applied" with the
 probe committed as its spec on all three engines; where an engine applies it, cut or refuse it by construction.
 
-### <a id="s104"></a>S104 · The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit — ⏳ **open** (P3 · M · low, availability only)
-
-[BD9:ISO-2](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-iso-2)'s fix renews every control of the view's body but the
-user's after a fill, so which controls are new says nothing of which the fill reached. Chromium replaces each in linear
-time. On Firefox and WebKit the engine's own bookkeeping of a form's controls makes each replacement cost as much as the
-form's controls, so a form of n controls costs about n²: 17 000 inputs in one form (about the most the body holds,
-`VIEW_MAX_CHARACTERS`) take 3.5 to 4.9 s, an overrun of the view's operation bound, and the repeated-overrun rule ends the
-sandbox at the second. The figures and the bound are in docs/API.md (d), "The renewal after a fill"
-([research 29](research/29_autofill/README.md#which-fields-are-new-elements-after-a-fill-bd9iso-2)). It is bounded by what
-the body holds and the embedder can end it (`terminate()`), so it is documented, not mitigated, under the availability
-rule; the cost is the construction's, not a bug.
-
-**Lead, to measure.** Inserting the new control with `form=""` (no owner form while it is inserted), then removing the
-attribute, was linear on Firefox in a plain page; WebKit stayed quadratic. Measure it in the view on both engines, with the
-state the renewal carries over (the accepted value, `edited`, the user's control), and keep it only if the replacement's
-other effects are the same on all three engines.
-
 ### <a id="s105"></a>S105 · The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry — ⏳ **open** (P3 · S · low, availability only, to measure)
 
 Since the entry is decoded once ([BD8:TST-1](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-tst-1)), the worker's source
@@ -1050,20 +1033,6 @@ let the prelude read them from the source's own text instead of a second literal
 
 ## T · Tests
 
-
-### <a id="s106"></a>S106 · 8 MiB of `all:var()` rules with one left out holds the host page 15 to 22 s at start-up on Firefox and WebKit — ⏳ **open** (P3 · M · medium, availability only)
-
-Since [BD9:LIM-1](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-lim-1)'s fix the text a stylesheet is admitted as is never
-longer than the file, and the cost is linear. But the engines expand `all` while they parse, and the admission parses a
-file with a rule left out twice (the file, then the cut text for its check), so a registered stylesheet of 8 MiB of
-`a{all:var(--x);color:red}` with one rule left out took 3.5–4.2 s on Chromium 158, 17.4–22.4 s on Firefox 159 and
-15.1–16.0 s on WebKit 27.2 (measured 2026-11-29), one start-up task on the view's thread, which is the host page's on
-Firefox and WebKit. Bounded by the files' 8 MiB and stated in docs/API.md (d); a documented availability cost under
-CONTRIBUTING's rule, but a large single stall.
-
-**Leads.** Decide from the tokenizer's items alone whether a file needs the engine's parse at all (a file whose items name
-nothing off the lists and no `all` needs none of the first parse's walk); parse once, and check the cut text only where
-the cut changed it; or cap the count of `all` declarations a file may hold.
 ### <a id="t10"></a>T10 · A run reruns every spec for every change, from files served live — ⏳ **open** (P2 · M)
 
 *The owner's go-ahead, 2026-11-19.* The whole e2e suite takes about 1.2 hours on four cores with one engine after the
