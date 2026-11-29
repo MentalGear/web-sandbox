@@ -1000,7 +1000,8 @@ library's text, which never quotes a value of your configuration, or the text yo
 or the guest's (`GUEST_VALUES`, src/lib/guest-values.ts, which a test holds to each build's API report). The guest's text
 among them is below: show it with `textContent`, never in an HTML, URL (such as a link `href`), `eval`, template or
 `console` format-string sink, and do not forward it to a network sink, an error reporter or analytics (`fetch`,
-`navigator.sendBeacon`) as if it were your page's own event: whoever wrote the app reads that sink. A number or a
+`navigator.sendBeacon`) as if it were your page's own event: a sink the app's author can read makes what you forward a
+channel from the app to them, and a reporter of your own stores text an attacker chose. A number or a
 choice the guest makes within the library's bounds is the guest's too: a write's `size`, `change` and `type`,
 `GuestBytes`'s `size`, `FileInfo`'s `size` and `type`, a log line's `level`, an `RpcError`'s `code`. Each is bounded (by
 the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within that bound.
@@ -1020,6 +1021,22 @@ the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within th
 | a guest write's `content.text()` | `GuestBytes.text` |
 | the message of a call the guest rejected | `RpcError.message` |
 <!-- generated:end -->
+
+<a id="guest-text-in-the-console"></a>**Guest text in your console.** The library's own `console.warn` lines on your page can
+hold text the guest chose, each inside a line that starts with the library's own text, which the registry above does not
+list (it classifies what the API hands you, and a console line is none of that). Three lines quote it:
+- a guest write or removal the element refused, when its message names the path: the path, JSON-quoted and cut at 80
+  characters, in at most `GUEST_WRITES_PER_SECOND` such lines a second (past that the lines say `FILES_BUSY` and quote
+  nothing). It needs `guestWrites`;
+- a host method of yours that throws over the guest's arguments: the engine's message, which may quote them, up to 65536
+  characters (Chromium, Firefox and WebKit quote differently), once per failed call, within the call budget;
+- a registered or committed stylesheet whose URL the view cut: the first such URL, JSON-quoted and cut at 256 characters,
+  once per element and text.
+
+The guest receives none of it (it gets the library's fixed text for the code), and the app's author cannot read your
+console. A reporter that captures the console (a breadcrumb collector, a RUM SDK, a log-forwarding setting) collects it,
+so it holds text an attacker chose; whether that is acceptable is yours to decide. Catch inside your own method to keep an
+engine message out of the line, and keep guest-chosen paths out of a stylesheet you register.
 
 The element's own startup message, the guest frame's port announcement (`{ type: 'SANDBOX_PORT' }` from the guest
 frame's window), is taken by a capture listener the element adds to your window at each build; a `message` listener of
@@ -1393,7 +1410,7 @@ why this one was refused is the `fetch` record's `reason`, and the host page's c
 In the guest, the codes other than `NOT_FOUND` come from the element through the broker, so `write()` and
 `remove()` can also reject with a [call code](#calls-rpcerrorcode) such as `BUSY` or `TERMINATED`. Their message is the
 code and the library's fixed text for it (`INVALID_PATH: …`); the element's own message, which names the path, goes to the
-host page's console.
+host page's console, and a path the guest chose is in it ([Guest text in your console](#guest-text-in-the-console)).
 
 ---
 
@@ -2223,8 +2240,9 @@ element's whole life.
   lists every text of the app's the API hands you). None of it is a request, and none can run
   code, but each is chosen by the app. Show it with `textContent` and never pass it to a URL or HTML sink, and do not
   forward it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`, a tracker's `capture()`)
-  as if it were your page's own event: whoever wrote the app reads that sink, so what you forward is a channel from the app
-  to them.
+  as if it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to
+  them, and a reporter of your own stores the text an attacker chose, with the library's console lines that quote some of
+  it ([Guest text in your console](#guest-text-in-the-console)).
 - **Never make a URL of the app's bytes with the app's type.** What the app wrote (`listGuestWrites()`) or returned (bytes
   from `call()`) becomes a document of your origin when its object URL is opened. A `Blob` or a `File` from the guest is
   refused wherever it arrives, at any depth: a host method's arguments (`ARGS_NOT_TRANSFERABLE`, before the method runs),
@@ -2247,7 +2265,9 @@ element's whole life.
     data it was handling.
 
   A result that cannot be copied reaches it as `RESULT_NOT_TRANSFERABLE` with the library's text. Each text the app
-  does not receive is written to your page's console (`console.warn`, once per call).
+  does not receive is written to your page's console (`console.warn`, once per call). That line can quote text the guest
+  chose: the engine's message of a method that throws over the guest's arguments, a refused write's path ([Guest text in
+  your console](#guest-text-in-the-console)); a reporter that captures the console collects it.
 - **An element is one app's for its life; to run another app, use a new element.** `start()` gives an element its app
   once, and a second `start()` on it throws, whatever the element's state; no other member takes app content or a grant.
   The app's files, its host methods and every handle a host method holds (`sandbox.call`) belong to that element and so

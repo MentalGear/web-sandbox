@@ -331,7 +331,10 @@ sandbox.reset();                         // a fresh frame and opaque origin, fro
     `href`), `eval`, template or `console` format-string sink (as the first argument of a `console` method it is a
     format string, `%c` styles the line and `%s` takes the next argument: put a fixed text first, as the examples do).
     Do not forward any of it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if
-    it were your page's own event: whoever wrote the app reads that sink. The methods you expose are not the app's only
+    it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to them,
+    and a reporter of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of
+    it (a refused write's path, your method's engine message, a cut stylesheet's URL;
+    [the list](docs/API.md#guest-text-in-the-console)). The methods you expose are not the app's only
     way to your page: its log lines, violation details, guest writes and auto-resize height arrive there too.
     (`terminated.reason` is the library's own text: it names the problem and never quotes your `entry`, your `mode` or
     a guest's words; the exception is the text you pass to `terminate()`, which it dispatches as given.)
@@ -468,7 +471,7 @@ In cooperative mode the same code can sit in a `<script>` of the guest's markup.
 *   **A host method's failure tells the guest only what you wrote.** The message of a plain `Error` your code made or a
     thrown string reaches the guest; an error of the library's that the method lets through arrives as its code and a
     fixed text of the library's; any other throw (an engine's `TypeError`, a `JSON.parse` error) arrives as
-    `the method failed (<name>)`. Each text the guest does not receive goes to your console.
+    `the method failed (<name>)`. Each text the guest does not receive goes to your console, where it can quote text the guest chose ([docs/API.md](docs/API.md#guest-text-in-the-console)).
 *   **A reset settles every pending call.** When `reset()` recreates the
     frame, the element is removed, or the sandbox is terminated, pending calls reject; calls made
     after termination reject at once.

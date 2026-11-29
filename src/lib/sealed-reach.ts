@@ -222,7 +222,7 @@ export const CHOKEPOINTS = {
         token: 'export function createBroker(',
     },
     logRelay: {
-        what: "a guest's log line reaches the host page as a normalised `sandbox-log` detail, never through the host page's `console`",
+        what: "a guest's log line reaches the host page as a normalised `sandbox-log` detail, never as a call of the host page's `console` (the library's own `console.warn` lines are another path and can quote guest text, see Guest text in your console in docs/API.md)",
         file: 'src/lib/sandbox-log.ts',
         token: 'export function toLogDetail(',
     },

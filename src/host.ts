@@ -128,7 +128,9 @@ export interface SealedSandboxConfig extends SandboxConfigOptions {
  * `DOMException`, a subclass of `Error`, an error from another window, an object) arrives as
  * `the method failed (<name>)` with its name only, because an engine's message quotes the data it was handling. A
  * result that cannot be copied is refused `RESULT_NOT_TRANSFERABLE` with the library's own text. Each text the guest does not receive is
- * written to this page's console with `console.warn`, once per call.
+ * written to this page's console with `console.warn`, once per call. That line can quote text the guest chose: an
+ * engine's message often holds the data the method was handling (up to 65536 characters, and Chromium, Firefox and
+ * WebKit quote differently), so a console-capturing error reporter collects it. Catch inside the method to keep it out.
  *
  * The methods belong to the app: they stay through `reset()`, `terminate()` and the element's removal, for the
  * element's whole life. A method that started keeps running after `terminate()`, `reset()` or the element's removal:

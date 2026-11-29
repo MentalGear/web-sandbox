@@ -325,7 +325,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `viewFocusRule` | `set({ focus })` moves focus only while the view's document has the user's focus: it never takes focus from the host page | `src/lib/in-sandbox-view.ts` |
 | `trustedTypesPolicy` | the view parses the guest's markup through the library's own Trusted Types policy, never a string to a sink | `src/lib/trusted-types.ts` |
 | `brokerCapture` | host code reads what the guest sends (calls, writes, view frames, errors) through intrinsics captured before any guest data arrives, and measures it as a snapshot | `src/lib/rpc.ts` |
-| `logRelay` | a guest's log line reaches the host page as a normalised `sandbox-log` detail, never through the host page's `console` | `src/lib/sandbox-log.ts` |
+| `logRelay` | a guest's log line reaches the host page as a normalised `sandbox-log` detail, never as a call of the host page's `console` (the library's own `console.warn` lines are another path and can quote guest text, see Guest text in your console in docs/API.md) | `src/lib/sandbox-log.ts` |
 | `teardownDetach` | the teardown detaches the old environment before it releases anything, so a listener the removal runs re-enters a consistent element | `src/lib/environment.ts` |
 | `hostPassRule` | every pass of the host realm over guest content a sealed build runs is library code over strings and bytes: it hands nothing of the guest's to a platform parser, loader or policy-checked API, and its cost is linear in what it takes (HOST_PASSES; test/unit/host-passes.test.ts scans every pass and the view's frame builders) | `src/lib/host-passes.ts` |
 | `controlNames` | the renderer gives every form control a name of the view's (one per distinct guest name, drawn per view; a nameless control one of its own), whatever the guest wrote, and the view maps it back in what it forwards: no store of the browser keyed by a name or an id matches a control of the view | `src/lib/in-sandbox-view.ts` |
@@ -524,7 +524,10 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   validates and clamps its size and shape, not its content. Show it with `textContent`; never pass it to an HTML, URL (a
   link `href`), `eval`, template or `console` format-string sink, or the guest's text runs with the host page's authority.
   Do not forward it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if it were the
-  page's own event: whoever wrote the app reads that sink. The exposed methods are not the app's only way to the host
+  page's own event: a sink the app's author can read makes what you forward a channel from the app to them, and a reporter
+  of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of it (a refused
+  write's path, an embedder method's engine message, a cut stylesheet's URL;
+  [API.md](API.md#guest-text-in-the-console)). The exposed methods are not the app's only way to the host
   page: its log lines, violation details, guest writes and auto-resize height arrive there too, and are the app's data.
 - **Exposed methods are the attack surface** the embedder adds: validate every argument, copy objects with spread, never
   `Object.assign` or `for…in` ([S25](BACKLOG.md#s25)), and throw only errors whose message the guest may see.
