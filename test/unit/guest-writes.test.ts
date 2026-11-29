@@ -12,7 +12,7 @@ import { commitAt } from './guest-commit';
 
 async function mount(config?: Record<string, unknown>) {
     const { defineWebSandbox } = await import('@src/host');
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     const el = document.createElement('web-sandbox') as any;
     document.body.appendChild(el);
     if (config) startWith(el, config);
@@ -49,7 +49,7 @@ afterEach(() => {
 describe('the config: only a literal true turns guest writes on', () => {
     it.each([['true'], [1], [{}]])('guestWrites: %j → start() refuses it with a TypeError: no app, no overlay', async (guestWrites) => {
         const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         expect(() => startWith(el, { capabilities: ['allow-scripts'], guestWrites })).toThrow(/guestWrites must be a boolean/);
         expect([el.started, el._guestWrites]).toEqual([false, null]);
@@ -85,7 +85,7 @@ describe('the config: only a literal true turns guest writes on', () => {
     it('start() cannot take the reserved name: a host method named sandbox:write is refused and never runs', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
         const forged = vi.fn(() => 'forged');
@@ -263,11 +263,12 @@ describe('commitGuestWrites() and listGuestWrites() on the element', () => {
         close();
     });
 
-    // The write-time quota counts the files and their bytes, without lexing; a commit also counts what the rewrites add
-    // (docs/design/REVIEW-3.md, finding 3, its probe 3). A stylesheet of url() references fits the first and not the
-    // second: it is recorded and listed, every commit of it is refused, and the refusal tells the embedder so.
-    it('a write whose rewrites pass the quota is recorded and listed; every commit of it is refused FILES_QUOTA_EXCEEDED and changes nothing; the rest commits alone', async () => {
-        const el = await mount({ guestWrites: true });
+    // The write-time quota counts the files and their bytes, without lexing; in strict mode a commit also counts what the
+    // rewrites add (docs/design/REVIEW-3.md, finding 3, its probe 3). A stylesheet of url() references fits the first and
+    // not the second: it is recorded and listed, every commit of it is refused, and the refusal tells the embedder so.
+    // Sealed mode's quota counts the bytes given at the commit too (design 03, "A thinner host"): the case below.
+    it('strict mode: a write whose rewrites pass the quota is recorded and listed; every commit of it is refused FILES_QUOTA_EXCEEDED and changes nothing; the rest commits alone', async () => {
+        const el = await mount({ mode: 'strict', guestWrites: true });
         const heard = events(el);
         const { answers, send, close } = connect(el);
         const sheet = 'a{b:url(a)}'.repeat(120_000); // 1.3 MB; each reference costs more at the commit than its 6 bytes
@@ -291,6 +292,19 @@ describe('commitGuestWrites() and listGuestWrites() on the element', () => {
         expect(el.commitGuestWrites([listed[1]])).toBe(true);
         expect(el.listFiles().map((f: any) => f.path)).toEqual(['ok.txt']);
         expect(() => el.commitGuestWrites([listed[0]])).toThrow(expect.objectContaining({ code: 'FILES_QUOTA_EXCEEDED' }));
+        close();
+    });
+
+    it('sealed mode: the same write commits, since the quota counts the bytes given; the host page lexes nothing of it', async () => {
+        const el = await mount({ guestWrites: true });
+        const { answers, send, close } = connect(el);
+        const sheet = 'a{b:url(a)}'.repeat(120_000);
+        send(write('big.css', sheet));
+        await settle();
+        expect(answers.map(answer => answer.ok)).toEqual([true]);
+        expect(el.commitGuestWrites(el.listGuestWrites())).toBe(true);
+        expect(el.listFiles().map((f: any) => [f.path, f.size])).toEqual([['big.css', sheet.length]]);
+        expect(el._files.quota).toBe('bytes');
         close();
     });
 

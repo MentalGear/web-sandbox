@@ -1,6 +1,7 @@
 # ADR-004: Files are guest-realm blob URLs
 
-**Status**: Accepted · **Date**: 2026-10-13
+**Status**: Accepted · **Date**: 2026-10-13 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's view
+policy is the served file's constant one, which admits `blob:` for every kind of the view's files.
 
 ## Context
 
@@ -314,7 +315,7 @@ key; Chromium does not. Only a specifier rewritten to a full URL resolves in all
 - **A guest map entry for the virtual origin**, and a bare specifier mapped to a virtual URL (import maps do not chain:
   the virtual URL would be fetched, and refused). A guest map can map bare specifiers to allowlisted URLs.
 
-**Costs.** The lexer adds about 20 KB of minified JavaScript to the host build. Registration lexes the JavaScript it
+**Costs.** The lexer adds about 20 KB of minified JavaScript to the build with the network modes, whose store lexes at registration (`src/lib/file-rewrites.ts`); the default build, sealed mode alone, has no lexer: its store reads no file. Registration lexes the JavaScript it
 stores, which takes a fraction of a second for the cap's worth of source (measured in Bun, 2026-10-13: 5–8 MiB in 0.1–0.2
 s; the same bytes as `text/plain` take under 10 ms). The lexer keeps its working buffer, sized for the largest source it
 has lexed, for the life of the page.
@@ -573,6 +574,11 @@ The strict view runs no guest script and its worker is a classic script admitted
   also bounds what CSS could name.
 - **Classic only.** No module graph, no import map, no `importScripts` (refused by the hash-only `script-src`); the entry
   is a registered JavaScript file appended to the worker's source on the host.
+- **Sealed mode's policy is the served file's**, a constant `<meta>` ([ADR-010](ADR-010-served-document.md)): `blob:`
+  for every kind of the view's loads whatever the app registered, `img-src blob:` with or without `guestWrites`, and
+  `connect-src 'none'` (the worker reads its files with `sandboxFiles.read()`, which makes no request). There the rule
+  above, which keeps only a URL the view minted for a file its kind admits, is the narrowing per kind
+  ([design 03](design/03-served-document.md), "What the constant policy gives up").
 - **Not supported (fail closed):** `srcset`, `style=""` and `<style>` references (use a registered stylesheet, whose
   references are resolved), references in `<template>` (removed), `<script src>` and modules (no script in the view), a
   `blob:` URL from the worker's `sandboxFiles.url()` rendered into the view (removed).

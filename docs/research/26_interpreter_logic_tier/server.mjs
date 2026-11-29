@@ -7,15 +7,14 @@
 //   /extra/cost.js                           what the cost job appends to the worker: the benchmarks and app.js, natively
 //   /__report (POST), /__reports (GET)       CSP reports the host page's policy sends, recorded
 //
-// The view is built as sealed mode builds it: an `iframe[sandbox="allow-scripts"]` whose srcdoc carries the library's own
-// sealed view policy (sealedViewPolicy, read from src/, nothing of it changed) as a <meta>, admitting one inline script
+// The view is built as sealed mode built it before the served document: an `iframe[sandbox="allow-scripts"]` whose srcdoc carries the library's
+// sealed view policy as it was (SEALED, below) as a <meta>, admitting one inline script
 // by its hash; that script makes a `blob:` worker from the source the host page hands it.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sealedViewPolicy } from '../../../src/lib/csp/csp-generator.ts';
 import { BENCH } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +48,9 @@ up({ type: 'view-ready' });
 `;
 export const VIEW_HASH = sha(VIEW_SCRIPT);
 
-const SEALED = sealedViewPolicy({ fileKinds: new Set(), bootstrapHash: VIEW_HASH });
+// sealed mode's srcdoc view policy as it was with no files (sealedViewPolicy, which design 05's step 4 deleted with
+// sealed mode's srcdoc path: the view now runs under the served file's policy, policy-check.ts)
+const SEALED = `default-src 'none'; script-src ${VIEW_HASH}; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; media-src 'none'; connect-src 'none'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'`;
 export const VIEW_POLICIES = {
     sealed: SEALED,
     'sealed-wue': SEALED.replace(`script-src ${VIEW_HASH}`, `script-src ${VIEW_HASH} ${WUE}`),

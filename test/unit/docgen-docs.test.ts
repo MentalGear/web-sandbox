@@ -20,7 +20,7 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
 /** The regions each document carries: deleting one would otherwise go unseen, since an absent region is never stale. */
 const REGIONS: Record<string, string[]> = {
     'docs/API.md': [
-        'configuration', 'csp-cooperative', 'csp-strict', 'guest-text', 'host-lines', 'termination-reasons', 'start-refusals', 'limits', 'budgets', 'cookie-facts', 'host-site-facts', 'cookie-carriers', 'connect-facts', 'host-source-rules', 'trusted-types-rules',
+        'configuration', 'csp-cooperative', 'csp-strict', 'guest-text', 'host-lines', 'termination-reasons', 'start-refusals', 'define-refusals', 'limits', 'budgets', 'cookie-facts', 'host-site-facts', 'cookie-carriers', 'connect-facts', 'host-source-rules', 'trusted-types-rules',
         // rendered from the TSDoc of the public API (tools/docgen/extractors/api.ts)
         'api-define', 'api-element', 'api-methods', 'api-reactions', 'api-events', 'api-sandbox-log', 'api-violation', 'api-fetch-record',
         'api-fetch-bridge', 'api-call-limits', 'api-exports-values', 'api-exports-types',
@@ -32,6 +32,7 @@ const REGIONS: Record<string, string[]> = {
     'docs/ADR-005-strict-mode.md': ['adr005-ports', 'adr005-init-view'],
     'docs/THREAT-MODEL.md': ['cookie-facts', 'host-site-facts', 'cookie-carriers', 'connect-facts', 'inherited-context', 'sealed-reach', 'sealed-reach-chokepoints', 'engine-ledger'],
     'README.md': ['cookie-sentence', 'connect-sentence'],
+    'docs/research/34_non_http_host/README.md': ['extension-schemes'],
     'ARCHITECTURE.md': ['realms', 'stringified', 'csp-sealed', 'builds', 'channels', 'frames', 'lifecycle-states', 'lifecycle-diagram', 'lifecycle-inputs', 'lifecycle-effects', 'module-map'],
 };
 

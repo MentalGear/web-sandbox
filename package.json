@@ -1,7 +1,7 @@
 {
   "name": "web-sandbox",
   "version": "1.0.0",
-  "description": "Local-first sandbox for untrusted web content: opaque-origin iframe, immutable CSP, no backend.",
+  "description": "Local-first sandbox for untrusted web content: opaque-origin frames, an immutable CSP, no backend; sealed mode needs one static file served with no policy header.",
   "type": "module",
   "license": "Apache-2.0",
   "main": "./dist/index.js",
@@ -23,7 +23,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "dev": "vite dev",
+    "dev": "bun scripts/build-lib.ts && vite dev",
     "build": "vite build",
     "test": "bun run test:unit && bun run test:e2e",
     "test:unit": "vitest run",

@@ -258,7 +258,7 @@ Facts for the owner's choice between accepting the limit and keeping a `srcdoc` 
 ## Not measured
 
 - **Firefox and WebKit extensions**, and Safari's: Playwright 1.65.1 loads no extension into Firefox or WebKit. Nothing
-  here says what their extension pages, sandbox pages or `moz-extension:` / `safari-web-extension:` schemes do.
+  here says what their extension pages, sandbox pages or schemes ([below](#the-extension-schemes)) do.
 - **Why Chromium refused the `hash` extension**: its page answered `ERR_BLOCKED_BY_CLIENT`, and the manifest differs from
   `normal` only in its `content_security_policy`; `probe-ext-load.mjs` asked for Chromium's log on stderr, but
   Playwright did not pass it on, so the load error's text was not read.
@@ -277,9 +277,48 @@ Facts for the owner's choice between accepting the limit and keeping a `srcdoc` 
   seen from inside, or `ancestorOrigins`): not tried.
 - Timing: the runs record each start's milliseconds, but no cost was measured on these schemes.
 
-## Not measured
+## The library on Electron (design 05, step 3.10)
 
-<!-- list -->
+**Measured** 2026-11-20 on the same 4-core VM, Electron 45.4.1 (Chromium 156.0.8078.100) under Xvfb, with the default
+build at step 3.10 ([`probe-electron-library.mjs`](probe-electron-library.mjs); raw output
+[`results/2026-11-20_pw-1.65.1/electron-library.txt`](results/2026-11-20_pw-1.65.1/electron-library.txt)): the real
+`defineWebSandbox()` and sealed mode, in the window of [`electron/main.cjs`](electron/main.cjs), with the package's
+`sealed-document.html` beside the host page on its own scheme.
+
+| Host page | `self.origin` | Refused (another origin off `http(s)`: the other scheme's file, a `data:` URL, a `blob:` URL of its own) | `documentUrl: 'sealed-document.html'` | The check of the file (a copy with one byte more) | The guard (I14): the file's frames once loaded, framed without `sandbox` / with `allow-same-origin` / as the element frames it |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `file:` | `file://` | all three, by the rule of the origin | defined; the app `ready` and its call answered (161 ms) | read: ended with the reason for other bytes, nothing framed | 0 / 0 / 1 (no `load` event where the guard stopped the file) |
+| `app://bundle` (standard, secure, `supportFetchAPI`) | `app://bundle` | all three | defined; `ready`, call answered (131 ms) | read: the reason for other bytes | 0 / 0 / 1 |
+| `http` (baseline) | `http://localhost:…` | all three | defined; `ready`, call answered | read: the reason for other bytes | 0 / 0 / 1 |
+
+So on Electron's `file:` and on an app's standard, secure scheme the rule admits the file beside the page, the library
+runs an app there, the check of the file reads it, and the guard stops a file framed without the sandbox or with
+`allow-same-origin` before its view exists, as on `http`. The start-up gates' canaries logged their refusals to the
+console as on `http`. Not run: Electron with other settings, and any other app shell (above).
+
+## The extension schemes
+
+The rule of `documentUrl` refuses a host page on an extension's scheme by name (`EXTENSION_SCHEMES`,
+`src/lib/document-url.ts`), since such a page's origin is not opaque and the page reads nothing that tells it from an
+app shell's: a scheme missing from the list would be admitted as an app's own, with the file beside the page, where the
+guest's realms could read the extension's files. **Read from the browsers' documentation** on 2026-11-28 (not measured:
+Playwright loads extensions into Chromium only, above), the schemes extension pages are served on, current or legacy,
+as the list holds them:
+
+<!-- generated:begin extension-schemes -->
+| Scheme | Browsers |
+| :--- | :--- |
+| `chrome-extension:` | Chromium and every browser built on it: Chrome, Edge, Opera, Brave, Vivaldi, Arc, Samsung Internet |
+| `moz-extension:` | Firefox, desktop and Android |
+| `safari-web-extension:` | Safari Web Extensions, macOS and iOS |
+| `webkit-extension:` | the default base URL of WebKit's `WKWebExtension` API, for an app that embeds WebKit and loads extensions |
+| `safari-extension:` | Safari App Extensions, and Safari's legacy extensions before them |
+| `ms-browser-extension:` | Edge on EdgeHTML, before Chromium (legacy) |
+<!-- generated:end -->
+
+An extension's **sandbox page** reads `self.origin === "null"` (Chromium, above), which the rule refuses as an opaque
+origin whatever its scheme. `test/unit/document-url.test.ts` puts a host page on each scheme of the table and expects the
+file beside it refused, and fails when the list and its domain differ.
 
 ## How to run
 
@@ -290,6 +329,7 @@ bun run build:lib                                        # dist/, today's defaul
 bun docs/research/34_non_http_host/build-site.mjs        # site/ (not checked in): the host page, F, the extensions
 (cd docs/research/34_non_http_host/electron && bun install && node node_modules/electron/install.js)  # Electron, for its probe
 WEB_SANDBOX_LOCK=/path/to/lock bun docs/research/34_non_http_host/run.mjs      # every run, each under flock(1)
+xvfb-run -a bun docs/research/34_non_http_host/probe-electron-library.mjs      # the library on Electron (step 3.10; run.mjs's electron-library)
 bun docs/research/34_non_http_host/run.mjs file-webkit extension-chromium      # some runs
 bun docs/research/34_non_http_host/summarize.mjs docs/research/34_non_http_host/results/<set>/<run>.txt
 ```

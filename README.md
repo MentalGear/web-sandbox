@@ -1,6 +1,8 @@
 # Web Sandbox
 
-A secure, local-first sandbox implementation using `iframe srcdoc`, Opaque Origins, and Immutable CSP.
+A secure, local-first sandbox for untrusted web content, built on opaque origins and a Content-Security-Policy no
+guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and one header
+duty, to keep policy headers off that file's path.
 
 ## Overview
 
@@ -49,7 +51,7 @@ Web Sandbox provides a mechanism to run untrusted JavaScript code safely in the 
 4.  **Type-check and build the package**
     ```bash
     bun run typecheck   # src, tests, playground
-    bun run build:lib   # dist/: ESM bundle + .d.ts of the default build (sealed mode alone)
+    bun run build:lib   # dist/: ESM bundle + .d.ts of the default build (sealed mode alone), and sealed-document.html
     WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the same, with strict, cooperative and worker mode, origins and fetchBridge
     ```
 
@@ -70,7 +72,8 @@ The whole picture, on one page, with the realms, channels, frames and lifecycle 
 
 *   **`src/host.ts`**: The core implementation of the `<web-sandbox>` custom element. It handles frame creation, configuration, and communication.
 *   **`src/lib/origin.ts`**, **`src/lib/csp/origins.ts`**, **`src/lib/csp/csp-generator.ts`**: The guest policy: the one origin parser (shared with `fetchBridge.allow`), `origins` parsed at the boundary, and one policy template per mode.
-*   **`src/lib/frame-documents.ts`**: Builds the wrapper, guest and fetch bridge frame documents (see Security Mitigations).
+*   **`src/lib/frame-documents.ts`**, **`src/lib/srcdoc-documents.ts`**: What every frame of the library's has in common, and the network modes' `srcdoc` documents: the wrapper, the guest's, strict mode's view and the fetch bridge's frame (see Security Mitigations). Sealed mode's view is the served file, which the element frames by its URL.
+*   **`src/lib/sealed-document.ts`**, **`src/lib/document-url.ts`**, **`src/lib/document-check.ts`**, **`src/lib/policy-check.ts`**: Sealed mode's served file, `sealed-document.html`, generated at build time; the rule of `documentUrl`; the check of the file before it is framed; the file's constant policy and the view's check of the policies in force ([ADR-010](docs/ADR-010-served-document.md)).
 *   **`src/lib/rpc.ts`**: The broker behind the host methods, `bridge.expose()` and `call()`; the host and the guest run the same code.
 *   **`src/lib/files.ts`**, **`src/lib/in-sandbox-files.ts`**: Registered files: the host's store, and the guest's `sandboxFiles`.
 *   **`src/lib/markup-references.ts`**: Resolves guest markup references (`<script src="app.js">`) to registered files before the guest is built.
@@ -89,11 +92,17 @@ The whole picture, on one page, with the realms, channels, frames and lifecycle 
 ```js
 import { defineWebSandbox } from 'web-sandbox';   // or './src/index.ts' from a checkout
 
-defineWebSandbox();                             // registers <web-sandbox>; pass a name to use your own tag
+// registers <web-sandbox>: sealed mode's view is the package's sealed-document.html, which you serve unchanged
+defineWebSandbox({ documentUrl: '/static/sealed-document.html' });
 const sandbox = document.createElement('web-sandbox');
 sandbox.start({ html: '<h1>Hello</h1>' });      // the app, once: sealed mode, the default, shows it, runs no script in it
 document.body.append(sandbox);                  // it builds once it is in the document
 ```
+
+The package exports the file as `web-sandbox/sealed-document.html` (`dist/sealed-document.html`): copy it into the
+directory your site serves static files from, and give its URL once, at registration
+([API](docs/API.md#registering-the-element)); your page's own policy admits it in `frame-src`. How to serve it, and
+who is trusted with it: [below](#serving-the-sealed-document).
 
 An element runs one app, given once with `start(app, grants)`: the app's own content (`html`, `entry`, `files`) as the
 first argument, and what you allow it (its host methods, `guestWrites`, the other options) as the second. A second
@@ -119,21 +128,64 @@ for the build with the network modes), or build the package
 the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` serves the playground on port 4444 only
 (`strictPort`).
 
-**Your page's own policy applies inside the sandbox.** Its frames are `srcdoc` documents, which inherit the host
-page's Content-Security-Policy, Trusted Types and Cross-Origin-Embedder-Policy. A host policy that refuses what the
-sandbox needs ends the build with a reason that names it; what to allow, per mode, is in
-[API.md](docs/API.md#host-page-policy). Sealed and strict mode need the view bootstrap's hash in your `script-src`,
-`blob:` in your `worker-src`, and the hashes of the library's two styles (or `'unsafe-inline'`) in your `style-src`, and
-nothing for the guest's own styles: the view applies them through the CSSOM, which your `style-src` does not check, so
-your report endpoint hears nothing of them. Cooperative and worker mode need `'unsafe-inline'` in your `script-src`, which
-browsers ignore next to a hash or a nonce: they cost a page its own nonce- or hash-based script policy, so prefer sealed
-mode (the default) or strict mode.
+**Your page's own policy.** Sealed mode's view is the served file, whose one policy is its own `<meta>`: your page's
+policy does not reach it, and needs only to admit `documentUrl` in `frame-src`. The frames of the other modes are
+`srcdoc` documents, which inherit the host page's Content-Security-Policy, Trusted Types and
+Cross-Origin-Embedder-Policy. A host policy that refuses what the sandbox needs ends the build with a reason that names
+it; what to allow, per mode, is in [API.md](docs/API.md#host-page-policy). Strict mode needs the view bootstrap's hash in
+your `script-src`, `blob:` in your `worker-src`, and the hashes of the library's two styles (or `'unsafe-inline'`) in
+your `style-src`, and nothing for the guest's own styles: the view applies them through the CSSOM, which your
+`style-src` does not check, so your report endpoint hears nothing of them. Cooperative and worker mode need
+`'unsafe-inline'` in your `script-src`, which browsers ignore next to a hash or a nonce: they cost a page its own nonce-
+or hash-based script policy, so prefer sealed mode (the default) or strict mode.
+
+### Serving the sealed document
+
+Sealed mode's view is `sealed-document.html`, one static file per version of the package: no backend, and no server
+configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)).
+
+*   **Serve it unchanged**, as `text/html`, at the URL you give as `documentUrl`, and **with no response header that sets
+    a policy on it**: no `Content-Security-Policy`, no `Content-Security-Policy-Report-Only`, no `X-Frame-Options`, and
+    no `frame-ancestors`, whatever its sources. A site-wide header reaches it too: leave its path out. The file holds its
+    policy in a `<meta>` of its own; a header would apply beside it, and report to its endpoint, so the build ends
+    instead. Your page admits `documentUrl` in `frame-src`, and in `connect-src` so that the element can check the file
+    before it frames it. A URL that changes with the version (a hashed name, or a query) keeps an old copy out of caches.
+*   **What goes wrong ends with a reason.** Where the element can read the file (your page's own origin, or a server that
+    allows the read with CORS), a missing file, other bytes (a dev server's script, a minifier, another version's copy,
+    your app's own page) end the build with a reason of their own, and nothing is framed; so do those headers, for a
+    file on your page's own origin. For a file on another origin the check reads the bytes and the type, and its
+    headers only if that server lists them in `Access-Control-Expose-Headers` (`content-security-policy`,
+    `content-security-policy-report-only`, `x-frame-options`): expose them. Without that, a policy header is ended
+    by the view's own policy check, and `X-Frame-Options` or `frame-ancestors` stop the frame, which ends the build
+    with `the document at documentUrl did not answer …`. Where it cannot read the file at all, the build ends with `the document at documentUrl did not answer …`, whose text lists the causes
+    ([`terminated` reasons](docs/API.md#terminated-reasons)).
+*   **Whoever answers `documentUrl` is trusted with the app**: it receives the app's files, its ports and, through them,
+    the reach of your host methods, as the host that serves the library's script does. On that same origin the file adds
+    no one to trust; on a second hostname (a CDN, a bucket behind a name) that host is trusted with every app too.
+*   **Bundlers.** The plainest recipe is to copy the file, not import it, into the directory your site serves static
+    files from. What bundlers do with it when it is imported as an asset was measured in
+    [research 32](docs/research/32_document_asset/README.md): Vite's production build and Next.js serve it unchanged;
+    webpack's production build minifies it unless `.html` is an `asset/resource` (or `experiments.html` is off); Rollup
+    copies it only with `@web/rollup-plugin-import-meta-assets`, and esbuild and Bun not at all; Vite's dev server
+    inserts its client's script into it, and Parcel and Bun's dev server rewrite it, with no setting found. The check of
+    the file names a rewritten copy (`documentChanged`).
+*   **Which host pages can use it.** Every host page on `http:` or `https:`. Of the others, a browser's `file:` page and
+    an extension's page name an `http(s)` copy of the file (sent with `Access-Control-Allow-Origin` for the check to read
+    it): beside a `file:` page, whose origin reads `"null"`, the file's guard cannot work, and an extension runs the file
+    only as a sandbox page whose guest realms read the extension's files. An Electron app's `file:` page and an app
+    shell's own standard, secure scheme can serve the file beside the page (measured on Electron 45 only;
+    [research 34](docs/research/34_non_http_host/README.md)).
+*   **Under your page's `Cross-Origin-Embedder-Policy`** without `Cross-Origin-Opener-Policy`, Chromium frames the file,
+    and Firefox and WebKit refuse the frame of a file whose response does not opt in (Firefox under `credentialless`
+    too), so the build ends with `the document at documentUrl did not answer …`. Which header on the file makes them
+    frame it is not measured with the library ([ADR-010](docs/ADR-010-served-document.md) has the nearest measurement).
+    A page that is cross-origin isolated (both headers) is not supported in any mode.
 
 ### Modes
 
 | Mode | Guest code runs in | For |
 | :--- | :--- | :--- |
-| `sealed` (default) | a worker; the view runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the view's policy admits only `blob:` for registered files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([Strict mode](#strict-mode) describes the view and worker it shares; [API](docs/API.md#modes)) |
+| `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([Strict mode](#strict-mode) describes the view and worker it shares; [API](docs/API.md#modes)) |
 | `strict` (network build) | as sealed, with the network options: `origins` and `fetchBridge` (named with `mode: 'strict'`) | content you do not trust that needs the network ([Strict mode](#strict-mode)) |
 | `cooperative` (network build) | the guest document: its scripts, handlers and `execute()` | cooperative content: code that does not attack the page, such as your own, within the [cooperative-mode limits](#cooperative-mode-limits) |
 | `worker` (network build) | a worker inside a hidden frame; no markup, code through `execute()` | headless code; frozen, to be folded into strict mode |
@@ -151,10 +203,10 @@ code in a file of the app's named by `entry`, or choose `mode: 'cooperative'`. `
 throws, and its message names `'cooperative'`.
 
 **The guest reaches nothing by default.** Sealed mode has no network at all: guest code makes no request, and makes
-the browser send none for it, not even a report to your page's Content-Security-Policy endpoint (it runs no string as
-code and calls no `import()`, so your page's policy, which the sandbox inherits, is never asked, and the view applies the
-guest's styles through the CSSOM, which your policy does not check; what of the view your policy refuses, a registered
-file's `blob:` load, is reported to it: [Host page policy](docs/API.md#host-page-policy)). In strict mode, list the exact origins it
+the browser send none for it, not even a report to a Content-Security-Policy endpoint: your page's policy does not reach
+the view or its worker, the guest runs no string as code and calls no `import()`, and the view applies the guest's
+styles through the CSSOM, which no `style-src` checks; a policy header on the file ends the build, before anything of the app is sent, for every header the view's own check
+provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). In strict mode, list the exact origins it
 may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `media`, `scripts`); everything else in
 its policy is fixed:
 
@@ -232,7 +284,8 @@ sandbox.reset();                         // a fresh frame and opaque origin, fro
     the guest document is still being parsed wait in the guest until it is, in order, so methods its scripts expose
     are there ([API](docs/API.md#ready-and-the-startup-gate)). A build whose guest has not checked in within
     `LOAD_TIMEOUT_MS` (5 s of host time) ends with `the sandbox did not finish loading`, or, when its frame loaded and
-    its startup script never ran, with a reason that names the host page's policy. A guest that reloads or
+    its startup script never ran, with a reason that names the host page's policy (in sealed mode, `the document at
+    documentUrl did not answer …`). A guest that reloads or
     rewrites its own document ends its environment (`the guest frame announced itself again …`).
 *   **A build that is refused** (an entry that calls `import()`, one the files no longer hold, a host page that is
     cross-origin isolated) sets `state` to `terminated` at once and dispatches `terminated` in a task, like `ready`, so
@@ -363,9 +416,10 @@ reason: a guest that holds the pointer lock can hide the cursor and capture rela
 **`scriptUnsafe` is for testing.** It adds `'unsafe-eval'` to the guest policy, so guest code can run
 strings as code (`eval`, `new Function`), and in the build with the network modes it enables `execute()`. The e2e suite and most playground
 presets turn it on; content you do not trust should run without it. Enabling it logs one warning per
-element. Sealed mode, the default, refuses it: your page's policy, which the sandbox inherits, checks every string
-run as code and reports a refusal to the guest (with your policy's text) and to your report endpoint (with the
-string). Without it, the worker of strict and sealed mode refuses every string itself, before the browser sees it.
+element. Sealed mode, the default, refuses it: its policy is the served file's constant one, which admits no string
+as code. Without it, the worker of strict and sealed mode refuses every string itself, before the browser sees it, so
+a policy that refuses one never reports it (in strict mode your page's policy, which the view inherits, with its
+endpoint).
 
 ## Calling between host and guest
 
@@ -577,16 +631,19 @@ sandbox.start({ html, files }, { mode: 'cooperative', capabilities: ['allow-scri
     `new URL('./x', import.meta.url)` (`import.meta.url` is a `blob:` URL; use `sandboxFiles.url()`),
     module workers, and module graphs in worker mode (no import map there). A relative import of an
     unregistered file is refused by the policy. A file the lexer cannot parse is delivered unchanged,
-    with a warning. A rewritten JavaScript file counts its registered bytes plus what the rewrite adds
-    against the 8 MiB cap.
+    with a warning. In the network modes a rewritten JavaScript file counts its registered bytes plus what
+    the rewrite adds against the 8 MiB cap; sealed mode rewrites no module (none is imported there).
 *   **Stylesheets name files by `url()` and `@import`** (same conditions): in a registered `.css`
     file, relative to that file (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`,
     `image-set()`), and in inline `<style>` and `style=""`, relative to the page. `srcset` on `<img>`
-    and `<source>` works per candidate. The host finds the references with a CSS tokenizer when you
-    register the file (comments, strings like `content: "x.png"`, `format()` and `local()` are left
-    alone), and the guest writes its own `blob:` URLs in, each stylesheet after the files it names.
-    `read()` and `text()` return the stylesheet as you registered it; `url()` serves the rewritten one.
-    Each reference that could name a file counts its path plus 72 bytes against the 8 MiB cap.
+    and `<source>` works per candidate. A CSS tokenizer finds the references (comments, strings like
+    `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the view, when it builds,
+    so the host page reads no stylesheet; in the network modes the host, when you register the file. The
+    guest writes its own `blob:` URLs in, each stylesheet after the files it names. `read()` and `text()`
+    return the stylesheet as you registered it; `url()` serves the rewritten one. In sealed mode the cap
+    counts the bytes you give, and the files as the view rewrites them are held to the same 8 MiB (past
+    it the build ends with its reason); in the network modes each reference that could name a file
+    counts its path plus 72 bytes against the cap.
 *   **CSS: what does not work** (fails closed, left as written): a query or fragment
     (`url(bg.svg?v=2)`), an unregistered path, and references that lie on a cycle (`a.css` imports
     `b.css` which imports `a.css`, or a sheet that imports itself), which get one warning — the
@@ -652,7 +709,8 @@ Strict mode (`mode: 'strict'`) takes guest script out of every document. Guest c
 frame (the *view*) runs one script, the library's own, admitted by its hash, and shows what the worker renders. Sealed
 mode, the default (no `mode`, or `mode: 'sealed'`), is this view and worker with no network: everything below holds
 for it, except what names `origins` or `fetchBridge`, which sealed mode refuses
-([ADR-008](docs/ADR-008-sealed-mode.md)).
+([ADR-008](docs/ADR-008-sealed-mode.md)), and its view is an element of the [served file](#serving-the-sealed-document)
+rather than a document the element writes ([ADR-010](docs/ADR-010-served-document.md)).
 
 ```js
 const files = {
@@ -732,7 +790,8 @@ Why it is built this way: [ADR-005](docs/ADR-005-strict-mode.md).
 ## Backlog
 
 Open work — broken scaffolding, security follow-ups, planned capabilities — is tracked in
-[`docs/BACKLOG.md`](docs/BACKLOG.md). Whether to continue this project rather than adopt an
+[`docs/BACKLOG.md`](docs/BACKLOG.md). The design being built (one app per element, what an app hands over, sealed mode in a
+served document), its invariants, its reviews and what is built of it row by row: [`docs/design/`](docs/design/README.md). Whether to continue this project rather than adopt an
 existing solution is argued in [`docs/ADR-001-continue-or-adopt.md`](docs/ADR-001-continue-or-adopt.md).
 
 ## Security Mitigations
@@ -740,10 +799,10 @@ existing solution is argued in [`docs/ADR-001-continue-or-adopt.md`](docs/ADR-00
 What the sandbox defends, against whom, and what it leaves to the embedder and the browser, property by property with
 the code and the test behind each: [the threat model](docs/THREAT-MODEL.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). The sandbox implements several layers of
 defense:
-1.  **Opaque Origin**: Runs in `about:srcdoc`, creating a unique null origin that isolates storage.
-2.  **Strict CSP, from a typed config**: One fixed template per mode, every directive emitted (`'none'` when it admits nothing), so no browser falls back to `default-src`. The embedder adds only exact origins, per kind of load (`origins`), parsed by the same origin parser as `fetchBridge.allow`; everything else is dropped with a warning, so no value can add a directive or a source expression: no `'self'` (browsers disagree on what it matches for the guest's opaque origin; WebKit admitted any https origin), no `data:`, no wildcard or scheme. Frames that load a URL are refused (`frame-src 'none'`; frames the guest makes from markup, `srcdoc` or `about:blank`, still exist in cooperative mode and are realms of their own: see the [limits](#cooperative-mode-limits) below); `base-uri`, `form-action`, `object-src` and `manifest-src` are `'none'`; `'unsafe-eval'` comes only from `scriptUnsafe`. ([ADR-007](docs/ADR-007-typed-origins.md))
-3.  **CSP First**: The CSP `<meta>` is prepended before any user markup, so it is always the first element of the parsed `<head>`; user content cannot precede or swallow it.
-4.  **Wrapper Frame**: The guest frame is nested in a library-owned frame whose policy is `frame-src 'none'`. That blocks the guest from navigating itself to carry data out in a URL ([research 14](docs/research/14_self_navigation/README.md)).
+1.  **Opaque Origin**: Every frame that holds guest content has an opaque origin, with no storage: in sealed mode the served file, framed with `sandbox` and never `allow-same-origin`, and the view, a sandboxed frame of its static markup; in the other modes `about:srcdoc` documents.
+2.  **Strict CSP, constant or from a typed config**: In sealed mode the served file's constant `<meta>`, which takes no input ([ADR-010](docs/ADR-010-served-document.md)); in the other modes one fixed template per mode, every directive emitted (`'none'` when it admits nothing), so no browser falls back to `default-src`. The embedder adds only exact origins, per kind of load (`origins`), parsed by the same origin parser as `fetchBridge.allow`; everything else is dropped with a warning, so no value can add a directive or a source expression: no `'self'` (browsers disagree on what it matches for the guest's opaque origin; WebKit admitted any https origin), no `data:`, no wildcard or scheme. Frames that load a URL are refused (`frame-src 'none'`; frames the guest makes from markup, `srcdoc` or `about:blank`, still exist in cooperative mode and are realms of their own: see the [limits](#cooperative-mode-limits) below); `base-uri`, `form-action`, `object-src` and `manifest-src` are `'none'`; `'unsafe-eval'` comes only from `scriptUnsafe`. ([ADR-007](docs/ADR-007-typed-origins.md))
+3.  **CSP First**: The CSP `<meta>` is prepended before any user markup, so it is always the first element of the parsed `<head>`; user content cannot precede or swallow it. Sealed mode's file holds no user markup at all: the view renders it later.
+4.  **Wrapper Frame**: The guest frame is nested in a library-owned frame whose policy is `frame-src 'none'` (in sealed mode the served file). That blocks the guest from navigating itself to carry data out in a URL ([research 14](docs/research/14_self_navigation/README.md)).
 5.  **One Channel, Announced by the Bootstrap**: The guest bootstrap's first statement makes the private `MessageChannel`, keeps one end in its closure and posts the other to the host page; the host accepts exactly one such announcement per environment, from the guest frame's own window, and ends the environment on a second (a guest that reloads or rewrites itself). No listener in the guest realm ever carries a port of the library's, and guest code can never reach the bootstrap's end (it uses only primitives captured before guest code runs), so it cannot answer the watchdog for a looping guest. The host hears only the current environment's port. If the wrapper frame ever loads a second document, the sandbox is torn down and fires `terminated`.
 6.  **Worker Inside the Frame**: Worker mode spawns its worker from inside the sandbox frame, so it shares the opaque origin and CSP. The worker keeps only allowlisted globals (`src/lib/worker-globals.ts`, worker and strict mode): it requests only through `fetch`, `XMLHttpRequest` and `WebSocket`, which are the library's request gate in every mode, and (worker mode) `importScripts`, each governed by the policy on every engine (Firefox sent a worker's `EventSource` and loaded its `FontFace` past the policy), and has no nested workers.
 7.  **Capability Tiers**: Flags that reach outside the frame require the explicit `unsafeCapabilities` opt-in.
@@ -752,7 +811,7 @@ defense:
 10. **No WebRTC in the Guest**: The bootstrap removes `RTCPeerConnection` from the guest's global scope before guest code runs (workers never have it), since no CSP directive governs ICE traffic. A frame the guest creates is a realm of its own and keeps it, and its ICE traffic leaves the sandbox ([backlog S13](docs/BACKLOG.md)); strict mode closes this.
 11. **Host URL Hidden**: The guest's base URL is `about:blank` and both frames use the `no-referrer` policy, so the guest cannot read the host page's URL, and relative URLs in guest markup resolve to nothing unless they name a registered file (use absolute URLs or `sandboxFiles` otherwise). Platform limits: Chromium and WebKit show the host origin in `location.ancestorOrigins`; Firefox and WebKit send it as `Referer` on image requests if the guest asks for a referrer, and WebKit sends the full host URL to a same-site origin ([backlog S18](docs/BACKLOG.md)); WebKit shows a frame the guest creates the host page URL without its fragment ([backlog S17](docs/BACKLOG.md)). Strict mode closes S17 and S18.
 12. **Mediated Network, Opt-In**: With `fetchBridge`, the host decides the guest's requests, to exact listed origins only, without credentials, referrer or redirects, with capped bodies, time and concurrency, and logs each one; a hidden frame of the library's with an opaque origin makes them, so the host page's Service Worker and `fetch` wrappers never apply, and the target sees `Origin: null`. The guest policy stays as strict as configured ([ADR-006](docs/ADR-006-fetch-bridge.md)).
-13. **Sealed Mode, the Default, and Strict Mode**: Guest code only in a worker; a view whose one script is the library's, admitted by its hash, with rendered markup cleaned before it is inserted and moved, never cloned ([ADR-005](docs/ADR-005-strict-mode.md)). Sealed mode, the default, has no network by construction: its policy template has no origin to write, its build never runs the network code, and a config that names `origins` or `fetchBridge` is refused ([ADR-008](docs/ADR-008-sealed-mode.md)).
+13. **Sealed Mode, the Default, and Strict Mode**: Guest code only in a worker; a view whose one script is the library's, admitted by its hash, with rendered markup cleaned before it is inserted and moved, never cloned ([ADR-005](docs/ADR-005-strict-mode.md)). Sealed mode, the default, has no network by construction: its view is the served file, whose constant policy has no origin in it ([ADR-010](docs/ADR-010-served-document.md)), its build never runs the network code, and a config that names `origins` or `fetchBridge` is refused ([ADR-008](docs/ADR-008-sealed-mode.md)).
 14. **Fail Closed on Configuration**: A `mode` the element does not know starts no environment (the sandbox terminates with a reason) rather than falling back to the default (`'iframe'`, renamed `'cooperative'`, is refused like any unknown mode).
 15. **Guest-Realm Hardening (cooperative and worker mode)**: Gaps no CSP directive covers are closed in the guest's realm before guest code runs: `fetch()` with `keepalive` is refused (the engines measured on 2026-11-14 check it against `connect-src` themselves); `history.back()`, `forward()`, `go()` and the Navigation API's traversal do nothing (Firefox and WebKit let them move the host page); `window.name` is inert (a named guest frame received the host's named navigations and `window.open()` handles); DNS prefetching is off; no worker loads from `data:` (WebKit runs a `data:` SharedWorker outside the policy). [Broad review](docs/archive/reviews/BROAD-REVIEW-2026-10-14.md). This list is frozen: a new gap in cooperative mode is a [limit](#cooperative-mode-limits), not a new patch.
 

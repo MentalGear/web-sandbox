@@ -20,6 +20,7 @@ import { runBootstrap } from './sandbox-environment';
 import { keptCss } from '@src/lib/css-references';
 import { commitAt } from './guest-commit';
 import { startWith } from './start-app';
+import { createFileRewrites } from '@src/lib/file-rewrites';
 
 const TYPEOF_SCANNED = await stringifiedFor('typeofRead');
 
@@ -31,7 +32,7 @@ const TYPEOF_SCANNED = await stringifiedFor('typeofRead');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
 
-defineWebSandbox();
+defineWebSandbox({ documentUrl: '/sealed-document.html' });
 
 function element() {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -332,7 +333,7 @@ describe("L-3: one rule for every 'terminated': a rebuild from its listener that
 
 describe('L-4: a guest removal is announced only when it is listed', () => {
     it('the overlay: a removal of a path the host unregistered after the build records nothing that list() would drop', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'agent.js': 'void 0', 'pic.png': new Uint8Array([1]) });
         const built = store.copy();
         const writes = createGuestWrites({ store, built });

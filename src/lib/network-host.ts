@@ -10,33 +10,40 @@
  * Host-side only; the functions it stringifies into a guest realm are declared in their own modules (realms.ts).
  */
 import { UNSAFE_PERMISSIONS } from '../csp-directives';
-import { EXECUTION_TIMEOUT_GRACE_MS, hostNotice, LOAD_TIMEOUT_MS, workerGlobalsCall, type BootstrapFeatures } from '../host';
+import { EXECUTION_TIMEOUT_GRACE_MS, hostNotice, LOAD_TIMEOUT_MS, viewStylesheetWarning, workerGlobalsCall, type BootstrapFeatures } from '../host';
 import { BRIDGE_FRAME_REFUSED, createBridgeFrame, prepareBridgeFrame } from './bridge-frame';
 import { hasStrictView } from './config-schema';
 import { connectSources, cooperativePolicy, fileKinds, strictViewPolicy, type PolicyInput } from './csp/csp-generator';
 import { hostReach, type NarrowedReach } from './csp/host-connect';
-import { executeRefused } from './csp/host-trusted-types';
-import type { OriginPolicy } from './csp/origin-kinds';
+import { buildRefused, executeRefused, trustedTypesStance, type TrustedTypesMode, type TrustedTypesStance } from './csp/host-trusted-types';
+import type { OriginKind, OriginPolicy } from './csp/origin-kinds';
+import { scriptHashSource } from './csp/script-hash';
 import { bootstrapListeners, UNCAUGHT_BUDGET } from './egress';
 import { elementEvent } from './element-events';
+import { dynamicImportAt } from './entry-imports';
 import { createFetchBridge, type FetchBridge, type FetchPolicy, type FetchRecord } from './fetch-bridge';
-import { isJavaScriptType, type FileSnapshotEntry, type FileStore } from './files';
-import { buildGuestDocument, buildWrapperDocument, permissionAttributes, setWrapperFrameIsolation, toInlineScriptLiteral } from './frame-documents';
+import { viewStylesheets } from './file-rewrites';
+import { FALLBACK_TYPE, isJavaScriptType, type FileSnapshotEntry, type FileStore } from './files';
+import { setWrapperFrameIsolation, toInlineScriptLiteral, WRAPPER_STYLE } from './frame-documents';
 import { hostPageOrigin } from './host-site';
+import { browserHasTrustedTypes, setLibrarySrcdoc } from './html-sinks';
 import { mergeGuestImportMaps } from './import-map';
 import { inSandboxFiles, inSandboxImportMap, inSandboxMarkup } from './in-sandbox-files';
 import { inSandboxScript } from './in-sandbox-script';
 import { requestGate } from './request-gate';
-import { environmentGate, STRICT_DIRECTIVE, viewBootstrapHash } from './in-sandbox-view';
+import { entryDoneName, environmentGate, isViewFileType, STRICT_DIRECTIVE, viewBootstrapHash, viewBootstrapText } from './in-sandbox-view';
+import { LOAD_KINDS } from './load-kinds';
 import type { Generation } from './lifecycle';
 import { setLongTimeout } from './long-timer';
 import { kindMismatchMessage, rewriteGuestMarkup, type MarkupParts } from './markup-references';
+import { mintUncodedError } from './minted-errors';
 import { scriptInMarkup } from './markup-scripts';
-import type { Announcement, NetworkHost, PreparedBuild, PreparedNetwork, ViewNetwork } from './network-modes';
+import type { Announcement, NetworkHost, PreparedBuild, PreparedNetwork, StrictInit, ViewNetwork } from './network-modes';
 import { fixedDetail, hostLine, reasonText } from './reasons';
 import { createBroker } from './rpc';
 import { createSizeOf } from './structured-size';
-import { setLibrarySrcdoc, TRUSTED_TYPES_POLICY } from './trusted-types';
+import { buildGuestDocument, buildViewDocument, buildWrapperDocument, permissionAttributes } from './srcdoc-documents';
+import { TRUSTED_TYPES_POLICY, TrustedTypesRefusal } from './trusted-types';
 import { VIOLATION_EVENT_FIELDS } from './violation';
 import { startWatchdog, watchdogBudget, type Watchdog } from './watchdog';
 import { workerBootstrap } from './worker-bootstrap';
@@ -59,6 +66,11 @@ const WORKER_FRAME_REFUSALS: Readonly<Record<string, string>> = Object.freeze(Ob
     'trusted-types': reasonText('trustedTypes'),
     'failed': reasonText('buildFailed', fixedDetail('Error')),
 }));
+
+// The text of a strict entry as the worker runs it, from its registered bytes (base64): what the build scans
+// (dynamicImportAt) is what the worker's source holds. Sealed mode's is the view's to decode (view-passes.ts, workerSource),
+// and its worker's prelude scans it (entry-imports.ts, entryHoldsNoImport).
+const entryText = (base64: string) => new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
 
 // The network of a build as these modes prepared it: the bridge's frame (PreparedNetwork), and the bridge's policy with
 // the host page's policy applied (reach): what its requests are checked against.
@@ -182,6 +194,116 @@ export class NetworkMethods {
         return { ...prepared, network: this._prepareNetwork(reach.fetchPolicy) };
     }
 
+    /**
+     * Strict mode's view (ADR-005), in the `srcdoc` wrapper: the view document is the policy and the hashed bootstrap,
+     * nothing of the guest's; the worker's source (comms, files, the strict prelude, then the entry) and the initial markup
+     * travel in INIT_VIEW once the wrapper has loaded. The view mints its own blob: URLs for the registered files it may
+     * show, so no JavaScript file is ever given to it. `network` is what strict mode takes of the network options; the
+     * build it returns has no network of its own (the caller adds strict mode's). Sealed mode's view is the served file
+     * (host.ts, _prepareSealedFrame), which no build writes.
+     */
+    private _prepareViewFrame(built: FileStore, files: FileSnapshotEntry[], policy: string, network: ViewNetwork): PreparedBuild {
+        const strictInit = this._viewInit(files, network);
+        const sandboxFlags = this._getSandboxFlags();
+        const view = buildViewDocument(policy, viewBootstrapText());
+
+        const iframe = document.createElement("iframe");
+        iframe.setAttribute("sandbox", sandboxFlags);
+        setWrapperFrameIsolation(iframe);
+        iframe.style.cssText = "width:100%;height:100%;border:none";
+        setLibrarySrcdoc(iframe, buildWrapperDocument(view, sandboxFlags, []));
+        return { iframe, built, strictInit, network: null };
+    }
+
+    // What strict mode's view is given at its announcement (INIT_VIEW): the worker's source, the entry's marker, the files
+    // it may show, the initial markup, the embedder's switches and links, and the origins its renderer admits. Sealed
+    // mode's is the element's own (host.ts, _sealedViewInit), which reads no text of the guest's.
+    private _viewInit(files: FileSnapshotEntry[], network: ViewNetwork): StrictInit {
+        let entrySource = '';
+        const entry = this._config.entry;
+        if (typeof entry === 'string' && entry !== '') {
+            const file = files.find(candidate => candidate[0] === entry);
+            if (!file || !isJavaScriptType(file[1])) throw mintUncodedError(Error, 'the entry was not refused before the build'); // _buildRefusal decides
+            entrySource = entryText(file[2]);
+        }
+
+        const html = this._config.html || '<div id="root"></div>';
+        const marker = entryDoneName(); // drawn per build: an entry cannot declare a binding of its name (BR:ST4)
+        // never a type that opens as a document (BR:ST1); stylesheets with only the URLs the view keeps (file-rewrites.ts, viewStylesheets)
+        const viewFiles = viewStylesheets(files.filter(candidate => isViewFileType(candidate[1])));
+        for (const drop of viewFiles.dropped) this._warnOnce(viewStylesheetWarning('strict', drop.path, drop.urls[0] ?? '', drop.urls.length, drop.unreadable));
+        const strictInit: StrictInit = {
+            workerSource: this._getStrictWorkerSource(files, entrySource, marker, network),
+            entryDone: marker,
+            viewFiles: viewFiles.entries,
+            html,
+            autoResize: this._autoResizeEnabled(),
+            allowAnimations: this._config.allowAnimations === true,
+            allowAutoplay: this._config.allowAutoplay === true,
+            links: [...this._config.links],
+        };
+        strictInit.origins = { images: [...network.origins.images], media: [...network.origins.media] };
+        return strictInit;
+    }
+
+    // The worker's source in strict mode: the prelude's statements (_preludeStatements) in a function of the global, with
+    // the files as a literal, then the guest's entry in a function scope of its own, then the line that marks the entry as
+    // having run to its end (it raises the marker error that tells the view so: in-sandbox-view.ts). The entry's own scope
+    // (AR:C2): its top-level declarations are local to it, so none can replace a global before the prelude has captured or
+    // deleted it; an entry that wants a global assigns it (globalThis.x = …). `this` inside is the global object, as at a
+    // script's top level. The scope check (assertEntryScoped) refuses to start a worker whose entry escaped that scope. The
+    // prelude's function is strict-mode code (STRICT_DIRECTIVE, BD5:CHL-3) and the entry's is not: it keeps the semantics
+    // of the script it was written as. `network`: what strict mode takes of the network options (the request gate's list,
+    // the bridge's timeout); without it the prelude is the one sealed mode's view joins (host.ts, _workerPrelude).
+    private _getStrictWorkerSource(files: FileSnapshotEntry[], entrySource: string, marker = entryDoneName(), network: ViewNetwork | null = null): string {
+        const prelude = `(function (g) {${this._preludeStatements(network, marker, toInlineScriptLiteral(files))}})(this);`;
+        return `${prelude}\n(function () {\n${entrySource}\n}).call(this);\n${marker}();\n`;
+    }
+
+    // Strict mode's scan of its entry, at every build (host.ts, _buildRefusal, after the check that it names a registered
+    // JavaScript file): an import() would be checked against the host page's policy list, which the worker inherits, and
+    // reported to its endpoint with the URL the guest chose; the view's script-src admits nothing it could load
+    // (entry-imports.ts; BD6:ISO-2, class A). `base64`: the entry's registered bytes. Sealed mode's worker scans its own, in
+    // its prelude (entryHoldsNoImport), so its host page reads no text of the guest's.
+    private _entryImportRefusal(base64: string): string | null {
+        return dynamicImportAt(entryText(base64)) >= 0 ? reasonText('entryImport') : null;
+    }
+
+    // The kinds of load the files of strict mode's view need blob: for (the one load-kind table).
+    private _viewFileKinds(files: FileSnapshotEntry[]): Set<OriginKind> {
+        // A type the view mints no URL for (isViewFileType, BR:ST1) is only fetched, by the worker.
+        const kinds = fileKinds(files.map(entry => (isViewFileType(entry[1]) ? entry[1] : FALLBACK_TYPE)));
+        // With guest writes the view may mint URLs for raster images during the environment (R1:R4-4): image loads only.
+        if (this._config.guestWrites === true) kinds.add(LOAD_KINDS.image.key);
+        return kinds;
+    }
+
+    // The host page's Trusted Types directives, where the browser has no Trusted Types to apply them (a browser that has them
+    // decides, in the sinks and in the guest: null), and only from the embedder's `hostContentSecurityPolicy`: nothing is
+    // applied without the option (host-trusted-types.ts).
+    private _trustedTypes(): TrustedTypesStance | null {
+        if (browserHasTrustedTypes()) return null;
+        const option = this._config.hostContentSecurityPolicy;
+        return typeof option === 'string' ? trustedTypesStance(option, TRUSTED_TYPES_POLICY) : null;
+    }
+
+    // Where the browser has no Trusted Types: the page's list that does not name the library's policy ends the build, as
+    // it does where it has them.
+    private _refuseByTrustedTypes() {
+        const trustedTypes = this._trustedTypes();
+        if (trustedTypes && buildRefused(trustedTypes, this._config.mode as TrustedTypesMode)) throw mintUncodedError(TrustedTypesRefusal, "the host page's trusted-types directive does not name the policy");
+    }
+
+    // Strict mode: the warning that the host page's style-src refused the wrapper's style (frame-documents.ts, WRAPPER_STYLE), which
+    // nothing on this side can see (R1:R3-1), with the view's height and the frame's: asked only once the view found the
+    // refusal (`_checkView`), and said where it shows, a view 150 px high in a taller frame. Once per element.
+    private _checkViewSize(height: unknown) {
+        const frame = this._iframe?.clientHeight ?? 0;
+        if (this._warnedWrapperStyle || typeof height !== 'number' || height > 150 || frame <= height + 1) return;
+        this._warnedWrapperStyle = true;
+        console.warn(`[Sandbox] the sandbox's view is ${height} px high in a frame of ${frame} px: the host page's style-src refuses the wrapper's style. Allow 'unsafe-inline' or ${scriptHashSource(WRAPPER_STYLE)} in style-src (see docs/API.md#host-page-policy).`);
+    }
+
     // The network of a build of strict, cooperative or worker mode: the fetch bridge's frame, written detached like the
     // wrapper (or none with the bridge off), and the bridge's policy. _attachBuild starts it (_startFetchBridge).
     private _prepareNetwork(policy: FetchPolicy | null): NetworkBuild {
@@ -199,7 +321,7 @@ export class NetworkMethods {
     // The guest policy of this build (csp-generator.ts, ADR-007): the mode's template, the parsed origins, and blob:
     // for the kinds of load this build's files need (the snapshot's types, through the one load-kind table). The one
     // place a guest policy of strict, cooperative and worker mode is made; worker mode's worker and strict mode's worker
-    // inherit their frame's. Sealed mode's is not made here: _sealedPolicy, which takes no origins.
+    // inherit their frame's. Sealed mode has none to make: its view runs under the served file's constant policy.
     private _guestPolicy(files: FileSnapshotEntry[], origins: OriginPolicy): string {
         const input = this._policyInput(files, origins);
         if (this._config.mode !== 'strict') return cooperativePolicy(input);

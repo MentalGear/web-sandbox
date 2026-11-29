@@ -1,4 +1,4 @@
-import { parseInert } from './trusted-types';
+import { parseInert } from './html-sinks';
 
 /**
  * Finds whether guest markup asks to run script: a `script` element (any namespace) or an event handler attribute (`on…`,

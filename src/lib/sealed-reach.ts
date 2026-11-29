@@ -62,9 +62,9 @@ export const CHOKEPOINTS = {
         token: 'export function refuseCodeFromStrings(',
     },
     entryImportRefusal: {
-        what: 'the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it',
+        what: "the build refuses an entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`), with the reason `entryImport`, so no worker runs it: sealed mode's worker scans the entry in its prelude and stops before the entry runs (BUILD_FINDINGS), strict mode's host page before any frame exists",
         file: 'src/lib/entry-imports.ts',
-        token: 'export function dynamicImportAt(',
+        token: 'export function importExpressionAt(',
     },
     strictWorkerAllowlist: {
         what: "strict and sealed mode's worker globals have no `importScripts`",
@@ -107,9 +107,9 @@ export const CHOKEPOINTS = {
         token: 'private _buildRefusal(): string | null {',
     },
     viewPolicy: {
-        what: "sealed mode's view policy: `script-src` is the bootstrap's hash alone and no source is a network one, so no guest script runs in the view",
-        file: 'src/lib/csp/csp-generator.ts',
-        token: 'export function sealedViewPolicy(',
+        what: "sealed mode's view policy, the served file's constant one: `script-src` is the file's guard's and the bootstrap's hashes alone and no source is a network one, so no guest script runs in the view",
+        file: 'src/lib/policy-check.ts',
+        token: 'export const POLICY_DIRECTIVES = {',
     },
     viewViolationRelay: {
         what: "the view relays a violation's directive, blocked URL and place to the element, never its policy text, and never to the worker",
@@ -127,7 +127,7 @@ export const CHOKEPOINTS = {
         token: 'export function sanitizeRender(',
     },
     cssUrlDrop: {
-        what: "every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `\"\"` before the view applies it, and every one of a registered stylesheet before the view gets it",
+        what: "every reference of guest CSS the URL rule does not keep (`url()`, `image-set()`, `@import`, `@font-face`, a string) becomes `\"\"` before the view applies it, and every one of a registered stylesheet before the view makes its file (sealed mode: the view's own plan of its files, view-passes.ts)",
         file: 'src/lib/css-references.ts',
         token: 'export function withKeptReferences(',
     },
@@ -197,9 +197,9 @@ export const CHOKEPOINTS = {
         token: "&& !(attribute === 'autoplay' && !switches.autoplay);",
     },
     noDelegation: {
-        what: "strict and sealed mode's frames carry no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has",
+        what: "sealed mode's frame of the served file carries no `allow` attribute: no feature is delegated, so a host Permissions-Policy only narrows what no frame has",
         file: 'src/host.ts',
-        token: 'buildWrapperDocument(view, sandboxFlags, [])',
+        token: 'private _prepareSealedFrame(built: FileStore, files: FileSnapshotEntry[]): PreparedBuild {',
     },
     viewEventList: {
         what: 'the view forwards only the event types of VIEW_EVENT_TYPES, none of them a media event',
@@ -247,9 +247,29 @@ export const CHOKEPOINTS = {
         token: "['input', 'autocomplete', 'off'],",
     },
     valueModel: {
-        what: "the view's value model: a control's value reaches the worker only as the user entered it into that control, in a trusted event of that control while the user is in it; anything else is undone at every read the view forwards (describe(), a submit's fields)",
+        what: "the view's value model: a control's value reaches the worker only as the user entered it into that control, in a trusted event of that control while the user is in it; anything else is undone at every read the view forwards (describe(), a submit's fields), and the event that announced it is not forwarded, nor a key event that is no KeyboardEvent (notTheUsers), so no event says which fields a fill reached",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const entered = (element: Element, kind: number): boolean => {',
+    },
+    stateSelectors: {
+        what: "the view applies a style rule or an `@scope` of the guest's only when its selector names pseudo-classes and pseudo-elements of its allowlists, at any depth (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS; selectorAdmitted): `:autofill`, `:placeholder-shown` and every state the browser keeps of its own are on neither, so no rule lays a field out by a preview or a fill (BD8:ISO-1)",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
+    },
+    admittedStylesheets: {
+        what: "every registered stylesheet is made admitted (stateSelectors, stateProperties): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1)",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const admittedStylesheet = (text: string): string => {',
+    },
+    stateProperties: {
+        what: "`field-sizing`, which sizes a control by what it shows (the browser's suggestion while one is previewed), is taken out of every style attribute and of every rule and keyframe of the guest's sheets (VIEW_STATE_PROPERTIES); `set({ css })` cannot name it",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'export const VIEW_STATE_PROPERTIES',
+    },
+    filledControlRenewal: {
+        what: "a field the browser filled and the value model undid, which the engine says is in its fill state (`:autofill`), is replaced in a later task by a new element of the view's holding what the model accepted, so none of the browser's state of the fill stays in the view",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const renewFilled = () => {',
     },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",
@@ -756,6 +776,26 @@ export const SEALED_REACH = {
         rest: "runs in the guest's realm or the view, where the host page's default policy does not exist; the library's host code writes no string to a sink",
         cells: { host: HOST_PURE },
     },
+    fileHeaders: {
+        rest: "makes no load and raises no violation a policy on the served file's response could refuse or report",
+        cells: {
+            host: HOST_NOTHING,
+            code: STRINGS_REFUSED,
+            timers: STRINGS_REFUSED,
+            webAssembly: NO_WEBASSEMBLY,
+            ...REQUEST_MAKERS,
+            preludeRemoved: NO_GUEST_URL,
+            urlAttribute: remains(['lateFinding'], "every URL but one the view minted is dropped before insertion (urlKeepRule, rendererUrlDrop), so no report names one; a header that refuses a minted `blob:` load is the policy check's to see (policy-check.ts), before anything of the guest's is sent or once its violation comes"),
+            loadKind: remains(['lateFinding'], "a registered file's load is a `blob:` URL the view minted: a header that refuses it refuses the check's admitted canary of its kind first (policy-check.ts), and the build ends"),
+            styleElement: remains(['lateFinding'], "applied through the CSSOM, so no `style-src` check (styleEncoding, adoptedSheets); every reference the URL rule does not keep becomes `\"\"` first (urlKeepRule, cssUrlDrop); a registered file it names loads as a `blob:` URL, as `loadKind`"),
+            styleAttribute: remains(['lateFinding'], "applied through the CSSOM, so no `style-src` check (styleEncoding, cssomDeclaration); every reference the URL rule does not keep becomes `\"\"` first (urlKeepRule, cssUrlDrop); a registered file it names loads as a `blob:` URL, as `loadKind`"),
+            form: neutralised(['navigationCancel'], 'a submission is cancelled, and no form target is kept: no form navigates, so no `form-action` of any header, seen or not, is asked'),
+            hyperlink: neutralised(['inertHref', 'navigationCancel'], 'a link navigates nowhere: no header is asked'),
+            linkHref: neutralised(['inertHref', 'navigationCancel', 'listedLinkOpen'], "a link navigates nowhere; a marked link's click has the host page open the embedder's URL, which no policy of the file's governs"),
+            svgReference: neutralised(['urlKeepRule', 'svgLocalReferences'], 'a reference keeps only a fragment of the view, which loads nothing'),
+            viewApi: remains(['lateFinding'], 'what it renders and sets: the registered files its markup and its styles name, every other URL dropped (urlKeepRule), no form or link that navigates (navigationCancel)'),
+        },
+    },
     coep: {
         rest: 'reads nothing cross-origin isolation changes, and loads nothing an embedder policy checks (a `blob:` load is not cross-origin)',
         cells: {
@@ -905,9 +945,12 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             form: remains(['userField'], "no store of the browser matches its controls (controlNames, forcedAutocompleteOff), and what the browser or an extension writes into one reaches the guest only from the field the user is in, while they are in it; every other change is undone before anything is forwarded (valueModel)"),
-            viewApi: remains(['userField'], 'what it renders: its form controls, whose values its events carry only as the user entered them (valueModel)'),
+            viewApi: remains(['userField'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which no rule of its own can tie to the browser's state of a field (stateSelectors, stateProperties, filledControlRenewal)"),
+            styleElement: neutralised(['stateSelectors', 'stateProperties'], "its sheet keeps no rule whose selector names a state the browser keeps of a field (`:autofill`, `:placeholder-shown`, or any name off the allowlists), and no `field-sizing`"),
+            styleAttribute: neutralised(['stateProperties'], 'a declaration names no selector, and `field-sizing` is taken out of it'),
+            linkRelation: neutralised(['admittedStylesheets', 'stateSelectors', 'stateProperties'], "a linked stylesheet and every one it imports are files the view made admitted, as a `<style>`'s rules are: their URLs name no other text"),
             'html:button': neutralised(['valueModel', 'controlNames'], "a button's value and name are the guest's to the guest: no store fills one, and a value put into one is undone before it is forwarded"),
-            'html:input@value': neutralised(['valueModel'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded"),
+            'html:input@value': neutralised(['valueModel', 'filledControlRenewal'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded, and a field the browser filled keeps none of the browser's state of it"),
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),
             ...Object.fromEntries(RENDER_NAMED_CONTROLS.map(control => [`html:${control}@name`, neutralised(['controlNames'], "the guest's name is read and replaced by the view's own, which no store of the browser holds anything under; the guest sees its own name back")])),
             'html:*@id': neutralised(['controlNames'], "every control has a name of the view's, so a browser that keys a nameless field by its id never keys a control of the view so"),

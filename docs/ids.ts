@@ -30,6 +30,7 @@ export const PREFIXED_SOURCES = [
     { prefix: 'BD5', file: 'docs/archive/reviews/BOARD-PASS-5-2026-10-25.md', title: 'The S74 review board, pass 5', example: 'BD5:ISO-1' },
     { prefix: 'BD6', file: 'docs/archive/reviews/BOARD-PASS-6-2026-11-07.md', title: 'The S74 review board, pass 6', example: 'BD6:ISO-1' },
     { prefix: 'BD7', file: 'docs/archive/reviews/BOARD-PASS-7-2026-11-07.md', title: 'The S74 review board, pass 7', example: 'BD7:ISO-1' },
+    { prefix: 'BD8', file: 'docs/archive/reviews/BOARD-PASS-8-2026-11-28.md', title: 'The S74 review board, pass 8', example: 'BD8:ISO-1' },
     { prefix: 'AR', file: 'docs/archive/reviews/ADVERSARIAL-REVIEW-2026-10.md', title: 'The adversarial review', example: 'AR:B1' },
     { prefix: 'BR', file: 'docs/archive/reviews/BROAD-REVIEW-2026-10-14.md', title: 'The broad review', example: 'BR:CB1' },
     { prefix: 'FR', file: 'docs/archive/reviews/FOCUSED-REVIEW-2026-10-14.md', title: 'The focused review', example: 'FR:W1' },
@@ -47,7 +48,7 @@ export const BACKLOG_ARCHIVE_FILE = 'docs/archive/backlog/BACKLOG-done.md';
  * (test/unit/doc-links.test.ts) compares the list with the anchors of docs/BACKLOG.md.
  */
 export const OPEN_BACKLOG_ITEMS: readonly string[] = [
-    'S8', 'S25', 'S36', 'S44', 'S49', 'S60', 'S69', 'S70', 'S74', 'S76', 'S79', 'S81', 'S82', 'S83', 'S84', 'S85', 'S87', 'S89', 'S90',
+    'S8', 'S25', 'S36', 'S44', 'S49', 'S60', 'S69', 'S70', 'S74', 'S76', 'S79', 'S81', 'S82', 'S83', 'S84', 'S85', 'S87', 'S89', 'S90', 'S91', 'S92', 'S93', 'S94', 'S95', 'S96', 'S97', 'S98', 'S99', 'T10',
 ];
 
 /** The file that holds a backlog item: the backlog while it is open, the archive once it is done. */
@@ -66,6 +67,7 @@ export const ADRS = {
     'ADR-007': 'docs/ADR-007-typed-origins.md',
     'ADR-008': 'docs/ADR-008-sealed-mode.md',
     'ADR-009': 'docs/ADR-009-network-modes-build-flag.md',
+    'ADR-010': 'docs/ADR-010-served-document.md',
 } as const satisfies Record<`ADR-${number}`, string>;
 
 /** The lifecycle model's findings (research 17), cited bare: `LM-2`. */

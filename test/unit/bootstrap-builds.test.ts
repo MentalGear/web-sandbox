@@ -4,6 +4,7 @@ import { createBroker } from '@src/lib/rpc';
 import { createSizeOf } from '@src/lib/structured-size';
 import { STRICT_DIRECTIVE, viewBootstrapSource, viewBootstrapText, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { startWith } from './start-app';
+import { workerSource } from '@src/lib/view-passes';
 
 /**
  * Every build hands the guest's bootstrap the byte measure (BD3:TST-10, class P): the bootstrap measures what it posts with
@@ -15,7 +16,7 @@ afterEach(() => { document.body.replaceChildren(); });
 
 async function build(mode: 'strict' | 'cooperative' | 'worker') {
     const { defineWebSandbox } = await import('@src/host');
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     const el = document.createElement('web-sandbox') as any;
     document.body.appendChild(el);
     if (mode === 'strict') startWith(el, { mode, entry: 'main.js' }, { files: { 'main.js': 'void 0' } });
@@ -56,7 +57,7 @@ describe('every generated source starts strict', () => {
     const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
     async function element(config: Record<string, unknown>, files?: Record<string, string>) {
         const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
         startWith(el, config, { files });
@@ -64,18 +65,22 @@ describe('every generated source starts strict', () => {
     }
     const guestScript = (el: any) => parse(parse(el.shadowRoot.querySelector('iframe').srcdoc).querySelector('iframe')!.getAttribute('srcdoc')!).head.querySelector('script')!.textContent!;
 
+    // Strict mode's host page joins the worker's source; sealed mode's view joins it from the prelude the host page gives
+    // (view-passes.ts, workerSource; design 03, "A thinner host"), and the source is held to the same shape.
     for (const mode of ['strict', 'sealed'] as const) {
         it(`${mode} mode: the worker source is the prelude's function, strict from its first statement, then the entry in its own function, then the marker`, async () => {
             const el = await element({ mode, entry: 'main.js' }, { 'main.js': 'void "the entry"' });
-            const source: string = el._prepareBuild().strictInit.workerSource;
-            expect(source.startsWith(`(function (g) {${STRICT_DIRECTIVE}`)).toBe(true);
-            // after the prelude's call, only the entry's function and the marker's call
-            const head = '})(this);\n(function () {\n';
+            const init = el._prepareBuild().strictInit;
+            const source: string = mode === 'sealed' ? workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone).source : init.workerSource;
+            expect(source.startsWith(mode === 'sealed' ? `(function (g, files, entrySource) {${STRICT_DIRECTIVE}` : `(function (g) {${STRICT_DIRECTIVE}`)).toBe(true);
+            // after the prelude's call (in sealed mode its last argument is the entry's text, as a literal: BD8:TST-1), only
+            // the entry's function and the marker's call
+            const head = mode === 'sealed' ? `${JSON.stringify('void "the entry"')});\n(function () {\n` : '})(this);\n(function () {\n';
             const entry = `${head}void "the entry"\n}).call(this);\n`;
             const at = source.lastIndexOf(entry);
             expect(at, "the prelude's function, called, then the entry").toBeGreaterThan(0);
             expect(source.slice(at + entry.length)).toMatch(/^[A-Za-z_$][\w$]*\(\);\n$/);
-            expect(source.indexOf('void "the entry"'), 'the entry is nowhere else').toBe(at + head.length);
+            expect(source.indexOf('void "the entry"'), "the entry's code is nowhere else").toBe(at + head.length);
         });
     }
 

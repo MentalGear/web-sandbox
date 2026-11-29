@@ -287,7 +287,7 @@ describe('R3-3: one byte budget per RPC message, and per channel in flight', () 
     });
 
     it("both brokers the library makes measure: the element's call() refuses a call past the budget", async () => {
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
@@ -351,7 +351,7 @@ describe('R3-1: the Trusted Types policy blesses only the sandbox\'s own documen
     const sink = () => ({ value: null as unknown, strings: 0, set srcdoc(v: unknown) { if (typeof v === 'string') { this.strings++; throw new TypeError('requires TrustedHTML'); } this.value = v; } });
 
     it('no Trusted Types in the browser: a string is assigned as it is, and no policy exists', async () => {
-        const { setLibrarySrcdoc, parseInert } = await import('@src/lib/trusted-types');
+        const { setLibrarySrcdoc, parseInert } = await import('@src/lib/html-sinks');
         const plain = { srcdoc: '' } as any;
         setLibrarySrcdoc(plain, '<!DOCTYPE html>x');
         expect(plain.srcdoc).toBe('<!DOCTYPE html>x');
@@ -360,8 +360,9 @@ describe('R3-1: the Trusted Types policy blesses only the sandbox\'s own documen
 
     it("with Trusted Types: one policy, 'web-sandbox', that blesses a wrapper document and markup being parsed inert, nothing else; no string ever reaches a sink", async () => {
         const created = install();
-        const { setLibrarySrcdoc, parseInert, TRUSTED_TYPES_POLICY } = await import('@src/lib/trusted-types');
-        const { buildWrapperDocument } = await import('@src/lib/frame-documents');
+        const { setLibrarySrcdoc, parseInert } = await import('@src/lib/html-sinks');
+        const { TRUSTED_TYPES_POLICY } = await import('@src/lib/trusted-types');
+        const { buildWrapperDocument } = await import('@src/lib/srcdoc-documents');
         const frame = sink();
         const wrapper = buildWrapperDocument('<p>guest</p>', 'allow-scripts');
         setLibrarySrcdoc(frame as any, wrapper);
@@ -383,8 +384,9 @@ describe('R3-1: the Trusted Types policy blesses only the sandbox\'s own documen
     it("a trusted-types directive that does not name the policy: asked once; a page that takes a string gets one, a page that does not gets TrustedTypesRefusal (the element's reason names the policy)", async () => {
         let asked = 0;
         (globalThis as any).trustedTypes = { createPolicy() { asked++; throw new TypeError('refused by trusted-types'); } };
-        const { setLibrarySrcdoc, TrustedTypesRefusal } = await import('@src/lib/trusted-types');
-        const { buildWrapperDocument } = await import('@src/lib/frame-documents');
+        const { setLibrarySrcdoc } = await import('@src/lib/html-sinks');
+        const { TrustedTypesRefusal } = await import('@src/lib/trusted-types');
+        const { buildWrapperDocument } = await import('@src/lib/srcdoc-documents');
         expect(() => setLibrarySrcdoc(sink() as any, buildWrapperDocument('', ''))).toThrow(TrustedTypesRefusal);
         const plain = { srcdoc: '' } as any;
         setLibrarySrcdoc(plain, '<!DOCTYPE html>x');
@@ -396,7 +398,7 @@ describe('R3-1: the Trusted Types policy blesses only the sandbox\'s own documen
 // ---- low findings -------------------------------------------------------------------------------------------------
 
 const mountElement = async (config?: Record<string, unknown>, setup: AppSetup = {}) => {
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     const el = document.createElement('web-sandbox') as any;
     document.body.appendChild(el);
     if (config) startWith(el, config, setup);
@@ -412,7 +414,7 @@ describe('R1-3: a value that should be dropped never refuses the whole config', 
         ['html that is not a string', { html: 5 }, '"html" must be a string'],
     ])('%s: a value of the wrong type is refused by start(), with a TypeError that names it; nothing is built', async (_, config, refusal) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         expect(() => startWith(el, { mode: 'cooperative', capabilities: ['allow-scripts'], ...config })).toThrow(`[Sandbox] start(): ${refusal}`);
         expect(el.started).toBe(false);

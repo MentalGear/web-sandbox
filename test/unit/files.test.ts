@@ -1,7 +1,8 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { VIOLATION_EVENT_FIELDS } from '@src/lib/violation';
-import { buildGuestDocument, buildWrapperDocument, escapeAttribute, toInlineScriptLiteral } from '@src/lib/frame-documents';
+import { escapeAttribute, toInlineScriptLiteral } from '@src/lib/frame-documents';
+import { buildGuestDocument, buildWrapperDocument } from '@src/lib/srcdoc-documents';
 import { inSandboxScript } from '@src/lib/in-sandbox-script';
 import { requestGate } from '@src/lib/request-gate';
 import { environmentGate } from '@src/lib/in-sandbox-view';
@@ -57,7 +58,7 @@ const directive = (policy: string, name: string) => policy.split(';').map(d => d
 // These tests read the guest document of cooperative mode: a config that names no mode is a cooperative one here.
 async function mount(config?: Record<string, unknown>, files?: Record<string, unknown>) {
     const { defineWebSandbox } = await import('@src/host');
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     const el = document.createElement('web-sandbox') as any;
     document.body.appendChild(el);
     return startWith(el, { mode: 'cooperative', ...config }, { files });
@@ -238,7 +239,7 @@ describe('files are part of the environment', () => {
 
     it('a refused batch throws an Error with its code and leaves store and event silent', async () => {
         const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
         let events = 0;

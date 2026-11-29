@@ -9,8 +9,8 @@ import { graphOf, memberNode, memberOwner, unitOf } from './call-graph';
  * Conservative, as the graph is: it reads tokens, not types. Inside a unit a name holds guest content when a parameter
  * that received it, a declaration or an assignment from an expression that names one, a loop over one, or a callback's
  * parameter of a call on one does; an expression names one when any of its names does. A call of a unit with such an
- * argument hands that unit the parameter at its position; a class, or an object an element field holds (FIELD_UNITS),
- * receives it as a whole: every parameter in it holds guest content then. A unit's text stringified into another realm
+ * argument hands that unit the parameter at its position; a class (called, constructed, or through a static method), or
+ * an object a field holds (FIELD_UNITS), receives it as a whole: every parameter in it holds guest content then. A unit's text stringified into another realm
  * (`name.toString()`) is not a call.
  */
 
@@ -25,9 +25,11 @@ export interface Received {
     readonly trail: readonly string[];
 }
 
-// The element's fields that hold an object of the library's: a call of a method on one is a call into its unit.
+// The fields that hold an object of the library's (the element's, and the file store's reading of its files, which the
+// network modes give it): a call of a method on one is a call into its unit.
 const FIELD_UNITS: Readonly<Record<string, string>> = {
     _files: 'src/lib/files.ts#FileStore',
+    _rewrites: 'src/lib/file-rewrites.ts#createFileRewrites',
     _broker: 'src/lib/rpc.ts#createBroker',
     _guestWrites: 'src/lib/guest-writes.ts#createGuestWrites',
     _fetchBridge: 'src/lib/fetch-bridge.ts#createFetchBridge',
@@ -324,6 +326,12 @@ class UnitScan {
                 args.forEach(([from, to], position) => {
                     if (this.names_(from, to)) give(unit!, whole || /#[A-Z]/.test(unit!) ? 'all' : position);
                 });
+                continue;
+            }
+            // a static method of a class: `CheckedFile.from(path, entry, caller)` is a call into the class
+            const staticCall = /#[A-Z]/.test(unit) && tokens[i + 1]?.kind === SyntaxKind.DotToken && tokens[i + 3]?.kind === SyntaxKind.OpenParenToken;
+            if (staticCall && this.argumentsAt(i + 3).some(([from, to]) => this.names_(from, to))) {
+                give(unit, 'all');
                 continue;
             }
             // a unit handed as a callback to a call on guest content: `entries.map(entryText)`

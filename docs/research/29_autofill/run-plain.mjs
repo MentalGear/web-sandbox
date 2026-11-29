@@ -9,10 +9,10 @@
 //
 // Usage: R29_SCRATCH=<dir> bun run-plain.mjs [--headed] [--allow=<allow attribute>] [--cases=a,b,c,cc,d]
 //        [--kinds=login,address,card] [--variants=ac,noac,...] [--shots=<dir>] [--profile=<seeded profile name>]
-//        [--engine=chromium|firefox] [--https] [--disable-features=...] [--enable-features=...] [--internals]
+//        [--engine=chromium|firefox|webkit] [--https] [--disable-features=...] [--enable-features=...] [--internals]
 //        [--seed-history] [--serve-only]
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
-import { firefox } from 'playwright';
+import { firefox, webkit } from 'playwright';
 import { FIREFOX_PREFS } from './firefox-prefs.mjs';
 import { FIELDS, VARIANTS, fieldId, formMarkup, reporterScript } from './forms.mjs';
 import { HOST_ORIGIN, HTTPS_ORIGIN, PORT, startTlsFront, tlsArgs, SEEDED_STRINGS, emit, launchChromium, pressKey, HISTORY_SEED_PAGE, seedHistory, profileDir, sleep, startServer } from './lib.mjs';
@@ -124,14 +124,18 @@ if (process.argv.includes('--serve-only')) {
 
 const dir = profileDir(`run-${process.pid}`);
 rmSync(dir, { recursive: true, force: true });
-cpSync(profileDir(seeded), dir, { recursive: true });
+// WebKit has no profile of research 29's (Playwright's build keeps no saved logins, addresses or cards): it starts from
+// an empty one, and --seed-history gives it the one store a page can fill, what the user typed and submitted
+if (engine !== 'webkit') cpSync(profileDir(seeded), dir, { recursive: true });
 const disableFeatures = arg('disable-features', '').split(',').filter(Boolean);
 const enableFeatures = arg('enable-features', '').split(',').filter(Boolean);
 const front = tls ? await startTlsFront() : null;
 const ctx = engine === 'firefox'
     ? await firefox.launchPersistentContext(dir, { headless: !headed, firefoxUserPrefs: FIREFOX_PREFS, viewport: { width: 1100, height: 900 } })
+    : engine === 'webkit'
+    ? await webkit.launchPersistentContext(dir, { headless: !headed, viewport: { width: 1100, height: 900 } })
     : await launchChromium(dir, { headless: !headed, disableFeatures, enableFeatures, args: tls ? tlsArgs() : [] });
-emit('plain.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, disableFeatures, enableFeatures, allow, date: new Date().toISOString() });
+emit('plain.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, disableFeatures, enableFeatures, allow, firefoxPrefs: engine === 'firefox' ? FIREFOX_PREFS : undefined, date: new Date().toISOString() });
 
 /** The frame whose document has the form, by depth (no evaluate in it: see hostCollector). */
 const DEPTH = { a: 0, afa: 0, b: 1, bdyn: 1, bforms: 1, bfa: 1, bdef: 1, blayer: 1, c: 1, cc: 2, w2: 2, w2base: 2, bbase: 1, bshadow: 1, cshadow: 1, ccshadow: 2, dshadow: 1, w2shadow: 2, d: 1 };

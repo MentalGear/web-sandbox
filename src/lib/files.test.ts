@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     brokenPathRule, CheckedFile, describePath, FALLBACK_TYPE, FileStore, MAX_FILES, MAX_PATH_LENGTH, MAX_TOTAL_BYTES, PATH_RULES,
-    isJavaScriptType, isStylesheetType, isValidMimeType, isValidPath, mimeTypeFor, referenceCost, rewriteCost, SLOT_URL_BYTES,
+    isJavaScriptType, isStylesheetType, isValidMimeType, isValidPath, mimeTypeFor, SLOT_URL_BYTES,
     type ByteEdits, type FileError, type FileErrorCode, type FileSnapshotEntry, type PathRule,
 } from './files';
 import { createGuestWrites } from './guest-writes';
+import { createFileRewrites, referenceCost, rewriteCost } from './file-rewrites';
 
 const BASE = 'https://vfs.invalid/';
 
@@ -115,7 +116,7 @@ describe('a refused path: the message names the rule it breaks', () => {
     it.each(Object.entries(BREAKS).filter(([, path]) => path !== null))('%s: the first rule broken, and the text of register(), unregister() and a guest write', (rule, path) => {
         expect(brokenPathRule(path)).toBe(rule);
         const text = PATH_RULES[rule as PathRule].text;
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         const refusals: [string, { code?: string; message?: string }][] = [
             ['unregister()', refusal(() => store.unregister([path]))],
             ['sandboxFiles.write()', refusal(() => createGuestWrites({ store }).handle({ change: 'write', path, entry: 'x' }))],
@@ -139,7 +140,7 @@ describe('a refused path: the message names the rule it breaks', () => {
     });
 
     it("a guest's removal is refused by the same rule, with its own caller", () => {
-        const writes = createGuestWrites({ store: new FileStore(() => {}), built: new FileStore(() => {}) });
+        const writes = createGuestWrites({ store: new FileStore(() => {}, createFileRewrites()), built: new FileStore(() => {}, createFileRewrites()) });
         const error = refusal(() => writes.handle({ change: 'remove', path: '/x.js' }));
         expect([error.code, error.message]).toEqual(['INVALID_PATH', `[Sandbox] sandboxFiles.remove() refused the path "/x.js": ${PATH_RULES.leadingSlash.text}.`]);
     });
@@ -191,7 +192,7 @@ const refused = (code: FileErrorCode) => ({ code, keys: ['code'], isError: true 
 
 describe('FileStore', () => {
     it('pins the refusal codes (they are API)', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         expect([
             refusal(() => store.register({ '../x.js': '' })),
             refusal(() => store.register({ 'x.js': 42 })),
@@ -200,7 +201,7 @@ describe('FileStore', () => {
     });
 
     it('stores strings as UTF-8 and copies Uint8Arrays, so later mutation by the caller changes nothing', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const bytes = new Uint8Array([1, 2, 3]);
         store.register({ 'a.txt': 'é', 'b.bin': bytes, 'c.dat': { content: 'x', type: 'Text/Plain' } });
         bytes[0] = 99;
@@ -225,7 +226,7 @@ describe('FileStore', () => {
         Object.defineProperty(Uint8Array.prototype, 'toBase64', { value: toBase64, configurable: true, writable: true });
         try {
             const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 31) & 0xff);
-            const store = new FileStore();
+            const store = new FileStore(undefined, createFileRewrites());
             store.register({ 'x.bin': bytes });
             expect(store.snapshot()[0]![2]).toBe(Buffer.from(bytes).toString('base64'));
         } finally {
@@ -235,13 +236,13 @@ describe('FileStore', () => {
     });
 
     it('copies only the bytes of a view, not its whole buffer', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'v.bin': new Uint8Array([9, 1, 2, 9]).subarray(1, 3) });
         expect(store.snapshot()).toEqual([['v.bin', FALLBACK_TYPE, btoa('\u0001\u0002')]]);
     });
 
     it('validates the whole batch before changing anything: one bad entry leaves the store as it was', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'keep.js': 'old' });
         const before = store.snapshot();
 
@@ -265,7 +266,7 @@ describe('FileStore', () => {
     // MAX_TOTAL_BYTES / 2 (4 MiB) five times, each copied and measured. 1.3 s in a full idle run, 2.7 s at load average
     // 14, past 5 s once there. 20 times the idle cost.
     it('caps the resulting store, not the batch: replacing a file frees its old size', { timeout: 30000 }, () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const half = MAX_TOTAL_BYTES / 2;
         store.register({ 'a.bin': new Uint8Array(half), 'b.bin': new Uint8Array(half) });
         expect(store.list().map(f => f.size)).toEqual([half, half]);
@@ -281,7 +282,7 @@ describe('FileStore', () => {
     });
 
     it('caps the number of files', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const many: Record<string, string> = {};
         for (let i = 0; i < MAX_FILES; i++) many[`f${i}.txt`] = '';
         store.register(many);
@@ -291,7 +292,7 @@ describe('FileStore', () => {
     });
 
     it('reports exactly the paths that changed', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         expect(store.register({ 'b.js': '1', 'a.js': '1' })).toEqual(['a.js', 'b.js']);
         expect(store.register({ 'a.js': '1' })).toEqual([]); // identical: nothing changed
         expect(store.register({ 'a.js': { content: '1', type: 'text/plain' } })).toEqual(['a.js']); // type changed
@@ -300,7 +301,7 @@ describe('FileStore', () => {
     });
 
     it('unregisters given paths, ignores unknown ones, and with no argument removes everything', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'a.js': '', 'b.js': '', 'c.js': '' });
         expect(store.unregister(['b.js', 'missing.js'])).toEqual(['b.js']);
         expect(store.list().map(f => f.path)).toEqual(['a.js', 'c.js']);
@@ -311,7 +312,7 @@ describe('FileStore', () => {
     });
 
     it('refuses an invalid unregister list atomically', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'a.js': '', 'b.js': '' });
         expect(refusal(() => store.unregister(['a.js', '../b.js']))).toEqual(refused('INVALID_PATH'));
         expect(refusal(() => store.unregister('a.js'))).toEqual(refused('INVALID_PATH'));
@@ -320,7 +321,7 @@ describe('FileStore', () => {
     });
 
     it('lists and snapshots in path order, as fresh copies', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'z.js': '', 'a/b.js': '', 'A.js': '' });
         const list = store.list();
         expect(list.map(f => f.path)).toEqual(['A.js', 'a/b.js', 'z.js']);
@@ -352,7 +353,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
     });
 
     it('a JavaScript file with relative specifiers carries byte edits; the guest builds exactly the rewritten module from them', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         // multi-byte characters before, between and inside specifiers: the offsets are bytes, not UTF-16 units
         const source = "// é 𝄞 ü\nimport { a } from './a.js'; const s = '€';\nexport * from \"../ü/b.js\";\nimport('/c.js');";
         store.register({ 'app/main.js': source });
@@ -366,7 +367,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
     });
 
     it('keeps a byte order mark and offsets past it', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const bytes = Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8("import './a.js';")]);
         store.register({ 'm.js': bytes });
         const [, , base64, edits] = store.snapshot()[0] as [string, string, string, ByteEdits];
@@ -379,13 +380,13 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
         ['not JavaScript by extension', 'm.txt', "import './a.js';"],
         ['JavaScript by extension, another type by override', 'm.js', { content: "import './a.js';", type: 'text/plain' }],
     ])('no edits for %s: the entry is [path, type, base64] as before', (_label, path, entry) => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ [path]: entry });
         expect(store.snapshot()[0]).toHaveLength(3);
     });
 
     it('a type override to a JavaScript type is rewritten', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'm.txt': { content: "import './a.js';", type: 'application/javascript' } });
         const [, , base64, edits] = store.snapshot()[0] as [string, string, string, ByteEdits];
         expect(decode(moduleBytes(base64, edits))).toBe('import "https://vfs.invalid/a.js";');
@@ -396,7 +397,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
         ['it is not UTF-8', Uint8Array.from([...utf8("import './a.js'; '"), 0xff, 0x27]), 'not UTF-8'],
     ])('a JavaScript file is delivered unchanged when %s, with one warning per registration of the file', (_label, content, reason) => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         store.register({ 'bad.js': content, 'good.js': "import './a.js';" });
         expect(store.snapshot().map(entry => entry.length)).toEqual([3, 4]);
         expect(warn).toHaveBeenCalledTimes(1);
@@ -410,7 +411,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
 
     it('warns through console.warn by default, and not for a refused batch', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         expect(refusal(() => store.register({ 'bad.js': 'import {', 'big.bin': new Uint8Array(MAX_TOTAL_BYTES) }))).toEqual(refused('FILES_QUOTA_EXCEEDED'));
         expect(warn).not.toHaveBeenCalled();
         store.register({ 'bad.js': 'import {' });
@@ -419,7 +420,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
     });
 
     it('listFiles() reports the registered size; the quota counts the registered bytes plus what the rewrite adds, atomically', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const source = "import './a.js';"; // 16 bytes; the specifier becomes "https://vfs.invalid/a.js"
         store.register({ 'm.js': source });
         expect(store.list()).toEqual([{ path: 'm.js', type: 'text/javascript', size: 16 }]);
@@ -444,7 +445,7 @@ describe('FileStore: the module rewrite of JavaScript files (PR3)', () => {
     });
 
     it('a file of nothing but imports cannot grow the snapshot past the cap: its rewrite cost is refused', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const statement = "import'./a';"; // 12 bytes, each rewritten to a 23-byte string plus the edit overhead
         const source = statement.repeat(Math.floor(MAX_TOTAL_BYTES / 2 / statement.length));
         expect(utf8(source).length).toBeLessThan(MAX_TOTAL_BYTES);
@@ -480,7 +481,7 @@ describe('FileStore: stylesheet references (PR4)', () => {
     });
 
     it("a stylesheet's url() and @import references to registered files become slots, resolved against the stylesheet's own path; the guest delivers exactly the rewritten sheet", () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const css = [
             '@import "base.css";',
             '@import url(../shared/reset.css) print;',
@@ -509,7 +510,7 @@ describe('FileStore: stylesheet references (PR4)', () => {
     });
 
     it('byte offsets with multi-byte text before, between and inside references', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const css = '/* é 𝄞 */ a { content: "€"; b: url(i.svg); c: url("€.svg") } /* ü */ d { e: url(\'dir/j.svg\') } f { g: url(ü.svg) }';
         store.register({ 's.css': css, 'i.svg': '', 'dir/j.svg': '' });
         // a non-ASCII reference names no file: paths are ASCII (and "€" percent-encodes)
@@ -518,7 +519,7 @@ describe('FileStore: stylesheet references (PR4)', () => {
     });
 
     it('a non-ASCII path is never a file, so a non-ASCII reference can never name one', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         for (const path of ['ü/i.svg', '€.svg']) expect(refusal(() => store.register({ [path]: '' }))).toEqual(refused('INVALID_PATH'));
     });
 
@@ -540,19 +541,19 @@ describe('FileStore: stylesheet references (PR4)', () => {
         ['a string that is not a URL', '; content: "i.svg"'],
         ['a comment', '/* url(i.svg) */'],
     ])('names no file, so no slot: %s', (_label, value) => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 's.css': `a { b: ${value} }`, 'i.svg': '' });
         expect(entryOf(store, 's.css')).toHaveLength(3);
     });
 
     it('the virtual origin spelled out and ".." above the root name the file, as on any server', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'a/s.css': 'a { b: url(https://vfs.invalid/i.svg); c: url(../../../../i.svg); d: url(%2e%2e/i.svg) }', 'i.svg': '' });
         expect(stylesheetText(entryOf(store, 'a/s.css'), everything(store))).toBe('a { b: url("blob:i.svg"); c: url("blob:i.svg"); d: url("blob:i.svg") }');
     });
 
     it('whether a reference becomes a slot is decided per snapshot: registering or removing its target changes the next snapshot, not the stylesheet', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 's.css': 'a { b: url(later.svg) }' });
         expect(entryOf(store, 's.css')).toHaveLength(3);
         const cost = store.list(); // unchanged by the target
@@ -564,21 +565,21 @@ describe('FileStore: stylesheet references (PR4)', () => {
     });
 
     it('a type override decides: a .txt registered as text/css is rewritten, a .css registered as text/plain is not', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 's.txt': { content: 'a { b: url(i.svg) }', type: 'text/css' }, 'p.css': { content: 'a { b: url(i.svg) }', type: 'text/plain' }, 'i.svg': '' });
         expect(entryOf(store, 's.txt')).toHaveLength(4);
         expect(entryOf(store, 'p.css')).toHaveLength(3);
     });
 
     it('JavaScript and other files are never searched for CSS references', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'a.js': 'const s = "url(i.svg)";', 'b.html': '<style>a{b:url(i.svg)}</style>', 'i.svg': '' });
         expect(store.snapshot().map(entry => entry.length)).toEqual([3, 3, 3]);
     });
 
     it('a stylesheet that is not UTF-8 is delivered unchanged, with one warning per registration of the file', () => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         const bad = Uint8Array.from([...utf8('a { b: url(i.svg) } /* '), 0xff, ...utf8(' */')]);
         store.register({ 'bad.css': bad, 'good.css': 'a { b: url(i.svg) }', 'i.svg': '' });
         expect(entryOf(store, 'bad.css')).toHaveLength(3);
@@ -590,7 +591,7 @@ describe('FileStore: stylesheet references (PR4)', () => {
     });
 
     it('a byte order mark is kept, and offsets count it', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 's.css': Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8('@import "b.css";')]), 'b.css': '' });
         const entry = entryOf(store, 's.css');
         expect(entry[3]).toEqual([11, 18, ['b.css']]);
@@ -616,13 +617,13 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
     };
 
     it('without references between files, the order is the path order, as before', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({ 'z.css': 'a{}', 'b.js': "import './z.js';", 'a.svg': '', 'm.css': 'a { b: url(nothing.svg) }' });
         expect(order(store)).toEqual(['a.svg', 'b.js', 'm.css', 'z.css']);
     });
 
     it('files without slots first, in path order; then each stylesheet after every file it names', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         store.register({
             'a.css': '@import "b.css"; x { y: url(z.svg) }',
             'b.css': '@import "c/c.css";',
@@ -638,7 +639,7 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
 
     it('an @import cycle: every reference on it stays as registered, the others resolve, and one warning names its files', () => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         store.register({
             'a.css': '@import "b.css"; @import "leaf.css"; x { y: url(i.svg) }',
             'b.css': '@import "a.css";',
@@ -661,7 +662,7 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
 
     it('a stylesheet that names itself is a cycle of one: that reference stays, with one warning', () => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         store.register({ 's.css': '@import "s.css"; x { y: url(./s.css) } z { w: url(i.svg) }', 'i.svg': '' });
         expect(slotsOf(store, 's.css')).toEqual(['i.svg']);
         // the @import is the cycle; url(./s.css) names a stylesheet where an image is loaded (FR:W1):
@@ -673,7 +674,7 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
 
     it('longer cycles and two cycles joined by a reference: only the references on a cycle stay; one warning per cycle', () => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         store.register({
             'p.css': '@import "q.css";', 'q.css': '@import "r.css";', 'r.css': '@import "p.css"; @import "s.css";', // p → q → r → p
             's.css': '@import "t.css";', 't.css': '@import "s.css"; @import "u.css";', // s ↔ t, entered from r
@@ -686,7 +687,7 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
     });
 
     it('a cycle that a registration closes or opens changes the next snapshot only', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.css': '@import "b.css";', 'b.css': 'x { y: red }' });
         expect(slotsOf(store, 'a.css')).toEqual(['b.css']);
         store.register({ 'b.css': '@import "a.css";' });
@@ -699,7 +700,7 @@ describe('FileStore.snapshot: delivery order and reference cycles (PR4)', () => 
     it('a large graph: 999 stylesheets in a chain and one cycle back to the start, in any registration order', () => {
         const files: Record<string, string> = {};
         for (let i = 0; i < 999; i++) files[`s${String(i).padStart(3, '0')}.css`] = i === 998 ? '@import "s000.css";' : `@import "s${String(i + 1).padStart(3, '0')}.css";`;
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register(files);
         // everything is on one cycle: every reference stays, nothing to order
         expect(store.snapshot().every(entry => entry.length === 3)).toBe(true);
@@ -715,7 +716,7 @@ describe('FileStore: the quota counts what stylesheet references add (PR4)', () 
     // An explicit budget for fixed work (backlog T6's class): it fills the store to MAX_TOTAL_BYTES (8 MiB) twice. 1.5 s in
     // a full idle run, 2.4 s at load average 14. 20 times the idle cost.
     it('each reference that could name a file costs its path, the edit overhead and the blob: URL that replaces it, at registration, whether or not its target is registered', { timeout: 30000 }, () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const css = 'a { b: url(i.svg); c: url(missing/x.svg); d: url(https://cdn.example/x.svg); e: url(i.svg?v=1) }';
         store.register({ 's.css': css });
         const size = utf8(css).length;
@@ -740,7 +741,7 @@ describe('FileStore: the quota counts what stylesheet references add (PR4)', () 
     });
 
     it('a stylesheet of nothing but references cannot grow the snapshot or the guest past the cap', () => {
-        const store = new FileStore();
+        const store = new FileStore(undefined, createFileRewrites());
         const rule = 'a{b:url(a)}'; // 11 bytes, each reference costs 1 + 24 + 48
         const css = rule.repeat(Math.floor(MAX_TOTAL_BYTES / 4 / rule.length));
         expect(refusal(() => store.register({ 'many.css': css }))).toEqual(refused('FILES_QUOTA_EXCEEDED'));
@@ -752,7 +753,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
     const snapshotOf = (store: FileStore) => ({ list: store.list(), snapshot: store.snapshot(), total: (store as any)._totalBytes });
 
     it('puts and removes in one atomic change, returning every changed path sorted', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.txt': 'a', 'b.txt': 'b' });
         expect(store.apply({ put: new Map([['c.txt', 'c'], ['a.txt', 'A']]), remove: ['b.txt', 'missing.txt'] }, 'test()')).toEqual(['a.txt', 'b.txt', 'c.txt']);
         expect(store.list().map(f => [f.path, f.size])).toEqual([['a.txt', 1], ['c.txt', 1]]);
@@ -769,7 +770,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
         ['past the bytes', { put: new Map([['big.bin', new Uint8Array(MAX_TOTAL_BYTES)]]), remove: ['missing.txt'] }, 'FILES_QUOTA_EXCEEDED'],
         ['past the bytes by a rewrite', { put: new Map<string, unknown>([['fill.bin', new Uint8Array(MAX_TOTAL_BYTES - 40)], ['m.js', "import './x.js';"]]), remove: ['a.txt', 'b.txt'] }, 'FILES_QUOTA_EXCEEDED'],
     ] as const)('refused whole for %s: nothing changes, removals included', (_label, changes, code) => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'a.txt': 'a', 'b.txt': 'b' });
         const before = snapshotOf(store);
         expect(refusal(() => store.apply(changes as any, 'test()'))).toEqual(refused(code as FileErrorCode));
@@ -777,7 +778,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
     });
 
     it('a removal frees its whole cost (rewrite included) within the same change', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         const source = Array.from({ length: 20 }, (_, i) => `import './m${i}.js';`).join('\n');
         store.register({ 'app.js': source });
         const free = MAX_TOTAL_BYTES - (store as any)._totalBytes;
@@ -788,7 +789,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
 
     it('check() changes nothing and lexes nothing: no warning for a module the lexer cannot parse, which apply() warns about', () => {
         const warn = vi.fn();
-        const store = new FileStore(warn);
+        const store = new FileStore(warn, createFileRewrites());
         store.register({ 'fill.bin': new Uint8Array(100) });
         const before = snapshotOf(store);
         expect(store.check({ put: new Map([['bad.js', 'import {']]), remove: ['fill.bin'] }, 'test()')).toBeUndefined();
@@ -799,7 +800,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
     });
 
     it('check() refuses past the registered bytes and the count; it does not count rewrites (the commit does)', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         store.register({ 'fill.bin': new Uint8Array(MAX_TOTAL_BYTES - 20) });
         expect(store.check({ put: new Map([['m.js', "import'./a.js'"]]) }, 'test()')).toBeUndefined(); // 14 bytes: fits by bytes
         expect(refusal(() => store.apply({ put: new Map([['m.js', "import'./a.js'"]]) }, 'test()'))).toEqual(refused('FILES_QUOTA_EXCEEDED')); // not with its rewrite
@@ -810,7 +811,7 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
     });
 
     it('a CheckedFile is taken as checked (no second copy), its type kept; CheckedFile.from() refuses exactly what register() refuses', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         const file = CheckedFile.from('img.png', { content: 'x', type: 'Text/Plain' }, 'test()');
         expect([file.type, Array.from(file.bytes)]).toEqual(['text/plain', [120]]);
         expect(store.apply({ put: new Map([['img.png', file]]) }, 'test()')).toEqual(['img.png']);
@@ -818,12 +819,12 @@ describe('FileStore.apply(): the one mutation (backlog C5: register, unregister 
         // a CheckedFile under an invalid key is still refused by the key
         expect(refusal(() => store.apply({ put: new Map([['../x', file]]) }, 'test()'))).toEqual(refused('INVALID_PATH'));
         for (const [path, entry] of [['../x', ''], ['x.txt', 7], ['x.txt', { content: '', type: 'bad' }]] as const) {
-            expect(refusal(() => CheckedFile.from(path, entry, 'test()'))).toEqual(refusal(() => new FileStore().register({ [path]: entry })));
+            expect(refusal(() => CheckedFile.from(path, entry, 'test()'))).toEqual(refusal(() => new FileStore(undefined, createFileRewrites()).register({ [path]: entry })));
         }
     });
 
     it('refusal messages name the caller', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         try { store.apply({ put: new Map([['../x', '']]) }, 'commitGuestWrites()'); } catch (e: any) { expect(e.message).toContain('commitGuestWrites() refused'); }
         try { store.register({ '../x': '' }); } catch (e: any) { expect(e.message).toContain('register() refused'); }
         try { store.unregister(['../x']); } catch (e: any) { expect(e.message).toContain('unregister() refused'); }

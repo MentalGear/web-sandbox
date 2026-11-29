@@ -2,17 +2,25 @@ import { inSandboxFiles } from './in-sandbox-files';
 import { networkModes } from './network-modes';
 import { checkSandboxEnvironment, ENVIRONMENT_EXPECTED } from './environment-check';
 import { assertHashableScript, scriptHashSource } from './csp/script-hash';
-import { escapeAttribute } from './frame-documents';
+import { WRAPPER_STYLE } from './frame-documents';
 import { REFERENCES, VIRTUAL_DOCUMENT_URL, VIRTUAL_ROOT } from './references';
 import { admits, LINK_REL_KINDS, LOAD_KINDS, type KindRule } from './load-kinds';
 import { TRUSTED_TYPES_POLICY } from './trusted-types';
 import { LOG_EVENTS_PER_SECOND } from './sandbox-log';
 import { UNCAUGHT_CHARACTERS_PER_SECOND } from './egress';
-import { KIND_DIRECTIVES } from './csp/csp-generator';
+import { KIND_DIRECTIVES } from './csp/origin-kinds';
 import { VIOLATION_DIRECTIVES } from './violation';
 import { cssReferences, keepsUrl, withKeptReferences } from './css-references';
 import { styleMarkup, type StyleMarkup } from './style-markup';
 import { GUEST_IMAGE_TYPES } from './guest-bytes';
+import type { FrameType } from './frames';
+import { VERSION_ATTRIBUTE } from './document-digest';
+import { GATE_CANARIES, gateNames, gateViolations, type GateName } from './startup-gates';
+import { policyCheckOptions, type PolicyCheckOptions } from './policy-check';
+import { viewFilesPlan, workerSource, type ViewFileRules } from './view-passes';
+import { CHARSET_RULE, MAX_FILES, MAX_PATH_LENGTH, MAX_REWRITTEN_BYTES, SLOT_URL_BYTES, UTF8_CHARSETS } from './files';
+import { findingsOf } from './build-findings';
+import { entryHoldsNoImport, importExpressionAt, pastTrivia } from './entry-imports';
 
 /**
  * Strict mode's view and worker prelude (ADR-005).
@@ -801,6 +809,124 @@ export const INERT_HREF = 'about:blank#';
  */
 export const VIEW_LINK_CLICK_STOPS = ['input', 'button', 'select', 'option', 'optgroup', 'textarea', 'label', 'summary'] as const;
 
+/**
+ * The pseudo-classes a selector of the guest's CSS may name (INHERITED_CONTEXT.autofill, BD8:ISO-1): each one a function
+ * of the document the guest rendered, of the values the view's model owns, or of the user's own interaction with the
+ * view. A state the browser keeps of its own is none of them: `:autofill` and its aliases (set on every field the browser
+ * previews or fills, and kept after the value model undid the fill), `:placeholder-shown` (false while a suggestion is
+ * previewed), the engines' internal and prefixed states. Guest CSS that could select one turns it into layout, which the
+ * guest reads back (`rect`, scroll extents), one bit a field of the user's saved data. So it is an allowlist: a style rule
+ * whose selector, or an `@scope` whose bounds, name any other pseudo-class (at any depth: `:not()`, `:is()`, `:has()`,
+ * `:nth-child(… of …)`, nesting) is taken out of the sheet before it applies (selectorAdmitted; the view's sheets), and
+ * a name an engine adds later is out until it is listed. The single-colon pseudo-elements are listed too.
+ */
+export const VIEW_SELECTOR_PSEUDO_CLASSES = [
+    'is', 'where', 'not', 'has', 'scope', 'root', 'empty',
+    'first-child', 'last-child', 'only-child', 'nth-child', 'nth-last-child',
+    'first-of-type', 'last-of-type', 'only-of-type', 'nth-of-type', 'nth-last-of-type',
+    'dir', 'lang', 'defined',
+    'any-link', 'link', 'visited', 'local-link', 'target', 'target-within',
+    'hover', 'active', 'focus', 'focus-visible', 'focus-within',
+    'current', 'past', 'future',
+    'playing', 'paused', 'seeking', 'buffering', 'stalled', 'muted', 'volume-locked',
+    'open', 'closed', 'modal', 'fullscreen', 'picture-in-picture', 'popover-open',
+    'enabled', 'disabled', 'read-only', 'read-write', 'default', 'checked', 'indeterminate',
+    'valid', 'invalid', 'in-range', 'out-of-range', 'required', 'optional', 'user-valid', 'user-invalid',
+    'before', 'after', 'first-line', 'first-letter',
+] as const;
+
+/**
+ * The pseudo-elements a selector of the guest's CSS may name (BD8:ISO-1), as VIEW_SELECTOR_PSEUDO_CLASSES: the standard
+ * ones and the parts of the engines' own controls that every such control has, whatever the browser holds. Not the boxes
+ * an engine adds for a state of its own (WebKit's AutoFill and caps-lock buttons, `-internal-` parts): a rule that names
+ * one is taken out like one naming an unlisted pseudo-class.
+ */
+export const VIEW_SELECTOR_PSEUDO_ELEMENTS = [
+    'before', 'after', 'marker', 'placeholder', 'selection', 'first-line', 'first-letter', 'backdrop',
+    'file-selector-button', 'cue', 'cue-region', 'grammar-error', 'spelling-error', 'target-text', 'highlight',
+    'details-content', 'picker', 'picker-icon', 'checkmark', 'scroll-marker', 'scroll-marker-group', 'scroll-button', 'column',
+    '-webkit-scrollbar', '-webkit-scrollbar-button', '-webkit-scrollbar-thumb', '-webkit-scrollbar-track',
+    '-webkit-scrollbar-track-piece', '-webkit-scrollbar-corner', '-webkit-resizer',
+    '-webkit-slider-thumb', '-webkit-slider-runnable-track', '-moz-range-thumb', '-moz-range-track', '-moz-range-progress',
+    '-webkit-inner-spin-button', '-webkit-outer-spin-button', '-webkit-search-cancel-button', '-webkit-search-decoration',
+    '-webkit-input-placeholder', '-moz-placeholder', '-webkit-file-upload-button', '-moz-selection', '-moz-focus-inner',
+    '-webkit-progress-bar', '-webkit-progress-value', '-moz-progress-bar', '-webkit-meter-bar', '-webkit-meter-optimum-value',
+    '-webkit-meter-suboptimum-value', '-webkit-meter-even-less-good-value', '-webkit-details-marker',
+    '-webkit-color-swatch', '-webkit-color-swatch-wrapper', '-moz-color-swatch', '-webkit-calendar-picker-indicator',
+    '-webkit-datetime-edit', '-webkit-datetime-edit-fields-wrapper', '-webkit-datetime-edit-text',
+    '-webkit-datetime-edit-year-field', '-webkit-datetime-edit-month-field', '-webkit-datetime-edit-day-field',
+    '-webkit-datetime-edit-hour-field', '-webkit-datetime-edit-minute-field', '-webkit-datetime-edit-second-field',
+    '-webkit-datetime-edit-millisecond-field', '-webkit-datetime-edit-ampm-field', '-webkit-datetime-edit-week-field',
+] as const;
+
+/**
+ * The properties no guest declaration keeps (BD8:ISO-1): `field-sizing`, the one property that sizes a control by what it
+ * shows, which is the browser's suggestion while one is previewed (Chromium sizes a previewed or filled field as fixed,
+ * 10 px against 210 px measured). Taken out of every style attribute (sanitizeRender) and of every rule and keyframe of
+ * the guest's sheets (the view's sheets); `set({ css })` cannot name it (VIEW_STYLE_PROPERTIES).
+ */
+export const VIEW_STATE_PROPERTIES = ['field-sizing'] as const;
+
+/**
+ * Whether a selector, as a sheet serializes it (a rule's `selectorText`, an `@scope`'s bounds), names only pseudo-classes
+ * of `classes` and pseudo-elements of `elements` (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS): every
+ * `:name` and `::name` at any depth, an escaped name decoded and compared in ASCII lower case, strings and attribute
+ * selectors skipped. Stringified into the view; self-contained.
+ */
+export function selectorAdmitted(text: string, classes: readonly string[], elements: readonly string[]): boolean {
+    const length = text.length;
+    const hex = (c: string) => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    // one name at `from`, escapes decoded: [name, the index after it]
+    const nameAt = (from: number): [string, number] => {
+        let name = '';
+        let i = from;
+        while (i < length) {
+            const c = text[i]!;
+            if (c === '\\' && i + 1 < length) {
+                let digits = '';
+                let j = i + 1;
+                while (j < length && digits.length < 6 && hex(text[j]!)) digits += text[j++];
+                if (digits.length > 0) {
+                    if (j < length && (text[j] === ' ' || text[j] === '\t' || text[j] === '\n')) j++;
+                    name += String.fromCodePoint(Math.min(parseInt(digits, 16), 0x10ffff) || 0xfffd);
+                    i = j;
+                } else {
+                    name += text[i + 1];
+                    i += 2;
+                }
+                continue;
+            }
+            const ident = c === '-' || c === '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c.charCodeAt(0) >= 0x80;
+            if (!ident) break;
+            name += c;
+            i++;
+        }
+        return [name.replace(/[A-Z]/g, (c) => c.toLowerCase()), i];
+    };
+    let i = 0;
+    while (i < length) {
+        const c = text[i]!;
+        if (c === '\\') {
+            i += 2;
+            continue;
+        }
+        if (c === '"' || c === "'") {
+            for (i++; i < length && text[i] !== c; i++) if (text[i] === '\\') i++;
+            i++;
+            continue;
+        }
+        if (c !== ':') {
+            i++;
+            continue;
+        }
+        const element = text[i + 1] === ':';
+        const [name, end] = nameAt(i + (element ? 2 : 1));
+        if ((element ? elements : classes).indexOf(name) < 0) return false;
+        i = end;
+    }
+    return true;
+}
+
 /** The only rel tokens a kept <link> may have. */
 const LINK_RELATIONS = ['stylesheet', 'icon'] as const;
 
@@ -850,6 +976,10 @@ export interface RenderRules {
      * among the engine's own (the view reads them from a computed style, once), and `known` besides.
      */
     still: { pattern: string; known: readonly string[] };
+    /** VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS: what a selector of the guest's CSS may name. */
+    selectors: { classes: readonly string[]; elements: readonly string[] };
+    /** VIEW_STATE_PROPERTIES: the properties no guest declaration keeps. */
+    stateProperties: readonly string[];
 }
 
 /**
@@ -961,6 +1091,8 @@ export const RENDER_RULES: RenderRules = {
     maxUrls: VIEW_MAX_URLS,
     directives: KIND_DIRECTIVES,
     still: { pattern: STILL_PROPERTY_PATTERN, known: STILL_PROPERTIES },
+    selectors: { classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS },
+    stateProperties: VIEW_STATE_PROPERTIES,
 };
 
 /**
@@ -1352,6 +1484,8 @@ export function sanitizeRender(fragment: DocumentFragment, fileOf: (path: string
         if (still && css.indexOf('\\') >= 0) return;
         const style = call(styleOf, element, []) as CSSStyleDeclaration;
         call(setCssText, style, [css]);
+        // no property that sizes a control by what the browser shows in it (VIEW_STATE_PROPERTIES, BD8:ISO-1)
+        for (let i = 0; i < rules.stateProperties.length; i++) call(removeProperty, style, [rules.stateProperties[i]!]);
         for (let i = 0; still && i < animating.length; i++) {
             const value = String(call(propertyValue, style, [animating[i]!]));
             if (value !== '' && CSS_WIDE_KEYWORDS[value.toLowerCase()]) continue;
@@ -1825,6 +1959,36 @@ export interface ViewOptions {
     values: { readonly [Kind in keyof typeof VIEW_VALUE_KINDS]: readonly string[] };
     /** VIEW_LINK_CLICK_STOPS: the elements a click inside a marked link is for instead of the link. */
     linkStops: readonly string[];
+    /** WRAPPER_STYLE (frame-documents.ts): the wrapper's sizing sheet, whose text the view tries under the policies it inherits. */
+    wrapperStyle: string;
+    /** VERSION_ATTRIBUTE (document-digest.ts): the attribute of the view document's root element that states its version. */
+    versionAttribute: string;
+    /**
+     * The start-up gates (startup-gates.ts, STARTUP_GATES): the view's own per mode, and every gate of the worker's, whose
+     * verdicts the view hands on.
+     */
+    gates: { view: { sealed: readonly GateName[]; strict: readonly GateName[] }; worker: readonly GateName[]; violations: Readonly<Record<string, string>> };
+    /**
+     * The policy check of the served file (policy-check.ts, POLICY_CANARIES and POLICY_FINDINGS): the attribute the file
+     * states its `<meta>`'s text in, the refused canaries with their URLs, the admitted ones, the findings by disposition,
+     * and the canaries' fixed values.
+     */
+    policy: PolicyCheckOptions;
+    /** The start-up gates' fixed canaries (startup-gates.ts, GATE_CANARIES): the image, the stylesheet, the base URL and the cookie's name. */
+    gateImage: string;
+    gateStyle: string;
+    gateBase: string;
+    gateCookie: string;
+    /** Sealed mode's passes over the app's files (view-passes.ts): the constants viewFilesPlan is given. */
+    appFiles: ViewFileRules;
+    /** BUILD_FINDINGS (build-findings.ts): the names of the worker's findings, which the view hands on, and its own. */
+    findings: { worker: readonly string[]; view: readonly string[] };
+    /**
+     * Sealed mode's entry scan as a function of the entry's text (entry-imports.ts, entryHoldsNoImport, with its scan),
+     * for the worker the view starts where the entry did not start: given the text the view joined into the worker's
+     * source (view-passes.ts, workerSource; BD8:TST-1).
+     */
+    entryScan: string;
 }
 
 /**
@@ -1836,8 +2000,15 @@ export interface ViewOptions {
  * page (event.source === parent.parent), in a capture listener that stops the event there; any other
  * message is ignored. A copy of this text that ever ran a second time in the same document would return
  * at once (the run counter), and a copy elsewhere would never receive INIT_VIEW (research 15, P1).
+ *
+ * It speaks first (design 03, "The start-up order"): once its listener is in place it runs its start-up gates
+ * (startup-gates.ts) and posts one message to its parent's parent, VIEW_ANNOUNCE: the version its document states
+ * (VERSION_ATTRIBUTE, null in strict mode's srcdoc view, which states none) and each gate's verdict, nothing else. The
+ * host page reads them in the handler that tests the source, and posts INIT_VIEW, in that step, only to the window that
+ * announced itself from the first frame of the element's frame, and only when they are its own (host.ts,
+ * _onViewAnnouncement; startup-verdicts.ts).
  */
-export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames) {
+export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typeof sanitizeRender, makeBudget: typeof viewBudget, countLoads: typeof cssLoadBound, scanCss: typeof cssReferences, keepCss: typeof withKeptReferences, keepsUrlRule: typeof keepsUrl, options: ViewOptions, makeOutbox: typeof viewInputOutbox, styleProperty: typeof isStyleProperty, encodeStyles: typeof styleMarkup, controlNames: typeof viewControlNames, planFiles: typeof viewFilesPlan, joinWorkerSource: typeof workerSource, admitsSelector?: typeof selectorAdmitted) {
     const g = globalThis as any;
     const runs = (g.__sandboxViewRuns || 0) + 1;
     g.__sandboxViewRuns = runs;
@@ -1911,11 +2082,120 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // work, and each is charged. Like a load the platform reports (observeLoads), it takes from the credit of the CSS
     // the view prepaid first (S73; viewBudget), and is charged once that is spent.
     // Each field is read once (the view runs no guest code, so its getters are the platform's).
+    // The violations the start-up gates' own canaries raise (startup-gates.ts, `raises`), taken here, neither reported
+    // nor charged. The gates fill the lists before they provoke anything. Until INIT_VIEW nothing of the guest's exists in
+    // this document, so every violation of a gate's directive is the library's (an engine may raise two for one canary:
+    // Chromium's <base>); after it, one of each directive not yet taken still is, as its event can come late.
+    const gateDirectives: string[] = [];
+    const gateViolations: string[] = [];
+    const takenByGate = (directive: string): boolean => {
+        for (let i = 0; !initialised && i < gateDirectives.length; i++) {
+            if (directive.indexOf(gateDirectives[i]!) !== 0) continue;
+            const left = gateViolations.indexOf(gateDirectives[i]!);
+            if (left !== -1) gateViolations.splice(left, 1);
+            return true;
+        }
+        for (let i = 0; i < gateViolations.length; i++) {
+            if (directive.indexOf(gateViolations[i]!) !== 0) continue;
+            gateViolations.splice(i, 1);
+            return true;
+        }
+        return false;
+    };
+    // The served file states its version and its <meta>'s text on this document's root element (VERSION_ATTRIBUTE,
+    // POLICY_ATTRIBUTE); strict mode's srcdoc view states neither. No rendered markup exists yet, so the root is the
+    // browser's. A document that states a version is the served file (sealed mode), where the policy check runs.
+    const rootElement = call(rootOf, document, []);
+    const version = call(E.getAttribute, rootElement, [options.versionAttribute]);
+    const sealed = version !== null;
+    // A policy's text as the check compares it: its directives, each with its words separated by one space.
+    const policyWords = (text: unknown): string => {
+        const directives = String(text).split(';');
+        const kept: string[] = [];
+        for (let i = 0; i < directives.length; i++) {
+            const words = directives[i]!.trim().split(/\s+/).join(' ');
+            if (words !== '') kept.push(words);
+        }
+        return kept.join('; ');
+    };
+    const filePolicy = sealed ? policyWords(call(E.getAttribute, rootElement, [options.policy.attribute])) : '';
+    // The policy check (policy-check.ts; design 03, "What the policy check provokes"; I18): what it found of policies that
+    // are not the file's own, by disposition, whenever their events came. `onPolicyFound` is the check's while it runs;
+    // once the view has announced itself a finding goes on the view port (VIEW_POLICY), once, and before the port exists
+    // INIT_VIEW posts it first and goes no further.
+    const foundPolicies: Record<string, boolean> = { enforce: false, report: false };
+    let onPolicyFound: (() => void) | null = null;
+    let policyAnnounced = false;
+    // The verdicts by POLICY_FINDINGS' names: true where no policy of that kind was found.
+    const policyVerdicts = (): Record<string, boolean> => {
+        const out: Record<string, boolean> = {};
+        for (let i = 0; i < options.policy.findings.length; i++) {
+            const finding = options.policy.findings[i]!;
+            out[finding[0]] = foundPolicies[finding[1]] !== true;
+        }
+        return out;
+    };
+    const policyFound = (disposition: unknown) => {
+        const kind = disposition === 'report' ? 'report' : 'enforce';
+        if (foundPolicies[kind]) return;
+        foundPolicies[kind] = true;
+        if (onPolicyFound !== null) onPolicyFound();
+        if (policyAnnounced && viewPort) viewPort.postMessage({ type: 'VIEW_POLICY', policy: policyVerdicts() });
+    };
+    // The refused canaries the check has seen raise the file's own violation, by load; the host that names each canary
+    // (one per load and scheme), and the load it names.
+    const canaryHosts = new Map<string, string>();
+    for (let i = 0; i < options.policy.refused.length; i++) {
+        const canary = options.policy.refused[i]!;
+        for (let j = 0; j < canary.urls.length; j++) canaryHosts.set(canary.urls[j]!.host, canary.load);
+    }
+    const seenLoads = new Set<string>();
+    let onCanarySeen: (() => void) | null = null;
+    // The refused network canary a URL names, by its host, or null.
+    const canaryAt = (url: string): string | null => {
+        let host = '';
+        try {
+            host = new URL(url).hostname;
+        } catch {
+            // `inline`, `eval`, a scheme alone: no host
+        }
+        const load = canaryHosts.get(host);
+        return load === undefined ? null : load;
+    };
+    // The refused load a violation names: by the host of its blocked URL, or the data: worker by its directive and scheme.
+    const canaryOf = (directive: string, blockedURI: string): string | null => {
+        const load = canaryAt(blockedURI);
+        if (load !== null) return load;
+        return directive.indexOf('worker-src') === 0 && blockedURI.split(':')[0] === 'data' ? 'dataWorker' : null;
+    };
+    // Whether a violation of the file's own policy is the library's canaries', in sealed mode: until INIT_VIEW nothing of
+    // the guest's exists in this document, so every one is (and the check counts the refused canaries'); after it, a
+    // refused network canary's late one is, known by its host, and a gate's (takenByGate).
+    const takenByCheck = (directive: string, blockedURI: string): boolean => {
+        const load = canaryOf(directive, blockedURI);
+        if (initialised) return load !== null && load !== 'dataWorker';
+        takenByGate(directive);
+        if (load === null || seenLoads.has(load)) return true;
+        seenLoads.add(load);
+        if (onCanarySeen !== null) onCanarySeen();
+        return true;
+    };
     addEventListener('securitypolicyviolation', (event: any) => {
         if (!event.isTrusted) return;
-        const blockedURI = event.blockedURI;
-        if (!renderedLoads.has(String(blockedURI))) budget.observed(1, performance.now());
-        reportViolation(event.effectiveDirective || event.violatedDirective, blockedURI, event.sourceFile, event.lineNumber, event.columnNumber);
+        const directive = String(event.effectiveDirective || event.violatedDirective);
+        const blockedURI = String(event.blockedURI);
+        if (sealed) {
+            // another policy's, by its text or its disposition: the check's finding, never a report of the guest's
+            const disposition = event.disposition;
+            if (disposition === 'report' || policyWords(event.originalPolicy) !== filePolicy) {
+                policyFound(disposition);
+                return;
+            }
+            if (takenByCheck(directive, blockedURI)) return;
+        }
+        if (takenByGate(directive)) return;
+        if (!renderedLoads.has(blockedURI)) budget.observed(1, performance.now());
+        reportViolation(directive, blockedURI, event.sourceFile, event.lineNumber, event.columnNumber);
     }, true);
 
     // The directive of a kind of load (options.render.kinds and directives), as the renderer reports its refusals.
@@ -1959,6 +2239,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const current = Object.prototype.hasOwnProperty.call(currentSourceOf, name) ? currentSourceOf[name] : undefined;
         const url = String((current ? call(current, target, []) : '') || call(E.getAttribute, target, ['src']) || '');
         if (!/^https?:/i.test(url)) return;
+        if (canaryAt(url) !== null) return; // a refused canary of the policy check's, the library's own (policy-check.ts)
         reportViolation(directiveOfKind(FAILED_LOAD_KINDS[name]!), reportedUrl(url));
     }, true);
 
@@ -2077,6 +2358,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // raised, before a user's edit applies (the press, key, composition, drop or `beforeinput` before it), and at every
     // read of a value the view forwards (`reconcile`: describe() and a submit's fields), the one chokepoint.
     // One suggestion the user picks for the field they are in is the user entering one value: it passes, as typing does.
+    // An event that announced a change the view undid is no event to the guest either (`notTheUsers`, read by forward):
+    // which fields a fill reached, each with an empty value, is what the user's saved data holds (an address with a phone,
+    // a second line, an organization), one bit a field, off-screen fields included (research 29, "Measured in the served
+    // document"). The events are one way that bit could reach the guest; the browser's own state of the fields it previews
+    // or fills is the other, which no guest rule can select (the view's sheets, VIEW_SELECTOR_PSEUDO_CLASSES) and which a
+    // filled field the model undid does not keep (renewFilled; BD8:ISO-1).
     const VALUE_TEXT = 1, VALUE_CHOSEN = 2, VALUE_CHECKED = 3, VALUE_FIXED = 4;
     // the kind of each input type (VIEW_VALUE_KINDS); one the engine does not know reads as `text`
     const INPUT_KINDS: Record<string, number> = Object.create(null);
@@ -2281,21 +2568,106 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const focused = call(activeElementOf, document, []) === element;
         return kind === VALUE_TEXT ? focused : focused || userPointed;
     };
+    // The events the view does not forward (forward), though trusted: an `input` or `change` whose change the value model
+    // did not accept, and a key event that is no KeyboardEvent (Chromium's autofill raises `keydown` and `keyup` as plain
+    // Events on every field it fills).
+    const notTheUsers = new WeakSet<Event>();
+    // The controls the user entered a value into since their last `change`: that `change` commits what the user entered,
+    // and is theirs wherever the focus has gone by then (a text field's comes as it loses the focus).
+    const edited = new WeakSet<Element>();
+    // A control the browser filled and the model undid keeps the browser's own state of the fill: Chromium sets `:autofill`
+    // after the fill's events (an undo in them leaves it) and keeps it until the value changes again. No guest rule can
+    // select it (VIEW_SELECTOR_PSEUDO_CLASSES), and none of it is left either (BD8:ISO-1): in a later task each such control
+    // the user is not in is replaced by a new element of the view's (`renewed`): its attributes, its inline style through
+    // the CSSOM (no attribute named style is written: sanitizeRender), its children moved (a select's options with their
+    // selectedness, never a clone: A2), and the state the model accepted, which the new element holds without any of the
+    // browser's; the model's own state for it moves along. Only a control the engine says is in that state is replaced, so
+    // a browser that sets none replaces nothing. The new element serializes as the old one did, so the body's counts hold.
+    const matchesOf = E.matches;
+    const BROWSER_FILL_STATES = [':autofill', ':-webkit-autofill'];
+    const inBrowserFill = (element: Element): boolean => {
+        for (let i = 0; i < BROWSER_FILL_STATES.length; i++) {
+            try {
+                if (call(matchesOf, element, [BROWSER_FILL_STATES[i]]) === true) return true;
+            } catch {
+                // a selector the engine does not parse
+            }
+        }
+        return false;
+    };
+    const replaceWithOf = E.replaceWith;
+    const childNodesOf = getter(Node.prototype, 'childNodes');
+    const inlineStyleOf = getter(HTMLElement.prototype, 'style');
+    const cssTextOf = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'cssText')!;
+    // `element` as a new element of the same name: its attributes, its inline style, and its children, moved.
+    const renewed = (element: Element): Element => {
+        const fresh = call(D.createElement, document, [call(localNameOf, element, [])]) as Element;
+        const names: string[] = call(E.getAttributeNames, element, []);
+        for (let i = 0; i < names.length; i++) {
+            if (names[i] === 'style') call(cssTextOf.set!, call(inlineStyleOf, fresh, []), [call(cssTextOf.get!, call(inlineStyleOf, element, []), [])]);
+            else call(E.setAttribute, fresh, [names[i], call(E.getAttribute, element, [names[i]])]);
+        }
+        const children: Node[] = [];
+        const list = call(childNodesOf, element, []) as NodeList;
+        const length = call(listLength, list, []) as number;
+        for (let i = 0; i < length; i++) children.push(call(nodeListItem, list, [i]) as Node);
+        call(E.replaceChildren, fresh, children);
+        return fresh;
+    };
+    let undoneFills: Element[] = [];
+    const renewFilled = () => {
+        const undone = undoneFills;
+        undoneFills = [];
+        const body = call(bodyOf, document, []);
+        const active = call(activeElementOf, document, []);
+        for (let i = 0; i < undone.length; i++) {
+            const element = undone[i]!;
+            if (element === active || !body || !call(containsNode, body, [element]) || !inBrowserFill(element)) continue;
+            const kind = kindOf(element);
+            reconcileOne(element, kind);
+            const state = accepted.get(element)!;
+            const parent = call(parentOf, element, []) as Element;
+            const fresh = renewed(element);
+            call(replaceWithOf, element, [fresh]);
+            if (!isSelect(fresh)) setState(fresh, kind, state); // a select's options moved with their selectedness
+            accepted.set(fresh, stateOf(fresh, kind));
+            if (edited.has(element)) edited.add(fresh);
+            if (userControl === element) userControl = fresh;
+            settle(parent);
+        }
+    };
+    const renewLater = (element: Element) => {
+        if (undoneFills.indexOf(element) >= 0) return;
+        if (undoneFills.length === 0) setTimeout(renewFilled, 0);
+        undoneFills.push(element);
+    };
     const observeValue = (event: Event) => {
         const target = event.target;
         const kind = kindOf(target);
         if (!kind) return;
-        if (event.isTrusted && entered(target as Element, kind)) accept(target as Element, kind);
-        else reconcile(target);
+        const element = target as Element;
+        if (event.isTrusted && entered(element, kind)) {
+            accept(element, kind);
+            if (event.type === 'input') edited.add(element);
+            else edited.delete(element);
+            return;
+        }
+        reconcile(target);
+        if (event.isTrusted) renewLater(element);
+        if (event.type === 'change' && edited.has(element)) {
+            edited.delete(element);
+            return;
+        }
+        notTheUsers.add(event);
+    };
+    const keyOn = (event: Event) => {
+        if (event instanceof KeyboardEventFound) userOn(event, false);
+        else notTheUsers.add(event);
     };
     addEventListener('pointerdown', (event: Event) => userOn(event, true), true);
     addEventListener('drop', (event: Event) => userOn(event, true), true);
-    addEventListener('keydown', (event: Event) => {
-        if (event instanceof KeyboardEventFound) userOn(event, false);
-    }, true);
-    addEventListener('keyup', (event: Event) => {
-        if (event instanceof KeyboardEventFound) userOn(event, false);
-    }, true);
+    addEventListener('keydown', keyOn, true);
+    addEventListener('keyup', keyOn, true);
     addEventListener('compositionstart', (event: Event) => userOn(event, false), true);
     addEventListener('beforeinput', (event: Event) => {
         if (event.isTrusted) reconcile(event.target);
@@ -2308,7 +2680,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const form = event.target;
         if (!(form instanceof Element) || call(localNameOf, form, []) !== 'form') return;
         eachControl((element, kind) => {
-            if (kind !== VALUE_FIXED && call(formOwners[call(localNameOf, element, [])]!, element, []) === form) accepted.delete(element);
+            if (kind === VALUE_FIXED || call(formOwners[call(localNameOf, element, [])]!, element, []) !== form) return;
+            accepted.delete(element);
+            edited.delete(element);
         });
     }, true);
 
@@ -2561,7 +2935,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         requestInput();
     };
     const forward = (event: any) => {
-        if (!event.isTrusted) return;
+        if (!event.isTrusted || notTheUsers.has(event)) return; // only the user's (the value model, above)
         const started = performance.now();
         const type = event.type;
         // the presses that began here, whether or not anyone listens (the rule for moves outside the box, above)
@@ -2795,10 +3169,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
 
     // `allowAnimations: false` (research 16): the still stylesheet (options.stillStyle, VIEW_STILL_STYLE) becomes the
     // head's first element, before anything is rendered, so its anonymous layer is the first layer of the document and
-    // every guest sheet comes after it. Whether it is in force is then asked of the engine itself, not assumed: a probe
-    // element with an inline transition and animation (set through the CSSOM, which no style-src governs) must compute
-    // to none. The sheet is an inline style, so a host page whose style-src has neither 'unsafe-inline' nor its hash
-    // refuses it (a srcdoc document inherits the host page's policy); false then.
+    // every guest sheet comes after it. Whether it is in force is then asked of the engine itself, not assumed, through
+    // the CSSOM, which a document has whether or not it is laid out yet (admitted): the policy gave the <style> its style
+    // sheet, and the engine kept the sheet's anonymous layer. The sheet is an inline style, so a host page whose style-src has neither
+    // 'unsafe-inline' nor its hash refuses it (a srcdoc document inherits the host page's policy); false then.
     //
     // Its rules for pseudo-elements (R5:M-1; VIEW_STILL_PSEUDO_ELEMENTS) are appended to its anonymous layer
     // through the CSSOM, one per name, and only for what can need one. Every such rule costs style work for every element
@@ -2870,28 +3244,49 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     };
     const headOf = getter(Document.prototype, 'head');
     const firstChildOf = getter(Node.prototype, 'firstChild');
-    const styleOfElement = getter(HTMLElement.prototype, 'style');
+    // The one place the view makes a <style>: a text of the library's own (the still stylesheet, the wrapper's sizing
+    // sheet it tries, or the style gate's canary), never one of the guest's.
+    const librarySheet = (text: typeof options.stillStyle | typeof options.wrapperStyle | typeof options.gateStyle): HTMLStyleElement => {
+        const sheet = call(D.createElement, document, ['style']);
+        call(Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!.set!, sheet, [text]);
+        return sheet as HTMLStyleElement;
+    };
+    // Whether the policies in force admitted a library <style> just inserted into the document: the policy's own
+    // decision, as the CSSOM records it, never one re-derived (class B). A <style> whose inline style a policy refuses gets no style sheet (HTML, "update
+    // a style block", returns before creating one), one it admits gets its sheet at once, on every engine and whether or
+    // not the document is laid out. A computed style is no such evidence: a document the engine has not laid out yet (a
+    // frame in a part of the page that is not shown, or one the host page has not laid out yet) computes nothing on
+    // Firefox, where every property reads '' (test/e2e/view-size-warning.spec.ts, startup-gates.spec.ts).
+    const styleSheetOf = getter(HTMLStyleElement.prototype, 'sheet');
+    const admitted = (style: HTMLStyleElement): boolean => call(styleSheetOf, style, []) !== null;
     const stillStyleInForce = (): boolean => {
         const head = call(headOf, document, []);
         if (!head) return false;
-        const sheet = call(D.createElement, document, ['style']);
-        call(Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!.set!, sheet, [options.stillStyle]);
+        const sheet = librarySheet(options.stillStyle);
         call(Node.prototype.insertBefore, head, [sheet, call(firstChildOf, head, [])]);
-        stillLayer = stillLayerOf(sheet as HTMLStyleElement);
+        stillLayer = stillLayerOf(sheet);
         stillPending = [];
         const names = options.still.pseudoElements;
         for (let i = 0; stillLayer && i < names.length; i++) {
             if (cssFound.supports('selector(*::' + names[i] + ')') || names[i]!.indexOf('-webkit-') === 0) stillPending.push(names[i]!);
         }
-        const probe = call(D.createElement, document, ['span']);
-        const inline = call(styleOfElement, probe, []) as CSSStyleDeclaration;
-        call(CSSStyleDeclaration.prototype.setProperty, inline, ['transition-duration', '1s']);
-        call(CSSStyleDeclaration.prototype.setProperty, inline, ['animation-name', 'probe']);
-        call(Node.prototype.appendChild, head, [probe]);
-        const computed = getComputedStyle(probe);
-        const held = computed.getPropertyValue('transition-duration') === '0s' && computed.getPropertyValue('animation-name') === 'none';
-        call(Node.prototype.removeChild, head, [probe]);
-        return held;
+        return admitted(sheet) && stillLayer !== null;
+    };
+
+    // Whether the policies this document inherits admit the wrapper's sizing sheet (frame-documents.ts, WRAPPER_STYLE;
+    // R1:R3-1): the wrapper is the document they come from, and this document's own policy admits any inline style, so a
+    // <style> of the very same text is admitted here exactly where the wrapper's was there. Tried once, at the check-in,
+    // before anything is rendered, and removed at once; the answer is the policy's (admitted), not the body's margin
+    // nor the view's size, which reach this document only once the engine has laid it out, and the check-in can precede
+    // that.
+    const wrapperStyleInForce = (): boolean => {
+        const head = call(headOf, document, []);
+        if (!head) return true;
+        const sheet = librarySheet(options.wrapperStyle);
+        call(Node.prototype.appendChild, head, [sheet]);
+        const inForce = admitted(sheet);
+        call(Node.prototype.removeChild, head, [sheet]);
+        return inForce;
     };
 
     // The distinct URLs this view has loaded or holds (R5:M-4; VIEW_MAX_DISTINCT_URLS), without their
@@ -3058,6 +3453,100 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         return { text, markup: text === html ? null : markup };
     };
 
+    // What the guest's CSS may select (INHERITED_CONTEXT.autofill, BD8:ISO-1). The browser keeps states of its own on the
+    // view's controls: Chromium sets `:autofill` on every field it previews (the user arrows onto a suggestion, and may then
+    // press Escape) or fills, and keeps it after the value model undid the fill; a preview turns `:placeholder-shown` off.
+    // A guest rule on such a state is layout the guest reads back (`rect`, scroll extents, whether a `set({ scroll })`
+    // scrolls), one bit a field of the user's saved data, and what that layout did persists after the state ends (a scroll
+    // position the shorter layout clamped stays clamped after Escape, measured). So no rule of the guest's names one: the
+    // guest's CSS reaches the view's document only as admitted rules, a <style>'s constructed sheet (ruledSheet) and every
+    // registered stylesheet as the view makes its file, which is all a `<link>` or an `@import` loads (admittedStylesheet).
+    // One admission (admittedText) keeps only the style rules and `@scope` bounds whose selectors name pseudo-classes and
+    // pseudo-elements of the allowlists (selectorAdmitted), and no declaration of VIEW_STATE_PROPERTIES in any rule or
+    // keyframe, before anything is laid out with them. The CSSOM is read through the instances: no guest script runs here,
+    // and its objects have no named properties. A sheet whose rules cannot all be read applies nothing.
+    const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), options.render.selectors.classes, options.render.selectors.elements) : String(text).indexOf(':') < 0);
+    const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, MediaRuleFound = g.CSSMediaRule, SupportsRuleFound = g.CSSSupportsRule;
+    const ContainerRuleFound = g.CSSContainerRule, LayerBlockRuleFound = g.CSSLayerBlockRule, LayerStatementRuleFound = g.CSSLayerStatementRule, StartingStyleRuleFound = g.CSSStartingStyleRule;
+    const removeDeclared = CSSStyleDeclaration.prototype.removeProperty;
+    // Takes every declaration of VIEW_STATE_PROPERTIES out of `style`; whether there was one.
+    const withoutState = (style: CSSStyleDeclaration | null | undefined): boolean => {
+        let removed = false;
+        for (let i = 0; style && i < options.render.stateProperties.length; i++) {
+            if (String(call(removeDeclared, style, [options.render.stateProperties[i]!])) !== '') removed = true;
+        }
+        return removed;
+    };
+    // The text a grouping rule opens with, from its own fields as the engine serializes them (each parses back to the rule
+    // it was on each of the three engines: research 29); null for a kind of rule the view does not write itself.
+    const headerOf = (rule: any): string | null => {
+        if (StyleRuleFound && rule instanceof StyleRuleFound) return rule.selectorText;
+        if (MediaRuleFound && rule instanceof MediaRuleFound) return '@media ' + rule.media.mediaText;
+        if (SupportsRuleFound && rule instanceof SupportsRuleFound) return '@supports ' + rule.conditionText;
+        if (ContainerRuleFound && rule instanceof ContainerRuleFound) return '@container ' + rule.conditionText;
+        if (LayerBlockRuleFound && rule instanceof LayerBlockRuleFound) return '@layer ' + rule.name;
+        if (ScopeRuleFound && rule instanceof ScopeRuleFound) return '@scope' + (rule.start !== null ? ' (' + rule.start + ')' : '') + (rule.end !== null ? ' to (' + rule.end + ')' : '');
+        if (StartingStyleRuleFound && rule instanceof StartingStyleRuleFound) return '@starting-style';
+        return null;
+    };
+    // What one walk of a sheet's rules found: the rules left out, those that hold one at some depth, and whether anything
+    // was left out or taken out of a declaration.
+    type Admission = { left: Set<unknown>; holding: Set<unknown>; changed: boolean };
+    // Walks `rules` at every depth; whether one of them, or of theirs, is left out. Nothing is deleted from the CSSOM, whose
+    // deleteRule moves every rule after the one it deletes: taking every other rule out of one list that way costs the
+    // square of its length (20 to 32 s for 4 MiB of rules on the three engines, measured), and the text is linear.
+    const admitList = (rules: any, admission: Admission): boolean => {
+        let leftOut = false;
+        const length = rules ? rules.length : 0;
+        for (let i = 0; i < length; i++) {
+            const rule = rules[i];
+            const offStyle = StyleRuleFound && rule instanceof StyleRuleFound && !admits(rule.selectorText);
+            const offScope = ScopeRuleFound && rule instanceof ScopeRuleFound && ((rule.start !== null && !admits(rule.start)) || (rule.end !== null && !admits(rule.end)));
+            if (offStyle || offScope) {
+                admission.left.add(rule);
+                leftOut = true;
+                continue;
+            }
+            if (withoutState(rule.style)) admission.changed = true; // a rule's own declarations, a keyframe's, nested ones
+            if (!rule.cssRules || !admitList(rule.cssRules, admission)) continue;
+            leftOut = true;
+            // a grouping rule the view does not write is left out with what it holds
+            if (headerOf(rule) === null) admission.left.add(rule);
+            else admission.holding.add(rule);
+        }
+        if (leftOut) admission.changed = true;
+        return leftOut;
+    };
+    // The text of `rules` as admitted: a rule left out is not in it, one that holds such a rule is written from its header,
+    // its own declarations and its rules' text, and every other rule is its own serialization (`cssText`).
+    const textOf = (rules: any, admission: Admission): string => {
+        let text = '';
+        const length = rules.length;
+        for (let i = 0; i < length; i++) {
+            const rule = rules[i];
+            if (admission.left.has(rule)) continue;
+            if (!admission.holding.has(rule)) {
+                text += rule.cssText + '\n';
+                continue;
+            }
+            const own = StyleRuleFound && rule instanceof StyleRuleFound ? rule.style.cssText + '\n' : '';
+            text += headerOf(rule) + ' {\n' + own + textOf(rule.cssRules, admission) + '}\n';
+        }
+        return text;
+    };
+    // The admission, the one every sheet of the guest's goes through: the admitted text of `sheet`'s rules, or null where
+    // nothing was left out or taken out (the text the sheet was parsed from is admitted as it is); '' for a sheet whose
+    // rules cannot all be read, which applies nothing.
+    const admittedText = (sheet: CSSStyleSheet): string | null => {
+        try {
+            const admission: Admission = { left: new Set(), holding: new Set(), changed: false };
+            admitList(sheet.cssRules, admission);
+            return admission.changed ? textOf(sheet.cssRules, admission) : null;
+        } catch {
+            return '';
+        }
+    };
+
     // The guest's stylesheets (S74, class A: INHERITED_CONTEXT.cspReporting; docs/research/25_cssom_styles/README.md).
     // A <style> element is an inline style that the host page's style-src checks and reports to its endpoint; a
     // constructed stylesheet, adopted, is none, on every engine. So each <style> the view shows is a `noframes` element
@@ -3084,11 +3573,61 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const following = Node.DOCUMENT_POSITION_FOLLOWING;
     const CSS_TYPE = /^(text\/css)?$/i;
     const sheetText = (element: Element) => (CSS_TYPE.test(call(E.getAttribute, element, ['type']) || '') ? String(call(textContentOf, element, [])) : '');
+    // A sheet's rules as the view applies them (INHERITED_CONTEXT.autofill, BD8:ISO-1): its text, and then, before anything
+    // is laid out with it, its admitted text where the admission left a rule or a declaration out (admittedText).
+    const ruledSheet = (sheet: CSSStyleSheet, text: string) => {
+        call(replaceSync!, sheet, [text]);
+        const ruled = admittedText(sheet);
+        if (ruled !== null) call(replaceSync!, sheet, [ruled]);
+    };
+    // A registered stylesheet as the view makes its file (inSandboxFiles, `admitStylesheet`; BD8:ISO-1): the text its URL
+    // names, which is all a `<link>` or an `@import` of the view's loads, so no rule of a linked sheet or of its imports
+    // applies before the view admitted it, and nothing is held while it loads: a loaded sheet cannot be admitted with all
+    // its imports on Chromium, where the sheet of an import whose URL names nothing (a reference left as written) throws as
+    // its rules are read (research 29). Its head, the leading @imports (cssReferences,
+    // `head`), stays as written: a constructed sheet reads no @import, and each import loads a file the view made, admitted
+    // so too, or nothing (its URL is a slot or cut: viewFilesPlan; files.ts, viewStylesheets). The rest is a constructed
+    // sheet's rules, admitted. The head stays only where the engine's own parser reads it as @layer statements alone, ending
+    // where a rule can begin (headHolds); else its imports are left out. Without constructable stylesheets the file applies
+    // nothing. Once per build and file, bounded by MAX_TOTAL_BYTES: a parse of the text, the walk, and the serialization where
+    // a rule was left out (docs/API.md, "Forms and the browser's autofill").
+    const HEAD_END = 'head-end';
+    // Whether `head` parses to @layer statements alone (a constructed sheet leaves its @imports out), and, `followed` by a
+    // rule of the view's, ends where that rule begins: then that rule is the last one parsed, as written.
+    const headHolds = (head: string, followed: boolean): boolean => {
+        const sheet = new SheetConstructor!();
+        call(replaceSync!, sheet, [followed ? head + '\n' + HEAD_END + ' {}' : head]);
+        const rules = sheet.cssRules;
+        const statements = rules.length - (followed ? 1 : 0);
+        if (statements < 0) return false;
+        for (let i = 0; i < statements; i++) if (!LayerStatementRuleFound || !(rules[i] instanceof LayerStatementRuleFound)) return false;
+        if (!followed) return true;
+        const last = rules[statements] as CSSStyleRule;
+        return !!StyleRuleFound && last instanceof StyleRuleFound && last.selectorText === HEAD_END && last.style.length === 0 && (!last.cssRules || last.cssRules.length === 0);
+    };
+    const admittedStylesheet = (text: string): string => {
+        if (!SheetConstructor || !replaceSync) return '';
+        try {
+            const head = { end: 0 };
+            scanCss(text, 'files', '', head);
+            const rest = text.slice(head.end);
+            const sheet = new SheetConstructor();
+            call(replaceSync, sheet, [rest]);
+            const ruled = admittedText(sheet);
+            const body = ruled === null ? rest : ruled;
+            if (head.end === 0) return body;
+            const start = text.slice(0, head.end);
+            if (rest === '') return headHolds(start, false) ? start : '';
+            return headHolds(start, true) ? start + '\n' + body : body;
+        } catch {
+            return '';
+        }
+    };
     const sheetOf = (element: Element): CSSStyleSheet | null => {
         const known = sheets.get(element);
         if (known || !SheetConstructor || !replaceSync) return known || null;
         const sheet = new SheetConstructor({ media: call(E.getAttribute, element, ['media']) || '' });
-        call(replaceSync, sheet, [sheetText(element)]);
+        ruledSheet(sheet, sheetText(element));
         sheets.set(element, sheet);
         return sheet;
     };
@@ -3150,7 +3689,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const body = call(bodyOf, document, []);
         for (let n: Element | null = target; n && n !== body; n = call(parentOf, n, [])) {
             const sheet = sheets.get(n);
-            if (sheet && replaceSync) call(replaceSync, sheet, [sheetText(n)]);
+            if (sheet && replaceSync) ruledSheet(sheet, sheetText(n));
         }
     };
     // The guest's sheets after an operation that changed `target`'s content (a render, a text(), a set({ value })), and
@@ -3737,14 +4276,47 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (body) observer.observe(body);
     };
 
+    // What sealed mode's view found (BUILD_FINDINGS, VIEW_FINDINGS): each of its names, true but the one `found`.
+    const viewFindings = (found: string): Record<string, boolean> => {
+        const out: Record<string, boolean> = {};
+        for (let i = 0; i < options.findings.view.length; i++) out[options.findings.view[i]!] = options.findings.view[i] !== found;
+        return out;
+    };
+
+    // The verdicts the view hands on from its worker's first message (WORKER_VERDICTS): for each of `names`, true only
+    // where the worker said exactly true, of its gates' verdicts (`field` 'verdicts') or its findings ('findings').
+    const verdictsOf = (data: any, names: readonly string[], field: 'verdicts' | 'findings' = 'verdicts'): Record<string, boolean> => {
+        const has = Object.prototype.hasOwnProperty;
+        const frame = data !== null && typeof data === 'object' && data.type === 'WORKER_VERDICTS' ? data : null;
+        const said = frame === null ? null : frame[field];
+        const given = said !== null && typeof said === 'object' ? said : {};
+        const out: Record<string, boolean> = {};
+        for (let i = 0; i < names.length; i++) {
+            const name = names[i]!;
+            out[name] = has.call(given, name) && given[name] === true;
+        }
+        return out;
+    };
+
     addEventListener('message', (event: MessageEvent) => {
         if (initialised || event.source !== parent.parent) return;
         const data = event.data;
-        if (!data || data.type !== 'INIT_VIEW' || typeof data.workerSource !== 'string' || event.ports.length !== 2) return;
+        // strict mode's host page prepared the worker's source; sealed mode's gives the library's prelude, and the app's
+        // files and entry, which this view joins (view-passes.ts)
+        const sealedInit = sealed && data && typeof data.workerPrelude === 'string' && Array.isArray(data.appFiles) && /^[A-Za-z_$][\w$]*$/.test(String(data.entryDone));
+        const givenEntry = sealedInit ? data.entry : '';
+        const entryPath = typeof givenEntry === 'string' ? givenEntry : '';
+        if (!data || data.type !== 'INIT_VIEW' || !(sealed ? sealedInit : typeof data.workerSource === 'string') || event.ports.length !== 2) return;
         event.stopImmediatePropagation();
         initialised = true;
         const logicPort = event.ports[0]!;
         viewPort = event.ports[1]!;
+        // Another policy found after the announcement and before this message (policy-check.ts): said first, and nothing
+        // of the app is shown and no worker is started; the host ends the build.
+        if (sealed && (foundPolicies.enforce || foundPolicies.report)) {
+            viewPort.postMessage({ type: 'VIEW_POLICY', policy: policyVerdicts() });
+            return;
+        }
         viewPort.onmessage = (message: MessageEvent) => {
             const m = message.data;
             if (m && m.type === 'VIEW_PING' && typeof m.n === 'number') viewPort!.postMessage({ type: 'VIEW_PONG', n: m.n });
@@ -3765,10 +4337,20 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             viewPort.postMessage({ type: 'TRUSTED_TYPES_REFUSED' });
             return;
         }
+        // Sealed mode's passes over the app's files (view-passes.ts; design 03, "A thinner host"), before anything of the
+        // app is shown and before any file is made: the stylesheets' slots and the URLs the one rule cuts, and the bound on
+        // what the files hold so rewritten (MAX_REWRITTEN_BYTES), past which the build ends here (VIEW_FINDINGS), before
+        // the check-in, so the build is never `ready`. Strict mode's host page made the same files (files.ts).
+        const plan = sealed ? planFiles(data.appFiles, options.appFiles, scanCss, keepsUrlRule) : null;
+        if (plan !== null && plan.bytes > options.appFiles.maxBytes) {
+            viewPort.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('viewFiles') });
+            return;
+        }
         // The check-in (R1:R3-1): the first frame on the view port, which only this bootstrap holds. The
         // host is 'ready' on it, never on the frame's load alone, which fires also when this script did not run.
-        // It carries the view's size: a host page whose style-src refuses the wrapper's style leaves it 150 px high,
-        // which only this side can see (frame-documents.ts, WRAPPER_STYLE); the host warns.
+        // It carries whether the host page's style-src refuses the wrapper's style (wrapperStyleInForce), which only this
+        // side can see (frame-documents.ts, WRAPPER_STYLE), and the view's size: the host warns where the refusal leaves
+        // the view 150 px high in a taller frame.
         // The view's switches (RenderSwitches), from the element's configuration: anything but a literal true is false,
         // the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
         // host page's policy refused it, the guest's stylesheets go instead, and the check-in says so (the host warns).
@@ -3777,16 +4359,19 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         viewLinks = linksOf(data.links);
         const stillRefused = !switches.animations && !stillStyleInForce();
         if (stillRefused) switches.stylesheets = false;
-        viewPort.postMessage(stillRefused
-            ? { type: 'VIEW_READY', width: g.innerWidth, height: g.innerHeight, stillStyleRefused: true }
-            : { type: 'VIEW_READY', width: g.innerWidth, height: g.innerHeight });
+        const wrapperRefused = !wrapperStyleInForce();
+        viewPort.postMessage({ type: 'VIEW_READY', width: g.innerWidth, height: g.innerHeight, stillStyleRefused: stillRefused || undefined, wrapperStyleRefused: wrapperRefused || undefined });
         for (let i = 0; i < outbox.length; i++) viewPort.postMessage(outbox[i]);
         outbox.length = 0;
 
+        // What sealed mode's view noted of the app's stylesheets, for the element's warnings (host.ts, viewFileNoteWarning).
+        if (plan !== null && plan.notes.length > 0) viewPort.postMessage({ type: 'VIEW_FILE_NOTES', notes: plan.notes });
+
         // The view's own blob: URLs for the registered files it may show (no JavaScript among them): with the ones it
-        // mints for raster-image guest writes (showWrite, R1:R4-4), the only blob: URLs the renderer keeps (A8).
-        const entries = Array.isArray(data.viewFiles) ? data.viewFiles : [];
-        const files = installFiles(entries);
+        // mints for raster-image guest writes (showWrite, R1:R4-4), the only blob: URLs the renderer keeps (A8). A stylesheet's
+        // URL names its admitted text (admittedStylesheet; BD8:ISO-1), the only text a `<link>` or an `@import` loads here.
+        const entries = plan !== null ? plan.viewFiles : Array.isArray(data.viewFiles) ? data.viewFiles : [];
+        const files = installFiles(entries, null, null, admittedStylesheet);
         // the registered stylesheets a render can link or import: the still rules their text names (stillNamed)
         for (let i = 0; !switches.animations && i < entries.length; i++) {
             if (entries[i][1] !== 'text/css' || typeof entries[i][2] !== 'string') continue;
@@ -3925,8 +4510,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             onRender(event);
         };
         let worker: Worker | null = null;
+        // Sealed mode's entry text, decoded once where the source is joined: what the prelude's scan and scanEntry read (BD8:TST-1).
+        let entryText = '';
         try {
-            const url = URL.createObjectURL(new Blob([data.workerSource], { type: 'text/javascript' }));
+            const joined = sealed ? joinWorkerSource(data.workerPrelude, data.appFiles, entryPath, data.entryDone) : { source: data.workerSource, entryText: '' };
+            entryText = joined.entryText;
+            const url = URL.createObjectURL(new Blob([joined.source], { type: 'text/javascript' }));
             sourceUrl = url;
             trusted((value) => { worker = new Worker(value as string); }, url, 'createScriptURL');
         } catch (error: any) {
@@ -3961,6 +4550,37 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             probeWorker!.onmessage = () => done(false);
             probeWorker!.onerror = () => done(true);
         };
+        // Sealed mode's entry scan for an entry that did not start (BUILD_FINDINGS.entryImport): the worker's prelude scans
+        // the entry before it runs, but an entry that does not parse stops its own script, the prelude with it, so no
+        // verdict comes. Then, and only then, the same scan runs in a worker of the view's own whose source holds the
+        // entry as a string literal, which always parses, and no code of the guest's (options.entryScan): an import
+        // expression ends the build with its reason, as the prelude's finding does; otherwise `fallBack` says the entry's
+        // error. Not in this document: no parser of guest text runs beside the value model (design 03, "A thinner host").
+        let workerSpoke = false;
+        const scanEntry = (fallBack: () => void) => {
+            if (!sealed || workerSpoke) {
+                fallBack();
+                return;
+            }
+            let scanWorker: Worker | null = null;
+            let url = '';
+            const done = (holds: boolean) => {
+                if (scanWorker) scanWorker.terminate();
+                URL.revokeObjectURL(url);
+                if (holds) fallBack();
+                else viewPort!.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('entryImport') });
+            };
+            try {
+                const text = `'use strict';postMessage(${options.entryScan}(${JSON.stringify(entryText)}) === true);`;
+                url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+                trusted((value) => { scanWorker = new Worker(value as string); }, url, 'createScriptURL');
+            } catch {
+                done(true);
+                return;
+            }
+            scanWorker!.onmessage = (message: MessageEvent) => done(message.data !== false);
+            scanWorker!.onerror = () => done(true);
+        };
         worker!.onerror = (error: ErrorEvent) => {
             const text = error.message;
             // The marker, looked for only until it came, and only where the engines put it (`Uncaught Error: <name>`,
@@ -3974,18 +4594,26 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             if (!entryRan && !text) {
                 probe((refused) => {
                     if (refused) viewPort!.postMessage({ type: 'WORKER_REFUSED' });
-                    else toHostGuestText('GUEST_ERROR', 'the entry did not parse (this browser gives no detail)');
+                    else scanEntry(() => toHostGuestText('GUEST_ERROR', 'the entry did not parse (this browser gives no detail)'));
                 });
                 return;
             }
             const message = String(text || 'the worker failed');
             if (!entryRan) {
-                toHostGuestText('GUEST_ERROR', message);
+                scanEntry(() => toHostGuestText('GUEST_ERROR', message));
                 return;
             }
             error.preventDefault();
             toHostGuestText('GUEST_UNCAUGHT', message);
             countUncaught(message.length);
+        };
+        // The worker's verdicts (startup-gates.ts, workerGates): its first message, which its prelude posts before any
+        // code of the guest's exists, so it is the library's. Every later message of the worker's global could be the
+        // guest's, and is not this view's to hear. Handed on to the host as booleans by the registry's names, nothing else.
+        worker!.onmessage = (message: MessageEvent) => {
+            worker!.onmessage = null;
+            workerSpoke = true;
+            viewPort!.postMessage({ type: 'WORKER_VERDICTS', verdicts: verdictsOf(message.data, options.gates.worker), findings: verdictsOf(message.data, options.findings.worker, 'findings') });
         };
         worker!.postMessage({ type: 'INIT_WORKER' }, [logicPort, channel.port2]);
 
@@ -4013,7 +4641,318 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         if (data.autoResize === true) startAutoResize();
     }, true);
+
+    // The announcement (VIEW_ANNOUNCEMENT_TYPE), once the gates have answered: the version this document states and the
+    // verdicts. The host page answers it with INIT_VIEW, posted to this window only if it is the first frame of the
+    // element's frame and only if the version and the verdicts are its own. No rendered markup exists before then, so
+    // `parent` and the root element are the browser's. A document that states a version is the served file (sealed
+    // mode); strict mode's srcdoc view states none, and runs strict mode's gates.
+    const gates = sealed ? options.gates.view.sealed : options.gates.view.strict;
+    // The view's start-up gates (startup-gates.ts, STARTUP_GATES): one canary per gate of the registry's, keyed by its
+    // name; the registry gives the names this mode runs (options.gates). A name with no canary here is a failed gate, so
+    // this table and the registry are one list (test/unit/startup-gates.test.ts). A canary answers whether the browser
+    // refused what it provoked, at once or once its load has answered; the announcement waits for every answer.
+    // The view's one use of `fetch` (class E-net: test/unit/structural.test.ts lists it), for the connect gate (a `blob:`
+    // URL of its own, which names no host) and the policy check's refused connection (a URL on the reserved `.invalid`):
+    // `connect-src 'none'` refuses each before anything is requested. True when it was refused.
+    function connectCanary(url: string): Promise<boolean> {
+        return fetch(url).then(() => false, () => true);
+    }
+    const connectGate = (): Promise<boolean> => {
+        const url = URL.createObjectURL(new Blob(['x'], { type: 'text/plain' }));
+        const done = (refused: boolean) => {
+            URL.revokeObjectURL(url);
+            return refused;
+        };
+        return connectCanary(url).then(done);
+    };
+    const throws = (act: () => unknown): boolean => {
+        try {
+            act();
+            return false;
+        } catch {
+            return true;
+        }
+    };
+    const canaries: Record<string, () => boolean | Promise<boolean>> = {
+        framing: () => parent !== g && parent.parent !== parent,
+        stringCode: () => throws(() => new Function('')),
+        connect: connectGate,
+        image: () => new Promise<boolean>((resolve) => {
+            const image = new Image();
+            image.onload = () => resolve(false);
+            image.onerror = () => resolve(true);
+            image.src = options.gateImage;
+        }),
+        style: () => {
+            // the bootstrap runs in the head, before the body exists; the policy's decision is the sheet's (admitted),
+            // which a document not laid out yet records as one that is
+            const head = call(headOf, document, []);
+            if (!head) return false;
+            const sheet = librarySheet(options.gateStyle);
+            call(Node.prototype.appendChild, head, [sheet]);
+            const refused = !admitted(sheet);
+            call(Node.prototype.removeChild, head, [sheet]);
+            return refused;
+        },
+        base: () => {
+            const head = call(headOf, document, []);
+            if (!head) return false;
+            const before = document.baseURI;
+            const base = call(D.createElement, document, ['base']);
+            call(E.setAttribute, base, ['href', options.gateBase]);
+            call(Node.prototype.appendChild, head, [base]);
+            const moved = document.baseURI !== before;
+            call(Node.prototype.removeChild, head, [base]);
+            return !moved;
+        },
+        cookie: () => {
+            try {
+                document.cookie = options.gateCookie + '=1; max-age=5';
+                return document.cookie.indexOf(options.gateCookie + '=1') === -1;
+            } catch {
+                return true;
+            }
+        },
+        storage: () => throws(() => localStorage.length),
+        parent: () => throws(() => parent.document.title),
+    };
+    const verdicts: Record<string, boolean> = {};
+    const answers: Promise<void>[] = [];
+    for (let i = 0; i < gates.length; i++) {
+        const raised = options.gates.violations[gates[i]!];
+        if (typeof raised !== 'string') continue;
+        gateDirectives.push(raised);
+        gateViolations.push(raised);
+    }
+    for (let i = 0; i < gates.length; i++) {
+        const name = gates[i]!;
+        const canary = Object.prototype.hasOwnProperty.call(canaries, name) ? canaries[name]! : null;
+        let answer: boolean | Promise<boolean> = false;
+        try {
+            if (canary !== null) answer = canary();
+        } catch {
+            answer = false;
+        }
+        if (typeof answer === 'boolean') {
+            verdicts[name] = answer;
+            continue;
+        }
+        answers.push(answer.then((held) => { verdicts[name] = held === true; }, () => { verdicts[name] = false; }));
+    }
+    // The announcement: the version, the gates' verdicts and, in sealed mode, the policy check's (policyVerdicts); a
+    // finding after it goes on the view port (policyFound).
+    const announce = () => {
+        policyAnnounced = true;
+        parent.parent.postMessage({ type: 'VIEW_ANNOUNCE', version, verdicts, policy: sealed ? policyVerdicts() : null }, '*');
+    };
+    // The policy check runs in sealed mode once every gate held: a browser that does not enforce the file's policy has
+    // ended the build already, and the network canaries are made only where the policy refuses them.
+    const afterGates = () => {
+        let held = true;
+        for (let i = 0; i < gates.length; i++) if (verdicts[gates[i]!] !== true) held = false;
+        if (!sealed || !held) {
+            announce();
+            return;
+        }
+        if (call(bodyOf, document, []) !== null) runPolicyCheck(announce);
+        else addEventListener('DOMContentLoaded', () => runPolicyCheck(announce), { once: true });
+    };
+    if (answers.length === 0) afterGates();
+    else Promise.all(answers).then(afterGates);
+
+    // The policy check's canaries (policy-check.ts, POLICY_CANARIES; design 03, "What the policy check provokes"): each
+    // refused load in both schemes and the `data:` worker, and each admitted load from a `blob:` URL of the view's own,
+    // its canary worker among them. The violations they raise are read by the listener above, by content. It answers once
+    // each refused load has raised the file's own violation in one scheme at least, every admitted load has settled and
+    // the worker has answered, or at once when another policy's violation came; then every canary is gone. It has no
+    // clock: a load that has not answered is "not yet", and the host page's load timeout bounds the wait.
+    function runPolicyCheck(answer: () => void) {
+        const check = options.policy;
+        const values = check.values;
+        const head = call(headOf, document, []);
+        const body = call(bodyOf, document, []);
+        const placed: Element[] = [];
+        const minted: string[] = [];
+        const workers: Worker[] = [];
+        let settling = check.admitted.length;
+        let answered = false;
+        const finish = () => {
+            if (answered) return;
+            answered = true;
+            onPolicyFound = null;
+            onCanarySeen = null;
+            for (let i = 0; i < placed.length; i++) {
+                const parentNode = call(parentOf, placed[i]!, []);
+                if (parentNode) call(Node.prototype.removeChild, parentNode, [placed[i]!]);
+            }
+            for (let i = 0; i < minted.length; i++) URL.revokeObjectURL(minted[i]!);
+            for (let i = 0; i < workers.length; i++) workers[i]!.terminate();
+            answer();
+        };
+        const complete = () => {
+            if (foundPolicies.enforce || foundPolicies.report) {
+                finish();
+                return;
+            }
+            if (settling > 0) return;
+            for (let i = 0; i < check.refused.length; i++) if (!seenLoads.has(check.refused[i]!.load)) return;
+            finish();
+        };
+        // Each admitted load settles once, whichever of its outcomes comes first.
+        const settles = () => {
+            let done = false;
+            return () => {
+                if (done) return;
+                done = true;
+                settling--;
+                complete();
+            };
+        };
+        const mint = (part: BlobPart, type: string): string => {
+            const url = URL.createObjectURL(new Blob([part], { type }));
+            minted.push(url);
+            return url;
+        };
+        const element = (name: string, attributes: Readonly<Record<string, string>>, into: Node | null): Element => {
+            const made = call(D.createElement, document, [name]) as Element;
+            for (const attribute of Object.keys(attributes)) call(E.setAttribute, made, [attribute, attributes[attribute]!]);
+            placed.push(made);
+            if (into) call(Node.prototype.appendChild, into, [made]);
+            return made;
+        };
+        const on = (target: EventTarget, names: readonly string[], then: () => void) => {
+            for (let i = 0; i < names.length; i++) target.addEventListener(names[i]!, then, { once: true });
+        };
+        const ignore = () => {};
+        const startWorker = (url: string, then: () => void) => {
+            try {
+                const made = new Worker(url);
+                workers.push(made);
+                made.onmessage = then;
+                made.onerror = (event: Event) => {
+                    event.preventDefault();
+                    then();
+                };
+            } catch {
+                then(); // refused as it was built: its violation, if any, is read as every other
+            }
+        };
+        // POLICY_CANARIES' media-src: a fetch of a text track, which the platform starts as it is issued and checks against
+        // `media-src`, made with no media element wherever the engine fetches it without one (policy-check.ts,
+        // ADMITTED_LOADS). A preload link of a track (`as=track`) is fetched as it is inserted on Chromium and WebKit;
+        // Firefox fetches no preloaded track, and fires the admitted one's `error` under the `<meta>`, which admits it
+        // (engine ledger, `track-preload`). So
+        // both canaries are preload links, and only the admitted one's `error` makes them again as `<track>`s: on an engine
+        // that fetches the preload, that error is another policy's refusal, whose violation the check reads as every
+        // other. WebKit does not give back the memory of a frame that held a `<track>` whose mode was not `disabled`, and
+        // one in every view grows the host page's web process until it stops answering (engine ledger,
+        // `track-frame-memory`; design 03, as built).
+        const preloadTrack = (url: string): Element => element('link', { rel: 'preload', as: 'track', href: url }, null);
+        const refusedTracks: string[] = [];
+        // A `<track>` of an `<audio>` with no source of its own: HTML fetches its text track once its mode is not
+        // `disabled`, which a media element's own resource, whose fetch a browser may put off while the page is hidden,
+        // is not; an `<audio>` without `controls` renders nothing. A track is fetched in the mode its media element's
+        // `crossorigin` names: with none, a same-origin fetch, which Firefox refuses for a canary's URL before any policy is
+        // asked, so no violation comes; `anonymous` makes it a CORS fetch, which the policy is asked about first on every
+        // engine, and the view's own `blob:` URL is of its origin either way.
+        const textTrack = (url: string): Element => {
+            const audio = element('audio', { crossorigin: 'anonymous' }, body);
+            const track = element('track', { kind: 'metadata' }, audio);
+            call(E.setAttribute, track, ['src', url]);
+            (track as HTMLTrackElement).track.mode = 'hidden';
+            return track;
+        };
+        const png = (): Uint8Array => {
+            const text = atob(values.image);
+            const bytes = new Uint8Array(text.length);
+            for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+            return bytes;
+        };
+        // What the <meta> admits, from a blob: URL of the view's own: each calls its `settled` once it has settled.
+        const admittedCanaries: Record<string, (settled: () => void) => void> = {
+            style: (settled) => {
+                const link = element('link', { rel: 'stylesheet' }, null);
+                on(link, ['load', 'error'], settled);
+                call(E.setAttribute, link, ['href', mint(values.style, 'text/css')]);
+                if (head) call(Node.prototype.appendChild, head, [link]);
+            },
+            image: (settled) => {
+                const image = new Image();
+                on(image, ['load', 'error'], settled);
+                image.src = mint(png() as BlobPart, 'image/png');
+            },
+            font: (settled) => {
+                new FontFace(values.family, `url(${mint(values.font, 'font/woff2')})`).load().then(settled, settled);
+            },
+            track: (settled) => {
+                const url = mint(values.track, 'text/vtt');
+                const link = preloadTrack(url);
+                on(link, ['load'], settled);
+                on(link, ['error'], () => {
+                    if (answered) return;
+                    on(textTrack(url), ['load', 'error'], settled);
+                    for (let i = 0; i < refusedTracks.length; i++) textTrack(refusedTracks[i]!);
+                });
+                if (head) call(Node.prototype.appendChild, head, [link]);
+            },
+            worker: (settled) => startWorker(mint(values.worker, 'text/javascript'), settled),
+        };
+        // What the <meta> refuses: to a canary's fixed URL, or the data: worker; the violation is what is read.
+        const refusedCanaries: Record<string, (url: string) => void> = {
+            script: (url) => element('script', { src: url }, head),
+            style: (url) => element('link', { rel: 'stylesheet', href: url }, head),
+            image: (url) => {
+                new Image().src = url;
+            },
+            font: (url) => {
+                new FontFace(values.family, `url(${url})`).load().then(ignore, ignore);
+            },
+            track: (url) => {
+                refusedTracks.push(url);
+                if (head) call(Node.prototype.appendChild, head, [preloadTrack(url)]);
+            },
+            connect: (url) => {
+                connectCanary(url).then(ignore, ignore);
+            },
+            frame: (url) => element('iframe', { width: '0', height: '0', src: url }, body),
+            base: (url) => {
+                const base = element('base', { href: url }, head);
+                const parentNode = call(parentOf, base, []);
+                if (parentNode) call(Node.prototype.removeChild, parentNode, [base]);
+            },
+            dataWorker: () => startWorker(values.dataWorker, ignore),
+        };
+        onPolicyFound = complete;
+        onCanarySeen = complete;
+        for (let i = 0; i < check.admitted.length; i++) {
+            const load = check.admitted[i]!;
+            const settled = settles();
+            try {
+                admittedCanaries[load]!(settled);
+            } catch {
+                settled(); // it could not be made: its violation, if another policy refused it, is read as every other
+            }
+        }
+        for (let i = 0; i < check.refused.length; i++) {
+            const canary = check.refused[i]!;
+            const make = refusedCanaries[canary.load]!;
+            try {
+                if (canary.urls.length === 0) make('');
+                for (let j = 0; j < canary.urls.length; j++) make(canary.urls[j]!.url);
+            } catch {
+                // its violation is raised as it is made, or not at all: the check waits for it either way
+            }
+        }
+        complete();
+    }
 }
+
+/**
+ * The view's announcement to the host page (FRAMES, VIEW_ANNOUNCE): the first message of sealed and strict mode's
+ * start-up, which the view posts to its parent's parent before it has a port.
+ */
+export const VIEW_ANNOUNCEMENT_TYPE = 'VIEW_ANNOUNCE' satisfies FrameType;
 
 /**
  * The worker's prelude in strict mode, after the comms script and sandboxFiles, before the guest's entry.
@@ -4594,6 +5533,24 @@ export const VIEW_OPTIONS: ViewOptions = {
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
     values: VIEW_VALUE_KINDS,
     linkStops: VIEW_LINK_CLICK_STOPS,
+    wrapperStyle: WRAPPER_STYLE,
+    versionAttribute: VERSION_ATTRIBUTE,
+    gates: { view: gateNames('view'), worker: [...new Set([...gateNames('worker').sealed, ...gateNames('worker').strict])], violations: gateViolations() },
+    policy: policyCheckOptions(),
+    ...GATE_CANARIES,
+    appFiles: {
+        root: VIRTUAL_ROOT,
+        viewTypes: VIEW_FILE_TYPES,
+        kinds: { style: LOAD_KINDS.style, font: LOAD_KINDS.font, image: LOAD_KINDS.image },
+        charsets: UTF8_CHARSETS,
+        charsetRule: CHARSET_RULE.source,
+        slotBytes: SLOT_URL_BYTES,
+        maxBytes: MAX_REWRITTEN_BYTES,
+        maxUrl: MAX_PATH_LENGTH,
+        maxNotes: MAX_FILES,
+    },
+    findings: { worker: findingsOf('worker'), view: findingsOf('view') },
+    entryScan: `(function (text) { return (${entryHoldsNoImport.toString()})(text, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
 };
 
 // The bootstrap's text and its hash, with the bridge frame's part they were built for (the network modes', or none).
@@ -4643,7 +5600,7 @@ export function environmentGate(host: string, stopParsing: boolean, body: string
  * null: a build without the network modes has no such frame, and its bootstrap runs the view alone.
  */
 export function viewBootstrapSource(options: ViewOptions, bridge: string | null = bridgeBootstrap()): string {
-    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()});`;
+    const view = `(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(options).replaceAll('<', '\\u003c')}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, ${viewFilesPlan.toString()}, ${workerSource.toString()}, ${selectorAdmitted.toString()});`;
     // The gate first (environment-check.ts): a refusal goes to the host page's window, which is the view's grandparent
     // and the bridge frame's parent.
     if (bridge === null) return `(function () {${environmentGate('parent.parent', false, view)}})();`;
@@ -4697,13 +5654,15 @@ function bootstrap(): NonNullable<typeof cached> {
 
 /**
  * The CSP hash source of the library's bootstrap for this build of the package, to allow in the host page's own
- * Content-Security-Policy (R1:R4-5): the view of sealed and strict mode runs it and, in a build with the network modes,
- * so does the fetch bridge's frame.
+ * Content-Security-Policy for strict mode (R1:R4-5): strict mode's view runs it and, in a build with the network modes,
+ * so does the fetch bridge's frame. Sealed mode's view needs none in the host page's policy: it is the served file,
+ * whose own policy admits its bootstrap.
  *
  * @remarks
- * It is the very value the element puts in the `script-src` of its documents, which inherit the host page's policy
- * (docs/API.md#host-page-policy), so one hash admits them: the view in sealed and strict mode, and with `fetchBridge`
- * the frame that makes the bridge's requests, in every mode that has it (BD1:ISO-1). In the built package the bootstrap
+ * It is the very value the element puts in the `script-src` of its `srcdoc` documents, which inherit the host page's
+ * policy (docs/API.md#host-page-policy), so one hash admits them: strict mode's view, and with `fetchBridge` the frame
+ * that makes the bridge's requests, in every mode that has it (BD1:ISO-1). In the default build it is the hash of sealed
+ * mode's bootstrap, the text `sealed-document.html` holds and its policy admits; the host page lists it for nothing. In the built package the bootstrap
  * is a string literal of the bundle, so the hash is the same in a build step (importing the package needs no DOM) and in
  * the browser, however the embedder's app is bundled or minified. It changes only with the package's version and its
  * build: the default build's bootstrap has no bridge frame's part, so its hash is not the network build's
@@ -4724,14 +5683,3 @@ export function viewScriptHash(): string {
     return viewBootstrapHash();
 }
 
-/**
- * The view document: the policy, the inherited referrer policy restated, the bootstrap, and an empty
- * body. No guest byte is ever part of it: rendered markup arrives later, through the renderer.
- */
-export function buildViewDocument(csp: string, bootstrap: string): string {
-    return '<!DOCTYPE html><html><head>'
-        + `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}">`
-        + '<meta name="referrer" content="no-referrer">'
-        + `<script>${bootstrap}</script>`
-        + '</head><body></body></html>';
-}

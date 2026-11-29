@@ -175,13 +175,16 @@ describe("the view: names map back, and the value model forwards only what the u
             const event = { isTrusted: true, type, target, timeStamp: 1, preventDefault() {}, ...init };
             for (const listener of listeners[type] ?? []) listener(event);
         };
+        const dispatch = (event: Event) => {
+            for (const listener of listeners[event.type] ?? []) listener(event);
+        };
         const details = () => received.filter(m => m.type === 'VIEW_EVENT').flatMap(m => m.details);
         const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
         const submit = () => fire('submit', $('f'), { submitter: $('go') });
         // the option the select shows as rendered, and the other one
         const shown = $('s')?.value;
         const other = shown === 'a' ? 'b' : 'a';
-        return { fire, details, $, submit, shown, other, render };
+        return { fire, dispatch, details, $, submit, shown, other, render };
     }
     const until = async (check: () => boolean) => {
         for (let i = 0; i < 300 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 5));
@@ -199,7 +202,7 @@ describe("the view: names map back, and the value model forwards only what the u
         expect(details()[1].form).toEqual([['email', 'guest@x'], ['other', ''], ['r', '1'], ['s', shown], ['h', 'kept'], ['go', '1']]);
     });
 
-    it('values set without the user (script, with or without its own events; a trusted input on a field the user is not in) are undone and never forwarded', async () => {
+    it('values set without the user (script, with or without its own events; a trusted input on a field the user is not in) are undone, and their events are not forwarded', async () => {
         const { fire, details, $, submit, shown, other } = await startView();
         $('other').value = 'filled by script';
         $('bare').value = 'no event';
@@ -212,9 +215,56 @@ describe("the view: names map back, and the value model forwards only what the u
         fire('change', $('s'));
         submit();
         await until(() => details().some(d => d.type === 'submit'));
-        expect(details().map(d => [d.type, d.target.value])).toEqual([['input', 'guest@x'], ['change', shown], ['submit', '']]);
-        expect(details()[2].form).toEqual([['email', 'guest@x'], ['other', ''], ['r', '1'], ['s', shown], ['h', 'kept'], ['go', '1']]);
+        expect(details().map(d => [d.type, d.target.value])).toEqual([['submit', '']]);
+        expect(details()[0].form).toEqual([['email', 'guest@x'], ['other', ''], ['r', '1'], ['s', shown], ['h', 'kept'], ['go', '1']]);
         expect([$('other').value, $('bare').value, $('email').value, $('h').value, $('c').checked, $('r1').checked, $('s').value]).toEqual(['', '', 'guest@x', 'kept', false, true, shown]);
+    });
+
+    it("a fill of the whole form from the field the user chose: the chosen field's value and events pass; the other fields' are undone, and none of their events is forwarded (research 29, served document)", async () => {
+        const { fire, dispatch, details, $, submit, render } = await startView();
+        render.postMessage({ type: 'VIEW_LISTEN', types: ['input', 'change', 'submit', 'click', 'keydown'] });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        // a key of the user's is a KeyboardEvent; Chromium's autofill raises keydown and keyup as plain Events
+        const key = (type: string, target: Element, proto: object) => {
+            const event = Object.create(proto);
+            for (const [name, value] of Object.entries({ isTrusted: true, type, target, key: 'Enter', code: 'Enter', repeat: false, isComposing: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, timeStamp: 1, preventDefault() {} })) Object.defineProperty(event, name, { value });
+            dispatch(event);
+        };
+        // the user presses Enter in #email, on the suggestion they chose
+        fire('pointerdown', $('email'));
+        $('email').focus();
+        key('keydown', $('email'), KeyboardEvent.prototype);
+        $('email').value = 'user@saved';
+        fire('input', $('email'));
+        fire('change', $('email'));
+        // and the browser fills #other from the same profile: a plain keydown, an input and a change, a plain keyup
+        key('keydown', $('other'), Event.prototype);
+        $('other').value = 'saved second line';
+        fire('input', $('other'));
+        fire('change', $('other'));
+        key('keyup', $('other'), Event.prototype);
+        submit();
+        await until(() => details().some(d => d.type === 'submit'));
+        expect(details().map(d => [d.type, d.target.id, d.target.value])).toEqual([['keydown', 'email', 'guest@x'], ['input', 'email', 'user@saved'], ['change', 'email', 'user@saved'], ['submit', 'f', '']]);
+        expect($('other').value).toBe('');
+        expect(details().some(d => d.target.id === 'other')).toBe(false);
+    });
+
+    it("a text field's change after the user typed into it is forwarded wherever the focus has gone by then: it commits what they entered", async () => {
+        const { fire, details, $, submit, render } = await startView();
+        render.postMessage({ type: 'VIEW_LISTEN', types: ['input', 'change', 'submit'] });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        fire('pointerdown', $('other'));
+        $('other').focus();
+        $('other').value = 'typed';
+        fire('input', $('other'), { inputType: 'insertText' });
+        fire('pointerdown', $('bare'));
+        $('bare').focus(); // the change of #other comes as it loses the focus
+        fire('change', $('other'));
+        fire('change', $('other')); // a second change with no edit in between is not the user's
+        submit();
+        await until(() => details().some(d => d.type === 'submit'));
+        expect(details().map(d => [d.type, d.target.id, d.target.value])).toEqual([['input', 'other', 'typed'], ['change', 'other', 'typed'], ['submit', 'f', '']]);
     });
 
     it("the user's own edits pass: typing into the field they pressed and focused, a checkbox and a radio they clicked, a select they pressed", async () => {

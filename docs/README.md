@@ -46,13 +46,19 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 - [**ADR-009 — The network modes behind a build flag**](ADR-009-network-modes-build-flag.md) — the package is sealed mode
   alone: strict, cooperative and worker mode, `origins` and `fetchBridge` are in the build only with
   `WEB_SANDBOX_NETWORK_MODES=1`, by two entries and a classified module graph, never a run-time switch.
+- [**ADR-010 — Sealed mode's view is a static file the embedder serves**](ADR-010-served-document.md) —
+  `sealed-document.html`, served unchanged at `documentUrl` with no header that sets a policy on it, its policy a
+  constant `<meta>`, no `srcdoc` fallback: who is trusted with the file, the check of the file and of the policies in
+  force, the bundlers and the host pages that can use it.
 
 ## Planning
 
 - [**BACKLOG.md**](BACKLOG.md) — the open work: what is not done, is deferred or waits for the owner, and the
   limits documented as accepted. Finished items are in the archive.
-- [**design/**](design/README.md) — a design that is not built: one app per element (`start(app)`), what an app hands
+- [**design/**](design/README.md) — the design being built: one app per element (`start(app)`), what an app hands
   to the host page, and the served document (D8), with the invariant each part must hold and the order of the work.
+  [05](design/05-build-order.md) says which rows are built, and each built row's "As built" note in its part says what
+  the code does where the design left it open.
 
 ## Research
 

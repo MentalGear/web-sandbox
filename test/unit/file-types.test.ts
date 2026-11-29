@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { FALLBACK_TYPE, FILE_TYPES, FileStore, mimeTypeFor, type FileTypeRow } from '@src/lib/files';
 import { createGuestWrites, INERT_TYPES, type MintedWrites } from '@src/lib/guest-writes';
 import { commitOverlayAt } from './guest-commit';
+import { createFileRewrites } from '@src/lib/file-rewrites';
 
 /**
  * A guest write's type comes from its path (I8, design 02 "A guest write's type comes from its path"): FILE_TYPES
@@ -24,7 +25,7 @@ const refusal = (fn: () => unknown): unknown => {
 
 // An element's store and one environment's overlay over it.
 function overlay() {
-    const store = new FileStore(() => {});
+    const store = new FileStore(() => {}, createFileRewrites());
     const minted: MintedWrites = new WeakMap();
     const writes = createGuestWrites({ store, minted, now: () => 0 });
     // commits what is listed at `paths`, as the element's commitGuestWrites() does

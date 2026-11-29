@@ -31,6 +31,7 @@ The security review reports, newest last. Each finding has an anchor, and a pref
 | [S74 review board, pass 5](reviews/BOARD-PASS-5-2026-10-25.md) | `BD5:` | Six reviewers and three verifiers on sealed mode, the new default and the board's scope: not clean (BD5:ISO-1 high; BD5:NEW-1, BD5:LIM-1, BD5:DOC-2, BD5:DOC-3, BD5:CHL-2 and BD5:DOC-5 medium), so 0 of 2 clean passes; the library's isolation held, and the findings are where the host to app API and the docs' recipe hand over more than intended |
 | [S74 review board, pass 6](reviews/BOARD-PASS-6-2026-11-07.md) | `BD6:` | Six reviewers and three verifiers on sealed mode after the pass 5 fixes: not clean (BD6:ISO-1 and BD6:ISO-2 high: the guest made the browser check the host page's policy; BD6:LIM-1, BD6:LIM-2 and BD6:CHL-3 low, with a data effect), so 0 of 2 clean passes; the findings are where the guest reached the host page's policy and where the recipe shared an element between apps. Compiled from the reviewers' and verifiers' reports |
 | [S74 review board, pass 7](reviews/BOARD-PASS-7-2026-11-07.md) | `BD7:` | Six reviewers and two verifiers on sealed mode after the pass 6 fixes: not clean (BD7:LIM-1 and BD7:ISO-1 high: the host realm's parse of the app's `html` and the guest's CSS URLs made the browser report to the host page's endpoint; BD7:CHL-2 medium: a library error a host method lets through carried caller data), so 0 of 2 clean passes; the findings are where the host's own passes over guest content and the view's URL rule decided by a list of bad cases. Compiled from the reviewers' and verifiers' full findings files |
+| [S74 review board, pass 8](reviews/BOARD-PASS-8-2026-11-28.md) | `BD8:` | Six reviewers and two verifiers on sealed mode at `e9bc1d6`, the served document: not clean (BD8:ISO-1 medium, with a data effect: the guest read which fields of the user's saved autofill profile hold a value, through `:autofill` turned into layout; BD8:LIM-1 high, availability: the view's Blob join of a stylesheet's file), so 0 of 2 clean passes; the findings are where the browser's own state of a control reaches guest CSS and where a platform call's cost is not linear. Compiled from the reviewers' and verifiers' findings files |
 
 ## Renamed test files
 
@@ -75,13 +76,15 @@ An amendment keeps its heading, so a link to `ADR-00N-history.md#amendment-…` 
 
 | ADR | History | Holds |
 | :--- | :--- | :--- |
-| [ADR-001](../ADR-001-continue-or-adopt.md) | [ADR-001-history.md](adr/ADR-001-history.md) | the original status, the correction of the prior analysis, the first hybrid-strategy table and consequences |
+| [ADR-001](../ADR-001-continue-or-adopt.md) | [ADR-001-history.md](adr/ADR-001-history.md) | the original status, the correction of the prior analysis, the first hybrid-strategy table and consequences, and the amendment by the served document (ADR-010) |
 | [ADR-002](../ADR-002-host-guest-broker.md) | [ADR-002-history.md](adr/ADR-002-history.md) | how the broker came to be built, and eight amendments: refusal codes, reserved methods, strict-mode renders, the channel, the announcement, byte budgets, whole frames |
 | [ADR-003](../ADR-003-lifecycle-and-liveness.md) | [ADR-003-history.md](adr/ADR-003-history.md) | eight amendments: strict-mode bounds, listeners' reset or terminate, one rule per budget, the execution budget, bounded loading, the guest's check-in, the single `ready` flush |
 | [ADR-004](../ADR-004-files-as-blob-urls.md) | [ADR-004-history.md](adr/ADR-004-history.md) | the Service-Worker design it replaced, the original decision and next steps, and the amendments: markup, module graph, CSS, strict mode, guest writes, load kinds, raster-image writes |
-| [ADR-005](../ADR-005-strict-mode.md) | [ADR-005-history.md](adr/ADR-005-history.md) | the original decision, and the amendments by review: the renderer allowlist, the worker's globals, strict as the default, the view's budgets, the switches, the end of the entry |
+| [ADR-005](../ADR-005-strict-mode.md) | [ADR-005-history.md](adr/ADR-005-history.md) | the original decision, and the amendments by review: the renderer allowlist, the worker's globals, strict as the default, the view's budgets, the switches, the end of the entry, and the served document (ADR-010) |
 | [ADR-006](../ADR-006-fetch-bridge.md) | [ADR-006-history.md](adr/ADR-006-history.md) | four amendments: the platform validates the request, the method bound to its build, one refusal text, one origin parser |
 | [ADR-007](../ADR-007-typed-origins.md) | [ADR-007-history.md](adr/ADR-007-history.md) | the guard-rail pipeline the template replaced, the list of what was deleted, the migration table, the strict-default amendment |
+| [ADR-008](../ADR-008-sealed-mode.md) | [ADR-008-history.md](adr/ADR-008-history.md) | the amendment by the served document (ADR-010): the view's policy from a template, the host page's policy it inherited |
+| [ADR-009](../ADR-009-network-modes-build-flag.md) | [ADR-009-history.md](adr/ADR-009-history.md) | the amendment by the served document (ADR-010): one hashed bootstrap per build |
 
 ## Backlog
 

@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { cssReferences, keepsUrl, keptCss, withKeptReferences } from '@src/lib/css-references';
-import { FileStore, viewStylesheets } from '@src/lib/files';
+import { FileStore } from '@src/lib/files';
 import { RENDER_ATTRIBUTES, RENDER_RULES, RENDER_URL_ATTRIBUTES, sanitizeRender, type RenderContext } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 import { parseAsView } from './view-parse';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * The one rule for a URL in the view (BD7:ISO-1; class A, closed by an allowlist, docs/research/18_finding_classes): every
@@ -216,7 +217,7 @@ describe('keepsUrl: the one rule, over the domain (BD7:ISO-1)', () => {
             const files: Record<string, string | Uint8Array> = { [REGISTERED]: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) };
             const names = Object.keys(URLS);
             names.forEach((name, i) => { files[`s${i}.css`] = sourcesOf(at, writeCss(at, URLS[name]!)).at(at.sheet ? 0 : 1)!; });
-            const store = new FileStore(() => {});
+            const store = new FileStore(() => {}, createFileRewrites());
             store.register(files);
             const { dropped } = viewStylesheets(store.snapshot());
             names.forEach((name, i) => {
@@ -283,7 +284,7 @@ const SCHEME_TESTS: Readonly<Record<string, { readonly count: number; readonly w
     'src/lib/links.ts': { count: 1, why: "it reads the embedder's `links` at start() (each must be https:), not a guest URL: the view compares a guest's href with them as a string and tests no scheme" },
     'src/lib/origin.ts': { count: 1, why: "it reads the embedder's origins as written (`origins`, `fetchBridge.allow`), not a guest URL" },
     'src/lib/request-gate.ts': { count: 9, why: "the request gate of the network modes' worker: a guest request is admitted only by the guest policy's typed connect-src sources, and the scheme only shapes the refusal it reports and a WebSocket's URL; never what the view keeps (sealed mode has no gate: its worker has no request maker)" },
-    'src/lib/in-sandbox-view.ts': { count: 3, why: "inSandboxView reads what the platform reports of loads the view already kept (a failed load's source, a resource timing entry), never what it keeps; and an input's type `file`" },
+    'src/lib/in-sandbox-view.ts': { count: 4, why: "inSandboxView reads what the platform reports of loads the view already kept (a failed load's source, a resource timing entry), never what it keeps; an input's type `file`; and the scheme of a violation's blocked URL, by which the policy check knows its own `data:` worker canary (policy-check.ts)" },
 };
 
 describe('the source scan: no scheme test over guest URLs in src/ but the classified ones, and none in the rule (BD7:ISO-1)', () => {

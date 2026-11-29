@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { FileStore, MAX_FILES, MAX_PATH_LENGTH, MAX_TOTAL_BYTES, mimeTypeFor, type FileErrorCode } from './files';
 import { createGuestWrites, GUEST_WRITE_BYTES_PER_SECOND, GUEST_WRITES_PER_SECOND, INERT_TYPES, parseCommitArguments, WRITE_METHOD, type MintedWrites } from './guest-writes';
 import { commitOverlayAt } from '../../test/unit/guest-commit';
+import { createFileRewrites } from './file-rewrites';
 
 /**
  * Guest writes, host side (backlog C5): the overlay of one environment over the element's FileStore. The guest
@@ -21,7 +22,7 @@ const refused = (code: FileErrorCode) => ({ code, keys: ['code'], isError: true 
 
 // A store and an overlay over it, with a clock the test moves.
 function setup(files: Record<string, unknown> = {}) {
-    const store = new FileStore(() => {});
+    const store = new FileStore(() => {}, createFileRewrites());
     store.register(files);
     let time = 0;
     const minted: MintedWrites = new WeakMap();
@@ -337,7 +338,7 @@ describe('lifecycle', () => {
     });
 
     it('reads the clock once per request (fake clock)', () => {
-        const store = new FileStore(() => {});
+        const store = new FileStore(() => {}, createFileRewrites());
         const now = vi.fn(() => 0);
         const writes = createGuestWrites({ store, now });
         writes.handle({ change: 'write', path: 'a.txt', entry: 'a' });

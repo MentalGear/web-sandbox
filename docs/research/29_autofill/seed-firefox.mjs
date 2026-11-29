@@ -5,19 +5,28 @@
 // - the address, in autofill-profiles.json, written while the browser is closed (addresses are stored in clear; schema
 //   version 1, the fields of VALID_ADDRESS_FIELDS in the build's FormAutofillStorageBase.sys.mjs);
 // - form history (keyed by the field's name, on any site): typed into the host page's own form with real keys and
-//   submitted, in the browser.
+//   submitted, in the browser;
+// - the address autofill at the browser's start, in prefs.js while the browser is closed: the formautofill add-on decides
+//   at its start whether addresses are available (and registers its actor only then), from
+//   `extensions.formautofill.addresses.supported`, which Playwright's playwright.cfg sets to "off" and which the launch's
+//   firefoxUserPrefs turn on only once the browser runs; `addresses.experiments.enabled`, which playwright.cfg does not
+//   name, makes them available from the start (FormAutofill.isAutofillTypeAvailable). Without it the control offered no
+//   saved address (the runs of 2026-11-15).
 // Cards are not seeded: Firefox encrypts the card number with the OS key store, which this Linux VM has none of.
 // Every store is read back at the end: logins.db's rows, about:logins' list, formhistory.sqlite's rows.
 // Usage: R29_SCRATCH=<dir> bun seed-firefox.mjs [profile-name]
 import { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { firefox } from 'playwright';
 import { FIREFOX_PREFS } from './firefox-prefs.mjs';
 import { HOST_ORIGIN, PORT, SEED, emit, profileDir, sleep, startServer } from './lib.mjs';
 
 /** What a user typed into fields of these names on the host page. */
 const TYPED = [['email', SEED.login.username], ['name', SEED.address.name], ['address', SEED.address.street], ['city', SEED.address.city], ['zip', SEED.address.zip], ['phone', SEED.address.phone]];
+
+/** The prefs that must hold when the browser starts (see above), written into prefs.js. */
+const STARTUP_PREFS = [['extensions.formautofill.addresses.experiments.enabled', true]];
 
 const dir = profileDir(process.argv[2] ?? 'firefox-profile');
 rmSync(dir, { recursive: true, force: true });
@@ -66,6 +75,9 @@ writeFileSync(`${dir}/autofill-profiles.json`, JSON.stringify({
     }],
     creditCards: [],
 }));
+
+// --- address autofill available at the browser's start (see above)
+appendFileSync(`${dir}/prefs.js`, `${STARTUP_PREFS.map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`).join('\n')}\n`);
 
 // --- read back
 const rows = (file, sql) => {

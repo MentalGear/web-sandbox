@@ -14,7 +14,7 @@ import { VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize, type Token } from '../../scripts/js-tokens';
 import { CHANNELS, FRAMES, type FrameField, type FrameRoute, type FrameType } from '@src/lib/frames';
 import { REALMS, scanned, STRINGIFIED } from '@src/lib/realms';
-import { BRIDGE_FRAME_SANDBOX } from '@src/lib/frame-documents';
+import { BRIDGE_FRAME_SANDBOX } from '@src/lib/srcdoc-documents';
 import { BRIDGE_REQUEST_OPTIONS } from '@src/lib/in-bridge-frame';
 
 /**
@@ -35,6 +35,8 @@ import { BRIDGE_REQUEST_OPTIONS } from '@src/lib/in-bridge-frame';
  *     (sandbox-log.ts, toLogDetail): a differential test of the two ends of one budget.
  *   - Every error made in host-realm code is made by the one factory (class P; BD7:CHL-2, minted-errors.ts), which
  *     chooses what a guest receives for it: a scan of src/ outside the functions stringified into a guest's realm.
+ *   - What a policy decided of a library stylesheet is the CSSOM's record of it (class B; in-sandbox-view.ts,
+ *     `admitted`): a scan of src/ for every computed style, against the one use that decides no policy.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -135,6 +137,9 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     // worker-bootstrap.ts, workerBootstrap: worker mode's frame
     ['SANDBOX_PORT', 'refused', 'refused'],
     ['INIT_PORT', 'type', "'INIT_PORT'"],
+    // startup-gates.ts, workerGates: the strict worker's first message, to the view (its verdicts)
+    ['WORKER_VERDICTS', 'verdicts', 'verdicts'],
+    ['WORKER_VERDICTS', 'findings', 'found'],
     // in-bridge-frame.ts, inBridgeFrame: the fetch bridge's frame, to the host page (bridge port)
     ['BRIDGE_READY', 'type', "'BRIDGE_READY'"],
     ['BRIDGE_HEAD', 'type', "'BRIDGE_HEAD'"],
@@ -173,10 +178,25 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     ['VIEW_WRITTEN', 'type', "'VIEW_WRITTEN'"],
     ['VIEW_WRITTEN', 'id', 'm.id'],
     ['TRUSTED_TYPES_REFUSED', 'type', "'TRUSTED_TYPES_REFUSED'"],
+    ['VIEW_ANNOUNCE', 'type', "'VIEW_ANNOUNCE'"],
+    ['VIEW_ANNOUNCE', 'version', 'version'],
+    ['VIEW_ANNOUNCE', 'verdicts', 'verdicts'],
+    ['VIEW_ANNOUNCE', 'policy', 'sealed ? policyVerdicts() : null'],
+    ['VIEW_POLICY', 'type', "'VIEW_POLICY'"],
+    ['VIEW_POLICY', 'policy', 'policyVerdicts()'],
+    ['WORKER_VERDICTS', 'type', "'WORKER_VERDICTS'"],
+    ['WORKER_VERDICTS', 'verdicts', 'verdictsOf(message.data, options.gates.worker)'],
+    ['WORKER_VERDICTS', 'findings', "verdictsOf(message.data, options.findings.worker, 'findings')"],
+    ['VIEW_FINDINGS', 'type', "'VIEW_FINDINGS'"],
+    ['VIEW_FINDINGS', 'findings', "viewFindings('viewFiles')"],
+    ['VIEW_FINDINGS', 'findings', "viewFindings('entryImport')"],
+    ['VIEW_FILE_NOTES', 'type', "'VIEW_FILE_NOTES'"],
+    ['VIEW_FILE_NOTES', 'notes', 'plan.notes'],
     ['VIEW_READY', 'type', "'VIEW_READY'"],
     ['VIEW_READY', 'width', 'g.innerWidth'],
     ['VIEW_READY', 'height', 'g.innerHeight'],
-    ['VIEW_READY', 'stillStyleRefused', 'true'],
+    ['VIEW_READY', 'stillStyleRefused', 'stillRefused || undefined'],
+    ['VIEW_READY', 'wrapperStyleRefused', 'wrapperRefused || undefined'],
     ['VIEW_INITIAL', 'type', "'VIEW_INITIAL'"],
     ['VIEW_INITIAL', 'dropped', 'renderDropped'],
     ['GUEST_TEXT_DROPPED', 'type', "'GUEST_TEXT_DROPPED'"],
@@ -427,9 +447,11 @@ function platformRequestUses(file: string, text: string, allowed: [number, numbe
 
 describe("the fetch bridge's requests are made by its frame, and only there (BD1:ISO-1, class E-net)", () => {
     // The functions that may name the platform's fetch: the request gate of the network modes, which guards the guest's own fetch
-    // (keepalive; the bootstrap itself names none), and the bridge's frame, which makes every bridge request. The host page's own realm makes no request
-    // (not even to learn the page's policy: test/unit/host-policy-source.test.ts).
-    const MAY_FETCH: readonly [string, string][] = [['src/lib/request-gate.ts', 'requestGate'], ['src/lib/in-bridge-frame.ts', 'inBridgeFrame']];
+    // (keepalive; the bootstrap itself names none), the bridge's frame, which makes every bridge request, and the capture of
+    // the check of sealed mode's served file (design 03), the host page's one request, for documentUrl, which carries nothing
+    // of the app's and learns nothing of the page's policy (test/unit/host-policy-source.test.ts), and the view's connect gate
+    // (startup-gates.ts), which fetches a blob: URL of the view's own that its policy refuses (design 03, the start-up gates).
+    const MAY_FETCH: readonly [string, string][] = [['src/lib/request-gate.ts', 'requestGate'], ['src/lib/in-bridge-frame.ts', 'inBridgeFrame'], ['src/lib/document-check.ts', 'platformFetchOf'], ['src/lib/in-sandbox-view.ts', 'connectCanary']];
     const unixOf = (file: string) => file.split(path.sep).join('/');
 
     it("no code of src/ names the platform's fetch outside those two functions, and the bridge's host-side modules name no other request API: the host never makes a bridge request itself", () => {
@@ -444,7 +466,7 @@ describe("the fetch bridge's requests are made by its frame, and only there (BD1
             inRealms += uses.inRealms;
         }
         expect(found).toEqual([]);
-        expect(inRealms).toBeGreaterThanOrEqual(2); // positive control: the scan sees the two that do
+        expect(inRealms).toBeGreaterThanOrEqual(3); // positive control: the scan sees the three that do
     });
 
     it("and that scan flags each way a host request to the target could be spelled, in the bridge's host-side modules", () => {
@@ -1114,5 +1136,68 @@ describe('every error the library makes in host-realm code is made by the one fa
             "import { ConfigRefusal, DEFAULT } from './x';",
         ];
         expect(NONE.map(flagged)).toEqual(NONE.map(() => 0));
+    });
+});
+
+/**
+ * Whether a policy admitted a stylesheet of the library's is read from the CSSOM, the browser's own decision, never
+ * re-derived from a computed style (class B; in-sandbox-view.ts, `admitted`): a document the engine has not laid out yet computes nothing on Firefox, where every
+ * property reads '', so a reading of a computed style there is a refusal no policy made (the wrapper-style warning, the
+ * still stylesheet's check, the style gate). The one computed style read in src/ is `animatingProperties`', which
+ * decides no policy: it adds the engine's own animation longhands to the known ones.
+ */
+describe('the view reads what a policy decided of a stylesheet from the CSSOM, never from a computed style (class B)', () => {
+    const COMPUTED_STYLE_APIS = new Set(['getComputedStyle', 'computedStyleMap', 'getDefaultComputedStyle']);
+    const MAY_COMPUTE: readonly [string, string][] = [['src/lib/in-sandbox-view.ts', 'animatingProperties']];
+    // the token range of the body of `const <name> = (…) => {…}`
+    const arrowBodyOf = (tokens: Token[], name: string): [number, number] => {
+        const at = tokens.findIndex((token, i) => token.text === name && tokens[i - 1]?.kind === SyntaxKind.ConstKeyword);
+        if (at < 0) throw new Error(`no const ${name}`);
+        let open = at;
+        while (tokens[open]!.kind !== SyntaxKind.EqualsGreaterThanToken) open++;
+        while (tokens[open]!.kind !== SyntaxKind.OpenBraceToken) open++;
+        let depth = 0;
+        for (let i = open; i < tokens.length; i++) {
+            if (tokens[i]!.kind === SyntaxKind.OpenBraceToken) depth++;
+            if (tokens[i]!.kind === SyntaxKind.CloseBraceToken && --depth === 0) return [open, i];
+        }
+        throw new Error(`unbalanced in ${name}`);
+    };
+    const computedStyleUses = (file: string, text: string): { outside: string[]; inside: number } => {
+        const tokens = tokenize(text);
+        const allowed = MAY_COMPUTE.filter(([module]) => module === file).map(([, name]) => arrowBodyOf(tokens, name));
+        const outside: string[] = [];
+        let inside = 0;
+        for (let i = 0; i < tokens.length; i++) {
+            const token = tokens[i]!;
+            if (token.kind !== SyntaxKind.Identifier || !COMPUTED_STYLE_APIS.has(token.text)) continue;
+            if (allowed.some(([open, close]) => i > open && i < close)) inside++;
+            else outside.push(`${file}: ${token.text} at ${token.start}`);
+        }
+        return { outside, inside };
+    };
+
+    it("no code of src/ reads a computed style but animatingProperties, and each probe of a library stylesheet asks `admitted`", () => {
+        const outside: string[] = [];
+        let inside = 0;
+        for (const file of sourceFiles('src')) {
+            const uses = computedStyleUses(file.split(path.sep).join('/'), read(file));
+            outside.push(...uses.outside);
+            inside += uses.inside;
+        }
+        expect(outside).toEqual([]);
+        expect(inside).toBe(1); // positive control: the scan sees the one there is
+        const view = tokenize(read('src/lib/in-sandbox-view.ts'));
+        for (const name of ['stillStyleInForce', 'wrapperStyleInForce']) {
+            const [open, close] = arrowBodyOf(view, name);
+            const body = view.slice(open, close);
+            expect(body.some(token => token.text === 'admitted'), name).toBe(true);
+        }
+    });
+
+    it('and the scan flags each way to read a computed style', () => {
+        const flagged = (line: string) => computedStyleUses('src/lib/x.ts', line).outside.length;
+        const READS = ['getComputedStyle(body).marginTop;', 'g.getComputedStyle(el);', 'el.computedStyleMap().get("color");', 'const { getComputedStyle: c } = window;', 'getDefaultComputedStyle(el);'];
+        expect(READS.map(flagged)).toEqual(READS.map(() => 1));
     });
 });

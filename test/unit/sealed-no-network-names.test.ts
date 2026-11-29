@@ -4,6 +4,7 @@ import { inSandboxScript } from '@src/lib/in-sandbox-script';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 import { keepOnlyWorkerGlobals, NETWORK_WORKER_GLOBALS, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_GLOBALS } from '@src/lib/worker-globals';
 import { startWith } from './start-app';
+import { workerSourceOf } from './served-view';
 
 /**
  * Sealed mode has no network, so its worker does not have `fetch`, `XMLHttpRequest` or `WebSocket` as names (ADR-008): not
@@ -108,11 +109,11 @@ describe("a sealed worker's source and its bootstrap name none of them", () => {
 
     it("the source of a sealed build's worker holds the bootstrap with `sealed`, a list without the names, and no request gate", async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
         startWith(el, { mode: 'sealed', entry: 'main.js' }, { files: { 'main.js': 'void 0' } });
-        const source: string = el._strictInit.workerSource;
+        const source: string = workerSourceOf(el._strictInit);
         expect(source).toContain('"sealed":true');
         expect(source).toContain(JSON.stringify(SEALED_WORKER_GLOBALS.filter(name => name !== 'WebAssembly')));
         expect(source).not.toContain('function requestGate(');

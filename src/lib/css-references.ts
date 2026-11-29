@@ -92,11 +92,19 @@ type Token =
  * is never taken for the property of what is inside its block. After a closing bracket that matches nothing open (where
  * engines may disagree on what is nested in what), no reference has a property.
  *
+ * `head`, when given, asks for the stylesheet's head alone: its leading `@charset`, `@layer` statements and `@import`
+ * rules, the only rules CSS reads an @import after. The scan stops at the first token at the top level that starts
+ * anything else (a style rule, another at-rule, an at-rule with a block, a stray token), answers the references before
+ * it, and sets `head.end` to the offset just past the `;` of the head's last @import (the end of the input where that
+ * @import runs to it), or leaves it where it was when the head has none. The view cuts a registered stylesheet's head
+ * from the rules it admits there (in-sandbox-view.ts, admittedStylesheet; BD8:ISO-1), and checks the cut with the
+ * engine's own parser, so a head this scan reads wrongly only loses its imports.
+ *
  * Self-contained: it closes over nothing of this module, and uses no syntax the build compiles into module-scope
  * helpers, because the strict view runs it too, stringified into its bootstrap (realms.ts, STRINGIFIED). Never throws,
  * one linear pass.
  */
-export function cssReferences(source: string, scope: 'files' | 'loads', property = ''): CssReference[] {
+export function cssReferences(source: string, scope: 'files' | 'loads', property = '', head?: { end: number }): CssReference[] {
     // Character classes by UTF-16 code unit. At the end of the input a code is NaN, which is in no class.
     const isNewline = (c: number) => c === 0x0a || c === 0x0d || c === 0x0c;
     const isWhitespace = (c: number) => c === 0x20 || c === 0x09 || isNewline(c);
@@ -279,7 +287,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
             return OTHER;
         };
 
-        return (): Token | null => {
+        const nextToken = (): Token | null => {
             for (;;) {
                 if (i >= n) return null;
                 const c = at(i);
@@ -334,12 +342,17 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 return OTHER;
             }
         };
+        // and the offset just past the token it read last
+        return { next: nextToken, offset: () => i };
     };
 
     const IMAGE_SET = ['image-set', '-webkit-image-set'];
     const URL_STRINGS = ['image-set', '-webkit-image-set', 'src', 'image']; // the functions whose strings are URLs
+    // The statements a stylesheet's head may hold (`head`): CSS reads an @import only before every other rule but these.
+    const HEAD_RULES = ['charset', 'layer', 'import'];
 
-    const next = tokenizer();
+    const tokens = tokenizer();
+    const next = tokens.next;
     const references: CssReference[] = [];
     const loads = scope === 'loads';
 
@@ -394,6 +407,13 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
         const argumentKind = urlArgument;
         urlArgument = null;
         if (stack.length === declarationDepth && token.type !== 'close') read(token);
+        // The head (`head`): a token at the top level outside a statement's prelude starts the next item, which ends the
+        // head unless it is a statement of HEAD_RULES; a block ends it too, since a statement has none.
+        if (head && stack.length === 0) {
+            const ends = prelude === 'none' ? token.type !== 'at-keyword' || HEAD_RULES.indexOf(token.name) < 0 : token.type === 'open' && token.closer === '}';
+            if (ends) return references;
+            if (prelude !== 'none' && token.type === 'semicolon' && preludeName === 'import') head.end = tokens.offset();
+        }
 
         const firstOfImport = prelude === 'import' && stack.length === preludeDepth;
         if (firstOfImport) prelude = 'skip'; // only the first token of an @import prelude names a file
@@ -453,6 +473,8 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
             }
         }
     }
+    // an @import of the head that the end of the input closes
+    if (head && prelude !== 'none' && preludeDepth === 0 && preludeName === 'import') head.end = source.length;
     return references;
 }
 

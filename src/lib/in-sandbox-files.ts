@@ -23,8 +23,13 @@ import type { FileSnapshotEntry } from './files';
  *
  * A JavaScript file whose relative specifiers the host rewrote (module-specifiers.ts) carries the
  * rewrite as a fourth element: byte ranges of the registered content and their replacements. Its URL
- * names the module form, assembled from slices of the registered blob and the replacement texts, so
- * the literal carries the file once; read() and text() return the bytes as registered.
+ * names the module form, the registered bytes with each range replaced by its text, so the literal
+ * carries the file once; read() and text() return the bytes as registered.
+ *
+ * Every Blob made here is of one part (BD8:LIM-1): a rewritten file's bytes are copied into one array,
+ * sized from its edits before anything is copied, and that array is the Blob's only part. A Blob joined
+ * from a part per edit costs Chromium time and memory that grow faster than the number of parts, and
+ * the edits of a file are as many as its references, so no part count here depends on the file.
  *
  * A stylesheet whose url() and @import references name registered files (css-references.ts) carries
  * the same fourth element, with a slot, `[path]`, in place of a replacement text: the reference becomes
@@ -34,6 +39,10 @@ import type { FileSnapshotEntry } from './files';
  * This loop is one pass in literal order and looks a slot up in the files made so far; a slot naming a
  * file not made yet (which the host's order never produces) keeps its bytes as registered, where it
  * fails closed. Nothing here follows a reference, so nothing can loop.
+ *
+ * In strict and sealed mode's view, a stylesheet's URL names the text the view admits for it (`admitStylesheet`,
+ * BD8:ISO-1): made after the files it names, an @import of one loads a stylesheet made so too, so the browser loads no
+ * rule of the guest's that the view did not admit, and no stylesheet is held while it loads.
  *
  * A lookup is an exact Map lookup of the given string: nothing is resolved, decoded or normalised,
  * so `../x`, `%2e%2e/x`, `/x` or another instance's path is simply absent. Every failed lookup is the
@@ -63,7 +72,13 @@ import type { FileSnapshotEntry } from './files';
 // a type it would show itself: a URL for any other type (an SVG) is one the view could be made to load as CSS. Any other
 // file is read() and text() only; url() of it is NOT_FOUND with a message of its own (it is there, it has no URL; BD3:NEW-4).
 // Null or absent: every file gets one (cooperative, worker).
-export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((request: unknown) => Promise<unknown>) | null, urlTypes?: readonly string[] | null) {
+// `admitStylesheet` (strict and sealed mode's view, INHERITED_CONTEXT.autofill, BD8:ISO-1): what a stylesheet's URL names
+// is the text it answers for the file's text (after its edits), so a `<link>` or an `@import` of the view's loads only
+// rules the view admitted, and an imported stylesheet is a file made so too; the file's bytes as registered stay what
+// read() and text() return. Only a file of the snapshot gets a URL: what the guest writes gets none (`url` null), so it is
+// never linked or imported. Null or absent: every file is loaded as made (the guest's own document in cooperative mode,
+// the workers, which apply no stylesheet).
+export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((request: unknown) => Promise<unknown>) | null, urlTypes?: readonly string[] | null, admitStylesheet?: ((text: string) => string) | null) {
     // ---- The captured list (R2:C-1): sandboxFiles' methods run whenever guest code calls them, so what they
     // use is taken here, before any guest code runs, and nothing below reads a global or a prototype guest code can
     // replace (a unit test scans the text). Promises are made with the captured Promise and chained with the captured
@@ -91,7 +106,6 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
     const then = Promise.prototype.then;
     const ErrorConstructor = Error;
     const BlobConstructor = Blob;
-    const blobSlice = Blob.prototype.slice;
     const blobBytes = Blob.prototype.arrayBuffer;
     const blobText = Blob.prototype.text;
     const blobSize = getOwn(Blob.prototype, 'size')!.get!;
@@ -110,6 +124,9 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
     const isView = ArrayBuffer.isView;
     const encoder = new TextEncoder();
     const encode = TextEncoder.prototype.encode;
+    // read only where a stylesheet is admitted (the view's), so no other realm's install depends on them
+    const decoder = admitStylesheet ? new TextDecoder() : null;
+    const decodeText = admitStylesheet ? TextDecoder.prototype.decode : null;
     const charCodeAt = String.prototype.charCodeAt;
     const numberText = Number.prototype.toString;
     // Uint8Array.fromBase64 where the engine has it (much faster), else atob and a copy loop
@@ -171,33 +188,74 @@ export function inSandboxFiles(entries: FileSnapshotEntry[], writeFiles?: ((requ
         for (let i = 0; i < urlTypes.length; i++) if (urlTypes[i] === type) return true;
         return false;
     };
+    // What an edit's range becomes, as text: its replacement, or a slot's file's URL as a CSS string; null for a slot whose
+    // file is not made yet, or was given no URL, whose reference keeps its registered bytes.
+    const replacementOf = (replacement: unknown): string | null => {
+        if (typeof replacement === 'string') return replacement;
+        const target = get(files, (replacement as [string])[0]);
+        if (!target || target.url === null) return null;
+        return cssString(target.url as string); // every snapshot file has one: only written files do not
+    };
+    // The UTF-8 bytes of `text`, encoded once per distinct text (a stylesheet's cuts are all `""`).
+    const encodings = new MapConstructor() as Map<string, Uint8Array<ArrayBuffer>>;
+    const encoded = (text: string): Uint8Array<ArrayBuffer> => {
+        const known = get(encodings, text);
+        if (known) return known;
+        const bytes = apply(encode, encoder, [text]) as Uint8Array<ArrayBuffer>;
+        set(encodings, text, bytes);
+        return bytes;
+    };
+    const lengthOf = (bytes: Uint8Array): number => apply(typedLength, bytes, []);
+    // Copies `source`'s bytes [from, to) into `target` at `offset`; answers the offset past them.
+    const copyRange = (target: Uint8Array, offset: number, source: Uint8Array, from: number, to: number): number => {
+        const range = construct(Uint8ArrayConstructor, [apply(typedBuffer, source, []), apply(typedOffset, source, []) + from, to - from]);
+        apply(typedSet, target, [range, offset]);
+        return offset + to - from;
+    };
+    // The file as the guest loads it: `bytes` with each edit's range replaced by its text, in one array sized from the
+    // edits before anything is copied (BD8:LIM-1).
+    const edited = (bytes: Uint8Array<ArrayBuffer>, edits: unknown[]): Uint8Array<ArrayBuffer> => {
+        const count = edits.length;
+        const inserts: (Uint8Array<ArrayBuffer> | null)[] = [];
+        let size = lengthOf(bytes);
+        for (let i = 0; i < count; i += 3) {
+            const text = replacementOf(edits[i + 2]);
+            const insert = text === null ? null : encoded(text);
+            append(inserts, insert);
+            if (insert) size += lengthOf(insert) - ((edits[i + 1] as number) - (edits[i] as number));
+        }
+        const out = construct(Uint8ArrayConstructor, [size]) as Uint8Array<ArrayBuffer>;
+        let written = 0;
+        let at = 0;
+        for (let i = 0; i < count; i += 3) {
+            const insert = inserts[i / 3];
+            if (!insert) continue;
+            written = copyRange(out, written, bytes, at, edits[i] as number);
+            apply(typedSet, out, [insert, written]);
+            written += lengthOf(insert);
+            at = edits[i + 1] as number;
+        }
+        copyRange(out, written, bytes, at, lengthOf(bytes));
+        return out;
+    };
+    // Whether the URL of a file of `type` names other bytes than the registered ones: its edits, or the view's admission.
+    const admits = (type: string) => !!admitStylesheet && type === 'text/css';
+    // The bytes the file's URL names: the edited file, and a stylesheet the view admits as the text admitStylesheet answers
+    // for it, encoded once: still one array, the Blob's only part (BD8:LIM-1).
+    const loadedBytes = (bytes: Uint8Array<ArrayBuffer>, edits: unknown[] | undefined, type: string): Uint8Array<ArrayBuffer> => {
+        const made = edits ? edited(bytes, edits) : bytes;
+        if (!admits(type)) return made;
+        const text = apply(decodeText as typeof TextDecoder.prototype.decode, decoder, [made]) as string;
+        return apply(encode, encoder, [(admitStylesheet as (text: string) => string)(text)]) as Uint8Array<ArrayBuffer>;
+    };
     for (let e = 0; e < entries.length; e++) {
         const entry = entries[e]!;
+        const type = entry[1];
         const bytes = decode(entry[2]);
-        const blob = construct(BlobConstructor, [[bytes], { type: entry[1] }]) as Blob;
+        const blob = construct(BlobConstructor, [[bytes], { type }]) as Blob;
         const edits = entry[3];
-        let loaded = blob;
-        if (edits) {
-            const parts: BlobPart[] = [];
-            let at = 0;
-            for (let i = 0; i < edits.length; i += 3) {
-                const replacement = edits[i + 2];
-                let text: string;
-                if (typeof replacement === 'string') {
-                    text = replacement;
-                } else {
-                    const target = get(files, (replacement as [string])[0]);
-                    if (!target || target.url === null) continue; // not made yet, or given no URL: the reference keeps its registered bytes
-                    text = cssString(target.url as string); // every snapshot file has one: only written files do not
-                }
-                append(parts, apply(blobSlice, blob, [at, edits[i] as number]));
-                append(parts, text);
-                at = edits[i + 1] as number;
-            }
-            append(parts, apply(blobSlice, blob, [at]));
-            loaded = construct(BlobConstructor, [parts, { type: entry[1] }]) as Blob;
-        }
-        set(files, entry[0], { blob, url: mints(entry[1]) ? apply(createURL, URLConstructor, [loaded]) as string : null });
+        const loaded = edits || admits(type) ? construct(BlobConstructor, [[loadedBytes(bytes, edits, type)], { type }]) as Blob : blob;
+        set(files, entry[0], { blob, url: mints(type) ? apply(createURL, URLConstructor, [loaded]) as string : null });
     }
 
     // Every failed lookup's error: a plain Error with an own `code` (defined, so no setter guest code put on a prototype

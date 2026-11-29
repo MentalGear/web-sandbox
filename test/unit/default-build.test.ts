@@ -91,9 +91,10 @@ describe('the module graph: the default build is made of sealed modules alone', 
             expect(direct, `${file} imports a module of the network modes`).toEqual([]);
         }
         // What the default build's declarations still hold of the network modes: the modules a registry names (the limits
-        // table reads the fetch bridge's bounds), reached for a type through that registry and no other way.
+        // table reads the fetch bridge's bounds) and the origin parser the bridge's types name, reached for a type through
+        // that registry and no other way.
         const typed = [...reachable(BUILD_ENTRIES.default, true)].filter(file => classOf(file) === 'network').sort();
-        expect(typed).toEqual(['src/lib/fetch-bridge.ts', 'src/lib/in-bridge-frame.ts']);
+        expect(typed).toEqual(['src/lib/fetch-bridge.ts', 'src/lib/in-bridge-frame.ts', 'src/lib/origin.ts']);
         const registries = ofClass('data').filter(file => edgesOf(file).some(edge => typed.includes(edge.to)));
         expect(registries).toEqual(['src/lib/limits.ts']);
     });
@@ -132,15 +133,18 @@ describe('the stringified sources: what no import shows', () => {
         const inDefault = stringifiers('inSandboxScript').filter(file => classOf(file) === 'sealed');
         expect(inDefault).toEqual(['src/host.ts']);
         const users = [...graphOf('src/host.ts').units].filter(([, text]) => text.includes('inSandboxScript.toString()')).map(([name]) => name);
-        expect(users).toEqual(['this._getStrictWorkerSource']);
-        expect(member('_getStrictWorkerSource')).toContain("(${inSandboxScript.toString()})(${scriptUnsafe}, 'strict', console,");
-        // with no network (the default build's only call: _prepareSealedFrame hands null), the features say `sealed`, have no gate list,
+        // the prelude's statements, which strict mode's source (_getStrictWorkerSource) and sealed mode's prelude (_workerPrelude) both hold
+        expect(users).toEqual(['this._preludeStatements']);
+        expect(member('_preludeStatements')).toContain("(${inSandboxScript.toString()})(${scriptUnsafe}, 'strict', console,");
+        // with no network (the default build's only call: _sealedViewInit hands _workerPrelude null), the features say `sealed`, have no gate list,
         // and the bootstrap is given no request gate (a network module's function: only a build with a network hands it one)
-        expect(member('_getStrictWorkerSource')).toContain("listeners: bootstrapListeners('sealed'), uncaught: { ...UNCAUGHT_BUDGET }, sealed: true,");
-        expect(member('_getStrictWorkerSource')).toContain("${network ? `, undefined, ${network.requestGateSource}` : ''});`");
+        expect(member('_preludeStatements')).toContain("listeners: bootstrapListeners('sealed'), uncaught: { ...UNCAUGHT_BUDGET }, sealed: true,");
+        expect(member('_preludeStatements')).toContain("${network ? `, undefined, ${network.requestGateSource}` : ''});`");
         expect(code('src/host.ts')).not.toContain('request-gate');
         expect(stringifiers('requestGate').map(file => classOf(file))).toEqual(['network']);
-        expect(member('_prepareSealedFrame')).toMatch(/return this\._prepareViewFrame\(built, files, this\._sealedPolicy\(files\), null\);\s*$/);
+        // the sealed frame hands the view's init no network: its one call of what builds the worker's prelude
+        expect(member('_prepareSealedFrame')).toMatch(/strictInit: this\._sealedViewInit\(files\), network: null \};\s*$/);
+        expect(member('_sealedViewInit')).toMatch(/workerPrelude: this\._workerPrelude\(null, marker\),/);
     });
 
     it("the default build's hashed bootstrap runs the view alone: it has no fetch bridge frame's part", () => {
@@ -180,7 +184,7 @@ describe('the bundle: `bun scripts/build-lib.ts` writes the default build from s
         // nor the methods the network build installs on the element, nor the functions stringified for its realms alone
         // (the class calls the seam's by name; none is declared, and no other is named at all, or, for a public member,
         // whose name is also a word of the library's texts (`execute()` in the bootstrap's lines), called)
-        const declaresMethod = (text: string, name: string) => new RegExp(`\\n\\s+${name}\\([^)]*\\) \\{`).test(text);
+        const declaresMethod = (text: string, name: string) => new RegExp(`\\n\\s+${name}\\(.*\\) \\{\\n`).test(text);
         const named = (name: string) => (name.startsWith('_') ? new RegExp(`\\b${name}\\(`) : new RegExp(`\\.${name}\\(`));
         for (const name of networkMethodNames()) {
             expect(declaresMethod(defaultBundle, name), name).toBe(false);
@@ -192,6 +196,41 @@ describe('the bundle: `bun scripts/build-lib.ts` writes the default build from s
             expect(declares(networkBundle, name), name).toBe(true);
         }
         expect(defaultBundle.length).toBeLessThan(networkBundle.length);
+        rmSync(path.join(ROOT, 'temp/default-build-test'), { recursive: true, force: true });
+    }, 60_000);
+
+    // Design 05, step 4: what the served document made unreachable for sealed mode is not in the default build at all.
+    // Each name is a function of the network modes' modules now, so the test above already fails if one comes back into
+    // a sealed module; this one names them, and the third-party lexer, so that the deletion itself is what is held.
+    it("the default bundle has nothing of a srcdoc view, a policy generator, the host page's Trusted Types path or the passes over guest text that left the host page, and no lexer of guest text", () => {
+        const STEP_4 = {
+            srcdoc: ['setLibrarySrcdoc', 'buildWrapperDocument', 'buildViewDocument', 'buildGuestDocument', 'buildBridgeDocument'],
+            policy: ['strictViewPolicy', 'cooperativePolicy', 'bridgeFramePolicy', 'sealedViewPolicy', 'fileKinds', 'connectSources'],
+            trustedTypes: ['htmlPolicy', 'parseInert', 'browserHasTrustedTypes', 'trustedTypesStance', 'buildRefused', 'executeRefused'],
+            passes: ['dynamicImportAt', 'rewriteModule', 'stylesheetReferences', 'viewStylesheets', 'rewrittenSnapshot', 'moduleSpecifierEdits', 'createFileRewrites'],
+        } as const;
+        const names = Object.values(STEP_4).flat();
+        // a function declaration, or a binding of one (`const browserHasTrustedTypes = () => …`)
+        const defines = (text: string, name: string) => declares(text, name) || new RegExp(`\\b(?:const|let|var) ${name} = `).test(text);
+        const defaultBundle = bundle('default');
+        const networkBundle = bundle('network');
+        // the bundle holds the view's bootstrap as a string (viewScriptHash() hashes it): none of the names is in that text,
+        // so a match below is the bundle's own code
+        for (const name of names) expect(viewBootstrapText().includes(name), name).toBe(false);
+        expect(names.filter(name => defines(defaultBundle, name)), 'the default bundle declares code that step 4 deleted from it').toEqual([]);
+        // positive control: the network build, whose strict, cooperative and worker mode keep them, has each
+        expect(names.filter(name => name !== 'sealedViewPolicy' && !defines(networkBundle, name))).toEqual([]);
+        expect(defines(networkBundle, 'sealedViewPolicy')).toBe(false); // deleted from both
+        // no sealed module's host-realm code writes a srcdoc or creates a Trusted Types policy (the view's own probe of the
+        // policy in force is code of the view's realm, stringified into its bootstrap: its module is left out here), and
+        // the bundle has no es-module-lexer
+        const realmModules = new Set<string>(Object.values(STRINGIFIED).map(row => row.module));
+        const hostRealm = ofClass('sealed').filter(file => !realmModules.has(file));
+        expect(hostRealm).toContain('src/host.ts');
+        for (const file of hostRealm) expect(code(file), file).not.toMatch(/\.srcdoc\s*=|createPolicy\(/);
+        expect(code('src/lib/html-sinks.ts')).toMatch(/\.srcdoc\s*=/); // positive control: the network modes' sink
+        expect(defaultBundle).not.toContain('node_modules/es-module-lexer');
+        expect(networkBundle).toContain('node_modules/es-module-lexer');
         rmSync(path.join(ROOT, 'temp/default-build-test'), { recursive: true, force: true });
     }, 60_000);
 
@@ -337,7 +376,7 @@ describe('the refusal: the default build takes no config of a network mode or op
     it('the element: start() throws with the reason before anything of the app is stored, and the element then binds a sealed app', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         vi.spyOn(console, 'info').mockImplementation(() => {});
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         document.body.appendChild(el);
         const reasons: string[] = [];
@@ -357,7 +396,7 @@ describe('the refusal: the default build takes no config of a network mode or op
     });
 
     it('the element has no execute(): the network build installs it, and nothing installs it here', () => {
-        defineWebSandbox();
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
         const el = document.createElement('web-sandbox') as any;
         expect('execute' in el).toBe(false);
         expect(Object.getOwnPropertyNames(WebSandbox.prototype)).not.toContain('execute');

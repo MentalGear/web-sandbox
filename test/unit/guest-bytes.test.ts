@@ -5,6 +5,7 @@ import { createGuestWrites, type GuestWrite, type MintedWrites } from '@src/lib/
 import { GUEST_IMAGE_SIGNATURES, GUEST_IMAGE_TYPES, guestBytes, imageTypeOf, SAVED_NAME_SUFFIX, savedName, type GuestBytes, type SignatureByte } from '@src/lib/guest-bytes';
 import { RASTER_IMAGE_TYPES } from '@src/lib/in-sandbox-view';
 import { commitOverlayAt } from './guest-commit';
+import { createFileRewrites } from '@src/lib/file-rewrites';
 
 /**
  * A guest write's content is a GuestBytes (I9, design 02 "GuestBytes"): a `Blob` the library makes from guest bytes has
@@ -60,7 +61,7 @@ PATHS.push('f.zz', 'noext', '.env');
 
 /** A guest write of `bytes` at `path`, listed by an overlay whose store the test can read. */
 function listed(path: string, bytes: Uint8Array | string) {
-    const store = new FileStore(() => {});
+    const store = new FileStore(() => {}, createFileRewrites());
     const minted: MintedWrites = new WeakMap();
     const writes = createGuestWrites({ store, minted, now: () => 0 });
     writes.handle({ change: 'write', path, entry: bytes });

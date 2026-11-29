@@ -11,21 +11,18 @@
  * Host-side only, never stringified into a guest.
  */
 import type { CallBudget, NormaliseContext, OptionInput, StoredConfig } from './config-schema';
-import type { TrustedTypesStance } from './csp/host-trusted-types';
 import type { OriginPolicy } from './csp/origin-kinds';
-import type { FileSnapshotEntry, FileStore } from './files';
+import type { FileRewrites, FileSnapshotEntry, FileStore } from './files';
 import type { Generation, LcInput } from './lifecycle';
 import type { LongTimeout } from './long-timer';
 import type { LibraryDetail } from './reasons';
 import type { Complete, Holds } from './utils';
 
-/** What the host posts to a strict view with its two ports (INIT_VIEW). */
-export interface StrictInit {
-    workerSource: string;
+/** What the host posts to the view of strict and sealed mode with its two ports (INIT_VIEW), in both modes. */
+interface ViewInit {
     // The build's marker (entryDoneName): the worker's source ends the entry with its error, which tells the view the
     // entry ran to its end, in the order of the Worker object's errors (backlog S75; in-sandbox-view.ts).
     entryDone: string;
-    viewFiles: FileSnapshotEntry[];
     html: string;
     autoResize: boolean;
     allowAnimations: boolean;
@@ -37,6 +34,24 @@ export interface StrictInit {
     // renderer drops an http(s) URL outside them, so the browser never processes a refusal. Sealed mode has no
     // origins, so its INIT_VIEW has no such field: the renderer then admits no http(s) URL at all.
     origins?: { images: readonly string[]; media: readonly string[] };
+}
+
+/** Strict mode's INIT_VIEW: the worker's source and the view's files as the host page prepared them. */
+export interface StrictInit extends ViewInit {
+    workerSource: string;
+    viewFiles: FileSnapshotEntry[];
+}
+
+/**
+ * Sealed mode's INIT_VIEW (design 03, "A thinner host"): the library's prelude of the worker's source, which holds nothing
+ * of the guest's, the app's files as given (the store's snapshot, which in sealed mode holds no rewrite) and the entry's
+ * path; the view makes its files and the worker's source from them (view-passes.ts), and the worker's prelude scans the
+ * entry (entry-imports.ts).
+ */
+export interface SealedInit extends ViewInit {
+    workerPrelude: string;
+    appFiles: FileSnapshotEntry[];
+    entry: string;
 }
 
 // What a strict view's build takes of the network options (network-host.ts, prepareStrictFrame), and sealed mode's takes
@@ -60,7 +75,7 @@ export interface PreparedNetwork {
 export interface PreparedBuild {
     iframe: HTMLIFrameElement; // the wrapper, its srcdoc written, not in the document
     built: FileStore; // the copy of the store this build delivers (BR:CB4)
-    strictInit: StrictInit | null; // strict and sealed mode: what the wrapper's load hands the view
+    strictInit: StrictInit | SealedInit | null; // strict and sealed mode: what the view is handed at its announcement
     network: PreparedNetwork | null; // the build's network, which _attachBuild starts; none in sealed mode
 }
 
@@ -87,6 +102,8 @@ export interface NetworkHost {
     _fetchBridge: FetchHandler | null;
     _bridgeFrame: { close(): void } | null;
     _warnedBridgeFrame: boolean;
+    _warnedWrapperStyle: boolean;
+    _iframe: HTMLIFrameElement | null;
     _executionTimers: Set<LongTimeout>;
     _executionProbes: Map<number, () => void>;
     _probePings: number;
@@ -94,10 +111,8 @@ export interface NetworkHost {
     _step(input: LcInput): void;
     _warnOnce(message: string): void;
     _autoResizeEnabled(): boolean;
-    _refuseByTrustedTypes(): void;
-    _trustedTypes(): TrustedTypesStance | null;
-    _viewFileKinds(files: FileSnapshotEntry[]): Set<keyof OriginPolicy>;
-    _prepareViewFrame(built: FileStore, files: FileSnapshotEntry[], policy: string, network: ViewNetwork | null): PreparedBuild;
+    _getSandboxFlags(): string;
+    _preludeStatements(network: ViewNetwork | null, marker: string, files: string): string;
     _onGuestMessage(port: MessagePort, reply: (frame: unknown) => void, data: unknown, source: 'logic' | null): void;
 }
 
@@ -130,10 +145,14 @@ export interface NetworkElement {
     _postExecute(port: MessagePort, code: string): void;
     /** Whether a PONG answers an execution probe, which then passes. */
     _passExecutionProbe(n: unknown): boolean;
+    /** Strict mode's scan of its entry's registered bytes (base64) for an import expression: the reason, or null. */
+    _entryImportRefusal(base64: string): string | null;
+    /** Strict mode: the warning that the host page's style-src refused the `srcdoc` wrapper's style, from the view's height. */
+    _checkViewSize(height: unknown): void;
 }
 
 /** The names of those methods, as a value: what the install checks the network modes bring (network-install.ts). */
-export const NETWORK_ELEMENT_METHODS = ['_prepareNetworkBuild', '_startFetchBridge', '_documentSandboxFlags', '_onAnnouncement', '_setupChannel', '_postExecute', '_passExecutionProbe'] as const satisfies readonly (keyof NetworkElement)[];
+export const NETWORK_ELEMENT_METHODS = ['_prepareNetworkBuild', '_startFetchBridge', '_documentSandboxFlags', '_onAnnouncement', '_setupChannel', '_postExecute', '_passExecutionProbe', '_entryImportRefusal', '_checkViewSize'] as const satisfies readonly (keyof NetworkElement)[];
 type NetworkElementMethodsComplete = Holds<Complete<keyof NetworkElement, typeof NETWORK_ELEMENT_METHODS>>;
 
 /**
@@ -149,6 +168,8 @@ export interface NetworkModes {
     refusalDetail(error: unknown): LibraryDetail;
     /** The fetch bridge frame's part of the hashed bootstrap (in-sandbox-view.ts, viewBootstrapSource). */
     readonly bridgeBootstrap: string;
+    /** A new reading of the files for the store of an app of these modes (file-rewrites.ts; app-start.ts, readFiles). */
+    fileRewrites(): FileRewrites;
 }
 
 let installed: NetworkModes | null = null;

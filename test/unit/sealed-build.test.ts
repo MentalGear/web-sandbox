@@ -6,7 +6,7 @@ import { hostReach } from '@src/lib/csp/host-connect';
 import { parseOrigins } from '@src/lib/csp/origins';
 import { createFetchBridge, toFetchPolicy } from '@src/lib/fetch-bridge';
 import { createBridgeFrame, prepareBridgeFrame } from '@src/lib/bridge-frame';
-import { connectSources, cooperativePolicy, sealedViewPolicy, strictViewPolicy, type SealedFileKind } from '@src/lib/csp/csp-generator';
+import { connectSources, cooperativePolicy, strictViewPolicy } from '@src/lib/csp/csp-generator';
 import { CONFIG_SCHEMA, NETWORK_OPTIONS, normaliseConfig, readIn, type NormaliseContext } from '@src/lib/config-schema';
 import { bootstrapListeners, budgetsTable, CHANNEL_BUDGETS, EGRESS, UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from '@src/lib/egress';
 import { INHERITED_CONTEXT, inheritedContextRows } from '@src/lib/inherited-context';
@@ -16,9 +16,15 @@ import { createSizeOf } from '@src/lib/structured-size';
 import { viewBootstrapHash } from '@src/lib/in-sandbox-view';
 import { limitValues } from '@src/lib/limits';
 import { refuseCodeFromStrings } from '@src/lib/code-from-strings';
+import { entryHoldsNoImport, importExpressionAt, pastTrivia } from '@src/lib/entry-imports';
+import { gatesOf } from '@src/lib/startup-gates';
+import { assertEntryScoped } from '@src/lib/in-sandbox-view';
 import { reasonText } from '@src/lib/reasons';
 import { inheritedContext } from '../../tools/docgen/extractors/inherited-context';
 import { startWith } from './start-app';
+import { isServed, noteViewFiles, viewPolicyOf, workerSourceOf } from './served-view';
+import { workerSource } from '@src/lib/view-passes';
+import { sealedDocumentPolicy } from '@src/lib/sealed-document';
 
 /**
  * Sealed mode's build path (docs/research/24_sealed_mode, step 2): strict mode's view and worker with no network, and no
@@ -74,7 +80,8 @@ const SEALED_EVERY = {
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const wrapperOf = (el: HTMLElement) => el.shadowRoot!.querySelector('iframe');
-const policyOf = (el: HTMLElement) => parse(parse(wrapperOf(el)!.srcdoc).querySelector('iframe')!.getAttribute('srcdoc')!).querySelector('meta[http-equiv="Content-Security-Policy"]')!.getAttribute('content')!;
+// the policy the view runs under: the served file's constant one in sealed mode, the srcdoc view's in strict mode
+const policyOf = (el: HTMLElement) => viewPolicyOf(el);
 const directives = (policy: string) => new Map(policy.split('; ').map(part => { const [name, ...sources] = part.split(' '); return [name!, sources]; }));
 /** The bootstrap's features literal in a strict or sealed worker's source: the argument before createSizeOf's source. */
 const featuresOf = (source: string): Record<string, unknown> => {
@@ -87,7 +94,7 @@ const networkSources = (policy: string) => [...directives(policy).values()].flat
 
 async function mount() {
     const { defineWebSandbox } = await import('@src/host');
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     const el = document.createElement('web-sandbox') as any;
     document.body.appendChild(el);
     return el;
@@ -179,21 +186,21 @@ describe('T4: a sealed build wires no network source: its policy, its gate list,
     const build = async (config: Record<string, unknown>) => {
         const el = await started({ ...config, entry: 'main.js' }, { 'main.js': 'void 0', 'a.css': 'p {}', 'b.png': 'x', 'c.json': '{}', 'd.woff2': 'x', 'e.mp4': 'x' });
         expect(el.state).toBe('loading');
-        return { el, prepared: el._prepareBuild(), features: featuresOf(el._strictInit.workerSource) };
+        return { el, prepared: el._prepareBuild(), features: featuresOf(workerSourceOf(el._strictInit)) };
     };
 
-    it('sealed: the view policy is sealedViewPolicy over its file kinds, no gate and no gate list, sandboxFetch() refuses in the guest, one frame, INIT_VIEW names no origins, the build has no network', async () => {
+    it("sealed: the view is the served file, under the file's constant policy whatever the files, no gate and no gate list, sandboxFetch() refuses in the guest, one frame, INIT_VIEW names no origins, the build has no network", async () => {
         const { el, prepared, features } = await build({ mode: 'sealed' });
-        const kinds = new Set<SealedFileKind>(['styles', 'images', 'fonts', 'media']);
-        expect(policyOf(el)).toBe(sealedViewPolicy({ fileKinds: kinds, bootstrapHash: HASH }));
+        expect(isServed(wrapperOf(el)!)).toBe(true);
+        expect(policyOf(el)).toBe(sealedDocumentPolicy());
         expect(networkSources(policyOf(el))).toEqual([]);
         expect(directives(policyOf(el)).get('connect-src')).toEqual(["'none'"]);
         expect(features).not.toHaveProperty('connect');
         expect(features.sealed).toBe(true);
-        expect(el._strictInit.workerSource).not.toContain('function requestGate(');
+        expect(workerSourceOf(el._strictInit)).not.toContain('function requestGate(');
         expect(features).not.toHaveProperty('fetchBridge');
         // the prelude's text: the ready line names the build's own mode, and the prelude is built as strict mode's (BD7:NEW-1)
-        expect(el._strictInit.workerSource).toMatch(/\? ?['"]sealed['"] ?: ?mode\} Ready/);
+        expect(workerSourceOf(el._strictInit)).toMatch(/\? ?['"]sealed['"] ?: ?mode\} Ready/);
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(1);
         expect(Object.keys(el._strictInit)).not.toContain('origins');
         expect(prepared.network).toBeNull();
@@ -236,8 +243,11 @@ describe("a sealed build carries no state of the host page into the worker's fea
         document.cookie = `host=${MARK}-cookie`;
     };
 
-    /** Everything a sealed build hands the guest, as text: the wrapper and view documents, INIT_VIEW (the worker's source included), each registered file. */
-    const handedOver = (el: any): string => [wrapperOf(el)!.srcdoc, JSON.stringify(el._strictInit), JSON.stringify(el._prepareBuild().strictInit)].join('\n');
+    /**
+     * Everything a sealed build hands the guest, as text: the frame (its URL, and a document had it one: the served file
+     * has none the element writes), INIT_VIEW (the worker's source included), each registered file.
+     */
+    const handedOver = (el: any): string => [wrapperOf(el)!.outerHTML, wrapperOf(el)!.srcdoc, JSON.stringify(el._strictInit), JSON.stringify(el._prepareBuild().strictInit)].join('\n');
 
     it('markers in the title, the markup, the name, the history, the storage and the cookies appear in none of it, in the default mode and with every option set', async () => {
         poison();
@@ -317,7 +327,7 @@ const FORBIDDEN = [
     'src/lib/host-site.ts#hostPageOrigin', 'src/lib/host-site.ts#hostSiteOrigins', 'src/lib/network-config.ts#readHostPage',
     'src/lib/csp/host-connect.ts#hostReach', 'src/lib/csp/origins.ts#parseOrigins', 'src/lib/network-config.ts#limitHostReach',
     'src/lib/fetch-bridge.ts#toFetchPolicy', 'src/lib/fetch-bridge.ts#createFetchBridge',
-    'src/lib/bridge-frame.ts#prepareBridgeFrame', 'src/lib/bridge-frame.ts#createBridgeFrame', 'src/lib/frame-documents.ts#buildBridgeDocument',
+    'src/lib/bridge-frame.ts#prepareBridgeFrame', 'src/lib/bridge-frame.ts#createBridgeFrame', 'src/lib/srcdoc-documents.ts#buildBridgeDocument',
     'src/lib/csp/csp-generator.ts#connectSources', 'src/lib/csp/csp-generator.ts#strictViewPolicy', 'src/lib/csp/csp-generator.ts#cooperativePolicy', 'src/lib/csp/csp-generator.ts#bridgeFramePolicy',
     'src/lib/network-host.ts#this._reach', 'src/lib/network-host.ts#this._startFetchBridge', 'src/lib/network-host.ts#this._prepareNetwork', 'src/lib/network-host.ts#this._gateConnect', 'src/lib/network-host.ts#this._guestPolicy', 'src/lib/network-host.ts#this._policyInput',
 ];
@@ -326,12 +336,12 @@ const forbiddenIn = (paths: Map<string, string[]>) => FORBIDDEN.filter(node => p
 
 describe('T5: the call graph of the sealed build path reaches no network code', () => {
     // _prepareBuild up to the end of its sealed branch: what runs for a sealed build before it returns
+    const SEALED_BRANCH = "if (this._config.mode === 'sealed') return this._prepareSealedFrame(built, files);";
     const sealedPrefix = () => {
         const body = member('_prepareBuild');
-        const branch = body.indexOf("if (this._config.mode === 'sealed') {");
+        const branch = body.indexOf(SEALED_BRANCH);
         expect(branch, 'the sealed branch of _prepareBuild').toBeGreaterThan(0);
-        const end = body.indexOf('}', branch);
-        return body.slice(0, end + 1);
+        return body.slice(0, branch + SEALED_BRANCH.length);
     };
 
     it('the graph sees what it must: every network node is code it can read, and _prepareBuild as a whole reaches them (positive control)', () => {
@@ -355,16 +365,25 @@ describe('T5: the call graph of the sealed build path reaches no network code', 
     it('the sealed branch is the first thing _prepareBuild decides by mode, and nothing before it or in it reaches network code', () => {
         const prefix = sealedPrefix();
         expect(prefix.indexOf('this._reach(')).toBe(-1);
-        expect(prefix).toMatch(/if \(this\._config\.mode === 'sealed'\) \{\s*this\._refuseByTrustedTypes\(\);\s*return this\._prepareSealedFrame\(built, files\);\s*\}$/);
+        expect(prefix.endsWith(SEALED_BRANCH)).toBe(true);
+        // the served view reads nothing of the host page's policy: not even its Trusted Types list (no HTML sink is written)
+        expect(prefix).not.toContain('_refuseByTrustedTypes');
         expect(forbiddenIn(reach('src/host.ts', prefix))).toEqual([]);
         expect(reach('src/host.ts', prefix).has('src/host.ts#this._prepareSealedFrame')).toBe(true);
     });
 
-    it('the sealed frame (_prepareSealedFrame, the shared view, the worker source, the sealed policy) reaches no network code, and returns no network', () => {
+    it("the sealed frame (_prepareSealedFrame, the view's init, the worker source) reaches no network code and no policy generator, and returns no network", () => {
         const paths = reach('src/host.ts', member('_prepareSealedFrame'));
         expect(forbiddenIn(paths)).toEqual([]);
-        for (const node of ['src/host.ts#this._prepareViewFrame', 'src/host.ts#this._getStrictWorkerSource', 'src/host.ts#this._sealedPolicy', 'src/lib/csp/csp-generator.ts#sealedViewPolicy']) expect(paths.has(node), node).toBe(true);
-        expect(member('_prepareSealedFrame')).toMatch(/return this\._prepareViewFrame\(built, files, this\._sealedPolicy\(files\), null\);\s*$/);
+        for (const node of ['src/host.ts#this._sealedViewInit', 'src/host.ts#this._workerPrelude', 'src/host.ts#this._preludeStatements']) expect(paths.has(node), node).toBe(true);
+        // its view runs under the served file's constant policy: no policy is generated for it, and no srcdoc view built;
+        // and the view joins the worker's source and makes its files (design 03, "A thinner host"): strict mode's view,
+        // its init and its joining of the source, which are the network modes' (network-host.ts), are not reached
+        for (const node of ['src/lib/network-host.ts#this._prepareViewFrame', 'src/lib/network-host.ts#this._viewInit', 'src/lib/network-host.ts#this._getStrictWorkerSource']) {
+            expect(graphOf('src/lib/network-host.ts').units.has(node.split('#')[1]!), node).toBe(true);
+            expect(paths.has(node), node).toBe(false);
+        }
+        expect(member('_prepareSealedFrame')).toMatch(/return \{ iframe, built, strictInit: this\._sealedViewInit\(files\), network: null \};\s*$/);
         expect(member('_prepareViewFrame')).toMatch(/return \{ iframe, built, strictInit, network: null \};\s*$/);
     });
 
@@ -417,10 +436,10 @@ describe("T6: the egress table's sealed column: every surface of sealed mode is 
 
     it('the sealed build installs the listeners of its column and has none of the realms the column leaves out: no bridge frame; strict mode with fetchBridge has one', async () => {
         const el = await started({ mode: 'sealed' });
-        expect(featuresOf(el._strictInit.workerSource).listeners).toEqual(bootstrapListeners('sealed'));
+        expect(featuresOf(workerSourceOf(el._strictInit)).listeners).toEqual(bootstrapListeners('sealed'));
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(1);
         const strict = await started(STRICT_NETWORK);
-        expect(featuresOf(strict._strictInit.workerSource).listeners).toEqual(bootstrapListeners('strict'));
+        expect(featuresOf(workerSourceOf(strict._strictInit)).listeners).toEqual(bootstrapListeners('strict'));
         expect(strict.shadowRoot.querySelectorAll('iframe')).toHaveLength(2);
     });
 
@@ -438,7 +457,7 @@ describe("T6: the egress table's sealed column: every surface of sealed mode is 
         expect(directives(policyOf(el)).get('img-src')).toEqual(['blob:']);
         expect(networkSources(policyOf(await started(STRICT_NETWORK, { 'b.png': 'x' })))).toContain(LISTED);
         // sandboxFetch(): the sealed worker's bootstrap is told so (the guest's refusal: the describe above)
-        expect(featuresOf((await started({ mode: 'sealed' }))._strictInit.workerSource).sealed).toBe(true);
+        expect(featuresOf(workerSourceOf((await started({ mode: 'sealed' }))._strictInit)).sealed).toBe(true);
     });
 
     it('docs/API.md renders the column', () => {
@@ -451,7 +470,7 @@ describe("T6: the egress table's sealed column: every surface of sealed mode is 
 // ---- T9: INHERITED_CONTEXT's sealed field
 
 describe("T9: every row of the host page's context says what it is in sealed mode, and the build bears out the rows sealed mode drops", () => {
-    it('every row has its standing; a row that does not apply says why; 15 remain, 3 are reduced, 5 do not apply (research 24, §1.4; the autofill row, research 29)', () => {
+    it('every row has its standing; a row that does not apply says why; 15 remain, 4 are reduced, 5 do not apply (research 24, §1.4; the autofill row, research 29; the headers of the served file, design 03)', () => {
         const rows = inheritedContextRows();
         for (const row of rows) {
             expect(['remains', 'reduced', 'not-applicable'], row.id).toContain(row.sealed?.standing);
@@ -460,7 +479,7 @@ describe("T9: every row of the host page's context says what it is in sealed mod
         }
         const by = (standing: string) => rows.filter(row => row.sealed.standing === standing).map(row => row.id).sort();
         expect(by('not-applicable')).toEqual(['ancestorOrigins', 'cookies', 'referrer', 'serviceWorker', 'uiSurfaces']);
-        expect(by('reduced')).toEqual(['autofill', 'cspFetch', 'cspReporting']);
+        expect(by('reduced')).toEqual(['autofill', 'cspFetch', 'cspReporting', 'fileHeaders']);
         expect(by('remains')).toHaveLength(15);
         expect(rows).toHaveLength(Object.keys(INHERITED_CONTEXT).length);
     });
@@ -473,9 +492,9 @@ describe("T9: every row of the host page's context says what it is in sealed mod
             const policy = directives(policyOf(el));
             return {
                 sources: networkSources(policyOf(el)),
-                fetchSources: ['img-src', 'font-src', 'media-src', 'style-src', 'connect-src'].flatMap(name => policy.get(name)!).filter(source => !["'none'", "'unsafe-inline'", 'blob:'].includes(source)),
-                gate: (el._strictInit.workerSource as string).includes('function requestGate('),
-                connect: featuresOf(el._strictInit.workerSource).connect as string[] | undefined,
+                fetchSources: ['img-src', 'font-src', 'media-src', 'style-src', 'connect-src'].flatMap(name => policy.get(name)!).filter(source => !["'none'", "'unsafe-inline'", 'blob:'].includes(source) && !source.startsWith("'sha256-")), // a hash admits a text, never a load
+                gate: workerSourceOf(el._strictInit).includes('function requestGate('),
+                connect: featuresOf(workerSourceOf(el._strictInit)).connect as string[] | undefined,
                 bridge: el.shadowRoot.querySelectorAll('iframe').length > 1,
                 origins: Object.keys(el._strictInit).includes('origins'),
             };
@@ -529,7 +548,7 @@ describe("the warning about scripts in `html` names sealed mode in sealed mode",
     it("a registered stylesheet's network URL: sealed mode's warning names no origin to list, strict mode's does", async () => {
         const warn = vi.mocked(console.warn);
         const files = { 'a.css': `p { background: url(${LISTED}/x.png) }` };
-        await started({ mode: 'sealed' }, files);
+        noteViewFiles(await started({ mode: 'sealed' }, files)); // sealed mode's view notes what it cut (VIEW_FILE_NOTES)
         await started({ mode: 'strict' }, files);
         const said = warn.mock.calls.map(call => String(call[0])).filter(message => message.includes('registered stylesheet "a.css"'));
         expect(said).toHaveLength(2);
@@ -548,7 +567,7 @@ describe("sealed mode's wirings are held by the unit run: the code-from-string r
         const sourceOf = async (config: Record<string, unknown>) => {
             const el = await started(config, { 'main.js': 'void 0' });
             expect(el.state, JSON.stringify(config)).toBe('loading');
-            return el._strictInit.workerSource as string;
+            return workerSourceOf(el._strictInit);
         };
         for (const config of [{}, { mode: 'sealed' }, { mode: 'sealed', entry: 'main.js' }, { mode: 'strict' }, { mode: 'strict', entry: 'main.js' }]) {
             const source = await sourceOf(config);
@@ -559,22 +578,50 @@ describe("sealed mode's wirings are held by the unit run: the code-from-string r
         expect((await sourceOf({ mode: 'strict', scriptUnsafe: true })).includes(refusal)).toBe(false);
     });
 
-    it("an entry that holds an import expression is refused by the build in sealed and strict mode, with its reason; one without builds", async () => {
-        for (const mode of ['sealed', 'strict'] as const) {
-            for (const entry of ["import('https://x.example/a')", "import.source('https://x.example/a')", "import /* */ . defer('https://x.example/a')", "x = 1; // import(later)"]) {
-                const el = await started({ mode, entry: 'main.js' }, { 'main.js': entry });
-                expect(el.state, `${mode}: ${entry}`).toBe('terminated');
-                expect(el._buildRefusal(), `${mode}: ${entry}`).toBe(reasonText('entryImport'));
-            }
-            const el = await started({ mode, entry: 'main.js' }, { 'main.js': 'const imports = 1; sandboxView.render("<p>x</p>");' });
-            expect(el.state).toBe('loading');
-            expect(el._buildRefusal(), `${mode}: no import expression`).toBeNull();
+    const IMPORTS = ["import('https://x.example/a')", "import.source('https://x.example/a')", "import /* */ . defer('https://x.example/a')", "x = 1; // import(later)"];
+    const NONE = 'const imports = 1; sandboxView.render("<p>x</p>");';
+
+    it("strict mode: an entry that holds an import expression is refused by the build, with its reason; one without builds", async () => {
+        for (const entry of IMPORTS) {
+            const el = await started({ mode: 'strict', entry: 'main.js' }, { 'main.js': entry });
+            expect(el.state, entry).toBe('terminated');
+            expect(el._buildRefusal(), entry).toBe(reasonText('entryImport'));
         }
-        // the termination says why
-        const el = await mount();
-        const reasons: string[] = [];
-        el.addEventListener('terminated', (event: CustomEvent) => reasons.push(event.detail.reason));
-        startWith(el, { entry: 'main.js' }, { files: { 'main.js': "import.defer('https://x.example/a')" } });
-        await vi.waitFor(() => expect(reasons.at(-1)).toBe(reasonText('entryImport')));
+        const el = await started({ mode: 'strict', entry: 'main.js' }, { 'main.js': NONE });
+        expect(el.state).toBe('loading');
+        expect(el._buildRefusal(), 'no import expression').toBeNull();
+    });
+
+    // Sealed mode scans its entry in the worker's prelude, before the entry runs (design 03, "A thinner host";
+    // BUILD_FINDINGS): the host page builds, reads no text of the entry, and ends the build with the reason the worker's
+    // first message gives, after its gates' verdicts.
+    it("sealed mode: the worker's prelude scans the entry before it runs, and its finding ends the build with the reason; the host page reads no entry", async () => {
+        const verdicts = Object.fromEntries(gatesOf('worker', 'sealed').map(name => [name, true]));
+        const handOn = (el: any, findings: unknown) => {
+            const { port1 } = new MessageChannel();
+            el._viewPort = port1;
+            el._onViewMessage(port1, { type: 'WORKER_VERDICTS', verdicts, findings });
+            port1.close();
+        };
+        for (const entry of [...IMPORTS, NONE]) {
+            const el = await mount();
+            const reasons: string[] = [];
+            el.addEventListener('terminated', (event: CustomEvent) => reasons.push(event.detail.reason));
+            startWith(el, { entry: 'main.js' }, { files: { 'main.js': entry } });
+            expect([el.state, el._buildRefusal()], entry).toEqual(['loading', null]);
+            const init = el._strictInit;
+            // the prelude holds the scan of the entry's text it is given (its third parameter: view-passes.ts, workerSource;
+            // BD8:TST-1), after the scope check and before the gates' call, and nothing of the entry
+            expect(init.workerPrelude.startsWith('(function (g, files, entrySource) {'), entry).toBe(true);
+            expect(init.workerPrelude.indexOf(`var findings = { entryImport: (${entryHoldsNoImport.toString()})(entrySource, ${importExpressionAt.toString()}, ${pastTrivia.toString()}) };`), entry).toBeGreaterThan(init.workerPrelude.indexOf(assertEntryScoped.toString()));
+            expect(init.workerPrelude.indexOf('gates(findings);')).toBeGreaterThan(init.workerPrelude.indexOf('var findings = {'));
+            expect(init.workerPrelude.includes(entry), 'the prelude holds no text of the entry').toBe(false);
+            // what the scan finds in the text the view joins into the source, handed on as the view hands it on
+            const held = entryHoldsNoImport(workerSource(init.workerPrelude, init.appFiles, init.entry, init.entryDone).entryText, importExpressionAt, pastTrivia);
+            expect(held, entry).toBe(entry === NONE);
+            handOn(el, { entryImport: held });
+            await vi.waitFor(() => expect(el.state).toBe(entry === NONE ? 'loading' : 'terminated'));
+            if (entry !== NONE) expect(reasons.at(-1)).toBe(reasonText('entryImport'));
+        }
     });
 });

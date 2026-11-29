@@ -4,6 +4,7 @@ import { APP_OPTIONS, CONFIG_SCHEMA, EMBEDDER_OPTIONS } from '@src/lib/config-sc
 import { MAX_TOTAL_BYTES } from '@src/lib/files';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import { reasonText } from '@src/lib/reasons';
+import { workerSourceOf } from './served-view';
 
 /**
  * `start(app, grants)` in the default build (design 01, "start(app, grants)"; I1, I2, I17): every way it throws leaves
@@ -14,7 +15,7 @@ import { reasonText } from '@src/lib/reasons';
  * The network build's part is test/unit/start-network.test.ts.
  */
 
-defineWebSandbox();
+defineWebSandbox({ documentUrl: '/sealed-document.html' });
 
 const newElement = () => document.createElement('web-sandbox') as any;
 
@@ -370,7 +371,7 @@ describe("start(): the app's lifecycle", () => {
         expect(el.state).toBe('loading');
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(1);
         expect(el._strictInit.html).toBe('<p>later</p>');
-        expect(el._strictInit.workerSource).toContain(APP_JS);
+        expect(workerSourceOf(el._strictInit)).toContain(APP_JS);
     });
 
     it('in a document it builds at once', () => {

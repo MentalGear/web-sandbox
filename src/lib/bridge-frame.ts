@@ -30,10 +30,11 @@
  * Host-side only, never stringified into the guest, so it may use module scope freely.
  */
 import { fetchRefusal, type BridgeResponse, type BridgeTransport, type FetchErrorCode, type FetchRefusal } from './fetch-bridge';
-import { BRIDGE_FRAME_SANDBOX, buildBridgeDocument, setWrapperFrameIsolation } from './frame-documents';
+import { setWrapperFrameIsolation } from './frame-documents';
 import { bridgeFramePolicy } from './csp/csp-generator';
 import { BRIDGE_ROLE, viewBootstrapHash, viewBootstrapText } from './in-sandbox-view';
-import { setLibrarySrcdoc } from './trusted-types';
+import { setLibrarySrcdoc } from './html-sinks';
+import { BRIDGE_FRAME_SANDBOX, buildBridgeDocument } from './srcdoc-documents';
 import { startWatchdog } from './watchdog';
 import type { Origin } from './origin';
 

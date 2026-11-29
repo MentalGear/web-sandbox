@@ -2,7 +2,7 @@ import '@src/network'; // the network build: this file tests modes and options t
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST_PASSES, type HostPassId } from '@src/lib/host-passes';
 import { dynamicImportAt } from '@src/lib/entry-imports';
-import { FileStore, viewStylesheets, type ByteEdits, type FileSnapshotEntry } from '@src/lib/files';
+import { FileStore, type ByteEdits, type FileSnapshotEntry } from '@src/lib/files';
 import { normaliseConfig } from '@src/lib/config-schema';
 import { readStart } from '@src/lib/app-start';
 import { createGuestWrites } from '@src/lib/guest-writes';
@@ -14,9 +14,12 @@ import { validateRequest, type FetchPolicy } from '@src/lib/fetch-bridge';
 import { hostLine } from '@src/lib/reasons';
 import { elementEvent } from '@src/lib/element-events';
 import { scriptInMarkup } from '@src/lib/markup-scripts';
+import { setLibrarySrcdoc } from '@src/lib/html-sinks';
+import { WRAPPER_PREFIX } from '@src/lib/srcdoc-documents';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import type { Origin } from '@src/lib/origin';
-import { scalingRatio, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
 
 /**
  * Every pass of the host realm over guest content (HOST_PASSES, src/lib/host-passes.ts) costs time linear in what it
@@ -44,14 +47,14 @@ let element: any = null;
 async function host() {
     if (element) return element;
     const { defineWebSandbox } = await import('@src/host');
-    defineWebSandbox();
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
     element = document.createElement('web-sandbox');
     return element;
 }
 
 /** `n` registered files of the given shape, as a build's snapshot. */
 function snapshotOf(files: Record<string, string>): FileSnapshotEntry[] {
-    const store = new FileStore(() => {});
+    const store = new FileStore(() => {}, createFileRewrites());
     store.register(files);
     return store.snapshot();
 }
@@ -84,21 +87,21 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
     ],
     configSchema: [{ name: 'normaliseConfig() of a long `html`', n: VIEW_RENDER_MAX_LENGTH / 8, make: n => { const config = { html: chars(n) }; return () => normaliseConfig(config, { hostOrigin: HOST, hostSites: [HOST] }); } }],
     fileStore: [
-        { name: 'the store of many files with long paths', n: 120, make: n => { const files = manyFiles(n); return () => new FileStore(() => {}).register(files); } },
-        { name: 'a large binary file', n: 512 * 1024, make: n => { const bytes = new Uint8Array(n).fill(7); return () => new FileStore(() => {}).register({ 'a.bin': bytes }); } },
+        { name: 'the store of many files with long paths', n: 120, make: n => { const files = manyFiles(n); return () => new FileStore(() => {}, createFileRewrites()).register(files); } },
+        { name: 'a large binary file', n: 512 * 1024, make: n => { const bytes = new Uint8Array(n).fill(7); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.bin': bytes }); } },
         {
             name: 'snapshot() of a chain of stylesheets that import each other', n: 120,
             make: n => {
                 const files: Record<string, string> = {};
                 for (let i = 0; i < n; i++) files[`s${i}.css`] = `@import url(s${i + 1}.css); @import url(s${i}.css); p { color: red }`;
-                const store = new FileStore(() => {});
+                const store = new FileStore(() => {}, createFileRewrites());
                 store.register(files);
                 return () => store.snapshot();
             },
         },
     ],
-    moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}).register({ 'a.js': text }); } }],
-    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}).register({ 'a.css': text }); } }],
+    moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.js': text }); } }],
+    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } }],
     viewStylesheets: [
         {
             // each network URL is followed by a registered file's slot, as the snapshot gives it: the slots and the references
@@ -119,22 +122,26 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         { name: "the worker's source of a long entry that holds </script>", n: 64 * 1024, make: n => { const el = element; const entry = '"</script><!--"; '.repeat(n / 16); return () => el._getStrictWorkerSource([], entry); } },
         { name: "the worker's source of many files", n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n, '</script>'.repeat(20))); return () => el._getStrictWorkerSource(files, ''); } },
     ],
-    policyFromKinds: [{ name: 'the sealed policy of many files', n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n)); return () => el._sealedPolicy(files); } }],
+    workerPrelude: [
+        { name: "strict mode's prelude around a long files' literal", n: SCALING_CACHE_BYTES / 8, make: n => { const el = element; const literal = JSON.stringify([['a.js', 'text/javascript', 'x'.repeat(n)]]); return () => el._preludeStatements({ connect: [], origins: { images: [], media: [] }, requestGateSource: '' }, 'm', literal); } },
+    ],
+    sealedBuild: [{ name: "sealed mode's INIT_VIEW of many files", n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n, '</script>'.repeat(20))); return () => el._sealedViewInit(files); } }],
+    policyFromKinds: [{ name: "strict mode's view policy of many files", n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n)); return () => el._guestPolicy(files, el._origins); } }],
     workerBuild: [{ name: "worker mode's bootstrap of many files", n: 120, make: n => { const el = element; const files = snapshotOf(manyFiles(n, '</script>'.repeat(20))); return () => el._getWorkerBootstrapScript(files, []); } }],
     cooperativeDocument: [{ name: "cooperative mode's inert parse of a long document", n: 2000, make: n => { const html = '<p class="a">x</p>'.repeat(n); return () => scriptInMarkup(html); } }],
     guestWrites: [{
-        name: 'a large guest write', n: 256 * 1024,
+        name: 'a large guest write', n: SCALING_CACHE_BYTES / 8,
         make: n => {
             let now = 0;
-            const writes = createGuestWrites({ store: new FileStore(() => {}), now: () => (now += 5000) });
+            const writes = createGuestWrites({ store: new FileStore(() => {}, createFileRewrites()), now: () => (now += 5000) });
             const request = { change: 'write', path: 'w.bin', entry: new Uint8Array(n).fill(1) };
             return () => writes.record(request);
         },
     }],
     guestBytes: [
-        { name: "a large write's text(), every character two bytes of UTF-8", n: 128 * 1024, make: n => { const content = guestBytes('w.txt', new TextEncoder().encode(chars(n, 'é'))); return () => content.text(); } },
-        { name: "a large polyglot's image(): a PNG signature, then markup", n: 256 * 1024, make: n => { const bytes = new Uint8Array(n).fill(0x3c); bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); const content = guestBytes('w.png', bytes); return () => content.image(); } },
-        { name: "a large write's bytes()", n: 256 * 1024, make: n => { const content = guestBytes('w.bin', new Uint8Array(n).fill(1)); return () => content.bytes(); } },
+        { name: "a large write's text(), every character two bytes of UTF-8", n: SCALING_CACHE_BYTES / 16, make: n => { const content = guestBytes('w.txt', new TextEncoder().encode(chars(n, 'é'))); return () => content.text(); } },
+        { name: "a large polyglot's image(): a PNG signature, then markup", n: SCALING_CACHE_BYTES / 8, make: n => { const bytes = new Uint8Array(n).fill(0x3c); bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); const content = guestBytes('w.png', bytes); return () => content.image(); } },
+        { name: "a large write's bytes()", n: SCALING_CACHE_BYTES / 8, make: n => { const content = guestBytes('w.bin', new Uint8Array(n).fill(1)); return () => content.bytes(); } },
     ],
     rpcFrames: [{
         name: 'a request whose argument is a long list of objects', n: 2000,
@@ -166,6 +173,7 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
     }],
     announcement: [{ name: "a refusal's line, with a long reason", n: 64 * 1024, make: n => { const reason = chars(n, 'r'); return () => hostLine('refusedByHostPage', reason); } }],
+    librarySrcdoc: [{ name: "a long document written to a frame's srcdoc", n: 64 * 1024, make: n => { const iframe = document.createElement('iframe'); const text = `${WRAPPER_PREFIX}${chars(n)}`; return () => setLibrarySrcdoc(iframe, text); } }],
     carried: [{ name: "an event's detail, frozen", n: 4000, make: n => { const detail = { paths: Array.from({ length: n }, (_, i) => `p${i}`) }; return () => elementEvent('fileschanged', detail); } }],
 };
 

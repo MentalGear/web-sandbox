@@ -1,6 +1,9 @@
 # ADR-005: Strict mode — guest logic in a worker, a view that runs no guest script
 
-**Status**: Accepted · **Date**: 2026-10-13
+**Status**: Accepted · **Date**: 2026-10-13 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's view runs
+this bootstrap and renderer in the served file `sealed-document.html`, under the file's constant policy; the wrapper,
+the `srcdoc` view, the view policy from the generator's template and the host page's policy it inherits are strict
+mode's.
 
 ## Context
 
@@ -29,11 +32,13 @@ next finding was another. Strict mode closes that class by construction.
 **`mode: 'strict'`: guest code runs only in a dedicated classic worker.** The DOM frame — the *view* — runs exactly one
 script, the library's bootstrap, admitted by its SHA-256 hash, and shows what the worker renders. Sealed mode, the default
 ([ADR-008](ADR-008-sealed-mode.md)), is this view and worker with no network: what this record decides holds for it too,
-except what names `origins` or `fetchBridge`.
+except what names `origins` or `fetchBridge`, and the view's document. Sealed mode's view is an element of the served
+file's static markup, under the file's constant policy ([ADR-010](ADR-010-served-document.md)), so the wrapper, the
+`srcdoc`, the generator's template and the host page's policy that the view inherits, below, are strict mode's.
 
 ```
 host page
-└─ wrapper   frame-src 'none', base about:blank, no-referrer (frame-documents.ts); runs no script
+└─ wrapper   frame-src 'none', base about:blank, no-referrer (srcdoc-documents.ts); runs no script
    └─ view   srcdoc = CSP <meta> + referrer <meta> + ONE <script> (the bootstrap); no guest bytes
       └─ worker  new Worker(blob:) spawned by the view: comms, sandboxFiles, the strict prelude, the entry
 ```
@@ -44,22 +49,25 @@ all, with the realms named as there (`strict-worker` is the guest's worker). `VI
 on, and the render port is the view's and the worker's alone
 ([ADR-002](ADR-002-host-guest-broker.md#strict-mode-renders-bypass-the-host)).
 
-<!-- describes: adr005:ports sig:c225 -->
+<!-- describes: adr005:ports sig:5dc0 -->
 <!-- generated:begin adr005-ports -->
 | Port | Ends | Carries |
 | :--- | :--- | :--- |
 | logic | host ↔ strict-worker | `EXECUTE`, `PING`, `PONG`, `RPC_REQ`, `RPC_RES`, `LOG`, `VIOLATION`, `UNCAUGHT_PAST_BUDGET` |
-| view | host ↔ view | `VIOLATION`, `RESIZE`, `UNCAUGHT_PAST_BUDGET`, `VIEW_READY`, `VIEW_INITIAL`, `VIEW_LINK`, `VIEW_PING`, `VIEW_PONG`, `VIEW_WRITE`, `VIEW_WRITTEN`, `VIEW_FIRST_OVERRUN`, `VIEW_OVERRUN`, `GUEST_ERROR`, `GUEST_UNCAUGHT`, `GUEST_TEXT_DROPPED`, `TRUSTED_TYPES_REFUSED`, `WORKER_REFUSED` |
+| view | host ↔ view | `VIEW_POLICY`, `WORKER_VERDICTS`, `VIEW_FINDINGS`, `VIEW_FILE_NOTES`, `VIOLATION`, `RESIZE`, `UNCAUGHT_PAST_BUDGET`, `VIEW_READY`, `VIEW_INITIAL`, `VIEW_LINK`, `VIEW_PING`, `VIEW_PONG`, `VIEW_WRITE`, `VIEW_WRITTEN`, `VIEW_FIRST_OVERRUN`, `VIEW_OVERRUN`, `GUEST_ERROR`, `GUEST_UNCAUGHT`, `GUEST_TEXT_DROPPED`, `TRUSTED_TYPES_REFUSED`, `WORKER_REFUSED` |
 | render | view ↔ strict-worker (the host is not on this path) | `VIEW_STARTED`, `VIEW_RENDER`, `VIEW_TEXT`, `VIEW_SET`, `VIEW_LISTEN`, `VIEW_ACK`, `VIEW_EVENT`, `VIEW_EVENT_ACK` |
 <!-- generated:end -->
 
 <!-- generated:begin adr005-init-view -->
-On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, html, autoResize, allowAnimations, allowAutoplay, origins, links }` to the view with the logic and view ports.
+On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, workerPrelude, appFiles, entry, html, autoResize, allowAnimations, allowAutoplay, origins, links }` to the view with the logic and view ports.
 <!-- generated:end -->
 
 The bootstrap accepts exactly one `INIT_VIEW`, from `parent.parent`, in a capture listener that stops it there; it
 creates the render port, spawns the worker from a `blob:` URL (`worker-src blob:`; worker scripts are checked against
 `worker-src`, not the script hashes, so the hashed text stays constant) and hands the worker the logic and render ports.
+The worker's first message, on its own global and before any guest code exists, is its start-up gates' verdicts
+(`WORKER_VERDICTS`, `src/lib/startup-gates.ts`), which the view hands on to the host on the view port after its check-in;
+the build is `ready` only once both have come ([design 03](design/03-served-document.md#the-start-up-order)).
 
 ### The modes
 
@@ -232,7 +240,9 @@ refused if it contains any, or anything that would end or re-enter the script el
   either, on any engine. The guest's stylesheets therefore cascade after every stylesheet `<link>`, take no `@import`
   and form no alternative style sheet set. The library's own two styles stay inline (the wrapper's, which has no
   script, and `VIEW_STILL_STYLE`, which must come before every document stylesheet, a `<link>` included, and so cannot be
-  an adopted one), each admitted by its constant hash.
+  an adopted one), each admitted by its constant hash. In sealed mode the view's policy is the served file's, which
+  admits no inline style either, and a header on the file can add a `style-src` of its own: the same encoding holds
+  there ([ADR-010](ADR-010-served-document.md)).
 - **Unknown HTML elements are unwrapped**: their children take their place and are checked in turn, so obsolete or unknown
   wrappers (`center`, `font`, `marquee`) keep their text; nothing is serialised or reparsed, so unwrapping cannot change what
   a child is. The elements that hold raw text, a template or a browsing context (`script`, `noscript`, `template`,
@@ -301,7 +311,9 @@ refused if it contains any, or anything that would end or re-enter the script el
   it holds; the host enters `ready` on it, never on the wrapper's load alone ([ADR-003](ADR-003-lifecycle-and-liveness.md)).
   A build whose frame loaded but whose bootstrap never checked in ends with a reason that names the host page's policy (a
   `srcdoc` document inherits the host page's `script-src`); a worker the host page's policy refuses ends with its own reason
-  (a probe worker tells it from Firefox's message-less syntax error). The view's two HTML and script sinks go through one
+  (a probe worker tells it from Firefox's message-less syntax error). In sealed mode the view speaks first, and one that
+  does not announce itself within the load deadline ends the build with `the document at documentUrl did not answer …`,
+  whose text lists the causes ([ADR-010](ADR-010-served-document.md)). The view's two HTML and script sinks go through one
   Trusted Types policy (`web-sandbox`) where the host page requires them (API.md, "Host page policy").
 - **Focus never leaves the host page for the sandbox on the guest's say.** A sandboxed frame's `focus()` without user
   activation takes focus from the host page's focused element in Firefox (not its keystrokes); Chromium (159) and WebKit
@@ -458,7 +470,8 @@ animations, a pointer moving over `:hover ~` rules, animated images, indetermina
     a backslash is applied as written and never read, and one with a backslash goes whole; one that declares `all` goes
     whole whatever the switch, since through the CSSOM `all` is hundreds of longhands set and serialized per element in
     Firefox and WebKit;
-  - the view checks that the sheet is in force (a probe element's inline transition and animation must compute to none). A
+  - the view checks that the sheet is in force, from its CSSOM (the policy gave the `<style>` its sheet, and the engine kept
+    its anonymous layer), never from a computed style, which a document not laid out yet does not have on Firefox. A
     host page whose `style-src` refuses it (neither `'unsafe-inline'` nor its constant hash, API.md "Host page policy") gets a
     view that drops the guest's `<style>` and stylesheet `<link>` elements instead, and one warning with the hash.
   Asserted on all three engines against unlayered `!important`, the guest's own anonymous and named layers, pseudo-elements

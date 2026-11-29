@@ -7,6 +7,7 @@
  * Host-side only.
  */
 import { WebSandbox } from '../host';
+import { createFileRewrites } from './file-rewrites';
 import { BRIDGE_FRAME_OPTIONS, inBridgeFrame } from './in-bridge-frame';
 import { NETWORK_RULES, readHostPage, refusalDetail } from './network-config';
 import { NetworkMethods } from './network-host';
@@ -20,7 +21,7 @@ import { installNetworkModes as fillSlot, NETWORK_ELEMENT_METHODS, type NetworkM
 export const BRIDGE_BOOTSTRAP = `(${inBridgeFrame.toString()})(${JSON.stringify(BRIDGE_FRAME_OPTIONS).replaceAll('<', '\\u003c')});`;
 
 /** What the slot holds in a build with the network modes. */
-export const NETWORK_MODES_BUILD: NetworkModes = Object.freeze({ rules: NETWORK_RULES, readHostPage, refusalDetail, bridgeBootstrap: BRIDGE_BOOTSTRAP });
+export const NETWORK_MODES_BUILD: NetworkModes = Object.freeze({ rules: NETWORK_RULES, readHostPage, refusalDetail, bridgeBootstrap: BRIDGE_BOOTSTRAP, fileRewrites: createFileRewrites });
 
 /**
  * The element's prototype gets every method of NetworkMethods, as its own methods are: not enumerable. The ones the
