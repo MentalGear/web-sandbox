@@ -299,8 +299,8 @@ of nothing cut whole (BD9:LIM-3) and the value model. Two alternatives were weig
 grammar would close the judged-versus-parsed class for good, at the cost of CSS outside the grammar (roughly 1.5k to 2.5k
 lines); it is not needed once presence is not a leak. `type=search` with an unknown `autocomplete` token
 ([research 29](../29_autofill/README.md)) stops addresses, cards and the login email on Chromium 159, and costs the guest's
-input types. The decision is taken; the removal is the work that follows, so the tree at `24b7d00` still holds the
-defences. Open: audit the prose exemptions of `src/lib/realms.ts` (each enforced by a test, or removed), and brief the next
+input types. The removal is built (`3074d6c`): 647 lines of `src/` and 1.3k of
+tests went, 179 and 0.4k came, and the guest's CSS applies as written. Open: audit the prose exemptions of `src/lib/realms.ts` (each enforced by a test, or removed), and brief the next
 pass's isolation reviewer broadly, since pass 9's covered only the autofill row, and said so.
 
 ## What capability it has cost
