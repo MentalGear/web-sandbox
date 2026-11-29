@@ -154,6 +154,69 @@ for (const granted of [true, false]) {
     });
 }
 
+// Every kind of rule the admission walks and writes from its own fields (the grouping rules, `@scope` and a style rule that
+// nests rules), each holding a rule on a state of the browser's beside an allowed one, which declares a custom property
+// named for its kind; `@scope` with a state in either bound too; and the kinds nested in one another, and in a style rule.
+// A kind the view does not write (`@-moz-document`, where an engine parses it in a page's sheet) is left out with what it
+// holds, so only its state rule is asked about. A rule left out declares `--left`.
+const STATE_INSIDE = '#o:autofill { --left: 1; } #o:-webkit-autofill { --left: 2; } form:has(:autofill) #o { --left: 3; } #o:not(:autofill) { --left: 4; }';
+const KINDS: [kind: string, wrap: (rules: string) => string][] = [
+    ['media', rules => `@media all { ${rules} }`],
+    ['supports', rules => `@supports (display: block) { ${rules} }`],
+    ['layer', rules => `@layer l { ${rules} }`],
+    ['container', rules => `@container (min-width: 0px) { ${rules} }`],
+    ['scope', rules => `@scope (#f) { ${rules} }`],
+    ['starting-style', rules => `@starting-style { ${rules} }`],
+    ['nesting', rules => `#f { --x: 0; ${rules} }`],
+];
+const kept = (kind: string) => `#o { --kept-${kind}: 1; }`;
+const deep = (rules: string) => {
+    let text = rules;
+    for (let i = KINDS.length - 1; i >= 0; i--) text = KINDS[i]![1](text);
+    return text;
+};
+const EVERY_KIND = [
+    ...KINDS.map(([kind, wrap]) => wrap(`${STATE_INSIDE} ${kept(kind)}`)),
+    // the bounds of a scope: a state in its root or its limit leaves the scope out, its own rules with it
+    '@scope (#o:autofill) { :scope { --left: 5; } } @scope (#o) to (:-webkit-autofill) { :scope { --left: 6; } } @scope (form:has(:autofill)) to (.x) { #o { --left: 7; } }',
+    '@scope (#o:not(:autofill)) { :scope { --left: 8; } } @scope (#f) to (:not(:autofill)) { #o { --left: 9; } }',
+    '@scope (#o) to (.x) { :scope { --kept-bounds: 1; } } @scope { #o { --kept-unbound: 1; } }',
+    deep(`${STATE_INSIDE} @scope (#o:autofill) { :scope { --left: 10; } } ${kept('deep')}`),
+    // a style rule that nests a grouping rule and a scope
+    '#f { --y: 0; @media all { & #o:autofill { --left: 11; } } @scope (#o:autofill) { :scope { --left: 12; } } @scope (#o) { :scope { --kept-nested-scope: 1; } } }',
+    `@-moz-document url-prefix() { ${STATE_INSIDE} }`,
+].join('\n');
+const KEPT = [...KINDS.map(([kind]) => `--kept-${kind}`), '--kept-bounds', '--kept-unbound', '--kept-deep', '--kept-nested-scope'];
+
+test("every kind of rule the admission walks keeps no rule on :autofill, in its prelude or its rules, at any depth, from a <style>, a linked stylesheet or one it imports; the allowed rules beside them stay", async ({ sandbox, page, browserName }) => {
+    expect(await sandbox.registerFiles({
+        'app.css': `@import url(parts.css);\n${EVERY_KIND}`,
+        'parts.css': EVERY_KIND,
+        'main.js': `sandboxView.render(${JSON.stringify(`<style>${EVERY_KIND}</style><link rel="stylesheet" href="app.css"><form id="f"><input id="o"></form><p id="ready">ready</p>`)});`,
+    })).toBe('ok');
+    expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js' })).toBe('ready');
+    await waitInView(page, browserName, `!!document.getElementById('ready')`);
+    // the linked stylesheet is the view's admitted file, which loads after the render, and its import after it
+    await waitInView(page, browserName, `(() => { try { const sheet = document.querySelector('link[rel="stylesheet"]').sheet; return !!sheet && !!sheet.cssRules[0].styleSheet && sheet.cssRules[0].styleSheet.cssRules.length > 0; } catch { return false; } })()`);
+    // the text of each source's rules: the <style>'s adopted sheet, the linked one's (after its @import) and the import's
+    const seen = await inView<Record<string, { stateRules: string[]; kept: string[] }>>(page, browserName, `(() => {
+        const textOf = (sheets) => { let text = ''; for (const sheet of sheets) for (const rule of sheet.cssRules) text += rule.cssText + '\\n'; return text; };
+        const link = document.querySelector('link[rel="stylesheet"]').sheet;
+        const sources = { style: textOf(document.adoptedStyleSheets), link: textOf([link]), imported: textOf([link.cssRules[0].styleSheet]) };
+        const out = {};
+        for (const [source, text] of Object.entries(sources)) {
+            const rules = text.split('\\n');
+            out[source] = {
+                stateRules: rules.filter(line => /autofill|--left/.test(line)),
+                kept: ${JSON.stringify(KEPT)}.filter(name => text.includes(name + ':')),
+            };
+        }
+        return out;
+    })()`);
+    const expected = { stateRules: [], kept: KEPT };
+    expect(seen).toEqual({ style: expected, link: expected, imported: expected });
+});
+
 // BD9:ISO-2. Each field in a 10 px scroller of its own, whose extent the guest reads back from its scroll events; a field
 // out of focus skips its contents once the guest sets `--cv`, and is then as large as its last remembered size, which a
 // new element has none of (50 px instead, on the engines that keep one: Chromium and WebKit).
