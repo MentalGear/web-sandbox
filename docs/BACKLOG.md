@@ -43,6 +43,8 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
 | [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
+| [S104](#s104) | ⏳ open (P3 · M) · low, availability only | The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit (BD9:ISO-2's fix) |
+| [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -1011,6 +1013,37 @@ it. Not a finding today.
 
 **Classify, with the probe as its test.** Add `text/vtt` `STYLE` to the URL rule's enumeration as "not applied" with the
 probe committed as its spec on all three engines; where an engine applies it, cut or refuse it by construction.
+
+### <a id="s104"></a>S104 · The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit — ⏳ **open** (P3 · M · low, availability only)
+
+[BD9:ISO-2](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-iso-2)'s fix renews every control of the view's body but the
+user's after a fill, so which controls are new says nothing of which the fill reached. Chromium replaces each in linear
+time. On Firefox and WebKit the engine's own bookkeeping of a form's controls makes each replacement cost as much as the
+form's controls, so a form of n controls costs about n²: 17 000 inputs in one form (about the most the body holds,
+`VIEW_MAX_CHARACTERS`) take 3.5 to 4.9 s, an overrun of the view's operation bound, and the repeated-overrun rule ends the
+sandbox at the second. The figures and the bound are in docs/API.md (d), "The renewal after a fill"
+([research 29](research/29_autofill/README.md#which-fields-are-new-elements-after-a-fill-bd9iso-2)). It is bounded by what
+the body holds and the embedder can end it (`terminate()`), so it is documented, not mitigated, under the availability
+rule; the cost is the construction's, not a bug.
+
+**Lead, to measure.** Inserting the new control with `form=""` (no owner form while it is inserted), then removing the
+attribute, was linear on Firefox in a plain page; WebKit stayed quadratic. Measure it in the view on both engines, with the
+state the renewal carries over (the accepted value, `edited`, the user's control), and keep it only if the replacement's
+other effects are the same on all three engines.
+
+### <a id="s105"></a>S105 · The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry — ⏳ **open** (P3 · S · low, availability only, to measure)
+
+Since the entry is decoded once ([BD8:TST-1](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-tst-1)), the worker's source
+holds its text as code and again as the JSON literal the prelude takes as its third argument (`entrySource`, `<` written as
+`\u003c`). A literal of control characters is up to 6 times its length (`\u0000`), so an 8 MiB entry of NULs makes a join of
+about 48 MiB of literal besides the entry and the files' base64 literal. Observed by pass 9's channels reviewer
+([pass 9's observation](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-chl-observation)), not measured: docs/API.md (d) gives "an 8 MiB
+entry (the join), 0.34–0.57 s", and it is not known whether that figure was taken with the doubled source or with a worst-case
+entry. The cost is linear and bounded by the 8 MiB quota.
+
+**Measure, then document.** An 8 MiB entry of NULs, and of `<`, on the three engines: the join, the Blob and the worker's
+start. State the figure in (d)'s row for the entry; if it is past the row's bound, hand the scan the entry's bytes once and
+let the prelude read them from the source's own text instead of a second literal.
 
 ---
 
