@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test';
 import { test, expect, type SandboxDriver } from './fixture';
-import { inView, waitInView } from './strict-view';
+import { clickInSandbox, inView, waitInView } from './strict-view';
 
 /**
  * What the guest's CSS can make of the browser's own state of the view's controls (INHERITED_CONTEXT.autofill,
@@ -10,10 +11,15 @@ import { inView, waitInView } from './strict-view';
  * <style> or in a linked registered stylesheet and the ones it imports, on every engine: every registered stylesheet is
  * made admitted, so whatever loads its URL loads no such rule. `allowFieldContentStyles`, true by default (the owner's
  * decision), admits `:placeholder-shown` and keeps `field-sizing` (the row's residual `fieldContent`); `false` takes
- * both out (VIEW_STYLE_ADMISSIONS). `:autofill` and its aliases are out whatever the grant. A field the browser filled and
- * the model undid is replaced (test/unit/view-state-selectors.test.ts). The browser's own preview and fill of a saved
- * profile need a seeded profile, which CI has none of (DevTools' Autofill.trigger, which Chromium's full build has, fills
- * nothing in the view's frame): docs/research/29_autofill/probe-state-layout.mjs measures them.
+ * both out (VIEW_STYLE_ADMISSIONS). `:autofill` and its aliases are out whatever the grant. After a fill every control the
+ * browser can fill but the one the user is in is a new element, whether the fill reached it or not (BD9:ISO-2), so no state
+ * a new element lacks (below, a last remembered size, which `content-visibility` and `contain-intrinsic-size: auto` lay
+ * out) says which fields the fill reached; test/unit/view-state-selectors.test.ts holds what the new elements keep. The
+ * browser's own preview and fill of a saved profile need a seeded profile, which CI has none of (DevTools'
+ * Autofill.trigger, which Chromium's full build has, fills nothing in the view's frame): docs/research/29_autofill
+ * measures them. Below the fill is stood in for, as the unit tests do: script in the view writes the fill's values with
+ * trusted `input` events (`execCommand`), and an init script makes `matches()` report the engine's fill state for the
+ * fields it wrote, from before the view's bootstrap takes the method.
  */
 
 const STYLE = '<style>#p:placeholder-shown { height: 31px; } #o:autofill { height: 38px; } #o:-webkit-autofill { height: 38px; } '
@@ -144,6 +150,129 @@ for (const granted of [true, false]) {
             })()`);
             await waitInView(page, browserName, `(() => { const sheet = document.getElementById('again').sheet; try { return !!sheet && sheet.cssRules.length > 0 && !!sheet.cssRules[0].styleSheet && sheet.cssRules[0].styleSheet.cssRules.length > 0; } catch { return false; } })()`);
             expect(await inView(page, browserName, SHEET_RULES)).toEqual({ autofillRules: '', placeholderShown: granted, fieldSizing: granted && sizes, imports: 2 });
+        });
+    });
+}
+
+// BD9:ISO-2. Each field in a 10 px scroller of its own, whose extent the guest reads back from its scroll events; a field
+// out of focus skips its contents once the guest sets `--cv`, and is then as large as its last remembered size, which a
+// new element has none of (50 px instead, on the engines that keep one: Chromium and WebKit).
+const REMEMBERED = '<style>input { font: 16px monospace; padding: 0; border: 0; contain-intrinsic-size: auto 50px auto 50px; } '
+    + 'input:not(:focus) { content-visibility: var(--cv, visible); } .s { width: 10px; height: 10px; overflow: hidden; }</style>';
+const FIELDS = ['name', 'org', 'line2'];
+const REMEMBERED_FORM = `${REMEMBERED}<form id="f">${FIELDS.map(id => `<div class="s" id="s_${id}"><input id="${id}"></div>`).join('')}</form><p id="ready">ready</p>`;
+const REMEMBERED_ENTRY = `
+    sandboxView.render(${JSON.stringify(REMEMBERED_FORM)});
+    const extents = {};
+    for (const id of ${JSON.stringify(FIELDS)}) sandboxView.on('scroll', 's_' + id, (d) => { extents[id] = d.scroll.width + 'x' + d.scroll.height; });
+    bridge.expose('skip', () => { sandboxView.set('f', { css: { '--cv': 'hidden' } }); return true; });
+    let n = 0;
+    bridge.expose('measure', () => {
+        n = n ? 0 : 1;
+        for (const id of ${JSON.stringify(FIELDS)}) { delete extents[id]; sandboxView.set('s_' + id, { scroll: { top: n, left: n } }); }
+        return true;
+    });
+    bridge.expose('extents', () => ({ ...extents }));
+`;
+// The stand-in for the engine's fill state: `__standInFill(element)` makes `matches(':autofill')` and
+// `matches(':-webkit-autofill')` true for it. Only in the view's document (about:srcdoc, the one frame of a sealed app's
+// with that URL), before its bootstrap takes the method.
+function standInFill() {
+    if (location.href !== 'about:srcdoc') return;
+    const filled = new WeakSet<Element>();
+    const matches = Element.prototype.matches;
+    Object.defineProperty(window, '__standInFill', { value: (element: Element) => filled.add(element) });
+    Object.defineProperty(Element.prototype, 'matches', {
+        configurable: true,
+        writable: true,
+        value(this: Element, selector: string) {
+            if ((selector === ':autofill' || selector === ':-webkit-autofill') && filled.has(this)) return true;
+            return matches.call(this, selector);
+        },
+    });
+}
+const FRAMES = 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve(true), 50))))';
+
+/** What the guest reads back of each field's extent, once every scroller reported one. */
+async function extentsOf(sandbox: SandboxDriver, page: Page, browserName: string): Promise<Record<string, string>> {
+    await inView(page, browserName, FRAMES);
+    expect(await sandbox.call('measure')).toBe(true);
+    let extents: Record<string, string> = {};
+    await expect.poll(async () => {
+        extents = await sandbox.call('extents') as Record<string, string>;
+        return FIELDS.every(id => typeof extents[id] === 'string');
+    }).toBe(true);
+    return extents;
+}
+
+/** Sealed mode with REMEMBERED_FORM, its fields laid out once and then skipping their contents, each marked in the view. */
+async function mountRemembered(sandbox: SandboxDriver, page: Page, browserName: string, grants: Record<string, unknown>) {
+    await page.addInitScript(standInFill);
+    expect(await sandbox.registerFiles({ 'main.js': REMEMBERED_ENTRY })).toBe('ok');
+    expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', ...grants })).toBe('ready');
+    await waitInView(page, browserName, `!!document.getElementById('ready') && typeof __standInFill === 'function'`);
+    await inView(page, browserName, FRAMES);
+    expect(await sandbox.call('skip')).toBe(true);
+    await waitInView(page, browserName, `getComputedStyle(document.getElementById('org')).contentVisibility === 'hidden'`);
+    // a field that is still the element it was keeps this property: a new element is a new object, whose attributes
+    // are the old one's
+    await inView(page, browserName, `(() => { for (const id of ${JSON.stringify(FIELDS)}) document.getElementById(id).viewTestOld = true; return true; })()`);
+}
+
+/** The user's click into #name, inside its 10 px scroller. */
+async function clickIntoName(page: Page, browserName: string) {
+    const at = await inView<{ x: number; y: number }>(page, browserName, `(() => { const r = document.getElementById('s_name').getBoundingClientRect(); return { x: r.x + 2, y: r.y + 4 }; })()`);
+    if (at === 'no-context') throw new Error('no view');
+    await clickInSandbox(page, at.x, at.y);
+    await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'name'`);
+}
+
+/** Which of FIELDS are still the elements they were. */
+const oldFields = (page: Page, browserName: string) => inView<string[]>(page, browserName, `${JSON.stringify(FIELDS)}.filter(id => document.getElementById(id).viewTestOld === true)`);
+const RENEWED = `!document.getElementById('org').viewTestOld || !document.getElementById('line2').viewTestOld`;
+
+for (const granted of [true, false]) {
+    const grants = granted ? {} : { allowFieldContentStyles: false };
+    test.describe(`allowFieldContentStyles ${granted ? 'left out (true)' : 'false'}: the controls a fill renews (BD9:ISO-2)`, () => {
+        test("after a fill the model undid in a field the user is not in, that field and one the fill did not reach read the same through a remembered size: both are new elements, the user's field is not", async ({ sandbox, page, browserName }) => {
+            await mountRemembered(sandbox, page, browserName, grants);
+            const before = await extentsOf(sandbox, page, browserName);
+            expect(before.org).toBe(before.line2);
+            await clickIntoName(page, browserName);
+            // the fill: the user's field and #org, each with a trusted input event, then the engine's state on both; not #line2
+            expect(await inView(page, browserName, `(() => {
+                const $ = (id) => document.getElementById(id);
+                document.execCommand('insertText', false, 'Saved Name');
+                $('org').focus();
+                document.execCommand('insertText', false, 'Saved Org');
+                $('name').focus();
+                __standInFill($('name'));
+                __standInFill($('org'));
+                return true;
+            })()`)).toBe(true);
+            await waitInView(page, browserName, RENEWED);
+            const after = await extentsOf(sandbox, page, browserName);
+            expect({ org: after.org, old: await oldFields(page, browserName) }).toEqual({ org: after.line2, old: ['name'] });
+            const $ = (id: string) => `document.getElementById('${id}').value`;
+            expect(await inView(page, browserName, `[${$('name')}, ${$('org')}, ${$('line2')}, document.activeElement.id]`)).toEqual(['Saved Name', '', '', 'name']);
+        });
+
+        test("a fill that reached only the user's field renews the others as one that reached them; what the user types renews nothing", async ({ sandbox, page, browserName }) => {
+            await mountRemembered(sandbox, page, browserName, grants);
+            await clickIntoName(page, browserName);
+            await page.keyboard.type('ab');
+            await waitInView(page, browserName, `document.getElementById('name').value === 'ab'`);
+            const typed = await extentsOf(sandbox, page, browserName);
+            expect({ org: typed.org, old: await oldFields(page, browserName) }).toEqual({ org: typed.line2, old: FIELDS });
+            expect(await inView(page, browserName, `(() => {
+                document.execCommand('selectAll');
+                document.execCommand('insertText', false, 'Saved Name');
+                __standInFill(document.getElementById('name'));
+                return true;
+            })()`)).toBe(true);
+            await waitInView(page, browserName, RENEWED);
+            const after = await extentsOf(sandbox, page, browserName);
+            expect({ org: after.org, old: await oldFields(page, browserName) }).toEqual({ org: after.line2, old: ['name'] });
         });
     });
 }

@@ -268,9 +268,9 @@ export const CHOKEPOINTS = {
         token: 'export const VIEW_FIELD_CONTENT_STYLES',
     },
     filledControlRenewal: {
-        what: "a field the browser filled and the value model undid, which the engine says is in its fill state (`:autofill`), is replaced in a later task by a new element of the view's holding what the model accepted, so none of the browser's state of the fill stays in the view",
+        what: "after a fill (a trusted event the value model accepted, of a control the engine then says is in its fill state, or one of a control the model undid), every control the browser can fill but the one the user is in is replaced in a later task by a new element of the view's holding what the model accepted, whether the fill reached it or not: none of the browser's state of the fill stays in the view, and which controls are new says nothing of which fields the fill reached (BD9:ISO-2)",
         file: 'src/lib/in-sandbox-view.ts',
-        token: 'const renewFilled = () => {',
+        token: 'const renewControls = () => {',
     },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",

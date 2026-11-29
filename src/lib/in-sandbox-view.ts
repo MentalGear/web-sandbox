@@ -2399,8 +2399,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // which fields a fill reached, each with an empty value, is what the user's saved data holds (an address with a phone,
     // a second line, an organization), one bit a field, off-screen fields included (research 29, "Measured in the served
     // document"). The events are one way that bit could reach the guest; the browser's own state of the fields it previews
-    // or fills is the other, which no guest rule can select (the view's sheets, VIEW_SELECTOR_PSEUDO_CLASSES) and which a
-    // filled field the model undid does not keep (renewFilled; BD8:ISO-1).
+    // or fills is the other, which no guest rule can select (the view's sheets, VIEW_SELECTOR_PSEUDO_CLASSES) and which no
+    // control but the user's keeps after a fill: every other is a new element then, whether the fill reached it or not
+    // (renewControls; BD8:ISO-1, BD9:ISO-2).
     const VALUE_TEXT = 1, VALUE_CHOSEN = 2, VALUE_CHECKED = 3, VALUE_FIXED = 4;
     // the kind of each input type (VIEW_VALUE_KINDS); one the engine does not know reads as `text`
     const INPUT_KINDS: Record<string, number> = Object.create(null);
@@ -2614,12 +2615,21 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const edited = new WeakSet<Element>();
     // A control the browser filled and the model undid keeps the browser's own state of the fill: Chromium sets `:autofill`
     // after the fill's events (an undo in them leaves it) and keeps it until the value changes again. No guest rule can
-    // select it (VIEW_SELECTOR_PSEUDO_CLASSES), and none of it is left either (BD8:ISO-1): in a later task each such control
-    // the user is not in is replaced by a new element of the view's (`renewed`): its attributes, its inline style through
-    // the CSSOM (no attribute named style is written: sanitizeRender), its children moved (a select's options with their
-    // selectedness, never a clone: A2), and the state the model accepted, which the new element holds without any of the
-    // browser's; the model's own state for it moves along. Only a control the engine says is in that state is replaced, so
-    // a browser that sets none replaces nothing. The new element serializes as the old one did, so the body's counts hold.
+    // select it (VIEW_SELECTOR_PSEUDO_CLASSES), and none of it is left either (BD8:ISO-1): in a later task every control the
+    // browser can fill (every kind but a fixed one) but the one the user is in is replaced by a new element of the view's
+    // (`renewed`): its attributes, its inline style through the CSSOM (no attribute named style is written:
+    // sanitizeRender), its children moved (a select's options with their selectedness, never a clone: A2), and the state
+    // the model accepted, which the new element holds without any of the browser's; the model's own state for it moves
+    // along. The new element serializes as the old one did, so the body's counts hold.
+    // Every such control is replaced, not only those the fill reached (BD9:ISO-2): a new element lacks every state the
+    // engine keeps of an element it laid out or the user touched (a last remembered size, the flag of `:user-invalid`, a
+    // scroll offset, a running animation), so which controls are new would say which fields the user's saved data holds,
+    // one bit a field. What sets the replacement off is the fill of the user's own control, which every fill has: a trusted
+    // event the model accepted, of a control the engine then says is in its fill state (Chromium marks the field chosen
+    // from on every fill, measured), or a trusted event of a control the model undid. So the guest learns that the user
+    // took a suggestion in their field, which the value it receives from that field already shows; where an engine marks
+    // no field it fills, the replacement follows the first field the model undid: one bit a fill, that it reached a field
+    // besides the user's. A file input is not modelled and keeps the files the user chose; a fixed control is never filled.
     const matchesOf = E.matches;
     const BROWSER_FILL_STATES = [':autofill', ':-webkit-autofill'];
     const inBrowserFill = (element: Element): boolean => {
@@ -2651,32 +2661,66 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         call(E.replaceChildren, fresh, children);
         return fresh;
     };
-    let undoneFills: Element[] = [];
-    const renewFilled = () => {
-        const undone = undoneFills;
-        undoneFills = [];
-        const body = call(bodyOf, document, []);
-        const active = call(activeElementOf, document, []);
-        for (let i = 0; i < undone.length; i++) {
-            const element = undone[i]!;
-            if (element === active || !body || !call(containsNode, body, [element]) || !inBrowserFill(element)) continue;
-            const kind = kindOf(element);
-            reconcileOne(element, kind);
-            const state = accepted.get(element)!;
-            const parent = call(parentOf, element, []) as Element;
-            const fresh = renewed(element);
-            call(replaceWithOf, element, [fresh]);
-            if (!isSelect(fresh)) setState(fresh, kind, state); // a select's options moved with their selectedness
-            accepted.set(fresh, stateOf(fresh, kind));
-            if (edited.has(element)) edited.add(fresh);
-            if (userControl === element) userControl = fresh;
-            settle(parent);
-        }
+    // `element` replaced by a new element holding what the model accepted for it, with the model's state moved along. The
+    // state is set on the new element once its children are in it and before it is inserted: moving a select's options
+    // does not keep their selectedness (each removal runs the old select's selectedness setting algorithm, and of the
+    // options inserted selected a single select keeps the last), and a radio inserted checked by its attribute would
+    // uncheck the others of its group, the user's own among them.
+    const renewOne = (element: Element, kind: number) => {
+        reconcileOne(element, kind);
+        const state = accepted.get(element)!;
+        const parent = call(parentOf, element, []) as Element;
+        const fresh = renewed(element);
+        setState(fresh, kind, state);
+        call(replaceWithOf, element, [fresh]);
+        accepted.set(fresh, stateOf(fresh, kind));
+        if (edited.has(element)) edited.add(fresh);
+        if (userControl === element) userControl = fresh;
+        settle(parent);
     };
-    const renewLater = (element: Element) => {
-        if (undoneFills.indexOf(element) >= 0) return;
-        if (undoneFills.length === 0) setTimeout(renewFilled, 0);
-        undoneFills.push(element);
+    // Every control the browser can fill but the one the user is in, renewed: one static list, read before the first is
+    // replaced, so the pass is linear in them. Its time is the event path's, charged to the view's budget with it.
+    const renewControls = () => {
+        const started = performance.now();
+        const active = call(activeElementOf, document, []);
+        const controls: Element[] = [];
+        const controlKinds: number[] = [];
+        eachControl((element, kind) => {
+            if (kind === VALUE_FIXED || element === active) return;
+            controls.push(element);
+            controlKinds.push(kind);
+        });
+        for (let i = 0; i < controls.length; i++) renewOne(controls[i]!, controlKinds[i]!);
+        inputWork += performance.now() - started;
+    };
+    // What since the last renewal's task says a fill happened: a trusted event of a control the model undid, or the
+    // controls whose trusted event it accepted, one of which the engine may say is in its fill state by then.
+    let undoneSince = false;
+    let enteredSince: Element[] = [];
+    let renewalScheduled = false;
+    const anyInBrowserFill = (elements: Element[]) => {
+        for (let i = 0; i < elements.length; i++) if (inBrowserFill(elements[i]!)) return true;
+        return false;
+    };
+    const renewAfterFill = () => {
+        const filled = undoneSince || anyInBrowserFill(enteredSince);
+        undoneSince = false;
+        enteredSince = [];
+        renewalScheduled = false;
+        if (filled) renewControls();
+    };
+    const renewalLater = () => {
+        if (renewalScheduled) return;
+        renewalScheduled = true;
+        setTimeout(renewAfterFill, 0);
+    };
+    const undoneLater = () => {
+        undoneSince = true;
+        renewalLater();
+    };
+    const enteredLater = (element: Element) => {
+        if (enteredSince.indexOf(element) < 0) enteredSince.push(element);
+        renewalLater();
     };
     const observeValue = (event: Event) => {
         const target = event.target;
@@ -2687,10 +2731,11 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             accept(element, kind);
             if (event.type === 'input') edited.add(element);
             else edited.delete(element);
+            enteredLater(element);
             return;
         }
         reconcile(target);
-        if (event.isTrusted) renewLater(element);
+        if (event.isTrusted) undoneLater();
         if (event.type === 'change' && edited.has(element)) {
             edited.delete(element);
             return;

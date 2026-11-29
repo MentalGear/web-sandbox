@@ -35,7 +35,9 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   browser's own state of the fields it previews or fills (`:autofill`) and of their placeholder reached the guest's CSS,
   and through layout its readback, one bit per field again, on a preview the user dismissed too (BD8:ISO-1); since the
   view's allowlists of what a guest selector may name, no extent the guest reads changes on a preview, after Escape or
-  after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)).
+  after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)). Which fields the view
+  replaced after a fill was itself readable, through a remembered size (BD9:ISO-2); it replaces every field but the
+  user's since ([Which fields are new elements](#which-fields-are-new-elements-after-a-fill-bd9iso-2)).
 - **(Leak today) Chromium 159 hands the guest of the library's default mode the user's autocomplete history, after one
   choice in a dropdown.** A value the user typed and submitted into a field named `r29note` on the host page was offered
   in the guest's field of the same name in the library's view (case e): a click in the field showed it, ArrowDown
@@ -595,6 +597,37 @@ over a `charset=utf-8` parameter on the Blob's type because it ranks first in th
 `test/e2e/view-stylesheet-encoding.spec.ts` registers a stylesheet with a BOM and a `@charset` of every encoding, with
 none, and with a UTF-16 BOM or Latin-1 bytes (which get no URL), and compares each linked sheet's rules with the rules the
 view admits for its text.
+
+### Which fields are new elements after a fill (BD9:ISO-2)
+
+**Measured 2026-11-29 on Chromium 158.0.8127.36** (the full build, new headless), the profile and sequence above, with
+[`probe-renewal.mjs`](probe-renewal.mjs): case e with a guest whose CSS names only listed names. Every input has
+`contain-intrinsic-size: auto 50px auto 50px`, and once the guest sets `--cv: hidden` on the form a second after load
+(each field has been laid out, so each has a last remembered size), an input out of focus has `content-visibility:
+hidden`: a field that is the element it was keeps its remembered size, a new element has none and takes the 50 px
+fallback. Each field sits in a 10 px scroller whose extent the guest polls, as above. Two bundles of the default build:
+from `f6cbe59` (before: the view renewed only the fields the fill reached and the engine marked) and with the fix (after:
+every control the browser can fill but the user's). Each under both values of `allowFieldContentStyles`. Raw output:
+[`results/2026-11-29_chromium-158.0.8127.36-renewal/`](results/2026-11-29_chromium-158.0.8127.36-renewal/)
+(`library-before-*.txt`, `library-fixed-*.txt`; `-granted`: the grant left out, `-withheld`: `false`); each case's
+`iso.truth` line is the view's own record at the end, `same` or `NEW` for each field against the element it was at the
+click. The extents the guest read at the fill's step (`chosen`), the same under both values:
+
+| Form | Before (`f6cbe59`) | After |
+| :--- | :--- | :--- |
+| `partial` (the profile has no second line) | name `210x19` (the chosen field); org and line1 `50x54`; **line2 `210x23`** | name `210x19`; org, line1 and line2 `50x54` |
+| address (the profile fills all seven) | name `210x19`; the six others `50x54` | the same |
+
+So before, the guest read which fields the saved profile holds, one bit a field, with no rule on a state of the browser's
+and with the grant `false`: the fields the view renewed were exactly those the fill reached. After, every field but the
+user's is a new element whatever the profile holds (`line2` is `NEW` in `iso.truth`), and the guest reads only that a
+fill happened, which the chosen field's value already gives it. No seeded value but the chosen field's reached the guest
+in any run (`leaks []`). What sets the renewal off is the fill of the user's own field: Chromium marks it `:autofill`
+after the fill's events ([above](#what-a-fill-looks-like-to-the-document-the-seeded-profile-case-a)), so the renewal
+follows a fill that reaches no other field the same way (`test/e2e/view-autofill-state.spec.ts` stands that case in on
+all three engines). WebKit 27.2 lays a new input out at the fallback too (`50x19` against `206x19`), Firefox 159 at its
+natural size (`200x19`), so Safari, where `:-webkit-autofill` sets the renewal off, would have shown the same as Chromium
+before the fix; not measured there (no AutoFill in Playwright's WebKit).
 
 ### Firefox 159.0 and WebKit 27.2
 

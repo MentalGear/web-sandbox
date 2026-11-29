@@ -355,14 +355,90 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         expect(details().filter(d => d.type === 'submit')[1].form[1]).toEqual(['org', 'guest']);
     });
 
-    it('a field the model undid that the browser did not mark stays the element it was', async () => {
-        const { fire, $ } = await startView('<form><input id="org" name="org"></form>');
-        const org = $('org');
-        org.value = 'set by script';
-        fire('input', org);
+    // BD9:ISO-2: which controls are new elements is the same whatever the fill reached, so no state a new element lacks (a
+    // last remembered size, the flag of `:user-invalid`, a scroll offset) says which fields the user's saved data holds.
+    const RENEWAL_FORM = '<form id="f"><input id="name" name="name"><input id="org" name="org" value="guest" style="width: 5px">'
+        + '<input id="line2" name="line2" placeholder="P" style="width: 6px"><textarea id="t" name="t">text</textarea>'
+        + '<input type="checkbox" id="ck" name="ck" checked><input type="radio" id="r1" name="r" value="1" checked><input type="radio" id="r2" name="r" value="2">'
+        + '<select id="s" name="s"><option>a</option><option selected>b</option><option>c</option></select><input type="file" id="file" name="file"><input type="hidden" id="h" name="h" value="H0"><button id="go">go</button></form>';
+    const IDS = ['name', 'org', 'line2', 't', 'ck', 'r1', 'r2', 's', 'file', 'h', 'go'] as const;
+    type Controls = Record<(typeof IDS)[number], Element>;
+    const elementsOf = ($: (id: string) => Element) => {
+        const out = {} as Controls;
+        for (const id of IDS) out[id] = $(id);
+        return out;
+    };
+    // the ids whose element is not the one in `before`
+    const renewedOf = (before: Controls, $: (id: string) => Element) => {
+        const out: string[] = [];
+        for (const id of IDS) if ($(id) !== before[id]) out.push(id);
+        return out;
+    };
+    const FILLABLE_BUT_NAME = ['org', 'line2', 't', 'ck', 'r1', 'r2', 's'];
+
+    it('after a fill the model undid, every control the browser can fill but the one the user is in is a new element, whether the fill reached it or not, and holds what it held', async () => {
+        const { fire, filled, $ } = await startView(RENEWAL_FORM);
+        const before = elementsOf($);
+        // the user is in #name and picks a suggestion; the browser fills #org alone besides it, and marks both
+        fire('pointerdown', before.name);
+        (before.name as HTMLInputElement).focus();
+        (before.name as HTMLInputElement).value = 'Saved Name';
+        fire('input', before.name);
+        (before.org as HTMLInputElement).value = 'Saved Org';
+        fire('input', before.org);
+        filled.add(before.name);
+        filled.add(before.org);
+        await until(() => $('line2') !== before.line2);
+        expect(renewedOf(before, $)).toEqual(FILLABLE_BUT_NAME);
+        expect(document.activeElement).toBe(before.name);
+        const values = [$('name').value, $('org').value, $('org').style.width, $('line2').value, $('line2').getAttribute('placeholder'), $('line2').style.width, ($('t') as unknown as HTMLTextAreaElement).value];
+        expect(values).toEqual(['Saved Name', 'guest', '5px', '', 'P', '6px', 'text']);
+        expect([$('ck').checked, $('r1').checked, $('r2').checked, ($('s') as unknown as HTMLSelectElement).value]).toEqual([true, true, false, 'b']);
+        expect($('org').matches(':autofill')).toBe(false);
+    });
+
+    it('a fill that reached only the field the user is in renews every other control the browser can fill the same way', async () => {
+        const { fire, filled, $ } = await startView(RENEWAL_FORM);
+        const before = elementsOf($);
+        fire('pointerdown', before.name);
+        (before.name as HTMLInputElement).focus();
+        (before.name as HTMLInputElement).value = 'Saved Name';
+        filled.add(before.name); // the engine marks the field it filled, after the fill's events
+        fire('input', before.name);
+        fire('change', before.name);
+        await until(() => $('line2') !== before.line2);
+        expect(renewedOf(before, $)).toEqual(FILLABLE_BUT_NAME);
+        expect($('name').value).toBe('Saved Name');
+    });
+
+    it("what the user enters that the engine marks as no fill renews nothing; a control the user checked keeps its group's state when the others are renewed", async () => {
+        const { fire, filled, details, $ } = await startView(RENEWAL_FORM);
+        const before = elementsOf($);
+        fire('pointerdown', before.name);
+        (before.name as HTMLInputElement).focus();
+        (before.name as HTMLInputElement).value = 'typed';
+        fire('input', before.name);
         await new Promise(resolve => setTimeout(resolve, 50));
-        expect($('org')).toBe(org);
-        expect(org.value).toBe('');
+        expect(renewedOf(before, $)).toEqual([]);
+        // the user checks #r2, which stays focused; then a value is set without the user and undone
+        fire('pointerdown', before.r2);
+        (before.r2 as HTMLInputElement).focus();
+        (before.r2 as HTMLInputElement).checked = true;
+        fire('click', before.r2);
+        fire('input', before.r2);
+        fire('change', before.r2);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(renewedOf(before, $)).toEqual([]);
+        (before.org as HTMLInputElement).value = 'set by script';
+        fire('input', before.org);
+        expect(filled.has(before.org)).toBe(false);
+        await until(() => $('org') !== before.org);
+        expect(renewedOf(before, $)).toEqual(['name', 'org', 'line2', 't', 'ck', 'r1', 's']);
+        expect([$('name').value, $('org').value, $('r1').checked, $('r2').checked]).toEqual(['typed', 'guest', false, true]);
+        fire('submit', $('f'), { submitter: $('go') });
+        await until(() => details().some(d => d.type === 'submit'));
+        const form = details().find(d => d.type === 'submit').form;
+        expect(form.filter(([name]: [string]) => name === 'r' || name === 'org' || name === 'name')).toEqual([['name', 'typed'], ['org', 'guest'], ['r', '2']]);
     });
 });
 
