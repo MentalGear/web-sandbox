@@ -426,7 +426,7 @@ describe('M-2: the renderer drops every URL the view policy refuses, reports it,
         const template = document.createElement('template');
         template.innerHTML = html;
         const context = { target, animating: [] as string[], origins, refused: [] as [string, string][], urls: 0, loads: [] as string[] };
-        sanitizeRender(template.content, () => null, () => false, keptCss, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true, fieldContent: true }, room, context);
+        sanitizeRender(template.content, () => null, () => false, keptCss, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true }, room, context);
         return { fragment: template.content, context };
     };
     const attribute = (fragment: DocumentFragment, id: string, name: string) => fragment.getElementById(id)!.getAttribute(name);

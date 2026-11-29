@@ -24,14 +24,15 @@ export const MAX_PATH_LENGTH = 256;
 
 /**
  * Sealed mode: the most bytes the app's files may hold as the view and the worker get them, every file's bytes as given
- * with each stylesheet's references rewritten (a slot as SLOT_URL_BYTES, a URL the view cuts as `""`). start() and a
+ * with each stylesheet's references rewritten (a slot as SLOT_URL_BYTES, a URL the view cuts as `""`, an @import it cuts
+ * as nothing). start() and a
  * commit count the bytes given against MAX_TOTAL_BYTES, without lexing anything in the host page (design 03, "A thinner
  * host"); the view counts this bound before it makes a file, and a build past it ends with `viewFilesTooLarge`
  * (view-passes.ts, viewFilesPlan). The same number as MAX_TOTAL_BYTES: an app the store's quota of the network modes takes
  * (its bytes, plus what every reference that could name a file adds: referenceCost, at least 72 bytes) is within it, since
- * a slot adds at most SLOT_URL_BYTES and a cut replaces the URL by `""`, which adds a byte to a URL of one character. An app
- * only the bytes-given quota takes is not: stylesheets of one-character URLs, at MAX_TOTAL_BYTES, pass this bound and end
- * with `viewFilesTooLarge`.
+ * a slot adds at most SLOT_URL_BYTES, the cut of an @import removes the rule, and any other cut replaces the URL by `""`,
+ * which adds a byte to a URL of one character. An app only the bytes-given quota takes is not: stylesheets of
+ * one-character URLs, at MAX_TOTAL_BYTES, pass this bound and end with `viewFilesTooLarge`.
  */
 export const MAX_REWRITTEN_BYTES = MAX_TOTAL_BYTES;
 
@@ -639,10 +640,11 @@ export const UTF8_CHARSETS = ['unicode-1-1-utf-8', 'unicode11utf8', 'unicode20ut
 // The @charset rule as the browser reads it: these bytes at the very start of the file (CSS Syntax, the fallback encoding).
 // A file that starts with a BOM has none: the BOM decides its encoding. The host's passes decode a stylesheet with the BOM
 // kept as U+FEFF at offset 0, so their offsets stay those of the registered bytes; this rule does not match past it, and
-// the tokenizer skips it (cssReferences), so they read the text the view reads, the file as UTF-8 with its BOM taken off
-// (in-sandbox-files.ts, loadedBytes). The view's URL of a stylesheet names its admitted text after a UTF-8 BOM, which the
-// browser reads as UTF-8 whatever the file names (BD9:ISO-1): a stylesheet whose @charset names another encoding gets no
-// URL because its text as UTF-8 is not the text its author wrote, not because the view's sheet would read otherwise.
+// the tokenizer skips it (cssReferences), so they read the text the view reads, the file as UTF-8 with its BOM taken off.
+// The view's URL of a stylesheet names its bytes after the cut, after a UTF-8 BOM (in-sandbox-files.ts,
+// `utf8Stylesheets`), which the browser reads as UTF-8 whatever the file names (BD9:ISO-1): a stylesheet whose @charset
+// names another encoding gets no URL because its text as UTF-8 is not the text its author wrote, not because the view's
+// sheet would read otherwise.
 export const CHARSET_RULE = /^@charset "([^"]{0,1014})";/;
 
 interface ParsedFile {

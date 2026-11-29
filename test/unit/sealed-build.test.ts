@@ -75,7 +75,7 @@ const STRICT_NETWORK = { mode: 'strict', origins: { images: [LISTED], media: [LI
 /** Every option sealed mode takes, each set (scriptUnsafe to the one value sealed mode takes: true refuses the config). */
 const SEALED_EVERY = {
     mode: 'sealed', html: '<p onclick="x()">x</p><script>y()</script>', capabilities: ['allow-scripts'], scriptUnsafe: false, hostContentSecurityPolicy: "default-src 'self'",
-    entry: 'main.js', watchdogTimeout: 10_000, workerExecutionTimeout: 10_000, autoResize: true, callLimits: { maxPerSecond: 5 }, allowAnimations: true, allowAutoplay: true, allowFieldContentStyles: false, guestWrites: true,
+    entry: 'main.js', watchdogTimeout: 10_000, workerExecutionTimeout: 10_000, autoResize: true, callLimits: { maxPerSecond: 5 }, allowAnimations: true, allowAutoplay: true, guestWrites: true,
 };
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');

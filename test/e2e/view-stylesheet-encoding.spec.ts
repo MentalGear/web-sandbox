@@ -1,26 +1,27 @@
 import { test, expect } from './fixture';
 import { inView, waitInView } from './strict-view';
 import { CHARSET_RULE, UTF8_CHARSETS } from '../../src/lib/files';
+import { keptCss } from '../../src/lib/css-references';
 
 /**
- * The text the browser parses of a registered stylesheet is the text the view admitted for it, whatever encoding its bytes
- * or its `@charset` name (INHERITED_CONTEXT.autofill, BD9:ISO-1). The view decodes a stylesheet as UTF-8, one leading BOM
- * taken off (inSandboxFiles, loadedBytes), admits that text (admittedStylesheet) and makes its URL name the admitted text
- * after a UTF-8 BOM, which decides the decoding over a `@charset` rule, a type's charset and the referrer's encoding (the
- * Encoding Standard's `decode`, which CSS Syntax decodes with): so no rule the admission read inside a string, or left
- * out, is live in the sheet a `<link>` loads. A stylesheet that is not UTF-8 (a UTF-16 BOM, Latin-1 bytes), or whose
- * `@charset` names another encoding with no BOM before it, gets no URL, and its `<link>` is not kept.
+ * The text the browser parses of a registered stylesheet is the text the view's cut judged for it, whatever encoding its
+ * bytes or its `@charset` name (BD9:ISO-1). The cut reads a stylesheet as UTF-8, a leading BOM skipped (view-passes.ts,
+ * viewFilesPlan), and the view makes its URL name its bytes after the cut, after a UTF-8 BOM (inSandboxFiles,
+ * `utf8Stylesheets`), which decides the decoding over a `@charset` rule, a type's charset and the referrer's encoding (the
+ * Encoding Standard's `decode`, which CSS Syntax decodes with): so no URL the cut read inside a string is live in the sheet
+ * a `<link>` loads, uncut. A stylesheet that is not UTF-8 (a UTF-16 BOM, Latin-1 bytes), or whose `@charset` names another
+ * encoding with no BOM before it, gets no URL, and its `<link>` is not kept.
  *
- * Each case links a registered stylesheet, and a `<style>` beside it holds the text the view decodes it to, which the
- * view admits by the same admission (admittedText) with no decoding at all: the rules of the sheet the link loaded, at
+ * Each case links a registered stylesheet, and a `<style>` beside it holds the file's UTF-8 text after the cut of URLs
+ * (keptCss, the one rule: a network URL becomes `""`), with no decoding at all: the rules of the sheet the link loaded, at
  * every depth, are the rules of that `<style>`'s sheet. The body names the UTF-8 bytes of `中` and of U+0081 before a
- * backslash: in GBK, Big5 and Shift_JIS a lead byte takes the backslash, so the string the admission read ends early
- * there, and the rules after it (on `:autofill`, `:placeholder-shown`, and an allowed one) are live; in any other
- * encoding than UTF-8 the strings' text differs, so the rules do too.
+ * backslash: in GBK, Big5 and Shift_JIS a lead byte takes the backslash, so the string the cut read ends early there, and
+ * the rules after it (one loading a network URL the cut read as text in a string) are live; in any other encoding than
+ * UTF-8 the strings' text differs, so the rules do too.
  */
 
-const HIDDEN = '#o:not(:autofill){height:38px}#p:placeholder-shown{width:77px}#q:not(:-webkit-autofill){width:55px}#r{width:66px}';
-const BODY = `#k{color:rgb(4,5,6)}\na{--x:"中\\"}${HIDDEN}b{--y:\\""}\nc{--z:"\u0081\\"}#r{height:44px}d{--w:\\""}\ne{--v:"é表"}\n`;
+const HIDDEN = '#o{height:38px}#p{width:77px}#q{background-image:url(https://n.example/hidden.png)}#r{width:66px}';
+const BODY = `#k{color:rgb(4,5,6)}\na{--x:"中\\"}${HIDDEN}b{--y:\\""}\nc{--z:"\u0081\\"}#r{height:44px}d{--w:\\""}\ne{--v:"é表"}\nf{background-image:url(https://n.example/cut.png)}\n`;
 
 // One label of each encoding of the Encoding Standard (iso-2022-kr is one of the replacement encoding's), and labels that
 // name one of them otherwise.
@@ -65,11 +66,11 @@ const CASES: Record<string, Case[]> = {
 const base64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
 
 /**
- * The text the view decodes the case's bytes to (UTF-8, one leading BOM taken off), or null where the stylesheet gets no
- * URL: bytes that are not UTF-8, or a `@charset` of another encoding with no BOM before it (files.ts, CHARSET_RULE and
- * UTF8_CHARSETS).
+ * The text the view's cut makes of the case's bytes, read as UTF-8 with one leading BOM taken off, or null where the
+ * stylesheet gets no URL: bytes that are not UTF-8, or a `@charset` of another encoding with no BOM before it (files.ts,
+ * CHARSET_RULE and UTF8_CHARSETS).
  */
-function admittedSource(bytes: number[]): string | null {
+function cutSource(bytes: number[]): string | null {
     let kept: string;
     try {
         kept = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes));
@@ -78,7 +79,7 @@ function admittedSource(bytes: number[]): string | null {
     }
     const charset = CHARSET_RULE.exec(kept);
     if (charset && !UTF8_CHARSETS.includes(charset[1]!.trim().toLowerCase())) return null;
-    return new TextDecoder().decode(Uint8Array.from(bytes));
+    return keptCss(new TextDecoder().decode(Uint8Array.from(bytes)), []);
 }
 
 // Each linked sheet's rules at every depth beside those of the <style> of the same text, in the view; a case whose
@@ -97,14 +98,14 @@ const COMPARED = (ids: readonly string[], readable: readonly string[]) => `(() =
         const link = document.getElementById(id);
         if (!link) { out[id] = 'no URL'; continue; }
         const linked = rulesOf(link.sheet);
-        const admitted = rulesOf(adopted[readable.indexOf(id)]);
-        out[id] = JSON.stringify(linked) === JSON.stringify(admitted) ? 'as admitted' : { linked, admitted };
+        const cut = rulesOf(adopted[readable.indexOf(id)]);
+        out[id] = JSON.stringify(linked) === JSON.stringify(cut) ? 'as cut' : { linked, cut };
     }
     return out;
 })()`;
 
 for (const [group, cases] of Object.entries(CASES)) {
-    test(`${group}: a linked stylesheet's rules are the rules the view admitted for its UTF-8 text, or it gets no URL`, async ({ sandbox, page, browserName }) => {
+    test(`${group}: a linked stylesheet's rules are the rules of its UTF-8 text after the cut, or it gets no URL`, async ({ sandbox, page, browserName }) => {
         const files: Record<string, { base64: string }> = {};
         const ids: string[] = [];
         const readable: string[] = [];
@@ -117,8 +118,8 @@ for (const [group, cases] of Object.entries(CASES)) {
             files[`${id}.css`] = { base64: base64(bytes) };
             ids.push(id);
             markup += `<link rel="stylesheet" id="${id}" href="${id}.css">`;
-            const source = admittedSource(bytes);
-            expected[id] = source === null ? 'no URL' : 'as admitted';
+            const source = cutSource(bytes);
+            expected[id] = source === null ? 'no URL' : 'as cut';
             if (source === null) continue;
             readable.push(id);
             styles += `<style>${source}</style>`;
@@ -138,12 +139,12 @@ for (const [group, cases] of Object.entries(CASES)) {
             want[cases[i]!.name] = expected[ids[i]!]!;
         }
         expect(named).toEqual(want);
-        // and no rule the admission read inside a string applies to the fields
-        const sizes = await inView(page, browserName, `(() => { const s = (id) => getComputedStyle(document.getElementById(id)); return [s('o').height, s('p').width, s('q').width, s('r').width, s('r').height]; })()`);
-        expect(sizes).not.toContain('38px');
-        expect(sizes).not.toContain('77px');
-        expect(sizes).not.toContain('55px');
-        expect(sizes).not.toContain('66px');
-        expect(sizes).not.toContain('44px');
+        // and no rule the cut read inside a string applies to the fields, the one naming a network URL among them
+        const seenStyles = await inView<string[]>(page, browserName, `(() => { const s = (id) => getComputedStyle(document.getElementById(id)); return [s('o').height, s('p').width, s('q').backgroundImage, s('r').width, s('r').height]; })()`);
+        expect(seenStyles).not.toContain('38px');
+        expect(seenStyles).not.toContain('77px');
+        expect(seenStyles[2]).toBe('none');
+        expect(seenStyles).not.toContain('66px');
+        expect(seenStyles).not.toContain('44px');
     });
 }

@@ -122,6 +122,8 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
         { name: 'a stylesheet of network URLs only', n: 2000, make: n => { const entries = snapshotOf({ 'a.css': Array.from({ length: n }, (_, i) => `b${i} { background: url(https://n.example/${i}.png) }`).join('\n') }); return () => viewStylesheets(entries); } },
         { name: 'a stylesheet of parentheses a `}` closes none of', n: 4000, make: n => { const entries = snapshotOf({ 'a.css': chars(n, '(') + chars(n, '}') }); return () => viewStylesheets(entries); } },
+        // each @import of nothing goes whole, its edits with it, in one walk (BD9:LIM-3)
+        { name: 'a stylesheet of @imports of nothing, each holding a reference', n: 2000, make: n => { const entries = snapshotOf({ 'a.css': '@import url(zz) { p { background: url(https://n.example/x.png) } }\n'.repeat(n) }); return () => viewStylesheets(entries); } },
     ],
     viewBuild: [
         { name: "the worker's source of a long entry that holds </script>", n: 64 * 1024, make: n => { const el = element; const entry = '"</script><!--"; '.repeat(n / 16); return () => el._getStrictWorkerSource([], entry); } },

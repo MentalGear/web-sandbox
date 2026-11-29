@@ -255,13 +255,12 @@ const STRICT_CAPABILITIES = [...SAFE_CAPABILITIES, ...STRICT_VIEW_FLAGS] as cons
 
 // The strict view's switches: the value each takes when it is left out, and what `false` means, in words. A value that
 // is a boolean is itself; anything else makes `start()` throw (the `false` of each is its safe side: animations removed,
-// no autoplay, no guest CSS on the two names an autofill preview changes: VIEW_FIELD_CONTENT_STYLES, BD8:ISO-1).
-const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false, allowFieldContentStyles: true } as const;
+// no autoplay).
+const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false } as const;
 type ViewSwitch = keyof typeof VIEW_SWITCHES;
 const VIEW_SWITCH_OFF: Readonly<Record<ViewSwitch, string>> = {
     allowAnimations: 'animations and transitions are removed from the view',
     allowAutoplay: 'media in the view does not autoplay',
-    allowFieldContentStyles: "the guest's CSS cannot use :placeholder-shown or field-sizing",
 };
 
 /**
@@ -284,7 +283,6 @@ export interface StoredConfig {
     links: readonly string[];
     allowAnimations: boolean;
     allowAutoplay: boolean;
-    allowFieldContentStyles: boolean;
     /** The host page's policy as the embedder gave it, `false` (the page sends none), or absent: the connect lists are dropped (host-connect.ts, hostReach). */
     hostContentSecurityPolicy?: string | false;
 }
@@ -522,14 +520,6 @@ export const CONFIG_SCHEMA = {
         read: viewSwitch('allowAutoplay'),
         ignoredWarning: ({ given }) => (given !== undefined ? '[Sandbox] "allowAutoplay" is used only in strict and sealed mode and was ignored.' : null),
     },
-    // on by default, by the owner's decision on BD8:ISO-1: what it leaves the guest is the `autofill` row's residual
-    // `fieldContent`
-    allowFieldContentStyles: {
-        owner: 'embedder',
-        default: VIEW_SWITCHES.allowFieldContentStyles, documented: '`true`', modes: STRICT_VIEW_MODES, ignoredIn: noStrictView,
-        read: viewSwitch('allowFieldContentStyles'),
-        ignoredWarning: ({ given }) => (given !== undefined ? '[Sandbox] "allowFieldContentStyles" is used only in strict and sealed mode and was ignored.' : null),
-    },
     // in sealed mode, a literal true refuses the config (sealedScriptUnsafeRefusal), so it is always false there
     scriptUnsafe: {
         owner: 'embedder',
@@ -715,7 +705,7 @@ export const CONFIG_INVARIANTS: readonly ConfigInvariant[] = [
     },
     {
         name: 'every stored option has its type: switches are booleans, html a string, entry a string or nothing, hostContentSecurityPolicy a string, false or nothing, delays 0 or a finite number > 0, links a list of strings',
-        holds: ({ config }) => config.links.every(link => typeof link === 'string') && [config.scriptUnsafe, config.autoResize, config.guestWrites, config.allowAnimations, config.allowAutoplay, config.allowFieldContentStyles].every(value => typeof value === 'boolean')
+        holds: ({ config }) => config.links.every(link => typeof link === 'string') && [config.scriptUnsafe, config.autoResize, config.guestWrites, config.allowAnimations, config.allowAutoplay].every(value => typeof value === 'boolean')
             && typeof config.html === 'string' && (config.entry === undefined || typeof config.entry === 'string')
             && isDelay(config.watchdogTimeout) && isDelay(config.workerExecutionTimeout)
             && (config.hostContentSecurityPolicy === undefined || config.hostContentSecurityPolicy === false || typeof config.hostContentSecurityPolicy === 'string'),
@@ -726,7 +716,7 @@ export const CONFIG_INVARIANTS: readonly ConfigInvariant[] = [
             && config.unsafeCapabilities.every(capability => (UNSAFE_CAPABILITIES as readonly string[]).includes(capability)),
     },
     {
-        name: 'an option outside its modes holds its default (entry, allowAnimations, allowAutoplay, allowFieldContentStyles, links outside strict and sealed; unsafeCapabilities in strict and sealed; html and autoResize in worker; workerExecutionTimeout in cooperative and sealed)',
+        name: 'an option outside its modes holds its default (entry, allowAnimations, allowAutoplay, links outside strict and sealed; unsafeCapabilities in strict and sealed; html and autoResize in worker; workerExecutionTimeout in cooperative and sealed)',
         holds: ({ config }) => CONFIG_OPTIONS.every(name => PARSED_APART.includes(name) || !ignoredIn(name, config.mode) || sameValue((config as unknown as Record<string, unknown>)[name], RULES[name].default)),
     },
     {

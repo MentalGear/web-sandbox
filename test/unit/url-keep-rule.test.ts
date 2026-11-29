@@ -73,7 +73,7 @@ function renderMarkup(html: string, type: string) {
     const context: RenderContext = { target: 'body', animating: [], origins: {}, refused: [], urls: 0, loads: [], css: [], markup };
     const minted = (url: string) => url === MINTED;
     const css = (text: string, dropped: [string, string][], property: string) => keptCss(text, dropped, property, minted);
-    sanitizeRender(template.content, path => (path === REGISTERED ? { url: MINTED, type } : null), url => keepsUrl(url, minted), css, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true, fieldContent: true }, undefined, context);
+    sanitizeRender(template.content, path => (path === REGISTERED ? { url: MINTED, type } : null), url => keepsUrl(url, minted), css, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true }, undefined, context);
     return { fragment: template.content, context };
 }
 
@@ -99,6 +99,11 @@ interface CssPosition {
     readonly unclosed?: boolean;
     /** A reference that can name a registered image (cssReferences, `files` scope): a registered stylesheet's slot. */
     readonly slot?: boolean;
+    /**
+     * An @import: in a registered stylesheet the view's cut removes it whole unless its URL is a registered stylesheet's
+     * slot, so an empty URL goes too, which resolves to the importing sheet (BD9:LIM-3).
+     */
+    readonly import?: boolean;
 }
 
 /** Every way CSS names a URL (cssReferences, `loads` scope). */
@@ -117,9 +122,9 @@ const CSS_POSITIONS: Readonly<Record<string, CssPosition>> = {
     'content': { css: 'content: url({S})', slot: true },
     'unclosed url token': { css: 'background-image: url({U}', unclosed: true },
     'unclosed string': { css: 'background-image: url({S}', unclosed: true, slot: true },
-    '@import string': { css: '@import {S};', sheet: true },
-    '@import url()': { css: '@import url({S}) screen;', sheet: true },
-    '@import src()': { css: '@import src({S});', sheet: true },
+    '@import string': { css: '@import {S};', sheet: true, import: true },
+    '@import url()': { css: '@import url({S}) screen;', sheet: true, import: true },
+    '@import src()': { css: '@import src({S});', sheet: true, import: true },
     '@font-face src': { css: '@font-face { font-family: f; src: url({S}) format("woff2") }', sheet: true },
     'fill (a reference property)': { css: 'fill: url({S})', local: true, slot: true },
     'clip-path (a reference property)': { css: 'clip-path: url({U})', local: true, slot: true },
@@ -225,7 +230,9 @@ describe('keepsUrl: the one rule, over the domain (BD7:ISO-1)', () => {
                 const isDropped = dropped.some(drop => drop.path === `s${i}.css`);
                 // a registered path is a slot where the reference can name a registered image (not @import, @font-face, src(), image())
                 const slot = value === REGISTERED && at.slot === true;
-                if (isDropped === (slot || keptAt(value, at, '\u0000none'))) wrong.push(`${position} ${name}`);
+                // an @import of no registered stylesheet goes whole, whatever its URL (the registered file is an image)
+                const kept = at.import === true ? false : slot || keptAt(value, at, '\u0000none');
+                if (isDropped === kept) wrong.push(`${position} ${name}`);
             });
         }
         expect(wrong).toEqual([]);

@@ -26,8 +26,6 @@ const REGIONS: Record<string, string[]> = {
         'api-fetch-bridge', 'api-call-limits', 'api-exports-values', 'api-exports-types',
         // the package's two builds, from the build flag (tools/docgen/extractors/build.ts; ADR-009)
         'builds', 'build-flag-command',
-        // the lists of the pseudo-classes and pseudo-elements a guest's CSS may name (tools/docgen/extractors/style-admission.ts)
-        'style-admission',
         // the files of examples/sealed-app/, quoted as they are (tools/docgen/extractors/examples.ts)
         'example:sealed-app-html', 'example:sealed-app-css', 'example:sealed-app-host', 'example:sealed-app-guest',
     ],

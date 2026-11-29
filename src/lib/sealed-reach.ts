@@ -7,8 +7,7 @@
  *  - `neutralised`: it could, and a chokepoint of the library stands in front of it (CHOKEPOINTS, each a declaration or a
  *    statement of the code, which the structural test finds);
  *  - `remains`: it does, and what follows is one of the row's documented residuals (INHERITED_CONTEXT, `residuals`), each
- *    with the test that pins it; where a chokepoint stands in front of the rest of what it could reach of the row, the
- *    cell names it too (`by`), as a `neutralised` cell would.
+ *    with the test that pins it.
  *
  * So class A is closed by enumeration, as the other closed classes were (docs/research/18_finding_classes): a channel of
  * the host page's context that a sealed guest could reach is a cell of this table, not a finding waiting for a review.
@@ -251,26 +250,6 @@ export const CHOKEPOINTS = {
         what: "the view's value model: a control's value reaches the worker only as the user entered it into that control, in a trusted event of that control while the user is in it; anything else is undone at every read the view forwards (describe(), a submit's fields), and the event that announced it is not forwarded, nor a key event that is no KeyboardEvent (notTheUsers), so no event says which fields a fill reached",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const entered = (element: Element, kind: number): boolean => {',
-    },
-    stateSelectors: {
-        what: "the view applies a style rule or an `@scope` of the guest's only when its selector names pseudo-classes and pseudo-elements of its allowlists, at any depth (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS; selectorAdmitted): `:autofill`, `:placeholder-shown` and every state the browser keeps of its own are on neither, so no rule lays a field out by a fill, nor by a preview but through `:placeholder-shown`, which `allowFieldContentStyles` admits besides (VIEW_STYLE_ADMISSIONS; BD8:ISO-1)",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
-    },
-    admittedStylesheets: {
-        what: "every registered stylesheet is made admitted (stateSelectors; stateProperties with `allowFieldContentStyles: false`): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1); it is the file's own text with what is left out cut, never longer (BD9:LIM-1), and keeps an `@import` only of a stylesheet the view made before it (BD9:LIM-3); the admission reads the file as UTF-8 and those bytes are its answer after a UTF-8 BOM, which decides their decoding over a `@charset`, so the browser parses the text admitted (BD9:ISO-1)",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'const admittedStylesheet = (text: string, made: (url: string) => boolean): string => {',
-    },
-    stateProperties: {
-        what: "with `allowFieldContentStyles: false`, `field-sizing`, which sizes a control by what it holds (Chromium lays a field it previews out at the fixed size, not by the suggestion: measured on Chromium 158.0.8127.36, 2026-11-29), is taken out of every style attribute and of every rule and keyframe of the guest's sheets, and a rule on `:placeholder-shown` is left out (VIEW_FIELD_CONTENT_STYLES, VIEW_STYLE_ADMISSIONS.withheld); `set({ css })` cannot name it",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'export const VIEW_FIELD_CONTENT_STYLES',
-    },
-    filledControlRenewal: {
-        what: "after a fill (a trusted event the value model accepted, of a control the engine then says is in its fill state, or one of a control the model undid), every control the browser can fill but the one the user is in is replaced in a later task by a new element of the view's holding what the model accepted, whether the fill reached it or not: none of the browser's state of the fill stays in the view, and which controls are new says nothing of which fields the fill reached (BD9:ISO-2)",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'const renewControls = () => {',
     },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",
@@ -617,11 +596,11 @@ export type SurfaceId = keyof typeof SURFACES;
 export type Cell =
     | { readonly relation: 'none'; readonly why: string }
     | { readonly relation: 'neutralised'; readonly by: readonly ChokepointId[]; readonly why: string }
-    | { readonly relation: 'remains'; readonly residuals: readonly string[]; readonly by?: readonly ChokepointId[]; readonly why: string };
+    | { readonly relation: 'remains'; readonly residuals: readonly string[]; readonly why: string };
 
 const none = (why: string): Cell => ({ relation: 'none', why });
 const neutralised = (by: readonly ChokepointId[], why: string): Cell => ({ relation: 'neutralised', by, why });
-const remains = (residuals: readonly string[], why: string, by?: readonly ChokepointId[]): Cell => (by ? { relation: 'remains', residuals, by, why } : { relation: 'remains', residuals, why });
+const remains = (residuals: readonly string[], why: string): Cell => ({ relation: 'remains', residuals, why });
 
 /** A row's column: the cells of the surfaces (or single names, or a side) that relate to it; every other is `none`, for `rest`. */
 export interface Column {
@@ -946,12 +925,12 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             form: remains(['userField'], "no store of the browser matches its controls (controlNames, forcedAutocompleteOff), and what the browser or an extension writes into one reaches the guest only from the field the user is in, while they are in it; every other change is undone before anything is forwarded (valueModel)"),
-            viewApi: remains(['userField', 'fieldContent'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which no rule of its own can tie to the browser's state of a field (stateSelectors, filledControlRenewal) but through the two names `allowFieldContentStyles` admits, true by default (stateProperties with `false`)", ['valueModel', 'stateSelectors', 'stateProperties', 'filledControlRenewal']),
-            styleElement: remains(['fieldContent'], "its sheet keeps no rule whose selector names `:autofill` or any other name off the allowlists (stateSelectors); `:placeholder-shown` and `field-sizing` stay while `allowFieldContentStyles` is true, the default, and go with `false` (stateProperties)", ['stateSelectors', 'stateProperties']),
-            styleAttribute: remains(['fieldContent'], 'a declaration names no selector; `field-sizing` stays in it while `allowFieldContentStyles` is true, the default, and is taken out with `false` (stateProperties)', ['stateProperties']),
-            linkRelation: remains(['fieldContent'], "a linked stylesheet and every one it imports are files the view made admitted, as a `<style>`'s rules are: their URLs name no other text (admittedStylesheets, stateSelectors), and they keep `:placeholder-shown` and `field-sizing` as a `<style>` does", ['admittedStylesheets', 'stateSelectors', 'stateProperties']),
+            viewApi: remains(['userField', 'fieldPresence'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which its CSS may tie to the browser's state of a field: which fields hold a value, never a value or its length"),
+            styleElement: remains(['fieldPresence'], "its rules may name the browser's states of a field (`:autofill`, `:placeholder-shown`) and size a control by what it holds (`field-sizing`), which lays out which fields hold a value, never a value or its length"),
+            styleAttribute: remains(['fieldPresence'], "a declaration may size a control by what it holds (`field-sizing`), which lays out which fields hold a value, never a value or its length"),
+            linkRelation: remains(['fieldPresence'], "a linked stylesheet's rules may name the browser's states of a field, as a `<style>`'s may"),
             'html:button': neutralised(['valueModel', 'controlNames'], "a button's value and name are the guest's to the guest: no store fills one, and a value put into one is undone before it is forwarded"),
-            'html:input@value': neutralised(['valueModel', 'filledControlRenewal'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded, and a field the browser filled keeps none of the browser's state of it"),
+            'html:input@value': neutralised(['valueModel'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded"),
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),
             ...Object.fromEntries(RENDER_NAMED_CONTROLS.map(control => [`html:${control}@name`, neutralised(['controlNames'], "the guest's name is read and replaced by the view's own, which no store of the browser holds anything under; the guest sees its own name back")])),
             'html:*@id': neutralised(['controlNames'], "every control has a name of the view's, so a browser that keys a nameless field by its id never keys a control of the view so"),

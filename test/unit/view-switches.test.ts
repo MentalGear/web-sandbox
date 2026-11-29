@@ -17,7 +17,7 @@ import { startWith } from './start-app';
  * both switches on) and the equal-config comparison, which compares the whole config and so held already.
  */
 
-const SWITCHES: RenderSwitches = { animations: true, autoplay: false, stylesheets: true, fieldContent: true };
+const SWITCHES: RenderSwitches = { animations: true, autoplay: false, stylesheets: true };
 
 function render(html: string, switches: Partial<RenderSwitches>) {
     const { template, markup } = parseAsView(html);
@@ -232,20 +232,5 @@ describe('the configuration: allowAnimations and allowAutoplay', () => {
         const said = warn.mock.calls.map(call => String(call[0])).filter(message => message.includes('stops animations'));
         expect(said).toEqual([`[Sandbox] allowAnimations is false, and the host page's style-src refuses the view's stylesheet that stops animations, so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${scriptHashSource(VIEW_STILL_STYLE)} in style-src (see docs/API.md#host-page-policy).`]);
         port1.close();
-    });
-});
-
-// Strict mode's view is told the grant by the network build's host (network-host.ts, _viewInit), sealed mode's by the
-// element (host.ts; test/unit/view-state-selectors.test.ts): both pass the stored value, true unless it is false.
-describe('the configuration: allowFieldContentStyles in strict mode', () => {
-    it('left out or true, the view is told true; false, false', async () => {
-        const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox({ documentUrl: '/sealed-document.html' });
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const told = (config: Record<string, unknown>) => {
-            const el = document.body.appendChild(document.createElement('web-sandbox')) as any;
-            return startWith(el, { mode: 'strict', ...config })._strictInit.allowFieldContentStyles;
-        };
-        expect([told({}), told({ allowFieldContentStyles: undefined }), told({ allowFieldContentStyles: true }), told({ allowFieldContentStyles: false })]).toEqual([true, true, true, false]);
     });
 });

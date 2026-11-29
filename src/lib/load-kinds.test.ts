@@ -8,7 +8,7 @@ import { keptCss } from './css-references';
 import { createFileRewrites } from './file-rewrites';
 
 // the renderer with every switch on: what it keeps besides its rules is not what this file tests
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
 
 /**
  * FR:W1: one table decides which file types each kind of load may name, and the policy

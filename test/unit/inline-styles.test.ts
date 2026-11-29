@@ -22,7 +22,7 @@ import { declared, parseAsIs, parseAsView } from './view-parse';
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
 
 /** Every element of a parse (template contents included), with its attributes. */
 function* elementsOf(root: ParentNode): Generator<Element> {
@@ -267,7 +267,7 @@ describe('the renderer: a style attribute becomes a declaration, a <style> a nof
     it('whatever the markup, encoded or parsed as it is, the renderer writes no attribute named style and keeps no <style> element', () => {
         const pieces = [...PIECES, ...TABLES, ...NOFRAMES, 'animation: x 1s', 'url(https://x.example/y.png)', ' style="color: red; animation: x 1s" '];
         fc.assert(fc.property(markupOf(pieces), fc.boolean(), (html, encoded) => {
-            const { fragment, written } = render(html, { animations: false, autoplay: false, stylesheets: true, fieldContent: true }, encoded);
+            const { fragment, written } = render(html, { animations: false, autoplay: false, stylesheets: true }, encoded);
             expect(written, html).not.toContain('style');
             expect(stylesIn(fragment).filter(found => found.startsWith('element')), html).toEqual([]);
         }), { numRuns: 1500 });

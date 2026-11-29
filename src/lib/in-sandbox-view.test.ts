@@ -10,7 +10,7 @@ import { runBootstrap } from '../../test/unit/sandbox-environment';
 import { keptCss } from './css-references';
 
 // the renderer with every switch on (RenderSwitches): the tests that do not test a switch keep what the switches govern
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
 
 /**
  * Parses `html` into an inert fragment the way the view does, and runs the renderer on it. `files`: path → the URL the

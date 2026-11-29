@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, type RenderSwitches, sanitizeRender, selectorAdmitted, VIEW_CSS_TOO_DEEP, VIEW_MAX_CSS_DEPTH, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
+import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, type RenderSwitches, sanitizeRender, VIEW_CSS_TOO_DEEP, VIEW_MAX_CSS_DEPTH, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
 import { cssReferences, keepsUrl, withKeptReferences, type CssOutline } from '@src/lib/css-references';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
@@ -18,7 +18,7 @@ import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize
 
 const depthOf = (source: string) => {
     const outline: CssOutline = { depth: 0 };
-    cssReferences(source, 'loads', '', undefined, outline);
+    cssReferences(source, 'loads', '', outline);
     return outline.depth;
 };
 const rules = (depth: number) => 'a{'.repeat(depth) + 'color:red;' + '}'.repeat(depth);
@@ -93,18 +93,17 @@ describe('a registered stylesheet nested past the cap gets no URL in the view', 
     });
 });
 
-// The view's bootstrap in this document, as test/unit/view-state-selectors.test.ts runs it.
-describe("the view gives no parser a text nested past the cap: the admission, a <style>, a style attribute, a set({ css }) value", () => {
+// The view's bootstrap in this document.
+describe("the view gives no parser a text nested past the cap: a <style>, a style attribute, a set({ css }) value", () => {
     const originalWorker = (globalThis as any).Worker;
     afterEach(() => {
         (globalThis as any).Worker = originalWorker;
         delete (globalThis as any).__sandboxViewRuns;
-        delete (globalThis as any).__admission;
         delete (Document.prototype as any).adoptedStyleSheets;
         document.body.replaceChildren();
     });
 
-    /** The view started on `html`, its render port, the sheets it adopted, and the admission it gave its files. */
+    /** The view started on `html`, its render port and the sheets it adopted. */
     async function startView(html: string) {
         const adopted: CSSStyleSheet[][] = [];
         Object.defineProperty(Document.prototype, 'adoptedStyleSheets', { configurable: true, get: () => adopted[adopted.length - 1] ?? [], set: (list: CSSStyleSheet[]) => { adopted.push(list); } });
@@ -114,24 +113,16 @@ describe("the view gives no parser a text nested past the cap: the admission, a 
             constructor() { workers.push({ transfer: [] }); }
             postMessage(_message: unknown, transfer: MessagePort[]) { workers[workers.length - 1]!.transfer = transfer; }
         };
-        const install = `(entries, writes, types, admit) => { globalThis.__admission = admit; return (${inSandboxFiles.toString()})(entries, writes, types, admit); }`;
-        new Function(`(${inSandboxView.toString()})(${install}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined, ${selectorAdmitted.toString()});`)();
+        new Function(`(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined);`)();
         const a = new MessageChannel(), b = new MessageChannel();
         window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html, allowAnimations: true }, source: window, ports: [a.port1, b.port1] }));
         const render = workers[0]!.transfer[1]!;
         render.postMessage({ type: 'VIEW_STARTED' });
         await new Promise(resolve => setTimeout(resolve, 100));
         const sheets = () => (adopted[adopted.length - 1] ?? []).map(sheet => [...sheet.cssRules].map(rule => rule.cssText.replace(/\s+/g, ' ')).join(' '));
-        return { render, sheets, admit: (globalThis as any).__admission as (text: string) => string };
+        return { render, sheets };
     }
     const settle = () => new Promise(resolve => setTimeout(resolve, 100));
-
-    it('a registered stylesheet past the cap is admitted as the empty text, one at it as it is', async () => {
-        const { admit } = await startView('');
-        expect(admit('#m { color: red } ' + rules(VIEW_MAX_CSS_DEPTH + 1))).toBe('');
-        const atCap = '#m { color: red } ' + ':is('.repeat(VIEW_MAX_CSS_DEPTH) + 'a' + ')'.repeat(VIEW_MAX_CSS_DEPTH) + '{}';
-        expect(admit(atCap)).toBe(atCap);
-    });
 
     it("a <style> past the cap has no rules, one at it has its own; so for a text() into one", async () => {
         // jsdom's parser takes nested blocks to its own time: the depth is in a value's parentheses here
@@ -166,7 +157,7 @@ describe("the view gives no parser a text nested past the cap: the admission, a 
     it("the renderer's keptCss is the view's: a style attribute is applied as the text keptCss answers", () => {
         const template = document.createElement('template');
         template.innerHTML = '<p style="color: red">x</p>';
-        const switches: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
+        const switches: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
         sanitizeRender(template.content, () => null, () => false, () => '', RENDER_RULES, switches);
         expect((template.content.firstElementChild as HTMLElement).getAttribute('style')).toBeNull();
     });
