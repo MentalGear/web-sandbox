@@ -335,7 +335,7 @@ sandbox.reset();                         // a fresh frame and opaque origin, fro
     Do not forward any of it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if
     it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to them,
     and a reporter of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of
-    it (a refused write's path, your method's engine message, a cut stylesheet's URL;
+    it (a refused write's path, your method's engine message, the paths and URLs in the notes about an app's stylesheets;
     [the list](docs/API.md#guest-text-in-the-console)). The methods you expose are not the app's only
     way to your page: its log lines, violation details, guest writes and auto-resize height arrive there too.
     (`terminated.reason` is the library's own text: it names the problem and never quotes your `entry`, your `mode` or

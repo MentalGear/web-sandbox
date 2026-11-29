@@ -527,7 +527,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   Do not forward it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if it were the
   page's own event: a sink the app's author can read makes what you forward a channel from the app to them, and a reporter
   of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of it (a refused
-  write's path, an embedder method's engine message, a cut stylesheet's URL;
+  write's path, an embedder method's engine message, the paths and URLs in the notes about an app's stylesheets;
   [API.md](API.md#guest-text-in-the-console)). The exposed methods are not the app's only way to the host
   page: its log lines, violation details, guest writes and auto-resize height arrive there too, and are the app's data.
 - **Exposed methods are the attack surface** the embedder adds: validate every argument, copy objects with spread, never

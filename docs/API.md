@@ -1031,19 +1031,22 @@ the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within th
 
 <a id="guest-text-in-the-console"></a>**Guest text in your console.** The library's own `console.warn` lines on your page can
 hold text the guest chose, each inside a line that starts with the library's own text, which the registry above does not
-list (it classifies what the API hands you, and a console line is none of that). Three lines quote it:
+list (it classifies what the API hands you, and a console line is none of that). Four kinds of line quote it:
 - a guest write or removal the element refused, when its message names the path: the path, JSON-quoted and cut at 80
   characters, in at most `GUEST_WRITES_PER_SECOND` such lines a second (past that the lines say `FILES_BUSY` and quote
   nothing). It needs `guestWrites`;
 - a host method of yours that throws over the guest's arguments: the engine's message, which may quote them, up to 65536
   characters (Chromium, Firefox and WebKit quote differently), once per failed call, within the call budget;
-- a registered or committed stylesheet whose URL the view cut: the first such URL, JSON-quoted and cut at 256 characters,
-  once per element and text.
+- a note about a registered or committed stylesheet, once per element and text: for a URL the view cut or a stylesheet it
+  could not read, the stylesheet's path and the first cut URL, each JSON-quoted and cut at 256 characters; for one that is
+  not UTF-8, and for a stylesheet that names a file of a type its load does not admit (an `@import` of a font), its path
+  and the named file's, each JSON-quoted and cut at 80; for stylesheets that import each other in a cycle, up to five
+  paths, each cut at 80. An app's file paths are its author's text, as its URLs are.
 
 The guest receives none of it (it gets the library's fixed text for the code), and the app's author cannot read your
 console. A reporter that captures the console (a breadcrumb collector, a RUM SDK, a log-forwarding setting) collects it,
 so it holds text an attacker chose; whether that is acceptable is yours to decide. Catch inside your own method to keep an
-engine message out of the line, and keep guest-chosen paths out of a stylesheet you register.
+engine message out of the line, and keep guest-chosen paths and URLs out of the stylesheets you register.
 
 The element's own startup message, the guest frame's port announcement (`{ type: 'SANDBOX_PORT' }` from the guest
 frame's window), is taken by a capture listener the element adds to your window at each build; a `message` listener of
