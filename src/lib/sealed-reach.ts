@@ -263,7 +263,7 @@ export const CHOKEPOINTS = {
         token: 'const admittedStylesheet = (text: string): string => {',
     },
     stateProperties: {
-        what: "with `allowFieldContentStyles: false`, `field-sizing`, which sizes a control by what it shows (the browser's suggestion while one is previewed), is taken out of every style attribute and of every rule and keyframe of the guest's sheets, and a rule on `:placeholder-shown` is left out (VIEW_FIELD_CONTENT_STYLES, VIEW_STYLE_ADMISSIONS.withheld); `set({ css })` cannot name it",
+        what: "with `allowFieldContentStyles: false`, `field-sizing`, which sizes a control by what it holds (Chromium lays a field it previews out at the fixed size, not by the suggestion: measured on Chromium 158.0.8127.36, 2026-11-29), is taken out of every style attribute and of every rule and keyframe of the guest's sheets, and a rule on `:placeholder-shown` is left out (VIEW_FIELD_CONTENT_STYLES, VIEW_STYLE_ADMISSIONS.withheld); `set({ css })` cannot name it",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'export const VIEW_FIELD_CONTENT_STYLES',
     },

@@ -254,8 +254,8 @@ export const STRICT_VIEW_FLAGS = ['allow-scripts', 'allow-forms'] as const;
 const STRICT_CAPABILITIES = [...SAFE_CAPABILITIES, ...STRICT_VIEW_FLAGS] as const;
 
 // The strict view's switches: the value each takes when it is left out, and what `false` means, in words. A value that
-// is a boolean is itself; anything else is false, the safe side of each (animations removed, no autoplay, no guest CSS
-// on the two names an autofill preview changes: VIEW_FIELD_CONTENT_STYLES, BD8:ISO-1).
+// is a boolean is itself; anything else makes `start()` throw (the `false` of each is its safe side: animations removed,
+// no autoplay, no guest CSS on the two names an autofill preview changes: VIEW_FIELD_CONTENT_STYLES, BD8:ISO-1).
 const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false, allowFieldContentStyles: true } as const;
 type ViewSwitch = keyof typeof VIEW_SWITCHES;
 const VIEW_SWITCH_OFF: Readonly<Record<ViewSwitch, string>> = {
@@ -415,7 +415,7 @@ const linksOf = (given: unknown): readonly string[] => {
     return read.links;
 };
 
-/** One of the view's switches (strict mode): its default when left out, the boolean it is, else false with a warning. */
+/** One of the view's switches (strict mode): its default when left out, the boolean it is; anything else is refused (`start()` throws), and read as false only where a refusal is a warning. */
 const viewSwitch = (name: ViewSwitch) => ({ given, mode, invalid }: OptionInput): boolean => {
     if (given === undefined) return VIEW_SWITCHES[name];
     if (typeof given === 'boolean') return given;

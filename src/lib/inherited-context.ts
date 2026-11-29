@@ -307,7 +307,7 @@ export const INHERITED_CONTEXT = {
                 tests: ['test/e2e/view-values.spec.ts'],
             },
             fieldContent: {
-                what: "with `allowFieldContentStyles` true, the default (owner, 2026-11-29): on Chromium, during an autofill preview, the guest's CSS on `:placeholder-shown` or `field-sizing: content` lays out each field the preview fills differently, so the guest reads back (`rect`, scroll extents) which fields of the user's saved address or card hold a value, one bit a field, never the values or their lengths (a previewed field is sized as fixed); `false` removes it, at the cost of both features (VIEW_FIELD_CONTENT_STYLES)",
+                what: "with `allowFieldContentStyles` true, the default (owner, 2026-11-29): on Chromium, during an autofill preview, the guest's CSS on `:placeholder-shown` or `field-sizing: content` lays out each field the preview fills differently, so the guest reads back (`rect`, scroll extents) which fields of the user's saved address or card hold a value, one bit a field, never the values or their lengths (a previewed field is sized as fixed: measured on Chromium 158.0.8127.36, 2026-11-29, with no CI job that has a seeded profile, so a new Chromium is measured again by hand); `false` removes it, at the cost of both features (VIEW_FIELD_CONTENT_STYLES)",
                 tests: ['test/unit/view-state-selectors.test.ts', 'test/e2e/view-autofill-state.spec.ts'],
             },
         },

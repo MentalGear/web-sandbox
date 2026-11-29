@@ -865,8 +865,10 @@ export const VIEW_SELECTOR_PSEUDO_ELEMENTS = [
  * What `allowFieldContentStyles` decides of the guest's CSS (true by default, by the owner's decision on BD8:ISO-1): the two
  * names a preview of the browser's autofill changes that guest CSS has a use for besides. `:placeholder-shown` (a
  * floating label) is false while a suggestion is previewed in a field; `field-sizing` (`content`: a field that grows with
- * what it holds) sizes a control by what it shows, which is the suggestion while one is previewed (Chromium sizes a
- * previewed or filled field as fixed, 10 px against 210 px measured). With the grant a rule may name the pseudo-class and
+ * what it holds) sizes a control by what it holds, but Chromium lays a field it previews or fills out at the fixed size,
+ * not by the suggestion's text: 210 px against 10 px unfilled, measured on Chromium 158.0.8127.36 on 2026-11-29, so the
+ * extent says which fields a preview reached and not how long a suggestion is (no CI job has a seeded profile: a new
+ * Chromium is measured again by hand, research 29). With the grant a rule may name the pseudo-class and
  * a declaration keep the property, as any admitted name: on Chromium, during a preview, the guest can then read back which
  * fields of the user's saved profile hold a value, never the values (the `autofill` row's residual `fieldContent`).
  * Without it a rule that names the pseudo-class is left out, as one naming an unlisted one, and the property is taken out
