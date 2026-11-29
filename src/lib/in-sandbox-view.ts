@@ -3794,12 +3794,16 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const found = body ? call(E.querySelectorAll, body, ['noframes']) as NodeListOf<Element> : null;
         const length = found ? call(nodeListLength, found, []) as number : 0;
         const order: Element[] = [];
+        // the ones still in the body, as a set: a sheet whose element is not in it goes, each looked up once (BD9:LIM-5)
+        const inBody = new Set<Element>();
         for (let i = 0; i < length; i++) {
             const element = call(NodeList.prototype.item, found, [i]) as Element;
-            if (ours.has(element)) order.push(element);
+            if (!ours.has(element)) continue;
+            order.push(element);
+            inBody.add(element);
         }
         sheets.forEach((_sheet, element) => {
-            if (order.indexOf(element) < 0) sheets.delete(element);
+            if (!inBody.has(element)) sheets.delete(element);
         });
         sheetOrder = order;
         sheetsStale = false;

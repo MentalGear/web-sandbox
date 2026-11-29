@@ -180,6 +180,13 @@ describe("every way the guest's CSS reaches the view's document goes through the
         expect([...view.matchAll(/ruledSheet\(/g)].length).toBe(2); // a new <style>'s sheet, and a changed one's text
     });
 
+    // BD9:LIM-5: a search of the order for each sheet cost the square of the <style>s (0.43 to 0.47 s at 44 000)
+    it("the sheets read again from the body are kept in one walk of each list: no list is searched for each sheet", () => {
+        const read = section('readSheets', 'syncSheets').text;
+        expect(read).not.toMatch(/indexOf\(|\.includes\(/);
+        expect(read).toContain('if (!inBody.has(element)) sheets.delete(element);');
+    });
+
     // BD9:LIM-1: an engine writes a rule back as every longhand of `all` (7 500 to 13 400 characters from 25), so the
     // admitted text is the guest's own with items cut, never a serialization
     it("the admission writes no rule's serialization: what it admits is cut from the guest's text, which it parses again", () => {
