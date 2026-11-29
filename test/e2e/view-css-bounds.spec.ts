@@ -18,6 +18,9 @@ import { VIEW_MAX_CSS_DEPTH } from '@src/lib/in-sandbox-view';
  *    rules, and its start costs the host page within ADMITTED_FACTOR times the start of the same stylesheet with
  *    nothing left out (whose text the view admits as it is), plus the machine's own stall and STALL_MARGIN: the host
  *    page's longest stall over each start, measured in the same run (test/e2e/host-share.ts).
+ * 3. Imports (BD9:LIM-3): a linked stylesheet of IMPORTS `@import`s of a URL that names no file (which the view's cut
+ *    makes `url("")`, which resolves to the importing sheet) applies its rule, and its start costs within IMPORT_FACTOR
+ *    times that of the same number of imports of a registered stylesheet, plus the machine's stall and STALL_MARGIN.
  */
 
 const CAP = VIEW_MAX_CSS_DEPTH;
@@ -38,6 +41,11 @@ const ADMITTED_BYTES = 256 * 1024;
 // the start with one rule left out took 5 to 9.6 times the other on the three engines while the view wrote the rules
 // back (1 839 against 205 ms on Chromium, 1 057 against 207 on Firefox, 2 595 against 269 on WebKit); 3 leaves the load room
 const ADMITTED_FACTOR = 3;
+
+const IMPORTS = 32768;
+// the start with the empty imports took 7 to 28 times the other on Chromium and WebKit while the view kept them (9 316
+// against 330 ms, 1 803 against 260); 5 leaves the load room
+const IMPORT_FACTOR = 5;
 
 /** A sealed start of `files` from a fresh element, with the host page's longest stall over it, the start-up included. */
 async function startStall(page: Page, files: Record<string, string>, applied: string, browserName: string) {
@@ -108,5 +116,23 @@ test.describe("2. the admission's text is never longer than the stylesheet (BD9:
         expect(whole.settled).toBe('ready');
         expect(admitted.settled, `terminations: ${JSON.stringify(await sandbox.terminations())}`).toBe('ready');
         expect(admitted.stall).toBeLessThan(bound);
+    });
+});
+
+test.describe('3. no @import of the view\'s names a URL that is no stylesheet it made (BD9:LIM-3)', () => {
+    test(`${IMPORTS} imports of a URL that names no file: the sheet applies, and its start costs within ${IMPORT_FACTOR} times that of as many imports of a registered stylesheet`, async ({ page, sandbox, browserName }) => {
+        test.setTimeout(240000);
+        await page.evaluate(() => startFresh({ mode: 'sealed', entry: 'main.js' }, { files: { 'main.js': '1' } }));
+        const main = render('<link rel="stylesheet" href="a.css"><p id="k">k</p>');
+        const applied = `${colorOf('k')} === 'rgb(4, 5, 6)'`;
+        const sheet = (target: string) => `@import url(${target});`.repeat(IMPORTS) + '\n#k{color:rgb(4, 5, 6)}';
+        const registered = await startStall(page, { 'main.js': main, 'a.css': sheet('b.css'), 'b.css': 'p{margin:1px}' }, applied, browserName);
+        const quiet = await quietStall(page);
+        const nothing = await startStall(page, { 'main.js': main, 'a.css': sheet('zz') }, applied, browserName);
+        const bound = IMPORT_FACTOR * registered.stall + quiet + STALL_MARGIN;
+        console.log(`MEASURED ${browserName} ${IMPORTS} imports: of b.css ${registered.stall} ms, of a URL that names no file ${nothing.stall} ms, quiet ${quiet} ms; bound ${bound} ms`);
+        expect(registered.settled).toBe('ready');
+        expect(nothing.settled, `terminations: ${JSON.stringify(await sandbox.terminations())}`).toBe('ready');
+        expect(nothing.stall).toBeLessThan(bound);
     });
 });

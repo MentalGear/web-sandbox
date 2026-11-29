@@ -172,7 +172,7 @@ describe("every way the guest's CSS reaches the view's document goes through the
         expect(sets.length).toBe(5);
         for (const at of sets) expect([ruled, head, made, admitted].some(part => at > part.start && at < part.end), 'replaceSync outside the admission').toBe(true);
         expect(ruled.text).toMatch(/if \(admittedText\(sheet, text, sheet\) === ["']{2}\) call\(replaceSync, sheet, \[["']{2}\]\);/);
-        expect(made.text).toContain('const ruled = admittedText(sheet, rest, new SheetConstructor());');
+        expect(made.text).toContain('const ruled = admittedText(sheet, rest, new SheetConstructor(), imports);');
         // the walk is admittedText's alone (and its own, at every depth), and it takes a rule out of the text, never the CSSOM
         expect([...view.matchAll(/offList\(/g)].length).toBe(3); // its recursion, and admittedText's two: the sheet, and the text it cut
         expect([...view.matchAll(/admittedText\(/g)].length).toBe(2); // ruledSheet's, and admittedStylesheet's
@@ -203,8 +203,10 @@ describe("every way the guest's CSS reaches the view's document goes through the
         const install = inSandboxFiles.toString();
         expect(install).toMatch(/const admits = \(type\) => !!admitStylesheet && type === ["']text\/css["']/);
         expect(install).toMatch(/const loaded = edits \|\| admits\(type\) \? construct\(BlobConstructor, \[\[loadedBytes\(bytes, edits, type\)\], \{ type \}\]\) : blob/);
-        expect(install).toMatch(/url: mints\(type\) \? apply\(createURL, URLConstructor, \[loaded\]\) : null/);
-        expect(install).toMatch(/if \(!admits\(type\)\) return made;\s+const text = [^;]+;\s+return apply\(encode, encoder, \[UTF8_BOM \+ admitStylesheet\(text\)\]\);/);
+        expect(install).toMatch(/const url = mints\(type\) \? apply\(createURL, URLConstructor, \[loaded\]\) : null;\s+set\(files, entry\[0\], \{ blob, url \}\);/);
+        expect(install).toMatch(/if \(!admits\(type\)\) return made;\s+const text = [^;]+;\s+return apply\(encode, encoder, \[UTF8_BOM \+ admitStylesheet\(text, madeStylesheet\)\]\);/);
+        // and tells it the stylesheets made before, the only URLs an @import of its text keeps (BD9:LIM-3)
+        expect(install).toMatch(/if \(url !== null && type === ["']text\/css["']\) set\(stylesheetUrls, url, true\);/);
         // the renderer keeps a <link> only for these relations; only `stylesheet` applies rules
         expect(RENDER_RULES.linkRelations).toEqual(['stylesheet', 'icon']);
     });
@@ -524,8 +526,11 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         delete (globalThis as any).sandboxFiles;
     });
 
-    /** The admission the view gives its install of the files: the view's bootstrap run once, its install recorded. */
-    function viewAdmission(grants: { allowFieldContentStyles?: boolean } = {}): (text: string) => string {
+    /**
+     * The admission the view gives its install of the files: the view's bootstrap run once, its install recorded. The
+     * stylesheets made before (`made`, what the install tells it) are `blob:null/x` unless a test says otherwise.
+     */
+    function viewAdmission(grants: { allowFieldContentStyles?: boolean } = {}): (text: string, made?: (url: string) => boolean) => string {
         (globalThis as any).Worker = class {
             onerror: unknown = null;
             postMessage() {}
@@ -536,7 +541,7 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html: '', allowAnimations: true, ...grants }, source: window, ports: [a.port1, b.port1] }));
         const admit = (globalThis as any).__admission;
         expect(typeof admit).toBe('function');
-        return admit;
+        return (text, made = (url: string) => url === 'blob:null/x') => admit(text, made);
     }
 
     // jsdom's Blob has no text(): read through FileReader.
@@ -746,6 +751,41 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         } finally {
             CSSStyleSheet.prototype.replaceSync = replace;
         }
+    });
+
+    // BD9:LIM-3: an @import of a URL that names no file resolves to the importing sheet itself, and Chromium took the
+    // square of their number (131 072 of `url("")`, the view's own cut: 95 s)
+    it('an @import stays only where its URL is a stylesheet the view made before; none stays past the head', () => {
+        const admit = viewAdmission();
+        const made = (url: string) => url === 'blob:null/a' || url === 'blob:null/b';
+        expect(admit('@charset "utf-8"; @import url("blob:null/a"); @import url(""); @import ""; @import url(); @layer x; @import "blob:null/b" layer(y) screen; @import url("blob:null/c"); .a { color: red; }', made))
+            .toBe('@charset "utf-8"; @import url("blob:null/a");    @layer x; @import "blob:null/b" layer(y) screen; \n .a { color: red; }');
+        // a head of imports alone, every one of nothing
+        expect(admit('@import url("");@import url("");', made)).toBe('');
+        // an @import past what the head scan reads (after an at-rule the engine drops, which it may still read as one) goes
+        expect(admit('@unknown; @import url(""); @import url("blob:null/a"); .a { color: red; }', made)).toBe('@unknown;   .a { color: red; }');
+        // nothing off the lists and nothing to cut: the text as it is
+        expect(admit('@import url("blob:null/a");\n.a { color: red; }', made)).toBe('@import url("blob:null/a");\n\n.a { color: red; }');
+    });
+
+    it('a stylesheet made from the plan keeps its import of a registered stylesheet and none of a URL that names no file, a cycle\'s included', async () => {
+        const admit = viewAdmission();
+        const store = new FileStore(() => {});
+        store.register({ 'a.css': '@import url(b.css); @import url(zz.css); @import url(a.css);\n#k { color: red; }', 'b.css': '@import url(a.css); p { margin: 1px; }' });
+        const entries = viewFilesPlan(store.snapshot(), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl).viewFiles;
+        const made = new Map<string, Blob>();
+        URL.createObjectURL = (blob: Blob) => {
+            const url = `blob:null/made-${made.size + 1}`;
+            made.set(url, blob);
+            return url;
+        };
+        const files = inSandboxFiles(entries, null, null, (text, isMade) => admit(text, isMade));
+        const a = await textOf(made.get(files.url('a.css'))!);
+        const b = await textOf(made.get(files.url('b.css'))!);
+        // a.css and b.css are one cycle: the plan leaves their references to each other as written, then cuts them
+        expect(a).not.toContain('@import');
+        expect(b).not.toContain('@import');
+        expect(a).toContain('#k { color: red; }');
     });
 
     it('is linear in the stylesheet, every other rule of one list off the lists (no deleteRule, whose cost is the square of the list)', { timeout: SCALING_TIMEOUT_MS }, () => {

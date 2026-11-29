@@ -10,7 +10,7 @@ import { LOG_EVENTS_PER_SECOND } from './sandbox-log';
 import { UNCAUGHT_CHARACTERS_PER_SECOND } from './egress';
 import { KIND_DIRECTIVES } from './csp/origin-kinds';
 import { VIOLATION_DIRECTIVES } from './violation';
-import { cssReferences, keepsUrl, withKeptReferences, type CssItem, type CssOutline } from './css-references';
+import { cssReferences, keepsUrl, withKeptReferences, type CssItem, type CssOutline, type CssReference } from './css-references';
 import { styleMarkup, type StyleMarkup } from './style-markup';
 import { GUEST_IMAGE_TYPES } from './guest-bytes';
 import type { FrameType } from './frames';
@@ -3643,12 +3643,13 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         return text + source.slice(at);
     };
     // The admission, the one every sheet of the guest's goes through: null where `sheet`, parsed from `source`, holds
-    // nothing off the lists (the source is admitted as it is); else the source with what the admission leaves out cut
+    // nothing off the lists and nothing is to be `cut` (the source is admitted as it is); else the source with what the
+    // admission leaves out cut
     // (cutSource), which `check` is then parsed from and must hold nothing off the lists either, as the engine reads it, or
     // the admission is ''; '' too for a sheet whose rules cannot all be read. '' applies nothing.
-    const admittedText = (sheet: CSSStyleSheet, source: string, check: CSSStyleSheet): string | null => {
+    const admittedText = (sheet: CSSStyleSheet, source: string, check: CSSStyleSheet, cut = false): string | null => {
         try {
-            if (!offList(sheet.cssRules)) return null;
+            if (!cut && !offList(sheet.cssRules)) return null;
             const text = cutSource(source);
             call(replaceSync!, check, [text]);
             return offList(check.cssRules) ? '' : text;
@@ -3701,7 +3702,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // `head`), stays as written: a constructed sheet reads no @import, and each import loads a file the view made, admitted
     // so too, or nothing (its URL is a slot or cut: viewFilesPlan; files.ts, viewStylesheets). The rest is a constructed
     // sheet's rules, admitted. The head stays only where the engine's own parser reads it as @layer statements alone, ending
-    // where a rule can begin (headHolds); else its imports are left out. Without constructable stylesheets the file applies
+    // where a rule can begin (headHolds); else its imports are left out. An @import stays only where its URL is one of a
+    // stylesheet the view made before this one (`made`), and an @import past the head goes (BD9:LIM-3): an import of a URL
+    // that names no file (`url("")`, the view's own cut) resolves to the importing sheet, and Chromium took the square of
+    // their number, 95 s for 131 072. Without constructable stylesheets the file applies
     // nothing. Once per build and file, linear in the file and bounded by MAX_TOTAL_BYTES: a parse of the text and the walk,
     // and where a rule was left out the cut, a parse of the text cut and its walk (docs/API.md, "Forms and the browser's
     // autofill"); the text answered is never longer than the file (BD9:LIM-1).
@@ -3719,22 +3723,47 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const last = rules[statements] as CSSStyleRule;
         return !!StyleRuleFound && last instanceof StyleRuleFound && last.selectorText === HEAD_END && last.style.length === 0 && (!last.cssRules || last.cssRules.length === 0);
     };
-    const admittedStylesheet = (text: string): string => {
+    // The head `text` holds up to `end` with each @import cut whose URL is not one of a stylesheet the view `made`: its one
+    // reference (cssReferences, `loads`) is such a URL, or it goes.
+    const keptHead = (text: string, end: number, items: readonly CssItem[], references: readonly CssReference[], made: (url: string) => boolean): string => {
+        let head = '';
+        let at = 0;
+        let reference = 0;
+        for (let i = 0; i < items.length && items[i]!.start < end; i++) {
+            const item = items[i]!;
+            if (item.level > 0 || item.kind !== 'at' || item.name !== 'import') continue;
+            let urls = 0;
+            let kept = true;
+            for (; reference < references.length && references[reference]!.start < item.end; reference++) {
+                if (references[reference]!.start < item.start) continue;
+                urls++;
+                kept = kept && references[reference]!.kind === 'style' && made(references[reference]!.url);
+            }
+            if (kept && urls === 1) continue;
+            head += text.slice(at, item.start);
+            at = item.end;
+        }
+        return head + text.slice(at, end);
+    };
+    const admittedStylesheet = (text: string, made: (url: string) => boolean): string => {
         if (!SheetConstructor || !replaceSync) return '';
         try {
             // nested deeper than VIEW_MAX_CSS_DEPTH, it reaches no parser (BD9:LIM-2; the plan gave it no URL: viewFilesPlan)
-            const outline = { depth: 0 };
-            scanCss(text, 'files', '', undefined, outline);
+            const outline: CssOutline = { depth: 0, items: [] };
+            const references = scanCss(text, 'loads', '', undefined, outline);
             if (outline.depth > options.maxCssDepth) return '';
             const head = { end: 0 };
             scanCss(text, 'files', '', head);
+            const items = outline.items!;
+            let imports = false; // an @import past the head, which no file of the view's holds
+            for (let i = 0; i < items.length && !imports; i++) imports = items[i]!.start >= head.end && items[i]!.level === 0 && items[i]!.kind === 'at' && items[i]!.name === 'import';
             const rest = text.slice(head.end);
             const sheet = new SheetConstructor();
             call(replaceSync, sheet, [rest]);
-            const ruled = admittedText(sheet, rest, new SheetConstructor());
+            const ruled = admittedText(sheet, rest, new SheetConstructor(), imports);
             const body = ruled === null ? rest : ruled;
             if (head.end === 0) return body;
-            const start = text.slice(0, head.end);
+            const start = keptHead(text, head.end, items, references, made);
             if (rest === '') return headHolds(start, false) ? start : '';
             return headHolds(start, true) ? start + '\n' + body : body;
         } catch {

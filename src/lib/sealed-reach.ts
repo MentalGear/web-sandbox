@@ -258,9 +258,9 @@ export const CHOKEPOINTS = {
         token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
     },
     admittedStylesheets: {
-        what: "every registered stylesheet is made admitted (stateSelectors; stateProperties with `allowFieldContentStyles: false`): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1); the admission reads the file as UTF-8 and those bytes are its answer after a UTF-8 BOM, which decides their decoding over a `@charset`, so the browser parses the text admitted (BD9:ISO-1)",
+        what: "every registered stylesheet is made admitted (stateSelectors; stateProperties with `allowFieldContentStyles: false`): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1); it is the file's own text with what is left out cut, never longer (BD9:LIM-1), and keeps an `@import` only of a stylesheet the view made before it (BD9:LIM-3); the admission reads the file as UTF-8 and those bytes are its answer after a UTF-8 BOM, which decides their decoding over a `@charset`, so the browser parses the text admitted (BD9:ISO-1)",
         file: 'src/lib/in-sandbox-view.ts',
-        token: 'const admittedStylesheet = (text: string): string => {',
+        token: 'const admittedStylesheet = (text: string, made: (url: string) => boolean): string => {',
     },
     stateProperties: {
         what: "with `allowFieldContentStyles: false`, `field-sizing`, which sizes a control by what it holds (Chromium lays a field it previews out at the fixed size, not by the suggestion: measured on Chromium 158.0.8127.36, 2026-11-29), is taken out of every style attribute and of every rule and keyframe of the guest's sheets, and a rule on `:placeholder-shown` is left out (VIEW_FIELD_CONTENT_STYLES, VIEW_STYLE_ADMISSIONS.withheld); `set({ css })` cannot name it",
