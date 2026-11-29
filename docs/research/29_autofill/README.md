@@ -36,8 +36,13 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   and through layout its readback, one bit per field again, on a preview the user dismissed too (BD8:ISO-1); since the
   view's allowlists of what a guest selector may name, no extent the guest reads changes on a preview, after Escape or
   after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)). Which fields the view
-  replaced after a fill was itself readable, through a remembered size (BD9:ISO-2); it replaces every field but the
-  user's since ([Which fields are new elements](#which-fields-are-new-elements-after-a-fill-bd9iso-2)).
+  replaced after a fill was itself readable, through a remembered size (BD9:ISO-2)
+  ([Which fields are new elements](#which-fields-are-new-elements-after-a-fill-bd9iso-2)).
+- **(Owner, 2026-11-29) Which fields hold a value is not a leak.** Every one of the bits above is whether a field of
+  the user's saved data holds a value; the values and their lengths did not reach the guest in any run. The owner classes
+  that bit as no leak, so the library no longer keeps it from the guest's CSS: the allowlists, the grant
+  `allowFieldContentStyles` and the renewal after a fill are gone, and the guest's CSS applies as written
+  ([The owner's decision](#the-owners-decision-which-fields-hold-a-value-2026-11-29)).
 - **(Leak today) Chromium 159 hands the guest of the library's default mode the user's autocomplete history, after one
   choice in a dropdown.** A value the user typed and submitted into a field named `r29note` on the host page was offered
   in the guest's field of the same name in the library's view (case e): a click in the field showed it, ArrowDown
@@ -525,7 +530,7 @@ scroller narrowed by `body:has(#org:autofill)` stays clamped after Escape, and a
 tall keeps its box (21 px) while previewed, so no rule of the guest's on a listed pseudo-element sizes a field by the
 preview.
 
-**What the view does** (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
+**What the view did from 2026-11-28 to 2026-11-29**, until the owner's decision ([below](#the-owners-decision-which-fields-hold-a-value-2026-11-29)) removed it (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
 `VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_FIELD_CONTENT_STYLES`, `VIEW_STYLE_ADMISSIONS`): a guest rule applies only when its
 selector names pseudo-classes and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered
 stylesheet, which the view makes admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted
@@ -539,7 +544,7 @@ a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `
 Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
 sheet.
 
-**With `allowFieldContentStyles`, the default (owner, 2026-11-29).** The grant, true unless the embedder sets it
+**With `allowFieldContentStyles`, then the default (owner, 2026-11-29).** The grant, true unless the embedder set it
 `false`, admits `:placeholder-shown` and keeps `field-sizing`, for CSS-only floating labels and fields that grow with
 what they hold; `:autofill` and every other state stay out whatever it is. **Measured 2026-11-29 on Chromium
 158.0.8127.36** with the same profile, harness and guest (`probe-state-layout.mjs --grants=…`), the default build bundled
@@ -560,7 +565,7 @@ and in the `hidden` variant, on either side, only the field in view reported an 
 on `:autofill` moved in either run (the rule is left out), and no seeded value reached the guest (`leaks []`). So the
 grant leaves the guest one bit per field of the saved profile while a suggestion is previewed, through the two names,
 never a value or its length (a previewed field is `210x19` whatever it would hold), and nothing after the preview ends:
-the `autofill` row's residual `fieldContent`. With `false` no field differs at any step, as before.
+the `autofill` row's residual `fieldContent` then, `fieldPresence` now. With `false` no field differs at any step, as before.
 
 **A registered stylesheet is made admitted.** A sheet the browser loads cannot be admitted before it applies but by
 holding it, and a hold cannot always end on Chromium: a `<link>` inserted with `media="not all"`, whose rules and whose
@@ -598,8 +603,8 @@ clamped exactly the scrollers of the fields the profile holds). So the view's UR
 text after a UTF-8 BOM, so the text the browser parses is the text admitted, whatever the file names; a BOM was chosen
 over a `charset=utf-8` parameter on the Blob's type because it ranks first in that order and is in the bytes themselves.
 `test/e2e/view-stylesheet-encoding.spec.ts` registers a stylesheet with a BOM and a `@charset` of every encoding, with
-none, and with a UTF-16 BOM or Latin-1 bytes (which get no URL), and compares each linked sheet's rules with the rules the
-view admits for its text.
+none, and with a UTF-16 BOM or Latin-1 bytes (which get no URL), and compares each linked sheet's rules with the rules of
+its UTF-8 text after the view's cut of URLs, which the view's URL of it names after the same BOM.
 
 ### Which fields are new elements after a fill (BD9:ISO-2)
 
@@ -627,10 +632,26 @@ user's is a new element whatever the profile holds (`line2` is `NEW` in `iso.tru
 fill happened, which the chosen field's value already gives it. No seeded value but the chosen field's reached the guest
 in any run (`leaks []`). What sets the renewal off is the fill of the user's own field: Chromium marks it `:autofill`
 after the fill's events ([above](#what-a-fill-looks-like-to-the-document-the-seeded-profile-case-a)), so the renewal
-follows a fill that reaches no other field the same way (`test/e2e/view-autofill-state.spec.ts` stands that case in on
-all three engines). WebKit 27.2 lays a new input out at the fallback too (`50x19` against `206x19`), Firefox 159 at its
+followed a fill that reached no other field the same way. WebKit 27.2 lays a new input out at the fallback too (`50x19` against `206x19`), Firefox 159 at its
 natural size (`200x19`), so Safari, where `:-webkit-autofill` sets the renewal off, would have shown the same as Chromium
 before the fix; not measured there (no AutoFill in Playwright's WebKit).
+
+### The owner's decision: which fields hold a value (2026-11-29)
+
+**Decided 2026-11-29 by the owner:** whether a field of the user's autofill data holds a value, one bit a field, is not
+a leak; the values, and anything that reveals a value's content or length, still are. Every finding of the two sections
+above (BD8:ISO-1, BD9:ISO-1, BD9:ISO-2) is that bit, read through the browser's states of a field (`:autofill`,
+`:placeholder-shown`), `field-sizing` or which controls the view renewed. So the view applies the guest's CSS as written,
+those names included, and renews no control after a fill; what protects the values stays: the view's own names,
+`autocomplete="off"` and the value model, which forwards a value only as the user entered it into the control they are
+in. The measurements above stand as measured: no seeded value but the chosen field's reached the guest in any run
+(`leaks []`), and Chromium 158.0.8127.36 laid a field it previews or fills out at the fixed size, not by the suggestion's
+text (`210x19` for every field it previews, whatever it would hold, against `10x61` to `10x70` for one it does not, under
+`field-sizing: content` and `:placeholder-shown`; measured 2026-11-29,
+[`results/2026-11-29_chromium-158.0.8127.36-field-content/`](results/2026-11-29_chromium-158.0.8127.36-field-content/)),
+so a field's extent says that the preview reached it and nothing of its length. No CI job has a seeded profile, so a new
+Chromium is measured again by hand with [`probe-state-layout.mjs`](probe-state-layout.mjs). What the guest reads is the
+`autofill` row's residual `fieldPresence` (docs/THREAT-MODEL.md).
 
 ### Firefox 159.0 and WebKit 27.2
 

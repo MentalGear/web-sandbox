@@ -49,7 +49,7 @@ all, with the realms named as there (`strict-worker` is the guest's worker). `VI
 on, and the render port is the view's and the worker's alone
 ([ADR-002](ADR-002-host-guest-broker.md#strict-mode-renders-bypass-the-host)).
 
-<!-- describes: adr005:ports sig:33ce -->
+<!-- describes: adr005:ports sig:5dc0 -->
 <!-- generated:begin adr005-ports -->
 | Port | Ends | Carries |
 | :--- | :--- | :--- |
@@ -59,7 +59,7 @@ on, and the render port is the view's and the worker's alone
 <!-- generated:end -->
 
 <!-- generated:begin adr005-init-view -->
-On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, workerPrelude, appFiles, entry, html, autoResize, allowAnimations, allowAutoplay, allowFieldContentStyles, origins, links }` to the view with the logic and view ports.
+On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, workerPrelude, appFiles, entry, html, autoResize, allowAnimations, allowAutoplay, origins, links }` to the view with the logic and view ports.
 <!-- generated:end -->
 
 The bootstrap accepts exactly one `INIT_VIEW`, from `parent.parent`, in a capture listener that stops it there; it

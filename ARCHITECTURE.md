@@ -15,7 +15,7 @@ section has been read (see [CONTRIBUTING](CONTRIBUTING.md#generated-docs-and-the
 
 ## Modes and realms
 
-<!-- describes: realms sig:3483 -->
+<!-- describes: realms sig:3c9d -->
 
 Guest content never runs in the host page's realm. The element builds a **wrapper** frame it owns (`frame-src 'none'`,
 an inert base URL, no referrer) and puts the guest inside it, in a frame with an opaque origin and a Content-Security-Policy
@@ -55,7 +55,7 @@ bundle, so those functions close over nothing, and the tests scan their text).
 | `cooperative` | Cooperative mode's guest document: the bootstrap, then the guest's markup and scripts. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `inSandboxImportMap`, `inSandboxMarkup`, `checkSandboxEnvironment` | `announcement`, `logic-port` |
 | `worker-frame` | Worker mode's frame document: it spawns the guest's worker and announces its port; no guest code or markup. | no | `workerBootstrap`, `checkSandboxEnvironment` | `announcement`, `worker` |
 | `worker` | Worker mode's guest worker: the globals allowlist and the bootstrap, then the guest's code. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals` | `logic-port`, `worker` |
-| `view` | The view document of strict and sealed mode: it renders the guest's markup, spawns the guest's worker, and runs no guest code; in sealed mode it also makes its files from the app's (the stylesheet scans and the cut) and joins the worker's source (view-passes.ts). | no | `inSandboxFiles`, `inSandboxView`, `sanitizeRender`, `viewBudget`, `cssLoadBound`, `cssReferences`, `withKeptReferences`, `keepsUrl`, `styleMarkup`, `viewInputOutbox`, `viewControlNames`, `isStyleProperty`, `selectorAdmitted`, `viewFilesPlan`, `workerSource`, `checkSandboxEnvironment` | `announcement`, `view-init`, `view-port`, `render-port`, `worker` |
+| `view` | The view document of strict and sealed mode: it renders the guest's markup, spawns the guest's worker, and runs no guest code; in sealed mode it also makes its files from the app's (the stylesheet scans and the cut) and joins the worker's source (view-passes.ts). | no | `inSandboxFiles`, `inSandboxView`, `sanitizeRender`, `viewBudget`, `cssLoadBound`, `cssReferences`, `withKeptReferences`, `keepsUrl`, `styleMarkup`, `viewInputOutbox`, `viewControlNames`, `isStyleProperty`, `viewFilesPlan`, `workerSource`, `checkSandboxEnvironment` | `announcement`, `view-init`, `view-port`, `render-port`, `worker` |
 | `strict-worker` | The guest worker of strict and sealed mode: the scope check, in sealed mode the scan of the entry, the globals allowlist, the bootstrap, the prelude and the code-from-string refusal, then the guest's entry. | yes | `inSandboxScript`, `requestGate`, `createBroker`, `createSizeOf`, `inSandboxFiles`, `keepOnlyWorkerGlobals`, `removeSecureContextOnly`, `assertEntryScoped`, `inStrictWorker`, `refuseCodeFromStrings`, `isStyleProperty`, `takeGateViolations`, `workerGates`, `entryHoldsNoImport`, `importExpressionAt`, `pastTrivia` | `logic-port`, `render-port`, `worker` |
 | `bridge-frame` | The fetch bridge's frame (bridge-frame.ts): a hidden frame of the element's with an opaque origin, which makes every request the host decided; no guest code or markup, and the guest has no handle on it. | no | `checkSandboxEnvironment`, `inBridgeFrame` | `announcement`, `bridge-init`, `bridge-port` |
 <!-- generated:end -->
@@ -87,7 +87,6 @@ bundle, so those functions close over nothing, and the tests scan their text).
 | `viewInputOutbox` | `src/lib/in-sandbox-view.ts` | `view` |
 | `viewControlNames` | `src/lib/in-sandbox-view.ts` | `view` |
 | `isStyleProperty` | `src/lib/in-sandbox-view.ts` | `view`, `strict-worker` |
-| `selectorAdmitted` | `src/lib/in-sandbox-view.ts` | `view` |
 | `takeGateViolations` | `src/lib/startup-gates.ts` | `strict-worker` |
 | `workerGates` | `src/lib/startup-gates.ts` | `strict-worker` |
 | `entryHoldsNoImport` | `src/lib/entry-imports.ts` | `strict-worker` |
@@ -101,12 +100,12 @@ bundle, so those functions close over nothing, and the tests scan their text).
 
 ## Strict mode: the worker and the view
 
-<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:34830e3642cb49d7 -->
+<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:3c9d0e3642cb49d7 -->
 
 Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
 logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
 there (sealed mode's has no `fetch`, `XMLHttpRequest` or `WebSocket` at all; strict mode keeps them behind the request gate). The **view** has the DOM and none of the guest's code: it cleans the markup the worker asks to render (whatever it
-keeps loads without credentials: [API.md](docs/API.md#the-views-loads)), moves it into its document, applies the guest's styles through the CSSOM (never as an inline style, which the host page's policy would check: [API.md](docs/API.md#guest-styles)), names the guest's form controls itself, forwards a control's value only as the user entered it and applies no rule of the guest's on a state the browser keeps of a field (`:autofill`), so the browser's autofill reaches no guest but as the user's own field and, by default, as the `fieldContent` residual of `allowFieldContentStyles` ([API.md](docs/API.md#forms-and-the-browsers-autofill)), and enforces the view's budgets. They talk on the render port, which the host is not on, so the host's own code never
+keeps loads without credentials: [API.md](docs/API.md#the-views-loads)), moves it into its document, applies the guest's styles through the CSSOM (never as an inline style, which the host page's policy would check: [API.md](docs/API.md#guest-styles)), names the guest's form controls itself and forwards a control's value only as the user entered it, so the browser's autofill reaches no guest but as the user's own field, and its CSS as which fields hold a value, never a value ([API.md](docs/API.md#forms-and-the-browsers-autofill)), and enforces the view's budgets. They talk on the render port, which the host is not on, so the host's own code never
 carries a render (the view's work still runs on the host page's thread where the browser places the view there, and is
 bounded: [API.md](docs/API.md#the-views-cost-to-the-host-page)). The host talks to each on a port of its own, and watches the view for liveness always and
 the worker's with `watchdogTimeout`. The view speaks first: it announces itself to the host page with the version its
@@ -123,7 +122,7 @@ it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render pa
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de8d73afc242960 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebfc242960 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -173,9 +172,9 @@ with its network options left empty: the sealed path never reaches the code that
   parser is never given a `style` attribute or a `<style>` element (`src/lib/style-markup.ts`), and the guest's styles
   are applied through the CSSOM, so the host page's `style-src` checks and reports none of them. Its form controls carry
   names of the view's and `autocomplete="off"`, and it forwards a control's value only as the user entered it, so no store
-  of the browser's autofill reaches the guest from a field the user is not in. Two residuals remain: the guest can tell
-  that a fill happened, and with `allowFieldContentStyles` (true by default) it can read, on Chromium during an autofill
-  preview, which fields of the user's saved address or card hold a value, never the values
+  of the browser's autofill reaches the guest from a field the user is not in. Its CSS may name the browser's states of a
+  field (`:autofill`, `:placeholder-shown`, `field-sizing`), so it can read which fields of the user's saved address or
+  card hold a value, never the values: not a leak, by the owner's decision (2026-11-29)
   ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
@@ -262,7 +261,7 @@ Each test runs against its build: a unit test of a network mode imports `@src/ne
 
 ## Channels and frames
 
-<!-- describes: channels, frames sig:0bb70a82 -->
+<!-- describes: channels, frames sig:0bb7b512 -->
 
 Realms talk on channels, and every message on them is a frame of a declared type. A frame is declared once, with the
 channels it may cross, the realms at its ends, and for each field what bounds it. What a frame carries out of a guest
@@ -304,7 +303,7 @@ How a field is bounded:
 | `WORKER_VERDICTS` | `worker`: strict-worker → view<br>`view-port`: view → host | `verdicts` (not a string), `findings` (not a string) | The verdicts of the worker's start-up gates (startup-gates.ts, workerGates): the worker's first message, posted by its prelude before any code of the guest's exists, which the view hands on to the host after its check-in. The build is `ready` only once they held. |
 | `VIEW_FINDINGS` | `view-port`: view → host | `findings` (not a string) | Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding. |
 | `VIEW_FILE_NOTES` | `view-port`: view → host | `notes` (cut) | What sealed mode's view noted of the app's stylesheets as it made its files (view-passes.ts, ViewFileNote): a stylesheet it could not read, a reference to a file of the wrong type, a cycle, the URLs it cut. The element says each as the warning strict mode's host page says from its own reading, once per element and text. |
-| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `allowFieldContentStyles` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
+| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
 | `INIT_WORKER` | `worker`: view → strict-worker | — | The view hands the guest's worker the logic port and the render port. |
 | `EXECUTE` | `logic-port`: host → cooperative, worker, strict-worker | `code` (host) | execute(): code for the guest to run. |
 | `PING` | `logic-port`: host → cooperative, worker, strict-worker | `n` (not a string) | A liveness probe of the host's: the watchdog's (n > 0) or workerExecutionTimeout's (n < 0). |

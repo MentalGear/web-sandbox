@@ -47,7 +47,7 @@ interface SandboxGrants {                    // the embedder's; never part of an
     readonly links?: readonly string[];
     readonly guestWrites?: boolean;
     readonly capabilities?: readonly SafeCapability[];
-    // and the embedder's other options of the config: allowAnimations, allowAutoplay, allowFieldContentStyles, autoResize, callLimits,
+    // and the embedder's other options of the config: allowAnimations, allowAutoplay, autoResize, callLimits,
     // watchdogTimeout, workerExecutionTimeout; in the build with the network modes, mode and its options
 }
 
