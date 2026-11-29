@@ -15,7 +15,7 @@ import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
  * network URL. The engines' side, with a cookie listener, is test/e2e/view-credentials.spec.ts.
  */
 
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
 const LISTED = 'https://cdn.example';
 const ORIGINS = { images: [LISTED], media: [LISTED], styles: [LISTED], fonts: [LISTED] };
 

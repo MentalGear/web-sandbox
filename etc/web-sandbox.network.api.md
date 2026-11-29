@@ -20,6 +20,7 @@ export interface CallLimits {
 export interface CooperativeSandboxConfig extends SandboxConfigOptions, NetworkSandboxOptions {
     allowAnimations?: never;
     allowAutoplay?: never;
+    allowFieldContentStyles?: never;
     entry?: never;
     links?: never;
     mode: 'cooperative';
@@ -220,6 +221,7 @@ export interface SandboxConfigByMode {
 export interface SandboxConfigOptions {
     allowAnimations?: boolean;
     allowAutoplay?: boolean;
+    allowFieldContentStyles?: boolean;
     autoResize?: boolean;
     callLimits?: CallLimits;
     capabilities?: SafeCapability[];
@@ -414,6 +416,7 @@ export interface WebSandboxEventMap extends HTMLElementEventMap {
 export interface WorkerSandboxConfig extends SandboxConfigOptions, NetworkSandboxOptions {
     allowAnimations?: never;
     allowAutoplay?: never;
+    allowFieldContentStyles?: never;
     autoResize?: never;
     entry?: never;
     html?: never;

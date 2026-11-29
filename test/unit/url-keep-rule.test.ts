@@ -73,7 +73,7 @@ function renderMarkup(html: string, type: string) {
     const context: RenderContext = { target: 'body', animating: [], origins: {}, refused: [], urls: 0, loads: [], css: [], markup };
     const minted = (url: string) => url === MINTED;
     const css = (text: string, dropped: [string, string][], property: string) => keptCss(text, dropped, property, minted);
-    sanitizeRender(template.content, path => (path === REGISTERED ? { url: MINTED, type } : null), url => keepsUrl(url, minted), css, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true }, undefined, context);
+    sanitizeRender(template.content, path => (path === REGISTERED ? { url: MINTED, type } : null), url => keepsUrl(url, minted), css, RENDER_RULES, { animations: true, autoplay: true, stylesheets: true, fieldContent: true }, undefined, context);
     return { fragment: template.content, context };
 }
 

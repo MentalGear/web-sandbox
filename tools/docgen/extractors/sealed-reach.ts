@@ -16,11 +16,13 @@ interface RowSummary {
     neutralisedCount: number;
     remains: Map<string, Set<string>>;
     remainsCount: number;
+    /** The chokepoints the remains cells name as holding the rest of what they reach. */
+    remainsHeldBy: Set<ChokepointId>;
 }
 
 /** One row's cells over every name: the counts, the chokepoints named and the surfaces each residual is reached from. */
 function summary(id: InheritedContextId): RowSummary {
-    const result: RowSummary = { none: 0, neutralised: new Map(), neutralisedCount: 0, remains: new Map(), remainsCount: 0 };
+    const result: RowSummary = { none: 0, neutralised: new Map(), neutralisedCount: 0, remains: new Map(), remainsCount: 0, remainsHeldBy: new Set() };
     for (const { name } of sealedReachNames()) {
         const cell = reachCell(name, id)!;
         if (cell.relation === 'none') {
@@ -33,6 +35,7 @@ function summary(id: InheritedContextId): RowSummary {
             continue;
         }
         result.remainsCount++;
+        for (const chokepoint of cell.by ?? []) result.remainsHeldBy.add(chokepoint);
         for (const residual of cell.residuals) {
             const surfaces = result.remains.get(residual) ?? new Set<string>();
             surfaces.add(surfaceOf(name)!);
@@ -53,7 +56,8 @@ const remainsCell = (id: InheritedContextId, entry: RowSummary): string => {
     const residuals = (INHERITED_CONTEXT[id] as { residuals?: Readonly<Record<string, { what: string }>> }).residuals ?? {};
     const parts: string[] = [];
     for (const [residual, surfaces] of entry.remains) parts.push(`${code(residual)} (from ${[...surfaces].sort().map(code).join(', ')}): ${residuals[residual]!.what}`);
-    return `${entry.remainsCount}: ${parts.join('; ')}`;
+    const heldBy = entry.remainsHeldBy.size > 0 ? `; the rest of what they reach held by ${codeList([...entry.remainsHeldBy].sort())}` : '';
+    return `${entry.remainsCount}: ${parts.join('; ')}${heldBy}`;
 };
 
 const rows = () => rowIds().map(id => {
@@ -68,7 +72,9 @@ const classification = () => {
     const names = sealedReachNames().map(({ name }) => name);
     const cells = rowIds().map(id => [id, names.map(name => {
         const cell = reachCell(name, id)!;
-        return cell.relation === 'none' ? 0 : cell.relation === 'neutralised' ? [...cell.by].sort().join('+') : [...cell.residuals].sort().join('+');
+        if (cell.relation === 'none') return 0;
+        if (cell.relation === 'neutralised') return [...cell.by].sort().join('+');
+        return [...cell.residuals].sort().join('+') + (cell.by ? `/${[...cell.by].sort().join('+')}` : '');
     })]);
     return [names.map(name => [name, surfaceOf(name)]), Object.keys(SURFACES), cells, Object.keys(CHOKEPOINTS)];
 };

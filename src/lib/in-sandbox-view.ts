@@ -810,15 +810,17 @@ export const INERT_HREF = 'about:blank#';
 export const VIEW_LINK_CLICK_STOPS = ['input', 'button', 'select', 'option', 'optgroup', 'textarea', 'label', 'summary'] as const;
 
 /**
- * The pseudo-classes a selector of the guest's CSS may name (INHERITED_CONTEXT.autofill, BD8:ISO-1): each one a function
- * of the document the guest rendered, of the values the view's model owns, or of the user's own interaction with the
- * view. A state the browser keeps of its own is none of them: `:autofill` and its aliases (set on every field the browser
- * previews or fills, and kept after the value model undid the fill), `:placeholder-shown` (false while a suggestion is
- * previewed), the engines' internal and prefixed states. Guest CSS that could select one turns it into layout, which the
- * guest reads back (`rect`, scroll extents), one bit a field of the user's saved data. So it is an allowlist: a style rule
- * whose selector, or an `@scope` whose bounds, name any other pseudo-class (at any depth: `:not()`, `:is()`, `:has()`,
- * `:nth-child(… of …)`, nesting) is taken out of the sheet before it applies (selectorAdmitted; the view's sheets), and
- * a name an engine adds later is out until it is listed. The single-colon pseudo-elements are listed too.
+ * The pseudo-classes a selector of the guest's CSS may name whatever its grants (INHERITED_CONTEXT.autofill, BD8:ISO-1):
+ * each one a function of the document the guest rendered, of the values the view's model owns, or of the user's own
+ * interaction with the view. A state the browser keeps of its own is none of them: `:autofill` and its aliases (set on
+ * every field the browser previews or fills, and kept after the value model undid the fill), `:placeholder-shown` (false
+ * while a suggestion is previewed), the engines' internal and prefixed states. Guest CSS that could select one turns it
+ * into layout, which the guest reads back (`rect`, scroll extents), one bit a field of the user's saved data. So it is an
+ * allowlist: a style rule whose selector, or an `@scope` whose bounds, name any other pseudo-class (at any depth:
+ * `:not()`, `:is()`, `:has()`, `:nth-child(… of …)`, nesting) is taken out of the sheet before it applies
+ * (selectorAdmitted; the view's sheets), and a name an engine adds later is out until it is listed. The single-colon
+ * pseudo-elements are listed too. `:placeholder-shown` is admitted besides these with `allowFieldContentStyles`
+ * (VIEW_FIELD_CONTENT_STYLES); nothing admits the others.
  */
 export const VIEW_SELECTOR_PSEUDO_CLASSES = [
     'is', 'where', 'not', 'has', 'scope', 'root', 'empty',
@@ -860,12 +862,39 @@ export const VIEW_SELECTOR_PSEUDO_ELEMENTS = [
 ] as const;
 
 /**
- * The properties no guest declaration keeps (BD8:ISO-1): `field-sizing`, the one property that sizes a control by what it
- * shows, which is the browser's suggestion while one is previewed (Chromium sizes a previewed or filled field as fixed,
- * 10 px against 210 px measured). Taken out of every style attribute (sanitizeRender) and of every rule and keyframe of
- * the guest's sheets (the view's sheets); `set({ css })` cannot name it (VIEW_STYLE_PROPERTIES).
+ * What `allowFieldContentStyles` decides of the guest's CSS (true by default, by the owner's decision on BD8:ISO-1): the two
+ * names a preview of the browser's autofill changes that guest CSS has a use for besides. `:placeholder-shown` (a
+ * floating label) is false while a suggestion is previewed in a field; `field-sizing` (`content`: a field that grows with
+ * what it holds) sizes a control by what it shows, which is the suggestion while one is previewed (Chromium sizes a
+ * previewed or filled field as fixed, 10 px against 210 px measured). With the grant a rule may name the pseudo-class and
+ * a declaration keep the property, as any admitted name: on Chromium, during a preview, the guest can then read back which
+ * fields of the user's saved profile hold a value, never the values (the `autofill` row's residual `fieldContent`).
+ * Without it a rule that names the pseudo-class is left out, as one naming an unlisted one, and the property is taken out
+ * of every style attribute (sanitizeRender) and of every rule and keyframe of the guest's sheets (the view's sheets).
+ * `set({ css })` names neither, whatever the grant: VIEW_STYLE_PROPERTIES is what a gesture moves.
  */
-export const VIEW_STATE_PROPERTIES = ['field-sizing'] as const;
+export const VIEW_FIELD_CONTENT_STYLES = { pseudoClasses: ['placeholder-shown'], properties: ['field-sizing'] } as const;
+
+/** What the guest's CSS may name, and what no declaration of it keeps: one of VIEW_STYLE_ADMISSIONS. */
+export interface StyleAdmission {
+    /** The pseudo-classes a selector may name. */
+    readonly classes: readonly string[];
+    /** The pseudo-elements a selector may name. */
+    readonly elements: readonly string[];
+    /** The properties taken out of every declaration. */
+    readonly stripped: readonly string[];
+}
+
+/**
+ * The view's admission of the guest's CSS with `allowFieldContentStyles` (`granted`) and without it (`withheld`), both of
+ * the one base (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS) and VIEW_FIELD_CONTENT_STYLES, whose names the
+ * grant moves from what is taken out to what is admitted. The renderer and the view's sheets each take one by the
+ * switch (RenderSwitches.fieldContent), never a list of their own.
+ */
+export const VIEW_STYLE_ADMISSIONS = {
+    granted: { classes: [...VIEW_SELECTOR_PSEUDO_CLASSES, ...VIEW_FIELD_CONTENT_STYLES.pseudoClasses], elements: VIEW_SELECTOR_PSEUDO_ELEMENTS, stripped: [] },
+    withheld: { classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS, stripped: VIEW_FIELD_CONTENT_STYLES.properties },
+} as const satisfies Readonly<Record<'granted' | 'withheld', StyleAdmission>>;
 
 /**
  * Whether a selector, as a sheet serializes it (a rule's `selectorText`, an `@scope`'s bounds), names only pseudo-classes
@@ -976,10 +1005,11 @@ export interface RenderRules {
      * among the engine's own (the view reads them from a computed style, once), and `known` besides.
      */
     still: { pattern: string; known: readonly string[] };
-    /** VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS: what a selector of the guest's CSS may name. */
-    selectors: { classes: readonly string[]; elements: readonly string[] };
-    /** VIEW_STATE_PROPERTIES: the properties no guest declaration keeps. */
-    stateProperties: readonly string[];
+    /**
+     * VIEW_STYLE_ADMISSIONS: what a selector of the guest's CSS may name and what no declaration of it keeps, with
+     * `allowFieldContentStyles` and without it (RenderSwitches.fieldContent picks one).
+     */
+    admissions: Readonly<Record<'granted' | 'withheld', StyleAdmission>>;
 }
 
 /**
@@ -1057,11 +1087,15 @@ export interface RenderContext {
  *   stylesheets  false only when VIEW_STILL_STYLE is not in force (the host page's style-src refused it): every
  *                <style> (HTML and SVG) and every <link> with the stylesheet relation goes, so no guest stylesheet can
  *                animate what the refused sheet would have stopped
+ *   fieldContent false (`allowFieldContentStyles: false`; true by default): the admission of the guest's CSS is
+ *                VIEW_STYLE_ADMISSIONS.withheld, so `field-sizing` is taken out of every kept `style` attribute and
+ *                the view's sheets leave out a rule on `:placeholder-shown`; true, `granted`, which keeps both
  */
 export interface RenderSwitches {
     animations: boolean;
     autoplay: boolean;
     stylesheets: boolean;
+    fieldContent: boolean;
 }
 
 export const RENDER_RULES: RenderRules = {
@@ -1091,8 +1125,7 @@ export const RENDER_RULES: RenderRules = {
     maxUrls: VIEW_MAX_URLS,
     directives: KIND_DIRECTIVES,
     still: { pattern: STILL_PROPERTY_PATTERN, known: STILL_PROPERTIES },
-    selectors: { classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS },
-    stateProperties: VIEW_STATE_PROPERTIES,
+    admissions: VIEW_STYLE_ADMISSIONS,
 };
 
 /**
@@ -1132,7 +1165,8 @@ export const RENDER_RULES: RenderRules = {
  *      it is never connected without them: crossorigin="anonymous" (S74: none of its loads carries credentials), and on
  *      media no picture-in-picture or remote playback (BD7:ISO-3) (RENDER_FORCED_ATTRIBUTES);
  *   9. per `switches` (RenderSwitches): autoplay goes; a style attribute's declaration loses its animations and
- *      transitions; <style> and stylesheet links go.
+ *      transitions, and the properties of its admission's `stripped` (VIEW_STYLE_ADMISSIONS); <style> and stylesheet
+ *      links go.
  * The insertions the encoding made (context.markup) are taken out of every text and attribute value before anything
  * reads it, so every rule above sees what the guest wrote.
  * `keeps` is keepsUrl (css-references.ts) over the view's minted URLs, for a position of markup; `keptCss` is
@@ -1474,6 +1508,8 @@ export function sanitizeRender(fragment: DocumentFragment, fileOf: (path: string
     styleGetters[SVG] = styleGetter(SVGElement.prototype);
     const MathMLElementFound = g.MathMLElement;
     styleGetters[MATHML] = styleGetter(typeof MathMLElementFound === 'function' ? MathMLElementFound.prototype : null);
+    // What a kept style attribute keeps of the guest's CSS (VIEW_STYLE_ADMISSIONS), taken by the switch.
+    const styleAdmission = rules.admissions[switches.fieldContent ? 'granted' : 'withheld'];
     // Applies `text`, a kept style attribute's (as written, without the encoding's insertions), to `element`.
     const declare = (element: Element, namespace: unknown, text: string) => {
         const css = keptStyle(text, '');
@@ -1484,8 +1520,9 @@ export function sanitizeRender(fragment: DocumentFragment, fileOf: (path: string
         if (still && css.indexOf('\\') >= 0) return;
         const style = call(styleOf, element, []) as CSSStyleDeclaration;
         call(setCssText, style, [css]);
-        // no property that sizes a control by what the browser shows in it (VIEW_STATE_PROPERTIES, BD8:ISO-1)
-        for (let i = 0; i < rules.stateProperties.length; i++) call(removeProperty, style, [rules.stateProperties[i]!]);
+        // without `allowFieldContentStyles`, no property that sizes a control by what the browser shows in it
+        // (VIEW_STYLE_ADMISSIONS, BD8:ISO-1)
+        for (let i = 0; i < styleAdmission.stripped.length; i++) call(removeProperty, style, [styleAdmission.stripped[i]!]);
         for (let i = 0; still && i < animating.length; i++) {
             const value = String(call(propertyValue, style, [animating[i]!]));
             if (value !== '' && CSS_WIDE_KEYWORDS[value.toLowerCase()]) continue;
@@ -3119,7 +3156,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
 
     // What the renderer keeps besides its rules (RenderSwitches): set once, at INIT_VIEW, before anything is rendered.
     // Until then the safe side of each.
-    let switches: RenderSwitches = { animations: false, autoplay: false, stylesheets: true };
+    let switches: RenderSwitches = { animations: false, autoplay: false, stylesheets: true, fieldContent: false };
+    // What the guest's sheets may name and keep (VIEW_STYLE_ADMISSIONS): taken once by `switches.fieldContent`, at
+    // INIT_VIEW, before any sheet of the guest's is parsed; until then the side without the grant.
+    let styleAdmission: StyleAdmission = options.render.admissions.withheld;
     // The origins the view's policy admits per kind of load (INIT_VIEW, from `origins`; R4:M-2), as lists of
     // strings, and nothing until then: the renderer drops an http(s) URL outside them.
     let viewOrigins: Record<string, string[]> = Object.create(null);
@@ -3456,24 +3496,26 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // What the guest's CSS may select (INHERITED_CONTEXT.autofill, BD8:ISO-1). The browser keeps states of its own on the
     // view's controls: Chromium sets `:autofill` on every field it previews (the user arrows onto a suggestion, and may then
     // press Escape) or fills, and keeps it after the value model undid the fill; a preview turns `:placeholder-shown` off.
+    // `allowFieldContentStyles` (true by default, by the owner's decision) admits `:placeholder-shown` and `field-sizing`, and
+    // so leaves the guest that bit of a preview (the row's residual `fieldContent`); it admits nothing else.
     // A guest rule on such a state is layout the guest reads back (`rect`, scroll extents, whether a `set({ scroll })`
     // scrolls), one bit a field of the user's saved data, and what that layout did persists after the state ends (a scroll
     // position the shorter layout clamped stays clamped after Escape, measured). So no rule of the guest's names one: the
     // guest's CSS reaches the view's document only as admitted rules, a <style>'s constructed sheet (ruledSheet) and every
     // registered stylesheet as the view makes its file, which is all a `<link>` or an `@import` loads (admittedStylesheet).
     // One admission (admittedText) keeps only the style rules and `@scope` bounds whose selectors name pseudo-classes and
-    // pseudo-elements of the allowlists (selectorAdmitted), and no declaration of VIEW_STATE_PROPERTIES in any rule or
-    // keyframe, before anything is laid out with them. The CSSOM is read through the instances: no guest script runs here,
-    // and its objects have no named properties. A sheet whose rules cannot all be read applies nothing.
-    const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), options.render.selectors.classes, options.render.selectors.elements) : String(text).indexOf(':') < 0);
+    // pseudo-elements of the admission (styleAdmission; selectorAdmitted), and no declaration of its `stripped` in any
+    // rule or keyframe, before anything is laid out with them. The CSSOM is read through the instances: no guest script
+    // runs here, and its objects have no named properties. A sheet whose rules cannot all be read applies nothing.
+    const admits = (text: unknown): boolean => (admitsSelector ? admitsSelector(String(text), styleAdmission.classes, styleAdmission.elements) : String(text).indexOf(':') < 0);
     const StyleRuleFound = g.CSSStyleRule, ScopeRuleFound = g.CSSScopeRule, MediaRuleFound = g.CSSMediaRule, SupportsRuleFound = g.CSSSupportsRule;
     const ContainerRuleFound = g.CSSContainerRule, LayerBlockRuleFound = g.CSSLayerBlockRule, LayerStatementRuleFound = g.CSSLayerStatementRule, StartingStyleRuleFound = g.CSSStartingStyleRule;
     const removeDeclared = CSSStyleDeclaration.prototype.removeProperty;
-    // Takes every declaration of VIEW_STATE_PROPERTIES out of `style`; whether there was one.
+    // Takes every declaration of the admission's `stripped` out of `style`; whether there was one.
     const withoutState = (style: CSSStyleDeclaration | null | undefined): boolean => {
         let removed = false;
-        for (let i = 0; style && i < options.render.stateProperties.length; i++) {
-            if (String(call(removeDeclared, style, [options.render.stateProperties[i]!])) !== '') removed = true;
+        for (let i = 0; style && i < styleAdmission.stripped.length; i++) {
+            if (String(call(removeDeclared, style, [styleAdmission.stripped[i]!])) !== '') removed = true;
         }
         return removed;
     };
@@ -4354,7 +4396,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         // The view's switches (RenderSwitches), from the element's configuration: anything but a literal true is false,
         // the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
         // host page's policy refused it, the guest's stylesheets go instead, and the check-in says so (the host warns).
-        switches = { animations: data.allowAnimations === true, autoplay: data.allowAutoplay === true, stylesheets: true };
+        switches = { animations: data.allowAnimations === true, autoplay: data.allowAutoplay === true, stylesheets: true, fieldContent: data.allowFieldContentStyles === true };
+        styleAdmission = options.render.admissions[switches.fieldContent ? 'granted' : 'withheld'];
         viewOrigins = originsOf(data.origins);
         viewLinks = linksOf(data.links);
         const stillRefused = !switches.animations && !stillStyleInForce();

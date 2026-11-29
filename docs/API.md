@@ -266,7 +266,7 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib
 
 ## Configuration
 
-<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:77eb5a256739bdaadaec720bd168f2f1cb46 -->
+<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:d73a5a2567394d66daec1e4cd7bef2f1cb46 -->
 [`start(app, grants)`](#startapp-grants) takes the options of a `SandboxConfig` as its two arguments: `html` and `entry`
 in the app (`SandboxApp`), every other option in the grants (`SandboxGrants`). A `SandboxConfig` is the configuration of
 one of the modes the [build](#builds) has (`SandboxConfigByMode`), a union keyed by `mode`. The default build has `SealedSandboxConfig`
@@ -279,11 +279,11 @@ network option, are [refused](#builds). Strict mode's `origins` has no `scripts`
 `mode: 'strict'`, so `{ origins }` without it does not type-check). How `start()` reads them (each argument its own
 keys, over the defaults, copied, validated whole, and what it refuses) is under [`start()`](#startapp-grants) below.
 
-- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
+- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay`, `allowFieldContentStyles` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
   `html` and `autoResize` not in worker mode, `unsafeCapabilities` not in strict or sealed mode, `origins` and
   `fetchBridge` not in sealed mode. Options from JSON are held to the same rules at run time: an option outside its
   modes (the Modes column) is ignored and takes its default, with one warning for `entry`, `allowAnimations`,
-  `allowAutoplay`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
+  `allowAutoplay`, `allowFieldContentStyles`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
   option cannot take, in a mode that reads it, makes `start()` throw a `TypeError` that names the option; `links` that
   break a rule do so in every mode.
 - Sealed grants that name `origins` or `fetchBridge` (with any value but `undefined`), with `mode: 'sealed'` written
@@ -321,6 +321,7 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
 | `callLimits` | `CallLimits` | 1000 calls and 64 MiB per second | all | The per-second budget of the calls the guest makes, per environment; see [below](#calllimits). |
 | `allowAnimations` | `boolean` | `false` | strict, sealed | Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
 | `allowAutoplay` | `boolean` | `false` | strict, sealed | Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (measured up to +6 points for 20 looping videos), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
+| `allowFieldContentStyles` | `boolean` | `true` | strict, sealed | Whether the guest's CSS may use `:placeholder-shown` (a floating label) and `field-sizing` (a field that grows with what it holds), in its stylesheets and `style` attributes. **While `true`, the default, on Chromium the guest can learn during an autofill preview which fields of the user's saved address or card hold a value, never the values.** `false` takes both names out, and that with them. `:autofill`, its aliases, the `-internal-` states and every other pseudo-class off the view's list are out whatever the value. Left out or `true` admits both; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [Forms and the browser's autofill](#forms-and-the-browsers-autofill). |
 | `guestWrites` | `boolean` | `false` | all | A boolean (anything else makes `start()` throw a `TypeError`). The guest's [`sandboxFiles.write()` and `remove()`](#sandboxfiles) are recorded by the element as pending changes of this environment; they reach the files only through [`commitGuestWrites()`](#commitguestwriteswrites-options). See [Guest writes](#guest-writes). |
 | `links` | `readonly string[]` | `[]` (no link opens) | strict, sealed | The `https:` URLs the user's click on a link of the app's opens, each in a new tab with no opener and no referrer: the app writes `<a href="…">` with a listed URL, character for character, and the element opens its own copy. At most `MAX_LINKS` (32) URLs, each equal to its own serialisation and without credentials; a list that breaks a rule makes `start()` throw a `TypeError` that names the rule, in every mode. Ignored with a warning in other modes. See [Links](#links). |
 <!-- generated:end -->
@@ -1913,17 +1914,27 @@ see included.
   holds, which the guest reads back (`rect`, scroll extents). So the view applies a rule of the guest's, in a `<style>` or
   in a registered stylesheet, only when its selector names pseudo-classes and pseudo-elements of its lists
   (`:hover`, `:focus`, `:checked`, `:valid`, `:has()`, `::placeholder`, `::-webkit-scrollbar` and the rest of
-  VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, and
-  `field-sizing` is taken out of every declaration. A registered stylesheet is made so as the view makes its files: the
-  URL a `<link>` or an `@import` names loads its admitted text, so no rule of it applies unadmitted, an imported one
-  included. A field the browser filled while the user was in another one is replaced by a new element with the value the
-  guest gave it, so it keeps no mark (BD8:ISO-1).
+  VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, `:autofill`,
+  `:-webkit-autofill` and the `-internal-` states among them, whatever the configuration. A registered stylesheet is
+  made so as the view makes its files: the URL a `<link>` or an `@import` names loads its admitted text, so no rule of it
+  applies unadmitted, an imported one included. A field the browser filled while the user was in another one is replaced
+  by a new element with the value the guest gave it, so it keeps no mark (BD8:ISO-1).
+- **`:placeholder-shown` and `field-sizing`, by default.** With
+  [`allowFieldContentStyles`](#configuration) left out or `true`, the view also admits `:placeholder-shown` (a floating
+  label) and keeps `field-sizing` (`content`: a field that grows with what it holds) in every rule, keyframe and `style`
+  attribute, as any other name on its lists. **The cost: on Chromium, during an autofill preview, the guest can learn
+  which fields of the user's saved address or card hold a value, never the values** (a preview turns
+  `:placeholder-shown` off and sizes a `field-sizing: content` field by the suggestion, as a fixed field, whatever its
+  length; the `autofill` row's residual in the [threat model](THREAT-MODEL.md#the-host-pages-context); owner,
+  2026-11-29). `allowFieldContentStyles: false` removes that: a rule that names `:placeholder-shown` is left out, and
+  `field-sizing` is taken out of every declaration.
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
-  encoding. A rule that names `:placeholder-shown` (a floating label), `:autofill`, a prefixed or internal pseudo-class, or
-  a pseudo-element off the list does not apply: style the empty state from the guest's own value (a class it sets with
-  `render()`). `field-sizing: content` has no effect: size a growing field with `set({ css: { height } })`. The view
+  encoding. A rule that names `:autofill`, a prefixed or internal pseudo-class, or a pseudo-element off the list does not
+  apply. With `allowFieldContentStyles: false`, a rule that names `:placeholder-shown` (a floating label) does not apply
+  either (style the empty state from the guest's own value: a class it sets with `render()`), and `field-sizing:
+  content` has no effect (size a growing field with `set({ css: { height } })`); by default both work. The view
   admits each registered stylesheet once a build, before the app is shown: a parse of it, a walk of its rules, and, where
   a rule is left out, its rules written again; bounded by the files' 8 MiB ([Outside the bound](#d-outside-the-bound)).
   An `@import` of one stays as written only where the engine reads the stylesheet's leading `@import`s as such alone;

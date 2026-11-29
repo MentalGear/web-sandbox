@@ -524,16 +524,41 @@ tall keeps its box (21 px) while previewed, so no rule of the guest's on a liste
 preview.
 
 **What the view does** (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
-`VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_STATE_PROPERTIES`): a guest rule applies only when its selector names pseudo-classes
-and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered stylesheet, which the view makes
-admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted text; `field-sizing` is taken out
-of every declaration; and a field the browser filled and
+`VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_FIELD_CONTENT_STYLES`, `VIEW_STYLE_ADMISSIONS`): a guest rule applies only when its
+selector names pseudo-classes and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered
+stylesheet, which the view makes admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted
+text; and a field the browser filled and
 the model undid is replaced by a new element of the view's, which holds the value the model accepted and no
 `:autofill` (the table's last row; a value set to itself, as the model's undo in the fill's own event, leaves the state
-set). Its cost, measured 2026-11-28 with the admission's algorithm over
+set). `:placeholder-shown` and `field-sizing` depend on the grant `allowFieldContentStyles` (below): with `false` a rule
+on the one is left out and the other is taken out of every declaration, which is what the table's "After" column
+measured. Its cost, measured 2026-11-28 with the admission's algorithm over
 a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `replaceSync` alone on Chromium 158,
 Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
 sheet.
+
+**With `allowFieldContentStyles`, the default (owner, 2026-11-29).** The grant, true unless the embedder sets it
+`false`, admits `:placeholder-shown` and keeps `field-sizing`, for CSS-only floating labels and fields that grow with
+what they hold; `:autofill` and every other state stay out whatever it is. **Measured 2026-11-29 on Chromium
+158.0.8127.36** with the same profile, harness and guest (`probe-state-layout.mjs --grants=…`), the default build bundled
+from this change, under both values. Raw output:
+[`results/2026-11-29_chromium-158.0.8127.36-field-content/`](results/2026-11-29_chromium-158.0.8127.36-field-content/)
+(`library-granted-*.txt`: the grant left out; `library-withheld-*.txt`: `{"allowFieldContentStyles":false}`). On the
+`partial` form:
+
+| Step | Left out (true): the field's extent | `false` |
+| :--- | :--- | :--- |
+| load | name `10x61`, org `10x68`, line1 `10x69`, line2 `10x70` (`:placeholder-shown` heights, `field-sizing: content` widths) | every field `210x19`; every scroller `300x30` at 200 |
+| ArrowDown (a preview) | **name, org and line1 `210x19`; line2 unchanged** | the same as at load |
+| Escape | back to the load's | the same as at load |
+| Enter (a fill), Tab, submit | name, the chosen field, `210x19` (it holds the value the user chose, which the guest receives); org and line1 back to the load's, renewed by the view | the same as at load |
+
+The address form gave the same for its seven fields (each previewed, each `210x19` at the arrow and back after Escape),
+and in the `hidden` variant, on either side, only the field in view reported an extent. No scroller clamped by a rule
+on `:autofill` moved in either run (the rule is left out), and no seeded value reached the guest (`leaks []`). So the
+grant leaves the guest one bit per field of the saved profile while a suggestion is previewed, through the two names,
+never a value or its length (a previewed field is `210x19` whatever it would hold), and nothing after the preview ends:
+the `autofill` row's residual `fieldContent`. With `false` no field differs at any step, as before.
 
 **A registered stylesheet is made admitted.** A sheet the browser loads cannot be admitted before it applies but by
 holding it, and a hold cannot always end on Chromium: a `<link>` inserted with `media="not all"`, whose rules and whose

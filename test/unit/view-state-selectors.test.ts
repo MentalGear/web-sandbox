@@ -1,22 +1,28 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, sanitizeRender, selectorAdmitted, VIEW_OPTIONS, VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS, VIEW_STATE_PROPERTIES, VIEW_STYLE_PROPERTIES, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
+import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, type RenderSwitches, sanitizeRender, selectorAdmitted, VIEW_FIELD_CONTENT_STYLES, VIEW_OPTIONS, VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS, VIEW_STYLE_ADMISSIONS, VIEW_STYLE_PROPERTIES, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
+import { CONFIG_SCHEMA, defaultConfig } from '@src/lib/config-schema';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
 import { cssReferences, keepsUrl, withKeptReferences } from '@src/lib/css-references';
 import { FileStore } from '@src/lib/files';
 import { viewFilesPlan } from '@src/lib/view-passes';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { startWith } from './start-app';
 
 /**
  * What the guest's CSS may select (INHERITED_CONTEXT.autofill, BD8:ISO-1): no state the browser keeps of its own on the
- * view's controls (`:autofill` on every field it previews or fills, `:placeholder-shown` off while a suggestion is
- * previewed), since a rule on one is layout the guest reads back, one bit a field of the user's saved data; and no
- * control the browser filled and the model undid keeps that state. The engines' side, with Chromium's own fill, is
- * test/e2e/view-autofill-state.spec.ts.
+ * view's controls (`:autofill` on every field it previews or fills), since a rule on one is layout the guest reads back,
+ * one bit a field of the user's saved data, but `:placeholder-shown` (off while a suggestion is previewed) and
+ * `field-sizing` while `allowFieldContentStyles` is true, the default (the owner's decision; the row's residual
+ * `fieldContent`), and neither with `false`; and no control the browser filled and the model undid keeps that state. The
+ * engines' side, with Chromium's own fill, is test/e2e/view-autofill-state.spec.ts.
  */
 
+// the base: what a selector may name whatever the grant (the admission without it)
 const admitted = (text: string) => selectorAdmitted(text, VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS);
+// what a selector may name with `allowFieldContentStyles`
+const admittedGranted = (text: string) => selectorAdmitted(text, VIEW_STYLE_ADMISSIONS.granted.classes, VIEW_STYLE_ADMISSIONS.granted.elements);
 
 /**
  * The states engines keep of their own on a control, as their parsers name them (Chromium 158, Firefox 159 and WebKit 27.2
@@ -36,10 +42,67 @@ describe('the allowlists of what a selector of the guest\'s may name (VIEW_SELEC
         }
     });
 
-    it('the view and the renderer are given them, and VIEW_STATE_PROPERTIES; set({ css }) can name none of those', () => {
-        expect(RENDER_RULES.selectors).toEqual({ classes: VIEW_SELECTOR_PSEUDO_CLASSES, elements: VIEW_SELECTOR_PSEUDO_ELEMENTS });
-        expect(VIEW_OPTIONS.render.stateProperties).toBe(VIEW_STATE_PROPERTIES);
-        for (const name of VIEW_STATE_PROPERTIES) expect(VIEW_STYLE_PROPERTIES as readonly string[]).not.toContain(name);
+    it('the two admissions are of one base: the grant adds the field-content pseudo-class and stops taking its property out, and nothing else', () => {
+        const { granted, withheld } = VIEW_STYLE_ADMISSIONS;
+        expect(withheld.classes).toBe(VIEW_SELECTOR_PSEUDO_CLASSES);
+        expect(granted.classes).toEqual([...VIEW_SELECTOR_PSEUDO_CLASSES, ...VIEW_FIELD_CONTENT_STYLES.pseudoClasses]);
+        expect(granted.elements).toBe(VIEW_SELECTOR_PSEUDO_ELEMENTS);
+        expect(withheld.elements).toBe(VIEW_SELECTOR_PSEUDO_ELEMENTS);
+        expect(withheld.stripped).toBe(VIEW_FIELD_CONTENT_STYLES.properties);
+        expect(granted.stripped).toEqual([]);
+        expect(VIEW_FIELD_CONTENT_STYLES).toEqual({ pseudoClasses: ['placeholder-shown'], properties: ['field-sizing'] });
+        // of the browser's states, the grant admits only its own pseudo-class
+        for (const name of BROWSER_STATE_CLASSES) {
+            const admittedWith = (granted.classes as readonly string[]).includes(name);
+            expect(admittedWith, name).toBe((VIEW_FIELD_CONTENT_STYLES.pseudoClasses as readonly string[]).includes(name));
+        }
+    });
+
+    it('the view and the renderer are given both admissions; set({ css }) can name none of the property, whatever the grant', () => {
+        expect(RENDER_RULES.admissions).toBe(VIEW_STYLE_ADMISSIONS);
+        expect(VIEW_OPTIONS.render.admissions).toBe(VIEW_STYLE_ADMISSIONS);
+        for (const name of VIEW_FIELD_CONTENT_STYLES.properties) expect(VIEW_STYLE_PROPERTIES as readonly string[]).not.toContain(name);
+    });
+
+    it('the grant is a row of CONFIG_SCHEMA, true by default, in strict and sealed mode, and the view is told the stored value', () => {
+        const rule = CONFIG_SCHEMA.allowFieldContentStyles;
+        expect({ owner: rule.owner, default: rule.default, documented: rule.documented, modes: rule.modes }).toEqual({ owner: 'embedder', default: true, documented: '`true`', modes: ['strict', 'sealed'] });
+        expect(defaultConfig().allowFieldContentStyles).toBe(true);
+    });
+
+    it("the view picks one admission once, by the switch, and the renderer by the same switch; neither names a list of its own", () => {
+        const view = inSandboxView.toString();
+        const renderer = sanitizeRender.toString();
+        const pick = /admissions\[switches\.fieldContent \? ["']granted["'] : ["']withheld["']\]/g;
+        expect([...view.matchAll(pick)].length).toBe(1);
+        expect([...renderer.matchAll(pick)].length).toBe(1);
+        // the view's switch is a literal true of INIT_VIEW, the safe side of anything else; until then the side without it
+        expect(view).toContain('fieldContent: data.allowFieldContentStyles === true');
+        expect(view).toContain('let styleAdmission = options.render.admissions.withheld;');
+        for (const source of [view, renderer]) {
+            expect(source).not.toMatch(/\.granted\b/);
+            expect(source).not.toMatch(/render\.selectors|stateProperties/);
+        }
+    });
+});
+
+describe('the element tells the view the grant (INIT_VIEW)', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    it('left out or true, it is true; false is false; any other value is refused by start()', async () => {
+        const { defineWebSandbox } = await import('@src/host');
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const created = () => document.body.appendChild(document.createElement('web-sandbox')) as any;
+        const init = (config: Record<string, unknown>) => startWith(created(), config)._strictInit.allowFieldContentStyles;
+        expect(init({})).toBe(true);
+        expect(init({ allowFieldContentStyles: undefined })).toBe(true);
+        expect(init({ allowFieldContentStyles: true })).toBe(true);
+        expect(init({ allowFieldContentStyles: false })).toBe(false);
+        for (const value of ['false', 0, 1, null]) expect(() => startWith(created(), { allowFieldContentStyles: value }), String(value)).toThrow(TypeError);
     });
 });
 
@@ -52,6 +115,11 @@ describe('selectorAdmitted', () => {
             '#a:\\-webkit-autofill', '#a::-webkit-caps-lock-indicator', ':is(a, b:placeholder-shown)',
         ];
         for (const selector of [...states, ...deep]) expect(admitted(selector), selector).toBe(false);
+        // with the grant: every one of them still, but those that name only the field-content pseudo-class
+        const fieldContentOnly = ['#a:placeholder-shown', '#a:Placeholder-Shown', ':is(a, b:placeholder-shown)'];
+        for (const selector of [...states, ...deep]) expect(admittedGranted(selector), selector).toBe(fieldContentOnly.includes(selector));
+        for (const selector of ['form:has(#org:autofill) #p:placeholder-shown', '#a:placeholder-shown:-webkit-autofill', ':has(:autofill)', '#a:-internal-autofill-previewed']) expect(admittedGranted(selector), selector).toBe(false);
+        for (const selector of ['.x:nth-child(1 of :placeholder-shown)', 'label:has(+ input:placeholder-shown)', '#a:\\70 laceholder-shown']) expect([admitted(selector), admittedGranted(selector)], selector).toEqual([false, true]);
     });
 
     it('refuses a name it does not list, and admits only listed ones', () => {
@@ -122,12 +190,36 @@ describe("every way the guest's CSS reaches the view's document goes through the
         expect(RENDER_RULES.linkRelations).toEqual(['stylesheet', 'icon']);
     });
 
-    it('a style attribute loses VIEW_STATE_PROPERTIES as it is set, and set({ css }) cannot name one', () => {
+    it("a style attribute loses its admission's stripped properties as it is set, and set({ css }) cannot name one", () => {
         const set = renderer.indexOf('call(setCssText, style, [css]);');
-        const stripped = renderer.indexOf('rules.stateProperties', set);
+        const stripped = renderer.indexOf('styleAdmission.stripped', set);
         expect(set).toBeGreaterThan(0);
         expect(stripped).toBeGreaterThan(set);
         expect(stripped - set).toBeLessThan(300);
+    });
+
+    // jsdom's declarations drop `field-sizing` as they parse it, so what the renderer takes out is read from its calls
+    it('the renderer takes field-sizing out of a style attribute without the grant, and leaves it with it', () => {
+        const removed = (fieldContent: boolean) => {
+            const names: string[] = [];
+            const remove = CSSStyleDeclaration.prototype.removeProperty;
+            const spy = vi.spyOn(CSSStyleDeclaration.prototype, 'removeProperty').mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+                names.push(name);
+                return remove.call(this, name);
+            });
+            try {
+                const template = document.createElement('template');
+                template.innerHTML = '<input id="a" style="field-sizing: content; width: 4px">';
+                const switches: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent };
+                sanitizeRender(template.content, () => null, () => false, (css) => css, RENDER_RULES, switches);
+                expect((template.content.firstElementChild as HTMLElement).style.width).toBe('4px');
+            } finally {
+                spy.mockRestore();
+            }
+            return names;
+        };
+        expect(removed(false)).toContain('field-sizing');
+        expect(removed(true)).not.toContain('field-sizing');
     });
 });
 
@@ -144,9 +236,10 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         delete (Document.prototype as any).adoptedStyleSheets;
         delete (globalThis as any).__sandboxViewRuns;
         document.body.replaceChildren();
+        vi.restoreAllMocks();
     });
 
-    async function startView(html: string) {
+    async function startView(html: string, grants: { allowFieldContentStyles?: boolean } = {}) {
         const adopted: CSSStyleSheet[][] = [];
         Object.defineProperty(Document.prototype, 'adoptedStyleSheets', { configurable: true, get: () => adopted[adopted.length - 1] ?? [], set: (list: CSSStyleSheet[]) => { adopted.push(list); } });
         const filled = new WeakSet<Element>();
@@ -167,7 +260,7 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         };
         new Function(`(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined, ${selectorAdmitted.toString()});`)();
         const a = new MessageChannel(), b = new MessageChannel();
-        window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html, allowAnimations: true }, source: window, ports: [a.port1, b.port1] }));
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html, allowAnimations: true, ...grants }, source: window, ports: [a.port1, b.port1] }));
         const render = workers[0]!.transfer[1]!;
         const received: any[] = [];
         render.onmessage = (event) => received.push(event.data);
@@ -187,10 +280,12 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         expect(check()).toBe(true);
     };
 
-    it("a <style>'s rules on a state of the browser's are gone before the sheet is adopted, at any depth; the others stay", async () => {
-        const css = '#a:hover { color: red; } #org:autofill { height: 38px; } @media screen { form:has(#org:autofill) .s { width: 1px; } .t:focus { width: 2px; } } '
-            + '.n { color: blue; & :placeholder-shown { width: 3px; } } #a:-webkit-autofill { width: 4px; }';
-        const { rules } = await startView(`<style>${css}</style><form><input id="org"></form>`);
+    const STATE_CSS = '#a:hover { color: red; } #org:autofill { height: 38px; } @media screen { form:has(#org:autofill) .s { width: 1px; } .t:focus { width: 2px; } } '
+        + '.n { color: blue; & :placeholder-shown { width: 3px; } } #a:-webkit-autofill { width: 4px; } #p:placeholder-shown + label { width: 5px; } '
+        + ':has(:autofill) { width: 6px; } #o:-internal-autofill-previewed { width: 7px; }';
+
+    it("allowFieldContentStyles false: a <style>'s rules on a state of the browser's are gone before the sheet is adopted, at any depth; the others stay", async () => {
+        const { rules } = await startView(`<style>${STATE_CSS}</style><form><input id="org"></form>`, { allowFieldContentStyles: false });
         await until(() => rules().length > 0);
         const text = rules().join(' ');
         expect(text).toContain('#a:hover');
@@ -199,12 +294,36 @@ describe('the view: the guest\'s sheets keep no rule on a state of the browser\'
         expect(text).not.toMatch(/autofill|placeholder-shown/);
     });
 
-    it("a text() into a <style> is admitted the same way", async () => {
-        const { rules, render } = await startView('<style id="s">a { color: red; }</style><p id="p"></p>');
-        render.postMessage({ type: 'VIEW_TEXT', into: 's', text: '#x:autofill { height: 9px; } b:checked { color: red; }' });
-        await until(() => rules().join(' ').includes('b:checked'));
-        expect(rules().join(' ')).not.toContain('autofill');
+    it("allowFieldContentStyles true, the default: the rules on :placeholder-shown stay, and every other state of the browser's goes as without it", async () => {
+        const { rules } = await startView(`<style>${STATE_CSS}</style><form><input id="org"></form>`, { allowFieldContentStyles: true });
+        await until(() => rules().length > 0);
+        const text = rules().join(' ');
+        for (const kept of ['#a:hover', '.t:focus', '.n', ':placeholder-shown { width: 3px; }', '#p:placeholder-shown + label']) expect(text, kept).toContain(kept);
+        expect(text).not.toMatch(/autofill/);
     });
+
+    // jsdom's sheets drop `field-sizing` as they parse it, so what the view takes out is read from its calls
+    for (const allowFieldContentStyles of [false, true]) {
+        it(`allowFieldContentStyles ${allowFieldContentStyles}: a sheet's field-sizing is ${allowFieldContentStyles ? 'left' : 'taken out'}`, async () => {
+            const remove = CSSStyleDeclaration.prototype.removeProperty;
+            const names: string[] = [];
+            vi.spyOn(CSSStyleDeclaration.prototype, 'removeProperty').mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+                names.push(name);
+                return remove.call(this, name);
+            });
+            const { rules } = await startView('<style>input { field-sizing: content; color: red; }</style><form><input id="org"></form>', { allowFieldContentStyles });
+            await until(() => rules().length > 0);
+            expect(names.includes('field-sizing')).toBe(!allowFieldContentStyles);
+        });
+
+        it(`allowFieldContentStyles ${allowFieldContentStyles}: a text() into a <style> is admitted the same way`, async () => {
+            const { rules, render } = await startView('<style id="s">a { color: red; }</style><p id="p"></p>', { allowFieldContentStyles });
+            render.postMessage({ type: 'VIEW_TEXT', into: 's', text: '#x:autofill { height: 9px; } b:checked { color: red; } #y:placeholder-shown { color: blue; }' });
+            await until(() => rules().join(' ').includes('b:checked'));
+            expect(rules().join(' ')).not.toContain('autofill');
+            expect(rules().join(' ').includes('#y:placeholder-shown')).toBe(allowFieldContentStyles);
+        });
+    }
 
     it("a field the browser filled and the model undid is replaced by a new element of the view's, holding what the model accepted; the field the user is in stays", async () => {
         const html = '<form id="f"><input id="name" name="name"><input id="org" name="org" value="guest" style="width: 5px"><select id="s" name="s"><option>a</option><option selected>b</option></select><button id="go">go</button></form>';
@@ -263,7 +382,7 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
     });
 
     /** The admission the view gives its install of the files: the view's bootstrap run once, its install recorded. */
-    function viewAdmission(): (text: string) => string {
+    function viewAdmission(grants: { allowFieldContentStyles?: boolean } = {}): (text: string) => string {
         (globalThis as any).Worker = class {
             onerror: unknown = null;
             postMessage() {}
@@ -271,7 +390,7 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
         const install = `(entries, writes, types, admit) => { globalThis.__admission = admit; return (${inSandboxFiles.toString()})(entries, writes, types, admit); }`;
         new Function(`(${inSandboxView.toString()})(${install}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined, ${selectorAdmitted.toString()});`)();
         const a = new MessageChannel(), b = new MessageChannel();
-        window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html: '', allowAnimations: true }, source: window, ports: [a.port1, b.port1] }));
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html: '', allowAnimations: true, ...grants }, source: window, ports: [a.port1, b.port1] }));
         const admit = (globalThis as any).__admission;
         expect(typeof admit).toBe('function');
         return admit;
@@ -310,8 +429,18 @@ describe('a registered stylesheet is made admitted: the text its URL names holds
     const STATE = '#o:autofill { height: 38px; } #p:placeholder-shown { width: 77px; } form:has(:autofill) #k { width: 91px; } textarea { field-sizing: content; } '
         + '@media all { #q:-webkit-autofill { width: 5px; } .m { color: rgb(1, 1, 1); } } #k:has(#o:autofill) { color: red; } .n { color: blue; field-sizing: content; }';
 
-    it("a stylesheet and one it imports, made from the plan: each file's text keeps its allowed rules and the import, and no rule or declaration off the lists", async () => {
-        const admit = viewAdmission();
+    it('with allowFieldContentStyles true, the default, a stylesheet keeps its rules on :placeholder-shown, and none on another state of the browser\'s', () => {
+        const made = viewAdmission({ allowFieldContentStyles: true })(STATE);
+        expect(made).toContain('#p:placeholder-shown { width: 77px; }');
+        expect(made).toContain('.m');
+        expect(made).not.toContain('autofill');
+        const off: string[] = [];
+        for (const rule of rulesOf(made)) if (rule instanceof CSSStyleRule && !admittedGranted(rule.selectorText)) off.push(rule.selectorText);
+        expect(off).toEqual([]);
+    });
+
+    it("allowFieldContentStyles false: a stylesheet and one it imports, made from the plan: each file's text keeps its allowed rules and the import, and no rule or declaration off the lists", async () => {
+        const admit = viewAdmission({ allowFieldContentStyles: false });
         const store = new FileStore(() => {});
         store.register({ 'theme.css': `@import url(parts.css);\n${STATE} #k { background-color: rgb(4, 5, 6); }`, 'parts.css': `${STATE} #q { color: rgb(7, 8, 9); }` });
         const entries = viewFilesPlan(store.snapshot(), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl).viewFiles;

@@ -17,7 +17,7 @@ import { startWith } from './start-app';
  * both switches on) and the equal-config comparison, which compares the whole config and so held already.
  */
 
-const SWITCHES: RenderSwitches = { animations: true, autoplay: false, stylesheets: true };
+const SWITCHES: RenderSwitches = { animations: true, autoplay: false, stylesheets: true, fieldContent: true };
 
 function render(html: string, switches: Partial<RenderSwitches>) {
     const { template, markup } = parseAsView(html);

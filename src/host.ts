@@ -406,6 +406,21 @@ export interface SandboxConfigOptions {
      */
     allowAutoplay?: boolean;
     /**
+     * Strict and sealed mode only: whether the guest's CSS may use `:placeholder-shown` (a floating label) and
+     * `field-sizing` (a field that grows with what it holds), in its stylesheets and `style` attributes. Left out or
+     * `true` admits both, as any other name the view admits; `false` takes both out; there, a value that is not a boolean
+     * makes `start()` throw. Ignored with a warning in other modes.
+     *
+     * @remarks
+     * On Chromium, during an autofill preview, the guest can learn which fields of the user's saved address or card hold
+     * a value, never the values; `false` removes it at the cost of both features. Whatever the value, a rule that names
+     * `:autofill`, `:-webkit-autofill`, an `-internal-` state or any other pseudo-class off the view's list does not apply
+     * (docs/API.md#forms-and-the-browsers-autofill). (BD8:ISO-1)
+     *
+     * @defaultValue `true`
+     */
+    allowFieldContentStyles?: boolean;
+    /**
      * A deadline in ms for each `execute()`, in worker and strict mode (a build with the network modes). At the
      * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within
      * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).
@@ -1968,6 +1983,7 @@ export class WebSandbox extends ElementBase {
             autoResize: this._autoResizeEnabled(),
             allowAnimations: this._config.allowAnimations === true,
             allowAutoplay: this._config.allowAutoplay === true,
+            allowFieldContentStyles: this._config.allowFieldContentStyles === true,
             links: [...this._config.links],
         };
     }

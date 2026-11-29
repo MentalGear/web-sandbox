@@ -140,6 +140,7 @@ export const FRAMES = {
             autoResize: { bound: 'host', how: "the embedder's switch" },
             allowAnimations: { bound: 'host', how: "the embedder's switch" },
             allowAutoplay: { bound: 'host', how: "the embedder's switch" },
+            allowFieldContentStyles: { bound: 'host', how: "the embedder's switch" },
             origins: { bound: 'host', how: "the policy's image and media origins" },
             links: { bound: 'host', how: "the embedder's `links`, as start() checked them (links.ts): the URLs the renderer marks a link for" },
         },

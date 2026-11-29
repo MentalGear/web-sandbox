@@ -13,7 +13,7 @@ import { startWith, type AppSetup } from './start-app';
 import { viewPolicyOf } from './served-view';
 
 // the renderer with every switch on: what it keeps besides its rules is not what this file tests
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
 
 /**
  * Host and library side of BR (the host queue, guest writes, the fetch refusal text, the guest policy's blob: and worker

@@ -14,7 +14,7 @@ import { scalingRatio, SCALING_TIMEOUT_MS } from './scaling';
  * test/e2e/view-values.spec.ts.
  */
 
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
 const PREFIX = '123456789012345678';
 
 /** The renderer over `html`, naming controls as a view whose prefix is PREFIX does. */

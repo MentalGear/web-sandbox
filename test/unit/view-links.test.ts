@@ -14,7 +14,7 @@ import { cssReferences, keepsUrl, keptCss, withKeptReferences } from '@src/lib/c
 
 const A = 'https://docs.example.com/guide';
 const B = 'https://help.example.org/a?b=c';
-const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true };
+const KEEP_ALL: RenderSwitches = { animations: true, autoplay: true, stylesheets: true, fieldContent: true };
 
 /** The renderer over `html` with `links`: the fragment, and what it marked, by id. */
 function render(html: string, links: readonly (string | null)[] = [A, B]) {

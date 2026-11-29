@@ -69,13 +69,13 @@ describe('every row has a column, and every cell is well formed', () => {
         }
     });
 
-    it('a neutralised cell names chokepoints, each a declaration or a statement the code has', () => {
+    it('a neutralised cell names chokepoints, and a remains cell may name those that hold the rest of it, each a declaration or a statement the code has', () => {
         const used = new Set<ChokepointId>();
         for (const id of rowIds) {
             for (const [key, cell] of cellsOf(id)) {
-                if (cell.relation !== 'neutralised') continue;
-                expect(cell.by.length, `${id}: ${key}`).toBeGreaterThan(0);
-                for (const chokepoint of cell.by) {
+                if (cell.relation === 'none') continue;
+                if (cell.relation === 'neutralised') expect(cell.by.length, `${id}: ${key}`).toBeGreaterThan(0);
+                for (const chokepoint of cell.by ?? []) {
                     expect(Object.keys(CHOKEPOINTS), `${id}: ${key}`).toContain(chokepoint);
                     used.add(chokepoint);
                 }
