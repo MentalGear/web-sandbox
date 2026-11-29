@@ -208,7 +208,13 @@ throws, and its message names `'cooperative'`.
 the browser send none for it, not even a report to a Content-Security-Policy endpoint: your page's policy does not reach
 the view or its worker, the guest runs no string as code and calls no `import()`, and the view applies the guest's
 styles through the CSSOM, which no `style-src` checks; a policy header on the file ends the build, before anything of the app is sent, for every header the view's own check
-provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). In strict mode, list the exact origins it
+provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). The view's CSS is an allowlist
+too: a rule applies only when its selector names pseudo-classes and pseudo-elements of [its lists](docs/API.md#which-css-rules-apply).
+By default (`allowFieldContentStyles`, `true`) the view also admits `:placeholder-shown` and `field-sizing`, which cost
+a residual: on Chromium, while the user previews a suggestion of the browser's autofill in a field of the app, the app
+can learn which fields of their saved address or card hold a value, never the values
+([Forms and the browser's autofill](docs/API.md#forms-and-the-browsers-autofill)); `allowFieldContentStyles: false`
+removes it, and with it CSS-only floating labels and fields that grow with what they hold. In strict mode, list the exact origins it
 may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `media`, `scripts`); everything else in
 its policy is fixed:
 
