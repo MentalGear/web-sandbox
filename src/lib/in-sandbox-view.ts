@@ -5531,22 +5531,42 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
  * top-level function declaration always leaves an own, non-configurable property whose value is a function;
  * no global of the platform is one (measured in Chromium, Firefox and WebKit workers: only Infinity, NaN and
  * undefined are non-configurable). So any such property means the entry escaped its scope, and the worker
- * refuses to start: the error ends the sandbox with "the guest entry failed to start". `g` is the script's
- * `this`, the global object, and Object is reached through an object literal: neither depends on a global
- * name a declaration could have replaced. This catches escaped functions only. A top-level let, const or class is in
- * its temporal dead zone while the prelude runs, so one that shadows a global the prelude reads fails it with a
- * ReferenceError, which ends the sandbox the same way; once the entry ran, such a binding would shadow the global
- * marker the line after the entry calls, which is why the marker's name is drawn per build (entryDoneName, BR:ST4):
- * the entry's text, fixed before the build, cannot name it.
+ * refuses to start: the error ends the sandbox with "the guest entry failed to start".
+ *
+ * Until this check has passed, any global name may be bound to a function the entry declared, `String` and `Error`
+ * among them, so the check names no global at all, on its passing path and on its failing one (BD9:CHL-1; the realms
+ * registry's BEFORE_SCOPE_CHECK, which a source scan enforces): it reads only its parameter, `g`, the script's `this`,
+ * which is the global object, and intrinsics reached through syntax. Object is an object literal's constructor, the
+ * name a string primitive whose methods are %String.prototype%'s, and the thrown error's constructor %Error%, the
+ * prototype of the constructor of a TypeError the engine raises. It reads no property of `g` but through Object's
+ * own functions, which call nothing of the guest's. This catches escaped functions only. A top-level let, const or
+ * class is in its temporal dead zone while the prelude runs, so one that shadows a global the prelude reads fails it
+ * with a ReferenceError, which ends the sandbox the same way; once the entry ran, such a binding would shadow the
+ * global marker the line after the entry calls, which is why the marker's name is drawn per build (entryDoneName,
+ * BR:ST4): the entry's text, fixed before the build, cannot name it.
  */
 export function assertEntryScoped(g: object) {
     const O = ({}).constructor as ObjectConstructor;
+    const declaresFunction = (name: string) => {
+        const descriptor = O.getOwnPropertyDescriptor(g, name);
+        if (!descriptor) return false;
+        return descriptor.configurable === false && typeof descriptor.value === 'function';
+    };
+    // The refusal, an instance of %Error%: the [[Prototype]] of %TypeError%, whose instance the engine throws for a
+    // property defined on a primitive.
+    const refuse = (name: string): never => {
+        const message = '[Sandbox] the entry declares "' + name.slice(0, 64) + '" at the top level of the worker script, outside its own scope; the worker did not start';
+        try {
+            O.defineProperty(0, '', {});
+        } catch (typeError) {
+            const Refusal: ErrorConstructor = O.getPrototypeOf(O.getPrototypeOf(typeError).constructor);
+            throw new Refusal(message);
+        }
+        throw message; // not reached: a definition on a primitive always throws, and the refusal stands without %Error%
+    };
     const names = O.getOwnPropertyNames(g);
     for (let i = 0; i < names.length; i++) {
-        const descriptor = O.getOwnPropertyDescriptor(g, names[i]!);
-        if (descriptor && descriptor.configurable === false && typeof descriptor.value === 'function') {
-            throw new Error('[Sandbox] the entry declares "' + String(names[i]).slice(0, 64) + '" at the top level of the worker script, outside its own scope; the worker did not start');
-        }
+        if (declaresFunction(names[i]!)) refuse(names[i]!);
     }
 }
 

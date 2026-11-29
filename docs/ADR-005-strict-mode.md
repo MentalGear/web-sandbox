@@ -369,7 +369,10 @@ to 1000 lines (in order with bridge frames) until the logic port exists.
   `globalThis.x = …`; `this` is still the global object). An entry that closes that function early to declare at the
   script's top level is refused before the prelude runs: a top-level function declaration is the only thing that leaves a
   non-configurable function on the global object (all three engines), and the first step of the prelude checks for one
-  (`assertEntryScoped`). A name the prelude cannot delete is an error, not a silent pass.
+  (`assertEntryScoped`). Those functions are bound before the check runs, so any global name may be one of them: the
+  check names no global, on its refusal either, only its parameter and intrinsics reached through syntax (the realms
+  registry's `BEFORE_SCOPE_CHECK`, enforced by `test/unit/scope-check-names.test.ts`). A name the prelude cannot delete
+  is an error, not a silent pass.
 - **The prelude's lists have no prototype.** Its render queue, handlers and subscribed types are null-prototype lists, so
   guest code with a setter (or a Proxy) in `Array.prototype`'s chain sees none of them; flow control holds with such a trap
   installed.

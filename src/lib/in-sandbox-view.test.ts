@@ -392,6 +392,25 @@ describe('review C2 and C3: the strict worker prelude against hostile globals', 
         expect(() => assertEntryScoped(values)).not.toThrow(); // non-configurable, but not a function: the platform's own
     });
 
+    it("assertEntryScoped calls none of the names an escaped entry declares, String and Error among them, on its refusal either: the error is %Error%'s and names the declaration, cut at 64 (BD9:CHL-1)", () => {
+        const called: string[] = [];
+        const theEntrys = (name: string) => function () { called.push(name); return 'x'; };
+        const check = new Function('String', 'Error', 'Object', `return (${assertEntryScoped.toString()})`)(theEntrys('String'), theEntrys('Error'), theEntrys('Object'));
+        const g: any = {};
+        const long = 'L'.repeat(80);
+        Object.defineProperty(g, long, { value: function () {}, writable: true, enumerable: true, configurable: false });
+        let thrown: unknown;
+        try {
+            check(g);
+        } catch (error) {
+            thrown = error;
+        }
+        expect(called).toEqual([]);
+        expect(thrown).toBeInstanceOf(Error);
+        expect(Object.getPrototypeOf(thrown)).toBe(Error.prototype);
+        expect((thrown as Error).message).toBe(`[Sandbox] the entry declares "${'L'.repeat(64)}" at the top level of the worker script, outside its own scope; the worker did not start`);
+    });
+
     it('a name the prelude must remove but cannot is an error, not a silent pass (C2)', () => {
         const w = new EventTarget() as any;
         const url = {};

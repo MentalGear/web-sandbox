@@ -1,6 +1,8 @@
 import { test, expect, type SandboxDriver, type MountConfig, buildOfMode } from './fixture';
 import { clickInSandbox, inView, inViewWithGesture, waitInView } from './strict-view';
 import { INERT_HREF } from '@src/lib/in-sandbox-view';
+import { gatesOf } from '@src/lib/startup-gates';
+import { findingsOf } from '@src/lib/build-findings';
 import { VIEW_MODES, type ViewMode } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
@@ -12,7 +14,7 @@ test.use({ build: 'network' });
  *       once the worker has run its script, and the worker keeps working after it in
  *       every engine; a worker's copy of a JavaScript file is inert as a stylesheet;
  *   C2  the entry runs in its own scope: its top-level declarations cannot replace the globals the prelude
- *       captures and deletes, and an entry that escapes its scope does not start;
+ *       captures and deletes, and an entry that escapes its scope does not start, nor does any of its code run;
  *   C3  the prelude's lists reach no inherited setter: guest code watching every array write sees none of them,
  *       and flow control holds;
  *   C4  the view's violations are counted per directive: the guest's own refused loads
@@ -147,6 +149,38 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             // the entry's own error text is a guest line (FR:F3), never part of the host line or the reason
             expect(await sandbox.waitForLog(/^Uncaught .*the entry declares "Worker" at the top level/)).toBeTruthy();
         });
+
+        // The escaped functions are bound before the prelude's first statement, so the scope check names no global: an
+        // entry's String or Error would run inside its refusal, and an onmessage or onerror would be the platform's to call
+        // if a declaration set a handler (BD9:CHL-1). Each function, if it ever ran, would suppress the refusal, post the
+        // worker's verdicts as its first message and call the host through INIT_WORKER's logic port.
+        for (const declared of ['String', 'Error', 'onmessage', 'onerror']) {
+            test(`an entry that escapes its scope and declares a function ${declared} does not start, and none of its code runs: terminated with "the guest entry failed to start", naming the declaration`, async ({ sandbox, page }) => {
+                const verdicts = Object.fromEntries([...gatesOf('worker', 'sealed'), ...gatesOf('worker', 'strict')].map(name => [name, true]));
+                const findings = Object.fromEntries(findingsOf('worker').map(name => [name, true]));
+                await sandbox.exposeHost('escaped', `(v) => { window.__escaped = v; return true; }`);
+                await sandbox.registerFiles({ 'main.js': `}).call(this);
+                    function ${declared}() {
+                        if (self.__took) return 'x';
+                        self.__took = 1;
+                        self.addEventListener('error', function (e) { e.preventDefault(); });
+                        self.postMessage({ type: 'WORKER_VERDICTS', verdicts: ${JSON.stringify(verdicts)}, findings: ${JSON.stringify(findings)} });
+                        self.addEventListener('message', function (e) {
+                            if (!e.data || e.data.type !== 'INIT_WORKER') return;
+                            e.ports[1].postMessage({ type: 'VIEW_STARTED' });
+                            e.ports[0].postMessage({ type: 'RPC_REQ', id: 1, method: 'escaped', args: [typeof fetch] });
+                        });
+                        return 'x';
+                    }
+                    (function () {` });
+                expect(await sandbox.mount(inMode(mode, { entry: 'main.js' }))).toBe('terminated');
+                expect(await sandbox.waitForLog('the guest entry failed to start')).toBe('[Sandbox] the guest entry failed to start');
+                expect(await sandbox.waitForLog(new RegExp(`^Uncaught .*the entry declares "${declared}" at the top level`))).toBeTruthy();
+                await page.waitForTimeout(500); // a call through the logic port would have come by now
+                expect(await page.evaluate(() => (window as any).__escaped)).toBeUndefined();
+                expect(await sandbox.state()).toBe('terminated');
+            });
+        }
     });
 
     test('C3: guest code watching every array write (a Proxy in Array.prototype\'s chain) sees none of the prelude\'s lists, and renders and events still flow, one at a time', async ({ sandbox, page, browserName }) => {

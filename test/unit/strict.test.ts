@@ -1,8 +1,9 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { viewBootstrapHash, viewBootstrapText } from '@src/lib/in-sandbox-view';
+import { assertEntryScoped, STRICT_DIRECTIVE, viewBootstrapHash, viewBootstrapText } from '@src/lib/in-sandbox-view';
 import { STRICT_WORKER_GLOBALS, WORKER_GLOBALS } from '@src/lib/worker-globals';
 import { startWith } from './start-app';
+import { freeNames } from './free-names';
 
 /**
  * Strict mode on the host (ADR-005): the documents the element builds, read back from the wrapper's srcdoc.
@@ -135,6 +136,11 @@ describe('review C2: the worker source runs the entry in its own scope, after th
         const el = await mount({ mode: 'strict', entry: 'main.js' }, { 'main.js': 'function Worker() {} var x = 1;' });
         const source: string = el._strictInit?.workerSource ?? el._getStrictWorkerSource([], 'function Worker() {} var x = 1;');
         expect(source.startsWith("(function (g) {'use strict';(function assertEntryScoped(")).toBe(true);
+        // what runs before the scope check has passed, the prelude's function and its call with the global object
+        // included, names no global (BD9:CHL-1; the scope-check scan, test/unit/scope-check-names.test.ts)
+        const head = `(function (g) {${STRICT_DIRECTIVE}(${assertEntryScoped.toString()})(g);`;
+        expect(source.startsWith(head)).toBe(true);
+        expect(freeNames(`${head}})(this)`)).toEqual([]);
         expect(source).toMatch(/\}\)\(this\);\n\(function \(\) \{\nfunction Worker\(\) \{\} var x = 1;\n\}\)\.call\(this\);\n__sandboxEntryRan_[0-9a-f]{32}\(\);\n$/);
     });
 
