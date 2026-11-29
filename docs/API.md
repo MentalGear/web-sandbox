@@ -2353,7 +2353,11 @@ rather than catch. Read them with `sandboxFiles.read()` or `text()`, which make 
 `sandboxView.on(type, id, handler)` delivers the user's input to the app: the example reads a `submit` (the form's fields
 arrive in `event.form`, under the app's own names) and a `change` (the checkbox), and clears the field with
 `sandboxView.set('new', { value: '' })`. The browser's autofill does not reach the app's form, and its fields carry only
-what the user entered ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)).
+what the user entered ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)): a value the user did not
+type is undone in the view before it is forwarded, and a test tool's `fill()` is such a value (Playwright's `fill()` and
+a click submitted the field as it was, empty), as is one an extension sets. Drive the view with keyboard
+events (`keyboard.type()`, `press()`) in the field, and look for the DOM in the served file's frame's first child frame
+([the two frames](#the-two-frames)).
 For drag and drop, sliders, gestures and virtual lists use the pointer, wheel and scroll events with the `pointerCapture`,
 `rect` and `preventDefault` options, and answer with `set(id, { css, scroll })`: [Pointer, wheel, scroll and focus
 input](#sandboxview-strict-mode) describes them, and [research 23](research/23_view_input/README.md) measures them.
