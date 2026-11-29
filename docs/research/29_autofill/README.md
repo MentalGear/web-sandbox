@@ -567,7 +567,7 @@ grant leaves the guest one bit per field of the saved profile while a suggestion
 never a value or its length (a previewed field is `210x19` whatever it would hold), and nothing after the preview ends:
 the `autofill` row's residual `fieldContent` then, `fieldPresence` now. With `false` no field differs at any step, as before.
 
-**A registered stylesheet is made admitted.** A sheet the browser loads cannot be admitted before it applies but by
+**A registered stylesheet was made admitted (2026-11-28 to 2026-11-29).** A sheet the browser loads cannot be admitted before it applies but by
 holding it, and a hold cannot always end on Chromium: a `<link>` inserted with `media="not all"`, whose rules and whose
 imports' rules the view would admit at its `load`, loads, but where one of its imports names a stylesheet whose own
 `@import` names nothing (a reference on a cycle, left as written, which resolves to nothing against a `blob:` URL), the
@@ -587,8 +587,8 @@ host page's endpoint (Firefox and WebKit parse it, unchecked, and load nothing);
 on any engine. So the stylesheet's head, its leading `@import`s, is cut from it by the library's tokenizer
 (`cssReferences`, `head`) and kept as written: each import loads a file the view made admitted, or nothing (its URL is a
 slot or cut). The head stays only where the engine's own parser reads it, followed by a rule of the view's, as `@layer`
-statements and that rule alone; else its imports are left out. The cost, once a build, is linear in the file: what it measures
-now is in docs/API.md's [(d)](../../API.md#d-outside-the-bound). The view deletes no rule from a CSSOM: taking every other rule out of one list with
+statements and that rule alone; else its imports are left out. The cost, once a build, was linear in the file, and docs/API.md's
+[(d)](../../API.md#d-outside-the-bound) stated it while the admission stood. The view deletes no rule from a CSSOM: taking every other rule out of one list with
 `deleteRule`, which moves every rule after the one it deletes, took 20 to 32 s for 4 MiB on the three engines.
 
 **The bytes of an admitted stylesheet decide their own decoding** (BD9:ISO-1).
