@@ -341,7 +341,7 @@ export function createGuestWrites({ store, built = store, minted = new WeakMap()
                 continue;
             }
             if (!code && !INERT_TYPES.has(file.type)) {
-                throw fileError('FILES_NOT_ALLOWED', `${COMMIT_CALLER} refused ${describePath(path)}: its type ${file.type} is not inert; pass { code: true } to commit files that can run or be parsed as code.`);
+                throw fileError('FILES_NOT_ALLOWED', `${COMMIT_CALLER} refused ${describePath(path)}: its type ${file.type} is not inert; { code: true } is for a file the app must run or parse as code, and the view never shows an HTML file, so a page the guest wrote is not one to commit.`);
             }
             put.set(path, file);
         }

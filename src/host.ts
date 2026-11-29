@@ -1026,7 +1026,8 @@ export class WebSandbox extends ElementBase {
      * - A write whose type is not inert is refused with `FILES_NOT_ALLOWED` unless `options.code` is `true`. Inert types
      *   are the images, fonts, audio and video a browser only decodes, plain text, JSON and CSS (the inert rows of the one
      *   type table, `FILE_TYPES`, src/lib/files.ts). JavaScript, HTML, SVG, XML, WebAssembly and any extension the table
-     *   does not have can run or be parsed as code.
+     *   does not have can run or be parsed as code. `code: true` is for a file the app must run (a script it loads); the
+     *   view never shows an HTML file, so a page the guest wrote is not one to commit.
      * - All checks come first, the quota included (against the files as they are now: in sealed mode their bytes, in the
      *   network modes with what module and stylesheet rewrites add), so a refusal changes neither the files nor the
      *   pending list. Sealed mode's view holds the files as it rewrites them to the same cap at the next build, which ends
