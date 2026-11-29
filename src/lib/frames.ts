@@ -133,7 +133,7 @@ export const FRAMES = {
             workerSource: { bound: 'host', how: "strict mode: the worker's source, the prelude and the app's entry" },
             entryDone: { bound: 'host', how: "the build's marker of the entry's end, drawn by the host" },
             viewFiles: { bound: 'host', how: 'strict mode: the registered files the view may show (no type that opens as a document)' },
-            workerPrelude: { bound: 'host', how: "sealed mode: the library's prelude of the worker's source, a function of the global, the files and the entry's path, which holds nothing of the guest's" },
+            workerPrelude: { bound: 'host', how: "sealed mode: the library's prelude of the worker's source, a function of the global, the files and the entry's text, which the view decodes once and joins into the source (view-passes.ts, workerSource); it holds nothing of the guest's" },
             appFiles: { bound: 'host', how: "sealed mode: the app's files as start() and the commits stored them, no rewrite among them, for the view to make its files and the worker's source from" },
             entry: { bound: 'host', how: "sealed mode: the path of the app's entry, or ''" },
             html: { bound: 'host', how: "the app's markup, at most VIEW_RENDER_MAX_LENGTH characters" },
