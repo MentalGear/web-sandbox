@@ -16,7 +16,8 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
   [research 24](../24_sealed_mode/README.md)): the BD5 value counts the data findings that reach sealed mode, with its own
   opt-ins, and a finding that reaches only strict's network opt-ins is not counted. The two populations are not the same
   (sealed has no network and a recipe of its own), so the BD5 value does not continue the strict series.
-- The board passes (BD1 to BD9) had verifiers (BD9: a test that fails against the subject, for each data finding) and
+- The board passes (BD1 to BD10) had verifiers (BD9: a test that fails against the subject, for each data finding; BD10: the
+  coordinator's reproduction of each finding) and
   added a docs reviewer, a test reviewer and a newcomer, so their low counts are higher and not comparable with R1 to R5. AR and BR used split ratings; the first-listed half is counted.
 
 ## The rounds
@@ -41,6 +42,7 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
 | BD7, board pass 7 | 2026-11-07 | `fbc2587` | 6 + 2 verifiers | 3 | 2 | 11 | 3 | 2 | 11 | 3 (sealed) |
 | BD8, board pass 8 | 2026-11-28 | `e9bc1d6` | 6 + 2 verifiers | 1 | 5 | 20 | 1 | 4 | 21 | 1 (sealed) |
 | BD9, board pass 9 | 2026-11-29 | `f6cbe59` | 6 (3 findings verified by a test) | 4 | 3 | 17 | 3 | 4 | 17 | 3 (sealed) |
+| BD10, board pass 10 | 2026-11-30 | `567ef28` | 4 (one on an open brief; every finding reproduced) | 1 | 2 | 6 | 4 | 0 | 5 | 4 (sealed) |
 
 There was no critical finding in any round.
 
@@ -84,12 +86,18 @@ DOC-1 to DOC-6, TST-1 to TST-5, NEW-1 to NEW-3) are not counted. NEW-1, which it
 as the report classes it: the residual it names is the owner's decision of 2026-11-29. The BD9 row is on the reviewers'
 ratings, with no verifier changes. BD8 and BD9 are on the same sealed basis as BD5 to BD7, so the five bars compare.
 
+*Reaching the scope* for BD10 counts four confirmed findings that reach sealed mode, each reproduced by the coordinator on
+the engines the report names: OPEN-1, EMBEDDER-1 and EMBEDDER-2 leak, and EGRESS-1 manipulates (with the opt-in
+`autoResize`). None needs `origins` or `fetchBridge`. The five with no data effect (EMBEDDER-4, REALM-1 to REALM-3 and
+EGRESS-2, a suspicion) are not counted. The pass has four reviewers, not six: no docs, test or newcomer reviewer, so its
+low count is not comparable with BD5 to BD9's. The BD10 row is on the report's summary.
+
 ```mermaid
 xychart-beta
     title "Data findings reaching the board's scope, per round (strict up to BD4, sealed from BD5)"
-    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9]
+    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9, BD10]
     y-axis "findings" 0 --> 11
-    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3]
+    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4]
 ```
 
 ## What the curve says
@@ -303,6 +311,28 @@ input types. The removal is built (`3074d6c`): 647 lines of `src/` and 1.3k of
 tests went, 179 and 0.4k came, and the guest's CSS applies as written. Open: audit the prose exemptions of `src/lib/realms.ts` (each enforced by a test, or removed), and brief the next
 pass's isolation reviewer broadly, since pass 9's covered only the autofill row, and said so.
 
+**Pass 10: the count rose again, and the rule triggered in both forms.** The count went from 1 (pass 8) to 3 (pass 9) to 4:
+a second rise in a row (the first form). The most severe finding, [BD10:OPEN-1](../../archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-open-1)
+(high), sits in the scope check that BD9:CHL-1's fix added, which refused only an own non-configurable property whose value
+is a function (the second form): a hoisted top-level `var` leaves an own non-configurable, writable property whose value is
+`undefined`, and the prelude's steps that read a name from the global took its absence as nothing to do. The other three
+(BD10:EGRESS-1, a guest that moves host content under the resting pointer with `autoResize`; BD10:EMBEDDER-1 and
+BD10:EMBEDDER-2, a middle-click's PRIMARY selection and a host page's drag reaching a control) are not in fix-added code.
+The two embedder findings are class A, the `insertion` row of `INHERITED_CONTEXT`.
+
+**The reviewers' setup.** Four fresh reviewers, none told what changed since pass 9: OPEN, on the model "fable" with an
+open brief (what the library is, the commit and the machine's rules; no focus, no rules, no reading list), and REALM,
+EGRESS and EMBEDDER, on Opus with the shared brief and a broad focus each. The open-brief reviewer found the high
+finding; REALM, briefed on exactly that area, tried `var` only with names the global holds as its own property, where it
+is a no-op, and concluded it harmless. `src/` is 30.0k non-test lines at `567ef28` (36.9k with the tests).
+
+**The fixes** are by construction, to the domain: the scope check refuses every own writable non-configurable property (the
+whole of what a top-level declaration leaves), the prelude's steps fail closed, and a spec enumerates every name of the
+worker global's chain (`test/e2e/entry-scope-domain.spec.ts`); the view admits an insertion into a control only by the
+user's own act in it, with every Input Events Level 2 `inputType` classified; a height change of `autoResize` is held while
+the pointer is over the element or pressed in it. Open: [S107](../../BACKLOG.md#s107), which awaits the owner (a
+terminated app that is built again when its element is moved).
+
 ## What capability it has cost
 
 52 capabilities were removed or restricted because of a finding, and one more by the owner's decision D9: the package as
@@ -347,3 +377,4 @@ patching it.
 | BD7 (2026-11-07) | 3 reach sealed (down from 5 on the same basis: it fell, a second time); all 3 verified | the second form, for CHL-2 (the fix of #89 left the library's other errors forwarding their messages) and for LIM-2, LIM-4 and LIM-5 (the code of #90 and #93). The count fell, so the first condition does not hold | No owner decision for the findings. By construction: no HTML parser in the host realm on a strict or sealed build, one registry of the host's passes over guest content (each pure and linear, with a scaling test), every standalone `import` token refused and `html` capped (the host-realm passes fix); a library error crosses as its code's fixed text from one table, made by one factory (the crossing-texts fix); one keep-predicate for URLs in markup and CSS, only URLs the view minted (a fragment only in an SVG reference), with `disablepictureinpicture` and `disableremoteplayback` forced (the URL-rule fix); and the docs fix. A subtraction pass comes before pass 8, which reviews sealed mode again. **Owner, 2026-11-07: sealed mode switches to served documents now (D8, above).** |
 | BD8 (2026-11-28) | 1 reaches sealed (down from 3 on the same basis: it fell, a third time); verified | neither form: the count fell, and BD8:ISO-1 is not in code that pass 7's fixes added. The pass's subject grew by 6.5k lines of `src/` (the served document, design 05 steps 1 to 4: features, not fixes). The drift check was not written | By construction: every guest rule and registered stylesheet admitted against allowlists of pseudo-classes and pseudo-elements, and each control the browser filled and the model undid renewed; `:placeholder-shown` and `field-sizing` stay admitted by default (owner, 2026-11-29: `allowFieldContentStyles`, a documented limit). BD8:LIM-1 (the file install's Blob, high under exception 1) fixed. Pass 9 reviews the fixes. |
 | BD9 (2026-11-29) | 3 reach sealed (up from 1: it rose); all 3 verified by a test | both: the count rose, and BD9:ISO-1, BD9:ISO-2 and the three high availability findings (BD9:LIM-1 to BD9:LIM-3) sit in code that BD8:ISO-1's fix added; LIM-1's fix rewrote the admission a second time within the pass. BD9:CHL-1 is older code: a registry exemption (`RUNS_FIRST`) whose prose reason was false and which no test enforced | The root: the library let the browser parse the guest's CSS text and tried to make it safe, and each pass found another way the judged text and the parsed text differ (BD8:TST-1, BD9:ISO-1, BD9:LIM-1 to BD9:LIM-3), all to protect one channel, whose only content is whether a field of the saved profile holds a value. **Owner, 2026-11-29: further rounds stopped; that presence (a boolean per field) is not a leak, values and lengths still are.** The defences built only for it are removed by construction (the selector allowlists, the stylesheet admission, the renewal, `allowFieldContentStyles`); the CSS depth cap, the BOM on the view's stylesheets, the `@import` of nothing cut whole and the value model stay. Not taken: a library-owned CSS grammar (about 1.5k to 2.5k lines, not needed now) and `type=search` with an unknown `autocomplete` token (costs the guest's input types). BD9:CHL-1 is fixed (the scope check names no global); open: audit `src/lib/realms.ts`'s prose exemptions, each enforced by a test or removed, and brief the next pass's isolation reviewer broadly. |
+| BD10 (2026-11-30) | 4 reach sealed (up from 3: it rose, a second time in a row); all 4 reproduced | both: the count rose, and BD10:OPEN-1 (high) sits in the scope check that BD9:CHL-1's fix added, which covered one kind of declaration. The other three are not in fix-added code | By construction, to the domain: every own writable non-configurable property refused, the prelude's steps fail closed, every name of the worker global's chain enumerated by a spec; the view admits an insertion only by the user's own act (class A, row `insertion`); `autoResize` holds a height change while the pointer is over the element. Open: S107 (the owner's decision on a terminated app that a DOM move rebuilds). |
