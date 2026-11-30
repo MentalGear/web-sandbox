@@ -17,8 +17,9 @@
 
 /**
  * What each field of `SecurityPolicyViolationEvent.prototype` reads to guest code in the guest's worker (strict, sealed and
- * worker mode; S74, class A: INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): its type's empty value. The worker inherits the
- * host page's policy list, and a violation of it carries the page's policy text (`originalPolicy`), its report setting
+ * worker mode; S74, class A: INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): its type's empty value. The worker inherits its
+ * view's policy list (strict and worker mode's: the host page's; sealed mode's: the served file's, with any header on it),
+ * and a violation of it carries that policy's text (`originalPolicy`), its report setting
  * (`disposition`, `sample`) and the document's state; the bootstrap stops every trusted one at its own listener, and this
  * is what is left for an event the guest makes itself. A field an engine adds and this list does not name reads `''`;
  * test/e2e/sealed-host-policy.spec.ts enumerates the prototype on every engine against it. The library reads the
@@ -68,11 +69,11 @@ export interface SandboxViolation {
     /** The column of the refused code, a positive integer, when the browser gives one. */
     columnNumber?: number;
     /**
-     * Strict mode only (ADR-005): which document's report this is, set by the element from the port it arrived on, never
-     * read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own
-     * and complete up to the cap. `'logic'` is the worker: the request gate's reports, the same on every engine, and the
-     * browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which
-     * depend on the engine (WebKit raises none in workers).
+     * Strict and sealed mode (ADR-005, ADR-008): which document's report this is, set by the element from the port it
+     * arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are
+     * the library's own and complete up to the cap. `'logic'` is the worker: in strict mode the request gate's reports, the
+     * same on every engine, and in both modes the browser's own worker reports, which guest code can forge or suppress
+     * like any cooperative-mode report and which depend on the engine (WebKit raises none in workers).
      */
     source?: 'view' | 'logic';
 }

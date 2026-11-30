@@ -195,15 +195,17 @@ export interface InputKind {
  * What can happen to the lifecycle. The inputs that carry `gen` come from a platform callback or a timer armed in that
  * environment, and are dropped when it is gone; the others come from the embedder's call or from the executor itself,
  * now, and carry none. A stamped input that is not stale arrives only while the environment it was armed in stands:
- * every transition but `loading` → `ready` is a teardown, which counts the generation up. So each of them arrives only
+ * every transition but `loading` → `ready` is a teardown, which counts the generation up, and a terminated element's
+ * removal or insertion, which ends no environment (S107), keeps its termination as it is. So each of them arrives only
  * on an element that has its app (`app: 'bound'`): one with no app builds nothing (design 01, the lifecycle), and no
  * input changes that; `connect`, `build` and `terminate` leave it as it is.
  */
 export const LC_INPUTS = {
     // connectedCallback (host.ts, `connected`); the host does not step it when the engine refused to give a Firefox-adopted
-    // element its prototype back (restorePrototype: the element stays idle, as its `disconnect` left it).
+    // element its prototype back (restorePrototype: the element stays as its `disconnect` left it, idle or terminated).
     connect: { from: 'connectedCallback', stamped: 'never', states: ANY_STATE, fields: { ctx: field<BuildContext>('BuildContext') } },
-    // disconnectedCallback and adoptedCallback alike (host.ts, `disconnected`, `adopted`): the environment ends, quietly.
+    // disconnectedCallback and adoptedCallback alike (host.ts, `disconnected`, `adopted`): the environment ends, quietly;
+    // a termination stays (S107).
     disconnect: { from: 'disconnectedCallback, adoptedCallback', stamped: 'never', states: ANY_STATE, fields: {} },
     // start() stored the app it validated whole, in the one step that checks the element has none (I1): only an element
     // with no app takes it, and it builds nothing itself (start() steps `build` next).
@@ -293,7 +295,7 @@ export const LC_EFFECTS = {
     checkView: { summary: "the view's size and still-style warnings (R3-1)", fields: { height: /* @__PURE__ */ field<unknown>('unknown'), stillStyleRefused: /* @__PURE__ */ field<boolean>('boolean'), wrapperStyleRefused: /* @__PURE__ */ field<boolean>('boolean') } },
     flush: { summary: 'what waited for `ready` goes to the port (`_flushQueues`)' },
     startWatchdogs: { summary: "the guest's and, in strict mode, the view's" },
-    startAutoResize: { summary: 'the resizer, in place for the reports buffered before the port' },
+    startAutoResize: { summary: 'the resizer, made by the attach, writes from now on: the newest report the build sent, then each later one' },
     warn: { summary: 'a console warning', fields: { text: /* @__PURE__ */ field<string>('string') } },
     warnForeignDocument: { summary: 'once per element (CB7)' },
     dispatch: { summary: "one of the lifecycle's two events", variants: [{ event: /* @__PURE__ */ field<'ready'>("'ready'") }, { event: /* @__PURE__ */ field<'terminated'>("'terminated'"), reason: /* @__PURE__ */ field<string>('string') }] },
@@ -369,7 +371,7 @@ function terminateNow(state: LcState, reason: string): LcOutput {
 // or failed with that very reason, ends 'terminated' and dispatches nothing, and says nothing either (the answer being
 // dispatched was warned already). Without it a 'terminated' listener that built again from the same inputs recurses
 // until the stack runs out (BR:CB5); with it every such build ends at once, so no listener can loop. The rule is on the
-// answer, never a build skipped (R3:L-1: a listener's move leaves the element connected and 'idle').
+// answer, never a build skipped (R3:L-1: a skipped build would leave the element connected and 'idle').
 // A refused build counts the generation up twice (`initialize` tears down, then here); the reference model counts once,
 // and the oracle compares only whether it changed.
 function terminateBuild(state: LcState, reason: string): LcOutput {
@@ -390,9 +392,27 @@ function endBuild(state: LcCommon, reason: string): LcOutput {
     return { state: { ...next, pending: { reason, gen: next.gen } }, effects };
 }
 
-// The element left (or never reached) a document it can build in. No event.
+// The element left (or never reached) a document it can build in. No event. Its environment ends, and it is `idle`;
+// a terminated element has none, and stays `terminated`, with the event of its termination still to come if it is
+// (S107, BD10:EMBEDDER-4: a termination holds until a build, reset(), and a move is no build): only its pending writes
+// go, as for any removal.
 function stop(state: LcState): LcOutput {
+    if (state.state === 'terminated') return { state, effects: [{ k: 'discardWrites' }] };
     return { state: { ...tornDown(state), state: 'idle', build: null, pending: null }, effects: [{ k: 'teardown' }, { k: 'discardWrites' }] };
+}
+
+// Insertion builds the element's app from `idle` only: the state of an element with its app that is outside the document
+// (`stop` leaves it there, and a build outside it, `initialize`), and of one with no app, which builds nothing. A
+// terminated element is `terminated` wherever it is, since `stop` keeps it so, and insertion builds nothing there: only
+// `build` (reset()) leaves `terminated` (S107; test/unit/lifecycle-transitions.test.ts enumerates the transitions out of
+// it). A standing build is connected already (connectedCallback runs for an element that is not), and stays.
+function connect(state: LcState, ctx: BuildContext): LcOutput {
+    if (!ctx.buildsHere) {
+        const stopped = stop(state);
+        return { state: stopped.state, effects: [...stopped.effects, { k: 'warnForeignDocument' }] };
+    }
+    if (state.state !== 'idle' || !state.started) return unchanged(state);
+    return initialize(state, ctx);
 }
 
 // The one place a build starts (connection, start(), reset()), then the build effect, whose answer is
@@ -584,11 +604,7 @@ export function reduce(state: LcState, input: LcInput): LcOutput {
     if (!admits(state, input)) throw mintUncodedError(Error, `[Sandbox] lifecycle: ${input.t} cannot arrive in ${state.state}${state.build === null ? '' : state.build.strict ? ' (strict)' : ' (not strict)'}`);
     switch (input.t) {
         case 'connect':
-            if (!input.ctx.buildsHere) {
-                const stopped = stop(state);
-                return { state: stopped.state, effects: [...stopped.effects, { k: 'warnForeignDocument' }] };
-            }
-            return state.started ? initialize(state, input.ctx) : unchanged(state);
+            return connect(state, input.ctx);
         case 'disconnect':
             return stop(state);
         case 'start':

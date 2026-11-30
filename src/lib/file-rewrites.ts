@@ -12,11 +12,13 @@
  *
  * Host-side only, never stringified into a guest.
  */
-import { cssReferences, cssUrlReferences, keepsUrl } from './css-references';
+import { cssReferences, cssUrlReferences, keepsUrl, type CssItem, type CssOutline } from './css-references';
 import {
     CHARSET_RULE, isJavaScriptType, isStylesheetType, isValidPath, kindMismatchWarning, describePath, SLOT_URL_BYTES, stylesheetCycleWarning, unlexedStylesheetWarning, UTF8_CHARSETS,
     type ByteEdits, type CheckedFile, type CssReferenceRange, type FileReading, type FileRewrites, type FileSlot, type FileSnapshotEntry, type StoredFile,
 } from './files';
+import { CssTooDeepRefusal, VIEW_MAX_CSS_DEPTH } from './in-sandbox-view';
+import { mintUncodedError } from './minted-errors';
 import { admits } from './load-kinds';
 import { moduleSpecifierEdits, VIRTUAL_ROOT } from './module-specifiers';
 import { virtualPathOf } from './references';
@@ -244,6 +246,8 @@ interface ModuleRewrite {
     failure?: string; // why the file is delivered unchanged
 }
 
+// A stylesheet's bytes as UTF-8, a BOM kept as U+FEFF at offset 0 so that offsets stay those of the bytes (files.ts,
+// CHARSET_RULE: the text the view reads).
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 interface StylesheetReferences {
@@ -346,10 +350,15 @@ export interface ViewStylesheetDrop {
  * through the snapshot's own edits, whatever it names: a network URL (no attribute reaches a load that CSS makes, so it
  * would carry the listed origin's cookies on Firefox and WebKit: S74, BD2:ISO-2, docs/research/21_crossorigin_loads), a
  * URL of any other scheme (which the host page's policy refuses and reports with its scheme whole), or a relative URL
- * that names no registered file. The browser must read the file as the tokenizer did, so a stylesheet that is not UTF-8,
- * or whose `@charset` names another encoding, gets no URL in the view at all (its references fail closed). `entries` are
- * the view's files (FileSnapshotEntry); every other entry is returned as it is. Each stylesheet that lost something is in
- * `dropped`, for the element's warning.
+ * that names no registered file; an @import at the top level whose URL is no slot goes whole, its `;` or block included,
+ * so that no stylesheet of the view's holds an @import of nothing, which resolves to the importing sheet (BD9:LIM-3). The
+ * browser reads the file as the tokenizer did, as UTF-8 (the view's URL of it names its bytes after a UTF-8 BOM:
+ * in-sandbox-files.ts, `utf8Stylesheets`; BD9:ISO-1), so a stylesheet that is not UTF-8,
+ * or whose `@charset` names another encoding with no BOM before it (CHARSET_RULE), gets no URL in the view at all (its
+ * references fail closed). One nested deeper than VIEW_MAX_CSS_DEPTH, which no parser of the view's is given
+ * (BD9:LIM-2), refuses the build: CssTooDeepRefusal, thrown before any frame exists, ends it with the reason `cssTooDeep`
+ * (host.ts, buildFailureReason). `entries` are the view's files (FileSnapshotEntry); every other entry is returned as it
+ * is. Each stylesheet that lost something is in `dropped`, for the element's warning.
  */
 export function viewStylesheets(entries: readonly FileSnapshotEntry[]): { entries: FileSnapshotEntry[]; dropped: ViewStylesheetDrop[] } {
     const out: FileSnapshotEntry[] = [];
@@ -381,19 +390,39 @@ export function viewStylesheets(entries: readonly FileSnapshotEntry[]): { entrie
         // The slots and the references, both in source order, are read in one walk (HOST_PASSES.viewStylesheets,
         // class E-cpu: a host pass over guest content is linear in it): the slots that end before a reference starts end
         // before every later one starts too.
-        const references = cssReferences(source, 'loads').sort((a, b) => a.start - b.start);
+        const outline: CssOutline = { depth: 0, items: [] };
+        const found = cssReferences(source, 'loads', '', outline);
+        // nested deeper than any parser of the view's is given (BD9:LIM-2): the app is refused
+        if (outline.depth > VIEW_MAX_CSS_DEPTH) throw mintUncodedError(CssTooDeepRefusal, 'a registered stylesheet nests past VIEW_MAX_CSS_DEPTH');
+        const references = found.sort((a, b) => a.start - b.start);
+        // the @imports removed whole, as byte ranges, and where the last one ends in the source (BD9:LIM-3)
+        const removed: [start: number, end: number][] = [];
+        let removedEnd = -1;
+        let statement: CssItem | undefined;
+        let statementStart = 0;
         let next = 0;
         for (const reference of references) {
+            if (reference.start < removedEnd) continue; // in an @import removed
+            if (reference.statement && reference.statement !== statement) {
+                statement = reference.statement;
+                statementStart = toBytes(statement.start); // offsets asked in increasing order: before the reference's
+            }
             const start = toBytes(reference.start);
             const end = toBytes(reference.end);
             while (next < slotted.length && slotted[next]![1] <= start) next++;
             // a registered file's slot (https://vfs.invalid/…) is a URL the view mints: its blob: URL
             const isSlot = () => next < slotted.length && slotted[next]![0] < end;
+            if (reference.statement && !isSlot()) {
+                removed.push([statementStart, toBytes(reference.statement.end)]);
+                removedEnd = reference.statement.end;
+                urls.push(reference.url);
+                continue;
+            }
             if (keepsUrl(reference.url, isSlot, reference.property, reference.text)) continue;
             drops.push([start, end]);
             urls.push(reference.url);
         }
-        if (drops.length === 0) {
+        if (urls.length === 0) {
             out.push(entry);
             continue;
         }
@@ -401,10 +430,24 @@ export function viewStylesheets(entries: readonly FileSnapshotEntry[]): { entrie
         for (let i = 0; i < slots.length; i += 3) edits.push([slots[i] as number, slots[i + 1] as number, slots[i + 2] as string | FileSlot]);
         for (const [start, end] of drops) edits.push([start, end, '""']);
         edits.sort((a, b) => a[0] - b[0]);
-        out.push([path, type, base64, edits.flat()]);
+        out.push([path, type, base64, withoutRemoved(edits, removed).flat()]);
         dropped.push({ path, urls, unreadable: null });
     }
     return { entries: out, dropped };
+}
+
+// `edits` (sorted) without those inside a range of `removed` (sorted, apart), and each range as an edit to '', in order:
+// one walk of both (viewStylesheets; view-passes.ts, viewFilesPlan, does the same in the view).
+function withoutRemoved(edits: readonly [number, number, string | FileSlot][], removed: readonly [start: number, end: number][]): [number, number, string | FileSlot][] {
+    const out: [number, number, string | FileSlot][] = [];
+    let r = 0;
+    for (const edit of edits) {
+        for (; r < removed.length && removed[r]![1] <= edit[0]; r++) out.push([removed[r]![0], removed[r]![1], '']);
+        if (r < removed.length && removed[r]![0] <= edit[0]) continue;
+        out.push(edit);
+    }
+    for (; r < removed.length; r++) out.push([removed[r]![0], removed[r]![1], '']);
+    return out;
 }
 
 // The byte ranges of a stylesheet's slots (its snapshot edits: [start, end, slot] triples), sorted by where they start.

@@ -6,10 +6,11 @@
 // second scroller per field (`c_<id>`) has content 300 px wide, which a `body:has(#<id>:autofill)` rule narrows, and is
 // scrolled to its end before the user's click: a position the narrower layout clamps stays clamped after the state ends.
 // The guest sets every scroller's position every 40 ms (set({ scroll })) and reports each new extent (`poll`) its scroll
-// events carry, with the step it arrived in. `--decline` presses Escape where run-library.mjs presses Enter.
+// events carry, with the step it arrived in. `--decline` presses Escape where run-library.mjs presses Enter. `--grants`
+// is JSON merged into start()'s grants, e.g. `{"allowFieldContentStyles":false}` (true, the default, when left out).
 //   bun scripts/build-lib.ts --out <scratch>/dist     (writes index.js and sealed-document.html)
 // Usage: R29_SCRATCH=<dir> bun probe-state-layout.mjs [--kinds=partial,address] [--variants=ac,hidden] [--decline]
-//        [--dist=<dir>] [--engine=chromium|firefox] [--https]
+//        [--dist=<dir>] [--engine=chromium|firefox] [--https] [--grants=<json>]
 import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { firefox } from 'playwright';
 import { FIREFOX_PREFS } from './firefox-prefs.mjs';
@@ -28,6 +29,7 @@ const kinds = arg('kinds', 'login,address,card').split(',');
 const variants = arg('variants', VARIANTS.join(',')).split(',');
 const shots = arg('shots', '');
 const dist = arg('dist', `${process.env.R29_SCRATCH}/dist`);
+const grants = JSON.parse(arg('grants', '{}'));
 const disableFeatures = arg('disable-features', '').split(',').filter(Boolean);
 const enableFeatures = arg('enable-features', '').split(',').filter(Boolean);
 // --no-snapshots: read the view's fields only at the end, so that no evaluate of the harness's runs in the view's frame
@@ -84,7 +86,7 @@ sandbox.style.cssText = 'display:block;width:700px;height:540px';
 sandbox.addEventListener('terminated', (e) => window.__guestLog.push({ step: window.__step, hostEvent: 'terminated', detail: String(e.detail && e.detail.reason) }));
 sandbox.addEventListener('sandbox-log', (e) => { if (e.detail.source === 'host') window.__guestLog.push({ step: window.__step, hostEvent: 'sandbox-log', detail: e.detail.level + ' ' + e.detail.args.join(' ') }); });
 const report = (detail) => { window.__guestLog.push({ step: window.__step, detail }); };
-sandbox.start(${JSON.stringify(app)}, { methods: { report } });
+sandbox.start(${JSON.stringify(app)}, { ...${JSON.stringify(grants)}, methods: { report } });
 document.getElementById('box').append(sandbox);
 </script></body>`,
     };
@@ -104,7 +106,7 @@ const front = tls ? await startTlsFront() : null;
 const ctx = engine === 'firefox'
     ? await firefox.launchPersistentContext(dir, { headless: !headed, firefoxUserPrefs: FIREFOX_PREFS, viewport: { width: 1100, height: 900 } })
     : await launchChromium(dir, { headless: !headed, disableFeatures, enableFeatures, args: tls ? tlsArgs() : [] });
-emit('lib.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, documentUrl: DOCUMENT_PATH, disableFeatures, enableFeatures, snapshots, firefoxPrefs: engine === 'firefox' ? FIREFOX_PREFS : undefined, date: new Date().toISOString() });
+emit('lib.run', { engine, version: ctx.browser()?.version(), headless: !headed, origin: ORIGIN, documentUrl: DOCUMENT_PATH, grants, disableFeatures, enableFeatures, snapshots, firefoxPrefs: engine === 'firefox' ? FIREFOX_PREFS : undefined, date: new Date().toISOString() });
 const internals = process.argv.includes('--internals') && engine === 'chromium' ? await ctx.newPage() : null;
 if (internals) await internals.goto('chrome://autofill-internals');
 const p = ctx.pages()[0] ?? (await ctx.newPage());

@@ -128,7 +128,7 @@ for the build with the network modes), or build the package
 the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` serves the playground on port 4444 only
 (`strictPort`).
 
-**Your page's own policy.** Sealed mode's view is the served file, whose one policy is its own `<meta>`: your page's
+**Your page's own policy.** Sealed mode's frame is the served file, which holds the view and whose one policy is its own `<meta>`: your page's
 policy does not reach it, and needs only to admit `documentUrl` in `frame-src`. The frames of the other modes are
 `srcdoc` documents, which inherit the host page's Content-Security-Policy, Trusted Types and
 Cross-Origin-Embedder-Policy. A host policy that refuses what the sandbox needs ends the build with a reason that names
@@ -141,8 +141,10 @@ or hash-based script policy, so prefer sealed mode (the default) or strict mode.
 
 ### Serving the sealed document
 
-Sealed mode's view is `sealed-document.html`, one static file per version of the package: no backend, and no server
-configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)).
+Sealed mode's frame is `sealed-document.html`, one static file per version of the package: no backend, and no server
+configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)). The file holds the view, an `<iframe srcdoc>`
+where the app's markup renders; a test tool finds the app's DOM in the file's frame's first child frame
+(`frame.childFrames()[0]` in Playwright), not in the frame of the element's shadow root.
 
 *   **Serve it unchanged**, as `text/html`, at the URL you give as `documentUrl`, and **with no response header that sets
     a policy on it**: no `Content-Security-Policy`, no `Content-Security-Policy-Report-Only`, no `X-Frame-Options`, and
@@ -206,7 +208,11 @@ throws, and its message names `'cooperative'`.
 the browser send none for it, not even a report to a Content-Security-Policy endpoint: your page's policy does not reach
 the view or its worker, the guest runs no string as code and calls no `import()`, and the view applies the guest's
 styles through the CSSOM, which no `style-src` checks; a policy header on the file ends the build, before anything of the app is sent, for every header the view's own check
-provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). In strict mode, list the exact origins it
+provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). The app's CSS applies as
+written, `:autofill`, `:placeholder-shown` and `field-sizing` included, so on Chromium, while the user previews or takes a
+suggestion of the browser's autofill in a field of the app, the app can learn which fields of their saved address or
+card hold a value, never the values or their lengths: not a leak, by the owner's decision
+([Forms and the browser's autofill](docs/API.md#forms-and-the-browsers-autofill)). In strict mode, list the exact origins it
 may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `media`, `scripts`); everything else in
 its policy is fixed:
 
@@ -331,7 +337,10 @@ sandbox.reset();                         // a fresh frame and opaque origin, fro
     `href`), `eval`, template or `console` format-string sink (as the first argument of a `console` method it is a
     format string, `%c` styles the line and `%s` takes the next argument: put a fixed text first, as the examples do).
     Do not forward any of it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if
-    it were your page's own event: whoever wrote the app reads that sink. The methods you expose are not the app's only
+    it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to them,
+    and a reporter of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of
+    it (a refused write's path, your method's engine message, the paths and URLs in the notes about an app's stylesheets;
+    [the list](docs/API.md#guest-text-in-the-console)). The methods you expose are not the app's only
     way to your page: its log lines, violation details, guest writes and auto-resize height arrive there too.
     (`terminated.reason` is the library's own text: it names the problem and never quotes your `entry`, your `mode` or
     a guest's words; the exception is the text you pass to `terminate()`, which it dispatches as given.)
@@ -358,7 +367,8 @@ Why it is built this way: [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
 ## Auto-sizing
 
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
-content, growing and shrinking with it, a frame or two after the content changes.
+content, growing and shrinking with it, a frame or two after the content changes (later while the user's pointer is
+over the element: see below).
 
 ```js
 sandbox.start({ entry: 'main.js', files }, { autoResize: true });
@@ -376,6 +386,18 @@ sandbox.start({ entry: 'main.js', files }, { autoResize: true });
     (`AUTO_RESIZE_MAX_HEIGHT`), and writes at most once per animation frame and at most 30 times a second
     (`AUTO_RESIZE_MAX_UPDATES_PER_SECOND`), always ending at the newest report. So a guest whose height
     oscillates costs the host page a bounded number of relayouts. Off, nothing a guest does changes the element.
+*   **Not while the user points at it.** The guest sees the pointer while it is over the element (or pressed
+    there), so a change it reported then would move your page's content below the element under a pointer it knows
+    the position of: it could shrink the moment the pointer rests on its own button, so that the user's click lands
+    on your control instead. A change is therefore held while the pointer is over the element, during a press that
+    began there (a touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
+    (`AUTO_RESIZE_POINTER_QUIET_MS`); then the newest height applies. The first height of a build applies at once,
+    wherever the pointer is, and a change while the pointer is elsewhere applies at the next frame.
+*   **What remains**: a guest can still change its height blindly, without knowing where the pointer is, up to 30
+    times a second, so a click on your content near an auto-sized sandbox can land on another control by chance.
+    Keep the controls that act (delete, publish, pay) away from directly below an auto-sized sandbox, or give it a
+    fixed height or a `min-height`. In cooperative mode the host page sees no touch on the guest's frame in Chromium
+    and WebKit, so there a touch press is not held.
 *   **Lifecycle**: the height stays across `reset()` until the new guest reports. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
 
@@ -468,7 +490,7 @@ In cooperative mode the same code can sit in a `<script>` of the guest's markup.
 *   **A host method's failure tells the guest only what you wrote.** The message of a plain `Error` your code made or a
     thrown string reaches the guest; an error of the library's that the method lets through arrives as its code and a
     fixed text of the library's; any other throw (an engine's `TypeError`, a `JSON.parse` error) arrives as
-    `the method failed (<name>)`. Each text the guest does not receive goes to your console.
+    `the method failed (<name>)`. Each text the guest does not receive goes to your console, where it can quote text the guest chose ([docs/API.md](docs/API.md#guest-text-in-the-console)).
 *   **A reset settles every pending call.** When `reset()` recreates the
     frame, the element is removed, or the sandbox is terminated, pending calls reject; calls made
     after termination reject at once.

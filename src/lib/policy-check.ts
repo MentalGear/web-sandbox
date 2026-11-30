@@ -18,7 +18,9 @@
  *   ({@link POLICY_ATTRIBUTE}), as it states its version, so the view compares texts and computes no hash. A refused
  *   canary is known by its host, which names its kind and the scheme it was issued in, so a load an engine upgraded or
  *   cut to its origin still names its canary. The view announces itself once each refused kind has raised the `<meta>`'s
- *   own event in one scheme at least (a page on `https:` blocks the `http:` twin as mixed content, which no policy sees),
+ *   own event in one scheme at least (the `https:` twin stays for a header that names only `https:` sources, and for an engine that
+ *   blocks mixed content before any policy is asked; on an `https:` page the `http:` canaries still raised violations on
+ *   Chromium, Firefox and WebKit, so no engine measured needs the twin: test/e2e/policy-check.spec.ts, part 4d),
  *   every admitted load has settled and the canary worker has answered; a load that has not answered yet is "not yet",
  *   never "another policy". The only time limit is the host page's load timeout (LOAD_TIMEOUT_MS).
  * - **What reaches the host: names and booleans.** The announcement carries one verdict per row of POLICY_FINDINGS, true

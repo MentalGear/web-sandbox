@@ -222,7 +222,7 @@ export const CHOKEPOINTS = {
         token: 'export function createBroker(',
     },
     logRelay: {
-        what: "a guest's log line reaches the host page as a normalised `sandbox-log` detail, never through the host page's `console`",
+        what: "a guest's log line reaches the host page as a normalised `sandbox-log` detail, never as a call of the host page's `console` (the library's own `console.warn` lines are another path and can quote guest text, see Guest text in your console in docs/API.md)",
         file: 'src/lib/sandbox-log.ts',
         token: 'export function toLogDetail(',
     },
@@ -251,25 +251,10 @@ export const CHOKEPOINTS = {
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const entered = (element: Element, kind: number): boolean => {',
     },
-    stateSelectors: {
-        what: "the view applies a style rule or an `@scope` of the guest's only when its selector names pseudo-classes and pseudo-elements of its allowlists, at any depth (VIEW_SELECTOR_PSEUDO_CLASSES, VIEW_SELECTOR_PSEUDO_ELEMENTS; selectorAdmitted): `:autofill`, `:placeholder-shown` and every state the browser keeps of its own are on neither, so no rule lays a field out by a preview or a fill (BD8:ISO-1)",
+    viewInsertions: {
+        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu, or a drop by a drag the view's own document started; a press of another button admits nothing, so Linux's PRIMARY selection and a drag from outside the view never enter a control",
         file: 'src/lib/in-sandbox-view.ts',
-        token: 'export const VIEW_SELECTOR_PSEUDO_CLASSES',
-    },
-    admittedStylesheets: {
-        what: "every registered stylesheet is made admitted (stateSelectors, stateProperties): the text its blob: URL names, which is all a `<link>` or an `@import` of the view's loads, holds no rule the admission leaves out, and an import names a stylesheet made so too, so nothing of a linked sheet is held while it loads and none of its rules applies unadmitted (admittedStylesheet, inSandboxFiles; BD8:ISO-1)",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'const admittedStylesheet = (text: string): string => {',
-    },
-    stateProperties: {
-        what: "`field-sizing`, which sizes a control by what it shows (the browser's suggestion while one is previewed), is taken out of every style attribute and of every rule and keyframe of the guest's sheets (VIEW_STATE_PROPERTIES); `set({ css })` cannot name it",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'export const VIEW_STATE_PROPERTIES',
-    },
-    filledControlRenewal: {
-        what: "a field the browser filled and the value model undid, which the engine says is in its fill state (`:autofill`), is replaced in a later task by a new element of the view's holding what the model accepted, so none of the browser's state of the fill stays in the view",
-        file: 'src/lib/in-sandbox-view.ts',
-        token: 'const renewFilled = () => {',
+        token: 'export const VIEW_INSERTIONS = {',
     },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",
@@ -945,15 +930,24 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             form: remains(['userField'], "no store of the browser matches its controls (controlNames, forcedAutocompleteOff), and what the browser or an extension writes into one reaches the guest only from the field the user is in, while they are in it; every other change is undone before anything is forwarded (valueModel)"),
-            viewApi: remains(['userField'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which no rule of its own can tie to the browser's state of a field (stateSelectors, stateProperties, filledControlRenewal)"),
-            styleElement: neutralised(['stateSelectors', 'stateProperties'], "its sheet keeps no rule whose selector names a state the browser keeps of a field (`:autofill`, `:placeholder-shown`, or any name off the allowlists), and no `field-sizing`"),
-            styleAttribute: neutralised(['stateProperties'], 'a declaration names no selector, and `field-sizing` is taken out of it'),
-            linkRelation: neutralised(['admittedStylesheets', 'stateSelectors', 'stateProperties'], "a linked stylesheet and every one it imports are files the view made admitted, as a `<style>`'s rules are: their URLs name no other text"),
+            viewApi: remains(['userField', 'fieldPresence'], "what it renders: its form controls, whose values its events carry only as the user entered them (valueModel); and the layout it reads back (`rect`, scroll extents), which its CSS may tie to the browser's state of a field: which fields hold a value, never a value or its length"),
+            styleElement: remains(['fieldPresence'], "its rules may name the browser's states of a field (`:autofill`, `:placeholder-shown`) and size a control by what it holds (`field-sizing`), which lays out which fields hold a value, never a value or its length"),
+            styleAttribute: remains(['fieldPresence'], "a declaration may size a control by what it holds (`field-sizing`), which lays out which fields hold a value, never a value or its length"),
+            linkRelation: remains(['fieldPresence'], "a linked stylesheet's rules may name the browser's states of a field, as a `<style>`'s may"),
             'html:button': neutralised(['valueModel', 'controlNames'], "a button's value and name are the guest's to the guest: no store fills one, and a value put into one is undone before it is forwarded"),
-            'html:input@value': neutralised(['valueModel', 'filledControlRenewal'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded, and a field the browser filled keeps none of the browser's state of it"),
+            'html:input@value': neutralised(['valueModel'], "a field's value reaches the guest only as the guest set it or as the user entered it into that field; any other is undone before it is forwarded"),
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),
             ...Object.fromEntries(RENDER_NAMED_CONTROLS.map(control => [`html:${control}@name`, neutralised(['controlNames'], "the guest's name is read and replaced by the view's own, which no store of the browser holds anything under; the guest sees its own name back")])),
             'html:*@id': neutralised(['controlNames'], "every control has a name of the view's, so a browser that keys a nameless field by its id never keys a control of the view so"),
+        },
+    },
+    insertion: {
+        rest: 'is no control the browser inserts into, and carries nothing inserted to the guest',
+        cells: {
+            host: HOST_NOTHING,
+            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes, and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
+            viewApi: remains(['userPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel)"),
+            'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
         },
     },
     eventDispatch: {

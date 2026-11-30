@@ -59,6 +59,12 @@ WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
   `test/e2e/fixture.ts`, or a path relative to `baseURL`. `bun run dev` stays on 4444. The e2e server listens on
   127.0.0.1, so `ORIGIN` (`localhost`) and `OFFSITE_ORIGIN` (`127.0.0.1`, the same server as another site) both reach it
   on a machine whose `localhost` is `::1` first.
+- **The browser's version.** A run on a browser whose version is not the one the installed Playwright expects stops
+  before any result is read: `test/e2e/browser-checked.ts`, the `test` every spec derives from (`test/e2e/fixture.ts`; the
+  research probes import it directly), has a worker-scoped automatic fixture that compares `browser.version()`, exactly,
+  with the `browserVersion` in playwright-core's own `browsers.json` (`test/e2e/browser-version.ts`) and throws naming the
+  project, the version found and the version expected. A browser cache that serves another version under a revision's
+  directory is caught by it.
 - **The bundles.** The server's start builds `dist/` (the default build) and `dist-network/` (the bundle of the build
   with the network modes); `package.spec.ts` mounts each from its bundle.
 - **The served file.** Sealed mode's view is each build's `sealed-document.html`, which the server answers at
@@ -192,6 +198,12 @@ or can manipulate it, at any severity, a docs gap that leads embedders into such
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
 gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
+Whether a field of the user's autofill data holds a value is not a leak (owner, 2026-11-29); its values, and anything
+that reveals a value's content or length, are.
+Some leaks are low severity by their nature (owner, 2026-11-30): the state of a permission the user granted the host page's
+origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture
+on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or
+documented, as the board's rule says.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
@@ -233,6 +245,8 @@ the registry [docs/ids.ts](docs/ids.ts):
 | `BD6:` and the finding's own ID | a finding of the S74 review board's pass 6 (ISO, CHL, LIM, DOC, TST, NEW) | `BD6:ISO-1` |
 | `BD7:` and the finding's own ID | a finding of the S74 review board's pass 7 (ISO, CHL, LIM, DOC, TST, NEW) | `BD7:ISO-1` |
 | `BD8:` and the finding's own ID | a finding of the S74 review board's pass 8 (ISO, CHL, LIM, DOC, TST, NEW) | `BD8:ISO-1` |
+| `BD9:` and the finding's own ID | a finding of the S74 review board's pass 9 (ISO, CHL, LIM, DOC, TST, NEW) | `BD9:ISO-1` |
+| `BD10:` and the finding's own ID | a finding of the S74 review board's pass 10 | `BD10:OPEN-1` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |

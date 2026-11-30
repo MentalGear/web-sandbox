@@ -369,8 +369,9 @@ export function inSandboxScript(
         });
     };
     // Where the row stops it (the guest's worker: strict, sealed and worker mode; S74, class A:
-    // INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): the worker inherits the host page's policy list, and a violation of it
-    // carries the page's policy text, its nonce and its report endpoint. Relayed, then stopped, past the cap too, so no
+    // INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): the worker inherits its view's policy list (strict and worker mode's:
+    // the host page's; sealed mode's: the served file's, with any header on it), and a violation of it carries that
+    // policy's text, its nonce and its report endpoint. Relayed, then stopped, past the cap too, so no
     // listener of the guest's receives a trusted violation; the guest's own events go on. This listener is the first on
     // the event's path (a capture listener on the global, installed before any guest code).
     const stopViolation = (event: Event) => {
@@ -1159,8 +1160,13 @@ export function inSandboxScript(
         }
         return null;
     };
-    const rows = features?.listeners;
-    for (let i = 0; rows && typeof addGlobalListener === 'function' && i < rows.length; i++) {
+    const rows = features?.listeners ?? [];
+    const rowCount = rows.length;
+    // A build that asks for its listeners (the relay, cancel and budget of errors, rejections and violations) and finds
+    // no addEventListener on the global object, where every realm the library runs in has one (an own property that hides
+    // it: BD10:OPEN-1), does not start, rather than run its guest without them.
+    if (rowCount > 0 && typeof addGlobalListener !== 'function') throw construct(TypeErrorConstructor, ['[Sandbox] the bootstrap found no addEventListener for its listeners']);
+    for (let i = 0; i < rowCount; i++) {
         const listener = rows[i]!;
         const handler = listenerFor(listener);
         if (handler) apply(addGlobalListener, g, [listener.type, handler, true]);

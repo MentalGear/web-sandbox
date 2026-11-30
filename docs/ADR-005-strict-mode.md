@@ -49,12 +49,12 @@ all, with the realms named as there (`strict-worker` is the guest's worker). `VI
 on, and the render port is the view's and the worker's alone
 ([ADR-002](ADR-002-host-guest-broker.md#strict-mode-renders-bypass-the-host)).
 
-<!-- describes: adr005:ports sig:5dc0 -->
+<!-- describes: adr005:ports sig:7d7f -->
 <!-- generated:begin adr005-ports -->
 | Port | Ends | Carries |
 | :--- | :--- | :--- |
 | logic | host ↔ strict-worker | `EXECUTE`, `PING`, `PONG`, `RPC_REQ`, `RPC_RES`, `LOG`, `VIOLATION`, `UNCAUGHT_PAST_BUDGET` |
-| view | host ↔ view | `VIEW_POLICY`, `WORKER_VERDICTS`, `VIEW_FINDINGS`, `VIEW_FILE_NOTES`, `VIOLATION`, `RESIZE`, `UNCAUGHT_PAST_BUDGET`, `VIEW_READY`, `VIEW_INITIAL`, `VIEW_LINK`, `VIEW_PING`, `VIEW_PONG`, `VIEW_WRITE`, `VIEW_WRITTEN`, `VIEW_FIRST_OVERRUN`, `VIEW_OVERRUN`, `GUEST_ERROR`, `GUEST_UNCAUGHT`, `GUEST_TEXT_DROPPED`, `TRUSTED_TYPES_REFUSED`, `WORKER_REFUSED` |
+| view | host ↔ view | `VIEW_POLICY`, `WORKER_VERDICTS`, `VIEW_FINDINGS`, `VIEW_FILE_NOTES`, `VIOLATION`, `RESIZE`, `UNCAUGHT_PAST_BUDGET`, `VIEW_READY`, `VIEW_INITIAL`, `VIEW_LINK`, `VIEW_PING`, `VIEW_PONG`, `VIEW_WRITE`, `VIEW_WRITTEN`, `VIEW_FIRST_OVERRUN`, `VIEW_OVERRUN`, `VIEW_CSS_TOO_DEEP`, `GUEST_ERROR`, `GUEST_UNCAUGHT`, `GUEST_TEXT_DROPPED`, `TRUSTED_TYPES_REFUSED`, `WORKER_REFUSED` |
 | render | view ↔ strict-worker (the host is not on this path) | `VIEW_STARTED`, `VIEW_RENDER`, `VIEW_TEXT`, `VIEW_SET`, `VIEW_LISTEN`, `VIEW_ACK`, `VIEW_EVENT`, `VIEW_EVENT_ACK` |
 <!-- generated:end -->
 
@@ -367,9 +367,19 @@ to 1000 lines (in order with bridge frames) until the logic port exists.
   prelude captured it, and a declared `Worker` would make the prelude's deletion fail silently. The host evaluates the entry
   inside `(function () { … }).call(this)`: **its top-level declarations are local** (an entry that wants a global assigns it,
   `globalThis.x = …`; `this` is still the global object). An entry that closes that function early to declare at the
-  script's top level is refused before the prelude runs: a top-level function declaration is the only thing that leaves a
-  non-configurable function on the global object (all three engines), and the first step of the prelude checks for one
-  (`assertEntryScoped`). A name the prelude cannot delete is an error, not a silent pass.
+  script's top level is refused before the prelude runs. A top-level `var` or function declaration (an Annex B function
+  in a block too) leaves an own data property of the global object that is writable and not configurable, a `var`'s
+  `undefined` hiding a name of the scope's prototypes such as `navigator` or `setTimeout`; no property of the platform's
+  is of that kind (a fresh worker's own non-configurable properties are `Infinity`, `NaN` and `undefined`, read-only, on
+  all three engines), and the first step of the prelude refuses every one (`assertEntryScoped`; BD10:OPEN-1,
+  `test/e2e/entry-scope-domain.spec.ts` enumerates the domain). Those declarations are bound before the check runs, so
+  any global name may be one of them: the check names no global, on its refusal either, only its parameter and
+  intrinsics reached through syntax (the realms registry's `BEFORE_SCOPE_CHECK`, enforced by
+  `test/unit/scope-check-names.test.ts`). A top-level `let`, `const` or `class` is no property of the global object, so
+  every `g.<name>` the prelude reads stays the platform's, and one that shadows a name the prelude reads bare throws there
+  in its temporal dead zone. The prelude's steps fail closed besides: a name it cannot delete, a navigator that is not
+  `WorkerNavigator.prototype`'s, a timer that is not a function and a start-up gate's sink that is not there each stop
+  the worker before the entry, never pass silently.
 - **The prelude's lists have no prototype.** Its render queue, handlers and subscribed types are null-prototype lists, so
   guest code with a setter (or a Proxy) in `Array.prototype`'s chain sees none of them; flow control holds with such a trap
   installed.

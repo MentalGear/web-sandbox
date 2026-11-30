@@ -18,6 +18,9 @@ export const MAX_LINKS = 32;
 /** The most characters of one URL of `links`, checked before it is parsed. */
 export const MAX_LINK_LENGTH = 2048;
 
+/** What every entry of `links` must be, said by the refusal of an entry; it quotes no value of the list. */
+const ENTRY_MUST = 'each entry must be an https: URL, without a user name or a password, equal to its own serialisation new URL(entry).href: see docs/API.md#links';
+
 /**
  * The rules of `links`, in the order start() applies them, each with the words its refusal says (the reason
  * `linksRefused`, reasons.ts): the list's own, then each entry's, then the list's again over its entries. A list that
@@ -26,12 +29,12 @@ export const MAX_LINK_LENGTH = 2048;
 export const LINK_RULES = {
     list: 'it is not a list',
     count: `it lists more than ${MAX_LINKS} URLs`,
-    string: 'an entry is not a string',
-    length: `an entry is longer than ${MAX_LINK_LENGTH} characters`,
-    parses: 'an entry does not parse as a URL',
-    https: "an entry's scheme is not https:",
-    credentials: 'an entry has a user name or a password',
-    serialised: 'an entry is not equal to its own serialisation (new URL(entry).href)',
+    string: `an entry is not a string (${ENTRY_MUST})`,
+    length: `an entry is longer than ${MAX_LINK_LENGTH} characters (${ENTRY_MUST})`,
+    parses: `an entry does not parse as a URL (${ENTRY_MUST})`,
+    https: `an entry's scheme is not https: (${ENTRY_MUST})`,
+    credentials: `an entry has a user name or a password (${ENTRY_MUST})`,
+    serialised: `an entry is not equal to its own serialisation (${ENTRY_MUST})`,
     distinct: 'two entries are equal',
 } as const;
 export type LinkRule = keyof typeof LINK_RULES;

@@ -35,7 +35,14 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   browser's own state of the fields it previews or fills (`:autofill`) and of their placeholder reached the guest's CSS,
   and through layout its readback, one bit per field again, on a preview the user dismissed too (BD8:ISO-1); since the
   view's allowlists of what a guest selector may name, no extent the guest reads changes on a preview, after Escape or
-  after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)).
+  after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)). Which fields the view
+  replaced after a fill was itself readable, through a remembered size (BD9:ISO-2)
+  ([Which fields are new elements](#which-fields-are-new-elements-after-a-fill-bd9iso-2)).
+- **(Owner, 2026-11-29) Which fields hold a value is not a leak.** Every one of the bits above is whether a field of
+  the user's saved data holds a value; the values and their lengths did not reach the guest in any run. The owner classes
+  that bit as no leak, so the library no longer keeps it from the guest's CSS: the allowlists, the grant
+  `allowFieldContentStyles` and the renewal after a fill are gone, and the guest's CSS applies as written
+  ([The owner's decision](#the-owners-decision-which-fields-hold-a-value-2026-11-29)).
 - **(Leak today) Chromium 159 hands the guest of the library's default mode the user's autocomplete history, after one
   choice in a dropdown.** A value the user typed and submitted into a field named `r29note` on the host page was offered
   in the guest's field of the same name in the library's view (case e): a click in the field showed it, ArrowDown
@@ -331,10 +338,11 @@ and the view that strict and sealed mode share:
 3. **The view's value model** (by construction in the view, on every engine, whatever a browser fills by heuristics). The
    view keeps the state it accepted per control and changes it only after the guest's own operations (a flush that renders,
    writes text, or sets a value or checkedness accepts what it leaves, having undone anything else first), a form's reset
-   (the guest's defaults), or the user's entry in a trusted `input` or `change` event of that control, by its kind
-   (`VIEW_VALUE_KINDS`): a text field when it is focused and the user's latest pointer press, key (`KeyboardEvent`
-   `keydown`/`keyup`), composition or drop was on it; a select, range, colour, date or time input when the user's latest press
-   was on it, or their key with it focused; a checkbox or radio by the trusted click on it that is not cancelled (accepted in
+   (the guest's defaults), or the user's entry in a trusted `input` or `change` event of that control, of an insertion the
+   user's own act in the view admits (`VIEW_INSERTIONS`, the `insertion` row), by its kind (`VIEW_VALUE_KINDS`): a text
+   field when it is focused and the user's latest press of a pointer's primary button, key (`KeyboardEvent`
+   `keydown`/`keyup`), composition, context menu or drop of the view's own drag was on it; a select, range, colour, date or
+   time input when the user's latest primary press or context menu was on it, or their key with it focused; a checkbox or radio by the trusted click on it that is not cancelled (accepted in
    the click, which the browser dispatches after it has toggled the control). A file input is not modelled: only the user's
    choice sets one. Anything else is undone where it is seen: in the `input` or `change` event it raised, at the user's next
    press, key, composition, drop or `beforeinput` on the control (so a user's edit applies to what the view accepted), and at
@@ -369,11 +377,11 @@ root as the view is (both agree on every engine); raw output in [`results/2026-1
 | Way | What the document sees (all three engines unless named) | The model |
 | :--- | :--- | :--- |
 | typing, Backspace, Delete | `keydown`, `beforeinput` and `input` (`InputEvent`, `insertText`, `deleteContentBackward`, `deleteContentForward`), focused | accepted |
-| paste (keyboard), cut | `paste`/`cut`, then `beforeinput` and `input` (`insertFromPaste`, `deleteByCut`), focused | accepted |
+| paste (keyboard), cut | `paste`/`cut`, then `beforeinput` and `input` (`insertFromPaste`, `deleteByCut`), focused | accepted: a key admits the clipboard (`VIEW_INSERTIONS`); a paste after a press of any button but the primary one, Linux's PRIMARY selection on a middle-click (Chromium and Firefox: `pointerdown` and `auxclick` of button 1, then the same `paste` and `insertFromPaste`), is cancelled at its `paste` and `beforeinput` (BD10:EMBEDDER-1) |
 | undo, redo (Control+Z, Control+Shift+Z, Control+Y) | `beforeinput` and `input` (`historyUndo`, `historyRedo`), focused | accepted |
 | an input method's commit (`keyboard.insertText`) | Chromium, WebKit: `beforeinput` and `input` (`insertText`); Firefox: `compositionstart`, `insertCompositionText`, `compositionend`; focused | accepted |
 | IME composition (CDP `Input.imeSetComposition`, Chromium) | `compositionstart`, `beforeinput` and `input` (`insertCompositionText`) per update, focused | accepted |
-| a drop of text, into the focused field or another | `drop` while the field is not yet focused, then `focusin`, `beforeinput` and `input` (`insertFromDrop`), focused | accepted (the drop makes it the user's control) |
+| a drop of text, into the focused field or another | `drop` while the field is not yet focused, then `focusin`, `beforeinput` and `input` (`insertFromDrop`), focused | accepted only of a drag the view's own document started (its trusted `dragstart`, until its `dragend`; the drop makes it the user's control); a drag from outside the view (the host page's, Firefox; an external one, Chromium) is cancelled at its `dragenter` and `dragover`, with no drop effect, and its `drop` and `beforeinput` (`VIEW_INSERTIONS`, BD10:EMBEDDER-2) |
 | a value set by script, with no event; `setRangeText()` | nothing | undone at the next read |
 | a value set by script with a synthetic `input` | an untrusted `input` | undone at once |
 | `execCommand('insertText')` into the focused field | a trusted `input` (`insertText`; WebKit also `beforeinput`), focused | accepted only where the user's latest press or key was (the residual); undone after a script's `focus()` |
@@ -523,38 +531,128 @@ scroller narrowed by `body:has(#org:autofill)` stays clamped after Escape, and a
 tall keeps its box (21 px) while previewed, so no rule of the guest's on a listed pseudo-element sizes a field by the
 preview.
 
-**What the view does** (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
-`VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_STATE_PROPERTIES`): a guest rule applies only when its selector names pseudo-classes
-and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered stylesheet, which the view makes
-admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted text; `field-sizing` is taken out
-of every declaration; and a field the browser filled and
+**What the view did from 2026-11-28 to 2026-11-29**, until the owner's decision ([below](#the-owners-decision-which-fields-hold-a-value-2026-11-29)) removed it (the `autofill` row of `INHERITED_CONTEXT`; `VIEW_SELECTOR_PSEUDO_CLASSES`,
+`VIEW_SELECTOR_PSEUDO_ELEMENTS`, `VIEW_FIELD_CONTENT_STYLES`, `VIEW_STYLE_ADMISSIONS`): a guest rule applies only when its
+selector names pseudo-classes and pseudo-elements of the allowlists, at any depth, in a `<style>` or a registered
+stylesheet, which the view makes admitted as it makes its files, so what a `<link>` or an `@import` loads is admitted
+text; and a field the browser filled and
 the model undid is replaced by a new element of the view's, which holds the value the model accepted and no
 `:autofill` (the table's last row; a value set to itself, as the model's undo in the fill's own event, leaves the state
-set). Its cost, measured 2026-11-28 with the admission's algorithm over
+set). `:placeholder-shown` and `field-sizing` depend on the grant `allowFieldContentStyles` (below): with `false` a rule
+on the one is left out and the other is taken out of every declaration, which is what the table's "After" column
+measured. Its cost, measured 2026-11-28 with the admission's algorithm over
 a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `replaceSync` alone on Chromium 158,
 Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
 sheet.
 
-**A registered stylesheet is made admitted.** A sheet the browser loads cannot be admitted before it applies but by
+**With `allowFieldContentStyles`, then the default (owner, 2026-11-29).** The grant, true unless the embedder set it
+`false`, admits `:placeholder-shown` and keeps `field-sizing`, for CSS-only floating labels and fields that grow with
+what they hold; `:autofill` and every other state stay out whatever it is. **Measured 2026-11-29 on Chromium
+158.0.8127.36** with the same profile, harness and guest (`probe-state-layout.mjs --grants=…`), the default build bundled
+from this change, under both values. Raw output:
+[`results/2026-11-29_chromium-158.0.8127.36-field-content/`](results/2026-11-29_chromium-158.0.8127.36-field-content/)
+(`library-granted-*.txt`: the grant left out; `library-withheld-*.txt`: `{"allowFieldContentStyles":false}`). On the
+`partial` form:
+
+| Step | Left out (true): the field's extent | `false` |
+| :--- | :--- | :--- |
+| load | name `10x61`, org `10x68`, line1 `10x69`, line2 `10x70` (`:placeholder-shown` heights, `field-sizing: content` widths) | every field `210x19`; every scroller `300x30` at 200 |
+| ArrowDown (a preview) | **name, org and line1 `210x19`; line2 unchanged** | the same as at load |
+| Escape | back to the load's | the same as at load |
+| Enter (a fill), Tab, submit | name, the chosen field, `210x19` (it holds the value the user chose, which the guest receives); org and line1 back to the load's, renewed by the view | the same as at load |
+
+The address form gave the same for its seven fields (each previewed, each `210x19` at the arrow and back after Escape),
+and in the `hidden` variant, on either side, only the field in view reported an extent. No scroller clamped by a rule
+on `:autofill` moved in either run (the rule is left out), and no seeded value reached the guest (`leaks []`). So the
+grant leaves the guest one bit per field of the saved profile while a suggestion is previewed, through the two names,
+never a value or its length (a previewed field is `210x19` whatever it would hold), and nothing after the preview ends:
+the `autofill` row's residual `fieldContent` then, `fieldPresence` now. With `false` no field differs at any step, as before.
+
+**A registered stylesheet was made admitted (2026-11-28 to 2026-11-29).** A sheet the browser loads cannot be admitted before it applies but by
 holding it, and a hold cannot always end on Chromium: a `<link>` inserted with `media="not all"`, whose rules and whose
 imports' rules the view would admit at its `load`, loads, but where one of its imports names a stylesheet whose own
 `@import` names nothing (a reference on a cycle, left as written, which resolves to nothing against a `blob:` URL), the
 sheet of that inner import throws a `SecurityError` as its rules are read, so the admission fails and the hold stays
 (measured on Chromium 158 with a plain page: `load` fires, the walk throws at the third sheet; Firefox 159 reads it, and
 WebKit 27.2 has no sheet there); and the URL of the file names its text unadmitted, for whatever else loads it. So the
-view admits each registered stylesheet as it makes its file, and the file's URL names that text: a constructed sheet's rules, admitted, and written again where a rule was left out (from each rule's own
-serialization, and a grouping rule's header from its fields, which parse back to the same rule on the three engines,
-measured), or the text as given where nothing was. An inert document's `<style>` would keep the `@import` rules, but on
+view admits each registered stylesheet as it makes its file, and the file's URL names that text: a constructed sheet's
+rules, admitted, and where a rule was left out the file's own text with the items the admission leaves out cut (the
+library's tokenizer reads the rules, at-rules and declarations as CSS Syntax does), which the engine parses again and
+whose rules must hold nothing off the lists, or the file applies nothing; or the text as given where nothing was left
+out. The text is never longer than the file (BD9:LIM-1): the rules were at first written again from their serializations,
+which an engine makes hundreds of times longer than the source (`a{all:var(--x);color:red}`, 25 characters, came back
+as 13 357 on Chromium 158, 7 498 on Firefox 159 and 9 706 on WebKit 27.2, every longhand of `all`), so 1 MiB of such
+rules with one left out ended WebKit's host page. An inert document's `<style>` would keep the `@import` rules, but on
 Chromium 158 it is checked against the document's `style-src` like a `<style>` of its own, refused, and reported to the
 host page's endpoint (Firefox and WebKit parse it, unchecked, and load nothing); a constructed sheet keeps no `@import`
 on any engine. So the stylesheet's head, its leading `@import`s, is cut from it by the library's tokenizer
 (`cssReferences`, `head`) and kept as written: each import loads a file the view made admitted, or nothing (its URL is a
 slot or cut). The head stays only where the engine's own parser reads it, followed by a rule of the view's, as `@layer`
-statements and that rule alone; else its imports are left out. The cost, once a build, measured 2026-11-28 with the
-view's own code on Chromium 158, Firefox 159 and WebKit 27.2: 8 MiB with no rule left out 0.77, 0.75 and 1.37 s; a third
-left out, in `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out 2.77, 2.66 and 8.43 s; linear (1 MiB:
-0.10, 0.11 and 0.12 s; 0.14, 0.12 and 0.61 s; 0.29, 0.24 and 1.01 s). The view deletes no rule from a CSSOM: taking every other rule out of one list with
+statements and that rule alone; else its imports are left out. The cost, once a build, was linear in the file, and docs/API.md's
+[(d)](../../API.md#d-outside-the-bound) stated it while the admission stood. The view deletes no rule from a CSSOM: taking every other rule out of one list with
 `deleteRule`, which moves every rule after the one it deletes, took 20 to 32 s for 4 MiB on the three engines.
+
+**The bytes of an admitted stylesheet decide their own decoding** (BD9:ISO-1).
+The admission reads a file as UTF-8, and the browser reads the bytes of its URL by the Encoding Standard's `decode`
+(CSS Syntax): a leading byte order mark first, then the type's charset, then a `@charset` rule, then the referrer's
+encoding. Bytes that carried the admitted text with no BOM were read by its `@charset` where the file kept one: a file
+that starts with a BOM and `@charset "gbk"` passes the host's check (the BOM decides the file's own encoding) and was
+served without the BOM, so the browser read it as GBK, in which the UTF-8 bytes of `中` and a backslash are two
+characters, and a string the admission read ended early, leaving the rules after it live (measured on the three
+engines, both values of `allowFieldContentStyles`; end to end on Chromium with a seeded profile, a dismissed preview
+clamped exactly the scrollers of the fields the profile holds). So the view's URL of a stylesheet names the admitted
+text after a UTF-8 BOM, so the text the browser parses is the text admitted, whatever the file names; a BOM was chosen
+over a `charset=utf-8` parameter on the Blob's type because it ranks first in that order and is in the bytes themselves.
+`test/e2e/view-stylesheet-encoding.spec.ts` registers a stylesheet with a BOM and a `@charset` of every encoding, with
+none, and with a UTF-16 BOM or Latin-1 bytes (which get no URL), and compares each linked sheet's rules with the rules of
+its UTF-8 text after the view's cut of URLs, which the view's URL of it names after the same BOM.
+
+### Which fields are new elements after a fill (BD9:ISO-2)
+
+**Measured 2026-11-29 on Chromium 158.0.8127.36** (the full build, new headless), the profile and sequence above, with
+[`probe-renewal.mjs`](probe-renewal.mjs): case e with a guest whose CSS names only listed names. Every input has
+`contain-intrinsic-size: auto 50px auto 50px`, and once the guest sets `--cv: hidden` on the form a second after load
+(each field has been laid out, so each has a last remembered size), an input out of focus has `content-visibility:
+hidden`: a field that is the element it was keeps its remembered size, a new element has none and takes the 50 px
+fallback. Each field sits in a 10 px scroller whose extent the guest polls, as above. Two bundles of the default build:
+from `f6cbe59` (before: the view renewed only the fields the fill reached and the engine marked) and with the fix (after:
+every control the browser can fill but the user's). Each under both values of `allowFieldContentStyles`. Raw output:
+[`results/2026-11-29_chromium-158.0.8127.36-renewal/`](results/2026-11-29_chromium-158.0.8127.36-renewal/)
+(`library-before-*.txt`, `library-fixed-*.txt`; `-granted`: the grant left out, `-withheld`: `false`); each case's
+`iso.truth` line is the view's own record at the end, `same` or `NEW` for each field against the element it was at the
+click. The extents the guest read at the fill's step (`chosen`), the same under both values:
+
+| Form | Before (`f6cbe59`) | After |
+| :--- | :--- | :--- |
+| `partial` (the profile has no second line) | name `210x19` (the chosen field); org and line1 `50x54`; **line2 `210x23`** | name `210x19`; org, line1 and line2 `50x54` |
+| address (the profile fills all seven) | name `210x19`; the six others `50x54` | the same |
+
+So before, the guest read which fields the saved profile holds, one bit a field, with no rule on a state of the browser's
+and with the grant `false`: the fields the view renewed were exactly those the fill reached. After, every field but the
+user's is a new element whatever the profile holds (`line2` is `NEW` in `iso.truth`), and the guest reads only that a
+fill happened, which the chosen field's value already gives it. No seeded value but the chosen field's reached the guest
+in any run (`leaks []`). What sets the renewal off is the fill of the user's own field: Chromium marks it `:autofill`
+after the fill's events ([above](#what-a-fill-looks-like-to-the-document-the-seeded-profile-case-a)), so the renewal
+followed a fill that reached no other field the same way. WebKit 27.2 lays a new input out at the fallback too (`50x19` against `206x19`), Firefox 159 at its
+natural size (`200x19`), so Safari, where `:-webkit-autofill` sets the renewal off, would have shown the same as Chromium
+before the fix; not measured there (no AutoFill in Playwright's WebKit).
+
+### The owner's decision: which fields hold a value (2026-11-29)
+
+**Decided 2026-11-29 by the owner:** whether a field of the user's autofill data holds a value, one bit a field, is not
+a leak; the values, and anything that reveals a value's content or length, still are. Every finding of the two sections
+above (BD8:ISO-1, BD9:ISO-1, BD9:ISO-2) is that bit, read through the browser's states of a field (`:autofill`,
+`:placeholder-shown`), `field-sizing` or which controls the view renewed. So the view applies the guest's CSS as written,
+those names included, and renews no control after a fill; what protects the values stays: the view's own names,
+`autocomplete="off"` and the value model, which forwards a value only as the user entered it into the control they are
+in. The measurements above stand as measured: no seeded value but the chosen field's reached the guest in any run
+(`leaks []`), and Chromium 158.0.8127.36 laid a field it previews or fills out at the fixed size, not by the suggestion's
+text (`210x19` for every field it previews, whatever it would hold, against `10x61` to `10x70` for one it does not, under
+`field-sizing: content` and `:placeholder-shown`; measured 2026-11-29,
+[`results/2026-11-29_chromium-158.0.8127.36-field-content/`](results/2026-11-29_chromium-158.0.8127.36-field-content/)),
+so a field's extent says that the preview reached it and nothing of its length. No CI job has a seeded profile, so a new
+Chromium is measured again by hand with [`probe-state-layout.mjs`](probe-state-layout.mjs). What the guest reads is the
+`autofill` row's residual `fieldPresence` (docs/THREAT-MODEL.md).
 
 ### Firefox 159.0 and WebKit 27.2
 

@@ -17,6 +17,10 @@
  * `handed: false`. The guest's text the docs must name is a row's `text`; docs/API.md's list of it is generated from
  * here (tools/docgen/extractors/guest-values.ts), and the attacker-text paragraphs are checked against it.
  *
+ * What it classifies is what the API hands the embedder, so a line the library writes to the host page's console is no row
+ * (no declaration holds it, and a row for a name the build does not export fails the test); docs/API.md says what those
+ * lines can quote, "Guest text in your console".
+ *
  * Data for tests and the docs: the element itself does not import it.
  */
 import type { Build } from './build-flag';

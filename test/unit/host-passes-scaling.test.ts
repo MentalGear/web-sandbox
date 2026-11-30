@@ -16,7 +16,7 @@ import { elementEvent } from '@src/lib/element-events';
 import { scriptInMarkup } from '@src/lib/markup-scripts';
 import { setLibrarySrcdoc } from '@src/lib/html-sinks';
 import { WRAPPER_PREFIX } from '@src/lib/srcdoc-documents';
-import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
+import { CssTooDeepRefusal, VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import type { Origin } from '@src/lib/origin';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
 import { createFileRewrites, viewStylesheets } from '@src/lib/file-rewrites';
@@ -42,6 +42,17 @@ const timed = (make: (n: number) => () => unknown, n: number): ScalingSize => ()
 
 /** `length` characters as one flat string: a repeated string is a rope the engine flattens at its first read, which would be timed. */
 const chars = (length: number, char = 'x'): string => JSON.parse(JSON.stringify(char.repeat(length)));
+
+/** Runs `pass`, which must refuse its input as nested past VIEW_MAX_CSS_DEPTH, and answers the refusal. */
+const refusedAsTooDeep = (pass: () => unknown): CssTooDeepRefusal => {
+    try {
+        pass();
+    } catch (error) {
+        if (error instanceof CssTooDeepRefusal) return error;
+        throw error;
+    }
+    throw new Error('the pass did not refuse a text nested past VIEW_MAX_CSS_DEPTH');
+};
 
 let element: any = null;
 async function host() {
@@ -101,7 +112,11 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
         },
     ],
     moduleRewrite: [{ name: 'a module with many relative imports', n: 1000, make: n => { const text = Array.from({ length: n }, (_, i) => `import x${i} from './m${i}.js';`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.js': text }); } }],
-    stylesheetReferences: [{ name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } }],
+    stylesheetReferences: [
+        { name: 'a stylesheet with many references', n: 2000, make: n => { const text = Array.from({ length: n }, (_, i) => `p${i} { background: url(i${i}.png) }`).join('\n'); return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } },
+        // the tokenizer read its whole stack for every token: the square of the depth (BD9:LIM-2)
+        { name: 'a stylesheet nested as deep as it is long', n: 4000, make: n => { const text = chars(n, 'a{') + 'b { background: url(i.png) }'; return () => new FileStore(() => {}, createFileRewrites()).register({ 'a.css': text }); } },
+    ],
     viewStylesheets: [
         {
             // each network URL is followed by a registered file's slot, as the snapshot gives it: the slots and the references
@@ -117,6 +132,10 @@ const SHAPES: Record<HostPassId, readonly Shape[]> = {
             },
         },
         { name: 'a stylesheet of network URLs only', n: 2000, make: n => { const entries = snapshotOf({ 'a.css': Array.from({ length: n }, (_, i) => `b${i} { background: url(https://n.example/${i}.png) }`).join('\n') }); return () => viewStylesheets(entries); } },
+        // nested past VIEW_MAX_CSS_DEPTH: the whole text is read, and the build refused (CssTooDeepRefusal)
+        { name: 'a stylesheet of parentheses a `}` closes none of', n: 4000, make: n => { const entries = snapshotOf({ 'a.css': chars(n, '(') + chars(n, '}') }); return () => refusedAsTooDeep(() => viewStylesheets(entries)); } },
+        // each @import of nothing goes whole, its edits with it, in one walk (BD9:LIM-3)
+        { name: 'a stylesheet of @imports of nothing, each holding a reference', n: 2000, make: n => { const entries = snapshotOf({ 'a.css': '@import url(zz) { p { background: url(https://n.example/x.png) } }\n'.repeat(n) }); return () => viewStylesheets(entries); } },
     ],
     viewBuild: [
         { name: "the worker's source of a long entry that holds </script>", n: 64 * 1024, make: n => { const el = element; const entry = '"</script><!--"; '.repeat(n / 16); return () => el._getStrictWorkerSource([], entry); } },

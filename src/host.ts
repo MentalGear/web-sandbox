@@ -22,7 +22,7 @@ import { startWatchdog, watchdogBudget } from "./lib/watchdog";
 import { createRateLimiter, type RateLimiter } from "./lib/rate-limit";
 import { toViolationDetail, VIOLATION_EVENT_FIELDS, VIOLATION_EVENT_LIMIT, violationBucket, type SandboxViolation } from "./lib/violation";
 import { createLogLimiter, LOG_MAX_BYTES, LOG_OWN_LINES, toLogDetail, type SandboxLog, type SandboxLogLevel } from "./lib/sandbox-log";
-import { startAutoResize } from "./lib/auto-resize";
+import { createPointerPresence, hoverPointerOf, startAutoResize, type AutoResizer } from "./lib/auto-resize";
 import { fetchRefusal, FETCH_METHOD } from "./lib/fetch-method";
 import { networkModes, type FetchHandler, type NetworkElement, type PreparedBuild, type SealedInit, type StrictInit, type ViewNetwork } from "./lib/network-modes";
 import { setWrapperFrameIsolation, toInlineScriptLiteral } from "./lib/frame-documents";
@@ -42,7 +42,7 @@ import { detachEnvironment, releaseEnvironment, type EnvironmentFields } from ".
 import { errorName, hostLine, reasonText } from "./lib/reasons";
 import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE } from "./lib/environment-check";
 import { INITIAL_LIFECYCLE, runNotices, step as runStep, type BuildContext, type Generation, type LcInput, type LcState, type LifecycleHost, type Notice } from "./lib/lifecycle";
-import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
+import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, CssTooDeepRefusal, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
 
 /**
  * The options of one of the modes the build has ({@link SandboxConfigByMode}), the app's and the embedder's together: a
@@ -128,7 +128,9 @@ export interface SealedSandboxConfig extends SandboxConfigOptions {
  * `DOMException`, a subclass of `Error`, an error from another window, an object) arrives as
  * `the method failed (<name>)` with its name only, because an engine's message quotes the data it was handling. A
  * result that cannot be copied is refused `RESULT_NOT_TRANSFERABLE` with the library's own text. Each text the guest does not receive is
- * written to this page's console with `console.warn`, once per call.
+ * written to this page's console with `console.warn`, once per call. That line can quote text the guest chose: an
+ * engine's message often holds the data the method was handling (up to 65536 characters, and Chromium, Firefox and
+ * WebKit quote differently), so a console-capturing error reporter collects it. Catch inside the method to keep it out.
  *
  * The methods belong to the app: they stay through `reset()`, `terminate()` and the element's removal, for the
  * element's whole life. A method that started keeps running after `terminate()`, `reset()` or the element's removal:
@@ -427,6 +429,17 @@ export interface SandboxConfigOptions {
      * second. A value that is not a boolean makes `start()` throw, except in worker mode, where it does nothing (`true`
      * with one warning). Strict, sealed and cooperative mode.
      *
+     * @remarks
+     * A change the guest reports is held while the user's pointer is over the element (a press that began there
+     * included, a touch's too in strict and sealed mode), and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits)
+     * after the pointer left; the newest height applies then. The guest sees the pointer only while it is over its box,
+     * so it cannot time a change of its height to the pointer resting on its own control, which would move your page's
+     * content below the element under the pointer and the user's click onto a control of yours. The first height of a
+     * build applies at once, wherever the pointer is. What remains: a guest can still change its height blindly, without
+     * knowing where the pointer is, as often as the rate above allows, so a click on your content near an auto-sized
+     * sandbox can land on another control by chance. Keep the controls that act (delete, publish, pay) away from directly
+     * below an auto-sized sandbox, or give it a fixed height or a `min-height`.
+     *
      * @defaultValue `false`
      */
     autoResize?: boolean;
@@ -527,13 +540,14 @@ export interface CallLimits {
 /**
  * Where the element is in its lifecycle; read it from `state`.
  *
- * - `'idle'`: no app yet (`start()` was not called), or not in the document (constructed, removed). There is no frame:
- *   an element with no app builds nothing, wherever it is, and is never `'terminated'`.
+ * - `'idle'`: no app yet (`start()` was not called), or not in the document (constructed, removed) and not terminated.
+ *   There is no frame: an element with no app builds nothing, wherever it is, and is never `'terminated'`.
  * - `'loading'`: a frame was built and the guest has not checked in (without a bootstrap, the frame has not loaded).
  * - `'ready'`: the guest checked in and `ready` was dispatched. In cooperative mode the guest document may still be
  *   loading; its calls wait until it is parsed.
  * - `'terminated'`: torn down by `terminate()`, a budget (`watchdogTimeout`, `workerExecutionTimeout`),
- *   a frame check, or a build that failed. It stays so until `reset()` builds a new environment.
+ *   a frame check, or a build that failed. It stays so until `reset()` builds a new environment: removing, moving or
+ *   inserting the element builds nothing then (S107).
  *
  * @remarks
  * There is deliberately no `'running'` state: nothing the guest reports could make it truthful. Lifecycle
@@ -737,6 +751,9 @@ export class WebSandbox extends ElementBase {
     private _watchdog: EnvironmentFields['_watchdog'] = null;
     private _resizer: EnvironmentFields['_resizer'] = null; // this environment's auto-sizing (BL:B6), or null when off
     private _autoHeight: string | null = null;   // the inline height auto-sizing last wrote on the element
+    // Where the user's pointer is, from the host page's own events on the element, for the element's life: every
+    // resizer holds a height change while a pointer is over the element (src/lib/auto-resize.ts, the pointer hold).
+    private readonly _pointerPresence = createPointerPresence();
     private _fetchPolicy: object | null = null; // the validated fetchBridge config, the network modes' to read, or null when off (BL:B5)
     private _origins: OriginPolicy = NO_ORIGINS; // the parsed `origins` (ADR-007), what the guest policy admits
     private _fetchBridge: EnvironmentFields['_fetchBridge'] = null; // this environment's bridge: its requests end with it
@@ -833,6 +850,22 @@ export class WebSandbox extends ElementBase {
         // (_startFetchBridge, _startGuestWrites); until the first build, none: every request is refused.
         this._exposeFetch(null);
         this._exposeGuestWrites(null);
+        this._followPointer();
+    }
+
+    // The host page's own pointer events on the element feed the pointer hold of auto-sizing (src/lib/auto-resize.ts,
+    // PointerPresence): from construction, so that a pointer already over the element when an environment starts is
+    // known to it. Passive: the hold only reads them.
+    private _followPointer() {
+        const presence = this._pointerPresence;
+        this.addEventListener('pointerenter', (event) => {
+            const pointerId = hoverPointerOf(event);
+            if (pointerId !== null) presence.enter(pointerId);
+        }, { passive: true });
+        this.addEventListener('pointerleave', (event) => {
+            const pointerId = hoverPointerOf(event);
+            if (pointerId !== null) presence.leave(pointerId);
+        }, { passive: true });
     }
 
     /**
@@ -877,9 +910,10 @@ export class WebSandbox extends ElementBase {
      *   first success on. Reading the arguments may run your code (a getter, a `Proxy`): of two calls that overlap this
      *   way, the one that finishes validating first binds and the other throws.
      * - **Its lifecycle.** `reset()` rebuilds the same app, with its files as they are now, committed writes included;
-     *   `terminate()` ends it, and a later `reset()` starts it again; removing the element ends its environment and
-     *   inserting it again builds the same app. Until `start()` is called the element builds nothing: inserted, reset
-     *   or terminated, it stays `'idle'`.
+     *   `terminate()` ends it until a later `reset()` starts it again (a terminated element stays `'terminated'` when
+     *   it is removed, moved or inserted); removing a running element ends its environment and inserting it again
+     *   builds the same app. Until `start()` is called the element builds nothing: inserted, reset or terminated, it
+     *   stays `'idle'`.
      *
      * @param app - The app: its markup, its entry and its files; see {@link SandboxApp}.
      * @param grants - What the embedder allows it: its host methods and options; see {@link SandboxGrants}. None when
@@ -927,7 +961,7 @@ export class WebSandbox extends ElementBase {
     /**
      * Custom element reaction: the browser calls it when the element is inserted into a document. It builds an
      * environment of the element's app (see `state`) where the element may build one, and nothing for an element with
-     * no app; nothing is dispatched synchronously.
+     * no app or a terminated one, which stays `'terminated'` until `reset()`; nothing is dispatched synchronously.
      */
     connectedCallback() {
         connected(this);
@@ -935,21 +969,25 @@ export class WebSandbox extends ElementBase {
 
     // A frame outside the document cannot be used, and keeping its port, timers and watchdog alive would only let
     // pending calls hang. This is not a termination — no 'terminated' event — and re-inserting the element builds
-    // a fresh environment through connectedCallback (which also makes moving the element a clean re-init).
+    // a fresh environment through connectedCallback (which also makes moving the element a clean re-init). A
+    // terminated element has no environment, and stays terminated (S107).
     /**
      * Custom element reaction: the browser calls it when the element is removed from a document. The environment ends
      * and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and
-     * inserting the element again builds a fresh environment.
+     * inserting the element again builds a fresh environment. A terminated element stays `'terminated'`: inserting
+     * it again builds nothing until `reset()`.
      */
     disconnectedCallback() {
         disconnected(this);
+        this._pointerPresence.clear(); // no pointer is over an element outside the document, and no leave will say so
     }
 
     // connectedCallback then refuses to build in the other document (BR:CB7).
     /**
      * Custom element reaction: the browser calls it when the element is moved into another document
      * (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays
-     * `'idle'` there, with one warning; moved back, it builds again.
+     * `'idle'` there, with one warning; moved back, it builds again. A terminated element stays `'terminated'`, there
+     * and back, until `reset()`.
      */
     adoptedCallback() {
         adopted(this);
@@ -958,7 +996,7 @@ export class WebSandbox extends ElementBase {
     /**
      * Removes the frame now, sets `state` to `'terminated'` and dispatches `terminated` with `{ reason }`. Pending calls
      * reject with `TERMINATED` and later calls are refused at once. The sandbox stays terminated until `reset()`
-     * builds a new environment of the same app.
+     * builds a new environment of the same app: removing, moving or re-inserting the element builds nothing.
      *
      * @remarks
      * Calling it while terminated does nothing, so `terminated` fires once per termination; so does calling it on an
@@ -1024,7 +1062,8 @@ export class WebSandbox extends ElementBase {
      * - A write whose type is not inert is refused with `FILES_NOT_ALLOWED` unless `options.code` is `true`. Inert types
      *   are the images, fonts, audio and video a browser only decodes, plain text, JSON and CSS (the inert rows of the one
      *   type table, `FILE_TYPES`, src/lib/files.ts). JavaScript, HTML, SVG, XML, WebAssembly and any extension the table
-     *   does not have can run or be parsed as code.
+     *   does not have can run or be parsed as code. `code: true` is for a file the app must run (a script it loads); the
+     *   view never shows an HTML file, so a page the guest wrote is not one to commit.
      * - All checks come first, the quota included (against the files as they are now: in sealed mode their bytes, in the
      *   network modes with what module and stylesheet rewrites add), so a refusal changes neither the files nor the
      *   pending list. Sealed mode's view holds the files as it rewrites them to the same cap at the next build, which ends
@@ -1358,7 +1397,7 @@ export class WebSandbox extends ElementBase {
     }
 
     // One frame from the guest's port: the guest document's bootstrap's, or (worker and strict mode) the worker's.
-    // `source` labels its violation reports in strict mode ('logic'); null elsewhere.
+    // `source` labels its violation reports in strict and sealed mode ('logic'); null elsewhere.
     // Only the current environment's port is heard (AR:B4): teardown closes a port, and a closed port
     // delivers nothing more, but this does not rely on it — a frame from any other port changes nothing.
     // So past that check the port is the standing environment's, and the generation read then is the one the port was
@@ -1518,6 +1557,13 @@ export class WebSandbox extends ElementBase {
             // The second overrun of the view within VIEW_OVERRUN_WINDOW_MS (S72, class P; R5:M-2;
             // in-sandbox-view.ts, viewBudget): the view has stopped applying operations.
             step(this, { t: 'terminate', reason: reasonText('viewOverrun'), gen });
+            return;
+        }
+        if (data?.type === 'VIEW_CSS_TOO_DEEP') {
+            // A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (BD9:LIM-2; in-sandbox-view.ts,
+            // keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later operation's, of
+            // which nothing applied. The view has stopped applying operations; the app is refused, in either mode.
+            step(this, { t: 'terminate', reason: reasonText('cssTooDeep'), gen });
             return;
         }
         if (data?.type === 'VIEW_WRITTEN') {
@@ -1717,22 +1763,29 @@ export class WebSandbox extends ElementBase {
         });
     }
 
-    // Auto-sizing applies to cooperative and strict mode: a worker has no document to measure, a strict view does.
+    // Auto-sizing applies to cooperative, strict and sealed mode: a worker has no document to measure, a view does.
     private _autoResizeEnabled(): boolean {
         return this._config.autoResize === true && this._config.mode !== 'worker';
     }
 
-    // One resizer per environment (BL:B6, src/lib/auto-resize.ts), started with the port it listens on
-    // and stopped by _teardown. It is the only path from a RESIZE frame to the element's height.
-    private _startAutoResize() {
-        if (!this._autoResizeEnabled()) return;
-        this._resizer = startAutoResize((height) => {
+    // One resizer per environment (BL:B6, src/lib/auto-resize.ts), made by the build's attach, so that it keeps the
+    // newest report from the build's first one on (the view reports from its INIT, before `ready`), opened at `ready`,
+    // and stopped by _teardown. It is the only path from a RESIZE frame to the element's height, and holds a change
+    // while the element's pointer presence says the guest can see the pointer.
+    private _makeResizer(): AutoResizer | null {
+        if (!this._autoResizeEnabled()) return null;
+        return startAutoResize((height) => {
             const value = `${height}px`;
             // the embedder's own inline height, kept to give back (R1:R3-8), unless it is one auto-sizing wrote
             if (this._autoHeight === null || this.style.height !== this._autoHeight) this._heightBeforeAuto = this.style.height;
             this.style.height = value;
             this._autoHeight = value;
-        });
+        }, this._pointerPresence);
+    }
+
+    // The lifecycle's `startAutoResize` effect, at `ready`: the height follows the content from now on.
+    private _startAutoResize() {
+        this._resizer?.open();
     }
 
     // Gives the height back to the embedder when auto-sizing is off for the environment being built: the inline height
@@ -1979,6 +2032,7 @@ export class WebSandbox extends ElementBase {
     // resources are one set.
     private _attachBuild(prepared: PreparedBuild) {
         this._startGuestWrites(prepared.built);
+        this._resizer = this._makeResizer();
         const iframe = prepared.iframe;
         this._iframe = iframe;
         this._strictInit = prepared.strictInit;
@@ -2279,10 +2333,12 @@ export function hostNotice(text: string): Notice {
 }
 
 // The reason of a build that threw (S26, FR:F3: the error's name, never its message): while it was
-// built (_prepareBuild), the host page's Trusted Types policy is named; while it completed (the wrapper's load, the
-// guest's check-in), any throw is a build failure.
+// built (_prepareBuild), the host page's Trusted Types policy is named, and so is a registered stylesheet strict mode's
+// host page found nested past VIEW_MAX_CSS_DEPTH; while it completed (the wrapper's load, the guest's check-in), any
+// throw is a build failure.
 function buildFailureReason(error: unknown, phase: 'build' | 'complete'): string {
     if (phase === 'build' && error instanceof TrustedTypesRefusal) return reasonText('trustedTypes');
+    if (phase === 'build' && error instanceof CssTooDeepRefusal) return reasonText('cssTooDeep');
     return reasonText('buildFailed', errorName(error));
 }
 
@@ -2323,10 +2379,11 @@ function dropsScript(dropped: unknown): boolean {
     return false;
 }
 
-// Insertion: the reducer's `connect` builds, or, where the element may not build, stops and warns once (`initialize`,
-// `warnForeignDocument`). Neither dispatches anything synchronously: a build's failure comes in a task (R1:R3-2).
+// Insertion: the reducer's `connect` builds an idle element's app (a terminated one stays terminated, S107), or, where
+// the element may not build, stops and warns once (`initialize`, `warnForeignDocument`). Neither dispatches anything synchronously: a build's failure comes in a task (R1:R3-2).
 function connected(element: WebSandbox) {
-    // The engine refuses to give a Firefox-adopted element its prototype back: it stays idle (it stopped when it left).
+    // The engine refuses to give a Firefox-adopted element its prototype back: it stays as it stopped when it left (idle,
+    // or terminated).
     if (buildsHere(element) && !restorePrototype(element)) return;
     step(element, { t: 'connect', ctx: Reflect.apply(LIFECYCLE._buildContext, element, []) });
 }

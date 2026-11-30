@@ -423,4 +423,35 @@ describe("start(): the app's lifecycle", () => {
         expect(appFiles(el)).toEqual(['app.css', 'app.js']);
         expect(await guestCall(el, 'save')).toEqual({ ok: 'saved' });
     });
+
+    it('a termination holds until reset() (S107, BD10:EMBEDDER-4): moved, removed and inserted again, terminated while out of the document, it builds nothing', async () => {
+        const el = newElement();
+        const box = document.createElement('div');
+        document.body.append(el, box);
+        el.start(app('<p>ended</p>'), { methods: { save } });
+        el.terminate();
+        const frames = () => el.shadowRoot.querySelectorAll('iframe').length;
+        const events: string[] = [];
+        for (const type of ['ready', 'terminated']) el.addEventListener(type, () => events.push(type));
+        const steps: [string, () => void][] = [
+            ['moved', () => box.append(el)],
+            ['removed', () => el.remove()],
+            ['inserted again', () => document.body.append(el)],
+            ['into another document', () => document.implementation.createHTMLDocument('').body.append(el)],
+            ['back', () => document.body.append(el)],
+        ];
+        for (const [label, act] of steps) {
+            act();
+            expect([el.state, frames(), el._strictInit], label).toEqual(['terminated', 0, null]);
+        }
+        el.reset();
+        el.remove();
+        el.terminate(); // out of the document, with its app: terminated there
+        document.body.append(el);
+        expect([el.state, frames(), el._strictInit]).toEqual(['terminated', 0, null]);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(events).toEqual(['terminated']); // the one terminate() out of the document; no move made another
+        el.reset();
+        expect([el.state, frames(), el._strictInit.html]).toEqual(['loading', 1, '<p>ended</p>']);
+    });
 });

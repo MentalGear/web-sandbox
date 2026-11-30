@@ -108,7 +108,26 @@ export interface StringifiedRow {
     readonly typeofRead: Scan;
 }
 
+/** In a realm where the guest's code comes in scripts of its own, whose declarations are bound only when each runs. */
 const RUNS_FIRST = 'it runs to its end before any guest code, and leaves no closure behind';
+/**
+ * The strict worker's prelude and entry are one script, whose declarations are bound before any of it runs: an entry that
+ * escapes its own scope has its top-level `var`s and functions bound to global names before the prelude's first
+ * statement, each an own property of the global object, writable and not configurable. The scope check (assertEntryScoped)
+ * refuses to go on once it finds one (BD9:CHL-1, BD10:OPEN-1), so what runs after it has passed finds every global name
+ * and every property of the global object's chain the platform's: no top-level `var` or function of the entry's exists,
+ * and a top-level let, const or class is no property of the global object and is in its temporal dead zone, where a
+ * bare read throws and ends the build.
+ */
+const AFTER_SCOPE_CHECK = "it runs to its end before any guest code, and leaves no closure behind; in the strict worker after the scope check has passed, so every global name it reads is the platform's (a top-level let, const or class of the entry's throws when read, which ends the build)";
+/**
+ * What runs before the scope check has passed, the check itself included (BD9:CHL-1): any global name may then be bound
+ * to a function the entry declared at the top level of the script, or to the `undefined` of its `var`, so the text names
+ * no free identifier but its parameters, and reads no property of them (the scope-check scan,
+ * test/unit/scope-check-names.test.ts). It reaches intrinsics through syntax only: an object literal's constructor, a
+ * primitive's methods, a caught error's prototype.
+ */
+export const BEFORE_SCOPE_CHECK = 'it runs before the scope check has passed, when any global name may be a declaration of the entry\'s: it names no free identifier but its parameters, and reads no property of them (the scope-check scan)';
 const NO_GUEST = 'its realm runs no guest code';
 const VIEW_STATEMENTS = "in-sandbox-view.ts's own: the typeof-then-read statement scan covers it";
 const OWN_RECORDS = 'it reads a string and the tokens and references it makes itself, in realms that run no guest code';
@@ -122,10 +141,10 @@ export const STRINGIFIED = {
     inSandboxFiles: { module: 'src/lib/in-sandbox-files.ts', realms: ['cooperative', 'worker', 'strict-worker', 'view'], capture: true, readOnce: true, typeofRead: true },
     inSandboxImportMap: { module: 'src/lib/in-sandbox-files.ts', realms: ['cooperative'], capture: RUNS_FIRST, readOnce: true, typeofRead: true },
     inSandboxMarkup: { module: 'src/lib/in-sandbox-files.ts', realms: ['cooperative'], capture: RUNS_FIRST, readOnce: true, typeofRead: true },
-    keepOnlyWorkerGlobals: { module: 'src/lib/worker-globals.ts', realms: ['worker', 'strict-worker'], capture: RUNS_FIRST, readOnce: true, typeofRead: RUNS_FIRST },
-    removeSecureContextOnly: { module: 'src/lib/worker-globals.ts', realms: ['strict-worker'], capture: RUNS_FIRST, readOnce: true, typeofRead: RUNS_FIRST },
+    keepOnlyWorkerGlobals: { module: 'src/lib/worker-globals.ts', realms: ['worker', 'strict-worker'], capture: AFTER_SCOPE_CHECK, readOnce: true, typeofRead: AFTER_SCOPE_CHECK },
+    removeSecureContextOnly: { module: 'src/lib/worker-globals.ts', realms: ['strict-worker'], capture: AFTER_SCOPE_CHECK, readOnce: true, typeofRead: AFTER_SCOPE_CHECK },
     workerBootstrap: { module: 'src/lib/worker-bootstrap.ts', realms: ['worker-frame'], capture: NO_GUEST, readOnce: true, typeofRead: true },
-    assertEntryScoped: { module: 'src/lib/in-sandbox-view.ts', realms: ['strict-worker'], capture: RUNS_FIRST, readOnce: VIEW_STATEMENTS, typeofRead: true },
+    assertEntryScoped: { module: 'src/lib/in-sandbox-view.ts', realms: ['strict-worker'], capture: BEFORE_SCOPE_CHECK, readOnce: VIEW_STATEMENTS, typeofRead: true },
     inStrictWorker: { module: 'src/lib/in-sandbox-view.ts', realms: ['strict-worker'], capture: true, readOnce: VIEW_STATEMENTS, typeofRead: true },
     refuseCodeFromStrings: { module: 'src/lib/code-from-strings.ts', realms: ['strict-worker'], capture: true, readOnce: true, typeofRead: true },
     inSandboxView: { module: 'src/lib/in-sandbox-view.ts', realms: ['view'], capture: NO_GUEST, readOnce: VIEW_STATEMENTS, typeofRead: true },
@@ -139,12 +158,11 @@ export const STRINGIFIED = {
     viewInputOutbox: { module: 'src/lib/in-sandbox-view.ts', realms: ['view'], capture: NO_GUEST, readOnce: VIEW_STATEMENTS, typeofRead: true },
     viewControlNames: { module: 'src/lib/in-sandbox-view.ts', realms: ['view'], capture: NO_GUEST, readOnce: VIEW_STATEMENTS, typeofRead: true },
     isStyleProperty: { module: 'src/lib/in-sandbox-view.ts', realms: ['view', 'strict-worker'], capture: 'it names no global and calls only the function it is given (the strict prelude gives it a captured charCodeAt)', readOnce: 'its arguments are a string and a list of the library\'s, never an object of the guest\'s', typeofRead: true },
-    selectorAdmitted: { module: 'src/lib/in-sandbox-view.ts', realms: ['view'], capture: NO_GUEST, readOnce: VIEW_STATEMENTS, typeofRead: true },
     takeGateViolations: { module: 'src/lib/startup-gates.ts', realms: ['strict-worker'], capture: true, readOnce: true, typeofRead: true },
     workerGates: { module: 'src/lib/startup-gates.ts', realms: ['strict-worker'], capture: 'it and the function it answers run to their end before any guest code (the second right after the globals allowlist), and the one listener it leaves, on a failed gate, is in a worker whose script stopped there, so no guest code ever runs beside it', readOnce: true, typeofRead: true },
-    entryHoldsNoImport: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: RUNS_FIRST, readOnce: OWN_RECORDS, typeofRead: true },
-    importExpressionAt: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: RUNS_FIRST, readOnce: OWN_RECORDS, typeofRead: true },
-    pastTrivia: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: RUNS_FIRST, readOnce: OWN_RECORDS, typeofRead: true },
+    entryHoldsNoImport: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: AFTER_SCOPE_CHECK, readOnce: OWN_RECORDS, typeofRead: true },
+    importExpressionAt: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: AFTER_SCOPE_CHECK, readOnce: OWN_RECORDS, typeofRead: true },
+    pastTrivia: { module: 'src/lib/entry-imports.ts', realms: ['strict-worker'], capture: AFTER_SCOPE_CHECK, readOnce: OWN_RECORDS, typeofRead: true },
     viewFilesPlan: { module: 'src/lib/view-passes.ts', realms: ['view'], capture: NO_GUEST, readOnce: OWN_RECORDS, typeofRead: true },
     workerSource: { module: 'src/lib/view-passes.ts', realms: ['view'], capture: NO_GUEST, readOnce: OWN_RECORDS, typeofRead: true },
     checkSandboxEnvironment: { module: 'src/lib/environment-check.ts', realms: ['cooperative', 'worker-frame', 'view', 'bridge-frame'], capture: RUNS_FIRST, readOnce: true, typeofRead: true },
@@ -156,4 +174,9 @@ export type StringifiedName = keyof typeof STRINGIFIED;
 /** The stringified functions a scan applies to. */
 export function scanned(scan: 'capture' | 'readOnce' | 'typeofRead'): StringifiedName[] {
     return (Object.keys(STRINGIFIED) as StringifiedName[]).filter(name => STRINGIFIED[name][scan] === true);
+}
+
+/** The stringified functions that run before the scope check has passed ({@link BEFORE_SCOPE_CHECK}). */
+export function beforeScopeCheck(): StringifiedName[] {
+    return (Object.keys(STRINGIFIED) as StringifiedName[]).filter(name => STRINGIFIED[name].capture === BEFORE_SCOPE_CHECK);
 }

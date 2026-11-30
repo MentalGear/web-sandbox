@@ -2053,6 +2053,78 @@ that a strict or sealed guest takes no focus without a user's gesture on any eng
 CI runs on `ubuntu-26.04` (`.github/workflows/ci.yml`), and its runs on that image pass on all three engines
 (first on 2026-11-15).
 
+### <a id="s104"></a>S104 · The renewal after a fill is quadratic in the controls of one form on Firefox and WebKit — ✅ **closed, obsolete** (P3 · M · low, availability only)
+
+[BD9:ISO-2](../reviews/BOARD-PASS-9-2026-11-29.md#bd9-iso-2)'s fix renews every control of the view's body but the
+user's after a fill, so which controls are new says nothing of which the fill reached. Chromium replaces each in linear
+time. On Firefox and WebKit the engine's own bookkeeping of a form's controls makes each replacement cost as much as the
+form's controls, so a form of n controls costs about n²: 17 000 inputs in one form (about the most the body holds,
+`VIEW_MAX_CHARACTERS`) take 3.5 to 4.9 s, an overrun of the view's operation bound, and the repeated-overrun rule ends the
+sandbox at the second. The figures and the bound are in docs/API.md (d), "The renewal after a fill"
+([research 29](../../research/29_autofill/README.md#which-fields-are-new-elements-after-a-fill-bd9iso-2)). It is bounded by what
+the body holds and the embedder can end it (`terminate()`), so it is documented, not mitigated, under the availability
+rule; the cost is the construction's, not a bug.
+
+**Lead, to measure.** Inserting the new control with `form=""` (no owner form while it is inserted), then removing the
+attribute, was linear on Firefox in a plain page; WebKit stayed quadratic. Measure it in the view on both engines, with the
+state the renewal carries over (the accepted value, `edited`, the user's control), and keep it only if the replacement's
+other effects are the same on all three engines.
+
+**Obsolete (owner, 2026-11-29).** Whether a field of the user's autofill data holds a value is not a leak, so the view
+renews no control after a fill: the renewal and its cost are gone with it (CONTRIBUTING.md, "Fixing a finding";
+[research 29](../../research/29_autofill/README.md#the-owners-decision-which-fields-hold-a-value-2026-11-29)).
+
+### <a id="s106"></a>S106 · 8 MiB of `all:var()` rules with one left out holds the host page 15 to 22 s at start-up on Firefox and WebKit — ✅ **closed, obsolete** (P3 · M · medium, availability only)
+
+Since [BD9:LIM-1](../reviews/BOARD-PASS-9-2026-11-29.md#bd9-lim-1)'s fix the text a stylesheet is admitted as is never
+longer than the file, and the cost is linear. But the engines expand `all` while they parse, and the admission parses a
+file with a rule left out twice (the file, then the cut text for its check), so a registered stylesheet of 8 MiB of
+`a{all:var(--x);color:red}` with one rule left out took 3.5–4.2 s on Chromium 158, 17.4–22.4 s on Firefox 159 and
+15.1–16.0 s on WebKit 27.2 (measured 2026-11-29), one start-up task on the view's thread, which is the host page's on
+Firefox and WebKit. Bounded by the files' 8 MiB and stated in docs/API.md (d); a documented availability cost under
+CONTRIBUTING's rule, but a large single stall.
+
+**Leads.** Decide from the tokenizer's items alone whether a file needs the engine's parse at all (a file whose items name
+nothing off the lists and no `all` needs none of the first parse's walk); parse once, and check the cut text only where
+the cut changed it; or cap the count of `all` declarations a file may hold.
+
+**Obsolete (owner, 2026-11-29).** Whether a field of the user's autofill data holds a value is not a leak, so the view
+admits no stylesheet: a registered stylesheet's URL names its bytes after the cut of URLs, which the engine parses once,
+as it parses any stylesheet it loads (docs/API.md (d), "A registered stylesheet the guest links";
+[research 29](../../research/29_autofill/README.md#the-owners-decision-which-fields-hold-a-value-2026-11-29)).
+
+### <a id="s107"></a>S107 · A terminated app is built again, host methods included, when its element is only moved in the DOM — ✅ **done** (P3 · S · low)
+
+[BD10:EMBEDDER-4](../reviews/BOARD-PASS-10-2026-11-30.md#bd10-embedder-4), class L (the lifecycle). `connect` in
+`src/lib/lifecycle.ts` builds the app whenever it was started, whatever its state before the element was removed. An
+element moved in the DOM (a framework reordering keyed nodes, a panel moved into a modal) is a disconnect and a connect,
+so an app that `terminate()`, the watchdog, the uncaught budget or the repeated-overrun rule ended runs its entry again
+and calls the host methods again, with no `reset()`. The guest cannot cause the move; no data effect is shown, and
+Chromium, Firefox and WebKit behave alike. The docs contradict each other: the TSDoc of `terminate()` and docs/API.md's
+text on it say the app "stays terminated until `reset()`", while docs/API.md's lifecycle table ("inserted into the
+document" starts the app) and `start()`'s remark say a re-insertion builds it.
+
+**Two options.**
+1. *By construction (recommended):* a termination is sticky. The reducer keeps a flag that `disconnect` does not clear,
+   and a `connect` of a terminated element stays `terminated` until `reset()`. It makes the embedder's belief that
+   `terminate()` ended the app true by construction, and the TSDoc is right as it stands; the lifecycle table and
+   `start()`'s remark change, and the lifecycle model (research 17) gains the transition.
+2. *A documented limit:* correct `terminate()`'s TSDoc and the "After `stop()`" text to say that a re-insertion builds the
+   app again; to end an app for good, remove the element and drop every reference to it. Smaller, but it leaves the
+   embedder to guard against its own DOM moves.
+
+**Awaiting the owner** (a documented promise changes either way). Test, with option 1: for every state that ends an app,
+a move leaves it `terminated` and runs no entry or host method until `reset()`.
+
+**Done (owner, 2026-11-30): option 1, a termination holds until `reset()`** (`226e287`). The reducer's `stop` (a removal, an adoption,
+an insertion where the element may not build) leaves a terminated element `terminated`, with only its pending writes
+dropped and a failed build's `terminated` still to come from its task, and `connect` builds from `idle` alone, so a move,
+a removal and an insertion, or an adoption and the way back build nothing; only `build` (`reset()`) leaves `terminated`.
+A running element that is moved is built again, as before. test/unit/lifecycle-transitions.test.ts enumerates the
+transitions out of `terminated`; the reducer, the model and start()'s unit tests and test/e2e/termination-holds.spec.ts
+(three engines) cover `terminate()`, the watchdog and a termination while out of the document. The lifecycle table,
+`start()`'s, `terminate()`'s and the reactions' TSDoc, the "After `stop()`" text and research 17 say it.
+
 ### <a id="t6"></a>T6 · Two CPU-heavy unit tests failed once on a loaded machine — ✅ **done**
 
 `review-round-2.test.ts` (C-7: past the comparison cap the sandbox rebuilds) and `review-round-5.test.ts` (5:L-1: the

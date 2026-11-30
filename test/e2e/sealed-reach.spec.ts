@@ -164,6 +164,39 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
         const form = await host.guestResult<string[][]>(30000);
         expect(form, covering('autofill', 'the guest receives its own names, and none of the values put in without the user')).toEqual([['email', ''], ['go', '1']]);
     });
+
+    test("the insertion row: on the realistic host, a middle-click in the sandbox after the user selected the page's text gives the guest nothing of it", async ({ sandbox, browserName }) => {
+        const host = await RealisticHost.open(sandbox, { mode: 'sealed' });
+        const cover = 'position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;opacity:0;resize:none';
+        const events = await host.embed('sealed', {
+            guest: `
+                const heard = [];
+                sandboxView.render(${JSON.stringify(`<textarea id="t" style="${cover}"></textarea>`)});
+                sandboxView.on('input', null, (detail) => heard.push(detail.target.value));
+                return await new Promise((resolve) => sandboxView.on('keydown', null, () => resolve(heard.slice())));
+            `,
+        });
+        expect(events.at(-1)).toEqual({ type: 'ready', reason: null });
+        await waitInView(host.page, browserName, `!!document.getElementById('t')`);
+        const secret = 'HOST-API-KEY sk_live_r29';
+        await host.page.evaluate((text) => {
+            const p = document.createElement('p');
+            p.id = 'insertion-secret';
+            p.style.cssText = 'position:fixed;right:0;bottom:0;margin:0;padding:4px;background:#fff;z-index:2147483647';
+            p.textContent = text;
+            document.body.appendChild(p);
+        }, secret);
+        const at = await host.page.evaluate(() => { const r = document.getElementById('insertion-secret')!.getBoundingClientRect(); return { x: r.x + 6, y: r.y + r.height / 2 }; });
+        await host.page.mouse.click(at.x, at.y, { clickCount: 3 });
+        expect((await host.page.evaluate(() => String(getSelection()))).trim()).toBe(secret);
+        const box = (await host.page.locator('web-sandbox').boundingBox())!;
+        await host.page.mouse.click(box.x + 40, box.y + 40, { button: 'middle' });
+        await host.page.waitForTimeout(500);
+        expect(await inView(host.page, browserName, `document.getElementById('t').value`), covering('insertion', "the view's control holds nothing of the page's selection")).toBe('');
+        await clickInSandbox(host.page, 40, 40);
+        await host.page.keyboard.press('x'); // the guest returns what it heard before this key
+        expect(await host.guestResult<string[]>(30000), covering('insertion', 'the guest receives no input of the paste')).toEqual([]);
+    });
 });
 
 // ---- the secure context: one bit ------------------------------------------------------------------------------------------

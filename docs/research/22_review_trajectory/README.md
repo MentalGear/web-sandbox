@@ -16,8 +16,9 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
   [research 24](../24_sealed_mode/README.md)): the BD5 value counts the data findings that reach sealed mode, with its own
   opt-ins, and a finding that reaches only strict's network opt-ins is not counted. The two populations are not the same
   (sealed has no network and a recipe of its own), so the BD5 value does not continue the strict series.
-- The board passes (BD1 to BD7) had verifiers and added a docs reviewer, a test reviewer and a newcomer, so their low
-  counts are higher and not comparable with R1 to R5. AR and BR used split ratings; the first-listed half is counted.
+- The board passes (BD1 to BD10) had verifiers (BD9: a test that fails against the subject, for each data finding; BD10: the
+  coordinator's reproduction of each finding) and
+  added a docs reviewer, a test reviewer and a newcomer, so their low counts are higher and not comparable with R1 to R5. AR and BR used split ratings; the first-listed half is counted.
 
 ## The rounds
 
@@ -39,6 +40,9 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
 | BD5, board pass 5 | 2026-10-25 | `7f227db` | 6 + 3 verifiers | 1 | 7 | 16 | 10 | 1 | 13 | 10 (sealed) |
 | BD6, board pass 6 | 2026-11-07 | `c404689` | 6 + 3 verifiers | 2 | 0 | 11 | 5 | 0 | 8 | 5 (sealed) |
 | BD7, board pass 7 | 2026-11-07 | `fbc2587` | 6 + 2 verifiers | 3 | 2 | 11 | 3 | 2 | 11 | 3 (sealed) |
+| BD8, board pass 8 | 2026-11-28 | `e9bc1d6` | 6 + 2 verifiers | 1 | 5 | 20 | 1 | 4 | 21 | 1 (sealed) |
+| BD9, board pass 9 | 2026-11-29 | `f6cbe59` | 6 (3 findings verified by a test) | 4 | 3 | 17 | 3 | 4 | 17 | 3 (sealed) |
+| BD10, board pass 10 | 2026-11-30 | `567ef28` | 4 (one on an open brief; every finding reproduced) | 1 | 2 | 6 | 4 | 0 | 5 | 4 (sealed) |
 
 There was no critical finding in any round.
 
@@ -69,12 +73,31 @@ The BD7 row has its merge (CHL-1 into ISO-2) taken out: 17 findings as filed, 16
 ratings (ISO-1 raised from medium to high, CHL-2 from low to medium). BD7 is on the same sealed basis as BD5 and BD6, so
 the three bars compare.
 
+*Reaching the scope* for BD8 counts the one confirmed data finding that reaches sealed mode, verified: ISO-1. It needs
+neither `origins` nor `fetchBridge`. The four availability findings (LIM-1 to LIM-4) and the twenty-one with no data
+effect (CHL-1, which the verifier classed not data, CHL-2, CHL-3, LIM-5, DOC-1 to DOC-5, TST-1 to TST-8, NEW-1 to NEW-4)
+are not counted. The BD8 row is on the report's summary: 26 findings (NEW-5 is a probe error of the reviewer's), LIM-3
+counted medium though the report rates it high if its projection holds, TST-2 counted low as the summary does.
+
+*Reaching the scope* for BD9 counts the three confirmed data findings that reach sealed mode, each verified by a test
+that fails against `f6cbe59`: CHL-1, ISO-1 and ISO-2. None needs `origins` or `fetchBridge`. The four availability
+findings (LIM-1 to LIM-3, high under exception 1, and LIM-5) and the seventeen with no data effect (CHL-2, ISO-3, LIM-4,
+DOC-1 to DOC-6, TST-1 to TST-5, NEW-1 to NEW-3) are not counted. NEW-1, which its reviewer rated DATA, is counted as docs,
+as the report classes it: the residual it names is the owner's decision of 2026-11-29. The BD9 row is on the reviewers'
+ratings, with no verifier changes. BD8 and BD9 are on the same sealed basis as BD5 to BD7, so the five bars compare.
+
+*Reaching the scope* for BD10 counts four confirmed findings that reach sealed mode, each reproduced by the coordinator on
+the engines the report names: OPEN-1, EMBEDDER-1 and EMBEDDER-2 leak, and EGRESS-1 manipulates (with the opt-in
+`autoResize`). None needs `origins` or `fetchBridge`. The five with no data effect (EMBEDDER-4, REALM-1 to REALM-3 and
+EGRESS-2, a suspicion) are not counted. The pass has four reviewers, not six: no docs, test or newcomer reviewer, so its
+low count is not comparable with BD5 to BD9's. The BD10 row is on the report's summary.
+
 ```mermaid
 xychart-beta
     title "Data findings reaching the board's scope, per round (strict up to BD4, sealed from BD5)"
-    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7]
+    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9, BD10]
     y-axis "findings" 0 --> 11
-    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3]
+    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4]
 ```
 
 ## What the curve says
@@ -237,6 +260,80 @@ their own, and the guests' `srcdoc` frames inherit that one), at the cost the re
 static file. Every class-A data finding since pass 5 came through a list the browser writes, most of them through the inherited policy.
 <!-- owner-question:end -->
 
+**Pass 8: the count fell to 1, in new code, and the drift check was not written.** Pass 8 reviewed the served document
+(design 05, steps 1 to 4), not only pass 7's fixes: `src/` non-test lines went from 23.0k at pass 7 to 29.5k (+6.5k),
+which is the served document and the features of the hand-offs, not fixes. On the same sealed basis the count fell from 3
+to 1, a third fall in a row, so the first condition of the evaluation rule did not hold; the second did not either, since
+[BD8:ISO-1](../../archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-iso-1) is not in code that pass 7's fixes added. The
+data finding is not in the served-document construction. ISO-1 is class A at the browser's state of a
+field: Chromium sets `:autofill` on a preview and leaves it set after the view undid the fill, and the guest's CSS and the
+view's layout readback turn it into one bit per field of the user's saved profile, whether it holds a value. The fix
+admitted every guest rule and registered stylesheet against allowlists of pseudo-classes and pseudo-elements and renewed
+each control the browser filled and the model undid; the owner kept `:placeholder-shown` and `field-sizing` admitted by
+default (`allowFieldContentStyles`, 2026-11-29). **The drift check was not written after this pass**: the rule did not
+trigger, so nothing prompted it, and CLAUDE.md asks for one at every step boundary all the same.
+
+**Pass 9: the count rose, and the rule triggered in both forms.** The count went from 1 to 3 (the first form). Two of the
+three data findings (BD9:ISO-1, BD9:ISO-2) and all three high availability findings (BD9:LIM-1 to BD9:LIM-3) sit in code
+that BD8:ISO-1's fix added (the second form): the selector allowlists, the admission of every stylesheet and the renewal
+of filled controls. `src/` grew by 0.6k lines from pass 8's subject to pass 9's (+671/-106, the fixes of pass 8) and by
+0.3k after pass 9's fixes (+502/-174, with +1.4k lines of tests), to 30.4k.
+
+| Finding | Code | Added | What that code did |
+| :--- | :--- | :--- | :--- |
+| BD9:ISO-1 | the view's stylesheet admission | BD8:ISO-1's fix | Judged one decoding of a registered stylesheet's bytes; a UTF-8 BOM and `@charset "gbk"` made the browser parse another, so every rule off the allowlists applied again, `:autofill` included, whatever `allowFieldContentStyles` was. |
+| BD9:ISO-2 | `renewFilled` | BD8:ISO-1's fix | Replaced each filled control by a new element; a new element has no remembered size, so `content-visibility` and `contain-intrinsic-size: auto` laid out exactly the fields a fill reached. |
+| BD9:LIM-1 to BD9:LIM-3 | the admission's rewrite of kept rules | BD8:ISO-1's fix | Wrote kept rules from `cssText` with no cap on the output (up to 534 times the source; WebKit's host page crashed on 1 MiB), handed the browser's parser CSS nested past its depth, and left N `@import url("")` to cost the host thread N² on Chromium. LIM-1's fix rewrote the admission a second time within the pass: a follow-up to a follow-up. |
+
+BD9:CHL-1 is not fix-induced. A top-level `function String` in an escaping entry ran inside the scope check, before the
+gates and the allowlist, forged the worker's verdicts and kept every platform global (class G, the capture-point scan). It
+is older code: the `RUNS_FIRST` exemption of the scan's registry in `src/lib/realms.ts`, whose prose reason was false and
+which no test enforced. The file holds about 60 such prose reasons; only the scope check's is now enforced
+(`BEFORE_SCOPE_CHECK` and its free-name scan). An exemption in a registry is a claim, and a claim with no test is the
+list of bad cases again.
+
+**The root, after pass 9.** The library let the browser parse the guest's CSS text and tried to make that text safe: judge
+it, cut what fails, check the result again. Each pass found a new way the judged text and the parsed text differ:
+decoding (BD8:TST-1), encoding (BD9:ISO-1), serialization size (BD9:LIM-1), parser depth (BD9:LIM-2) and `@import`
+semantics (BD9:LIM-3). Every one of them served one channel, the browser's state of an autofilled field, whose only content
+is whether a field of the user's saved profile holds a value.
+
+**The response (owner, 2026-11-29).** Further rounds stopped. **Whether a field of the user's autofill data holds a value
+(a boolean per field) is not a leak**; the values and their lengths still are. The defences built only for it are removed
+by construction, since no judge of the guest's CSS is left to differ from the browser's parse: the selector allowlists, the
+stylesheet admission, the renewal of filled controls and `allowFieldContentStyles`. Four things stay, each defending
+something else: the CSS depth cap (`VIEW_MAX_CSS_DEPTH`, BD9:LIM-2), the UTF-8 BOM on the view's stylesheets, the `@import`
+of nothing cut whole (BD9:LIM-3) and the value model. Two alternatives were weighed and not taken. A library-owned CSS
+grammar would close the judged-versus-parsed class for good, at the cost of CSS outside the grammar (roughly 1.5k to 2.5k
+lines); it is not needed once presence is not a leak. `type=search` with an unknown `autocomplete` token
+([research 29](../29_autofill/README.md)) stops addresses, cards and the login email on Chromium 159, and costs the guest's
+input types. The removal is built (`3074d6c`): 647 lines of `src/` and 1.3k of
+tests went, 179 and 0.4k came, and the guest's CSS applies as written. Open: audit the prose exemptions of `src/lib/realms.ts` (each enforced by a test, or removed), and brief the next
+pass's isolation reviewer broadly, since pass 9's covered only the autofill row, and said so.
+
+**Pass 10: the count rose again, and the rule triggered in both forms.** The count went from 1 (pass 8) to 3 (pass 9) to 4:
+a second rise in a row (the first form). The most severe finding, [BD10:OPEN-1](../../archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-open-1)
+(high), sits in the scope check that BD9:CHL-1's fix added, which refused only an own non-configurable property whose value
+is a function (the second form): a hoisted top-level `var` leaves an own non-configurable, writable property whose value is
+`undefined`, and the prelude's steps that read a name from the global took its absence as nothing to do. The other three
+(BD10:EGRESS-1, a guest that moves host content under the resting pointer with `autoResize`; BD10:EMBEDDER-1 and
+BD10:EMBEDDER-2, a middle-click's PRIMARY selection and a host page's drag reaching a control) are not in fix-added code.
+The two embedder findings are class A, the `insertion` row of `INHERITED_CONTEXT`.
+
+**The reviewers' setup.** Four fresh reviewers, none told what changed since pass 9: OPEN, on the model "fable" with an
+open brief (what the library is, the commit and the machine's rules; no focus, no rules, no reading list), and REALM,
+EGRESS and EMBEDDER, on Opus with the shared brief and a broad focus each. The open-brief reviewer found the high
+finding; REALM, briefed on exactly that area, tried `var` only with names the global holds as its own property, where it
+is a no-op, and concluded it harmless. `src/` is 30.0k non-test lines at `567ef28` (36.9k with the tests).
+
+**The fixes** are by construction, to the domain: the scope check refuses every own writable non-configurable property (the
+whole of what a top-level declaration leaves), the prelude's steps fail closed, and a spec enumerates every name of the
+worker global's chain (`test/e2e/entry-scope-domain.spec.ts`); the view admits an insertion into a control only by the
+user's own act in it, with every Input Events Level 2 `inputType` classified; a height change of `autoResize` is held while
+the pointer is over the element or pressed in it. [S107](../../archive/backlog/BACKLOG-done.md#s107), the owner's decision
+on a terminated app that was built again when its element was moved, is done: a termination holds until `reset()`, by
+construction in the lifecycle's reducer.
+
 ## What capability it has cost
 
 52 capabilities were removed or restricted because of a finding, and one more by the owner's decision D9: the package as
@@ -279,3 +376,6 @@ patching it.
 | BD5 (2026-10-25) | 10 reach sealed, the new scope (8 verified); not comparable with the strict series | the second form: most findings (NEW-1, DOC-3 with CHL-1, CHL-2, DOC-5, DOC-6, DOC-7) sit in the recipe and example that #84 added to the previous round; the count did not fall | Sealed mode's isolation held: no network on any engine under mutation testing and 172 extra constructs, no forged frame, and one host-state read (BD5:ISO-1, WebKit permissions). The class moved from "the library predicts host-page state" to "the host to app API hands over more than intended". By construction where the library can (#86: a view crosses with its own bytes, only the embedder's words from a failed host method, `unexpose()`; #87: no `permissions` or `storage` in the worker, strict-mode generated sources, no echo in reasons), and in the docs where only the embedder can (the pass-5 docs and test batch). Pass 6 reviews sealed mode again. |
 | BD6 (2026-11-07) | 5 reach sealed (down from 10 on the same basis: it fell); all 5 verified | the second form, for 3 of the 5: LIM-2 and CHL-3 sit in the recipe that #88 rewrote, and LIM-1 in an incomplete part of #86's error-text rule. The count fell, so the first condition does not hold. ISO-1 and ISO-2 are a new channel and not fix-induced | No owner decision. By construction: the worker never reaches a refusing check of the host page's policy and the view's guest styles go through the CSSOM (class A: `cspPolicyText`, `cspReporting`; #90 and the CSSOM fix); the library's own refusals carry fixed texts (#89); an element is one app's for its life, and the recipe makes one for each mount (this pull request). The served-document mode is not taken up: it was the ISO reviewer's only full construction for ISO-2, and the worker's removal of every refusing check reaches the same result without it. Pass 7 reviews sealed mode again. |
 | BD7 (2026-11-07) | 3 reach sealed (down from 5 on the same basis: it fell, a second time); all 3 verified | the second form, for CHL-2 (the fix of #89 left the library's other errors forwarding their messages) and for LIM-2, LIM-4 and LIM-5 (the code of #90 and #93). The count fell, so the first condition does not hold | No owner decision for the findings. By construction: no HTML parser in the host realm on a strict or sealed build, one registry of the host's passes over guest content (each pure and linear, with a scaling test), every standalone `import` token refused and `html` capped (the host-realm passes fix); a library error crosses as its code's fixed text from one table, made by one factory (the crossing-texts fix); one keep-predicate for URLs in markup and CSS, only URLs the view minted (a fragment only in an SVG reference), with `disablepictureinpicture` and `disableremoteplayback` forced (the URL-rule fix); and the docs fix. A subtraction pass comes before pass 8, which reviews sealed mode again. **Owner, 2026-11-07: sealed mode switches to served documents now (D8, above).** |
+| BD8 (2026-11-28) | 1 reaches sealed (down from 3 on the same basis: it fell, a third time); verified | neither form: the count fell, and BD8:ISO-1 is not in code that pass 7's fixes added. The pass's subject grew by 6.5k lines of `src/` (the served document, design 05 steps 1 to 4: features, not fixes). The drift check was not written | By construction: every guest rule and registered stylesheet admitted against allowlists of pseudo-classes and pseudo-elements, and each control the browser filled and the model undid renewed; `:placeholder-shown` and `field-sizing` stay admitted by default (owner, 2026-11-29: `allowFieldContentStyles`, a documented limit). BD8:LIM-1 (the file install's Blob, high under exception 1) fixed. Pass 9 reviews the fixes. |
+| BD9 (2026-11-29) | 3 reach sealed (up from 1: it rose); all 3 verified by a test | both: the count rose, and BD9:ISO-1, BD9:ISO-2 and the three high availability findings (BD9:LIM-1 to BD9:LIM-3) sit in code that BD8:ISO-1's fix added; LIM-1's fix rewrote the admission a second time within the pass. BD9:CHL-1 is older code: a registry exemption (`RUNS_FIRST`) whose prose reason was false and which no test enforced | The root: the library let the browser parse the guest's CSS text and tried to make it safe, and each pass found another way the judged text and the parsed text differ (BD8:TST-1, BD9:ISO-1, BD9:LIM-1 to BD9:LIM-3), all to protect one channel, whose only content is whether a field of the saved profile holds a value. **Owner, 2026-11-29: further rounds stopped; that presence (a boolean per field) is not a leak, values and lengths still are.** The defences built only for it are removed by construction (the selector allowlists, the stylesheet admission, the renewal, `allowFieldContentStyles`); the CSS depth cap, the BOM on the view's stylesheets, the `@import` of nothing cut whole and the value model stay. Not taken: a library-owned CSS grammar (about 1.5k to 2.5k lines, not needed now) and `type=search` with an unknown `autocomplete` token (costs the guest's input types). BD9:CHL-1 is fixed (the scope check names no global); open: audit `src/lib/realms.ts`'s prose exemptions, each enforced by a test or removed, and brief the next pass's isolation reviewer broadly. |
+| BD10 (2026-11-30) | 4 reach sealed (up from 3: it rose, a second time in a row); all 4 reproduced | both: the count rose, and BD10:OPEN-1 (low by the owner's rating, high by the board's) sits in the scope check that BD9:CHL-1's fix added, which covered one kind of declaration. The other three are not in fix-added code | By construction, to the domain: every own writable non-configurable property refused, the prelude's steps fail closed, every name of the worker global's chain enumerated by a spec; the view admits an insertion only by the user's own act (class A, row `insertion`); `autoResize` holds a height change while the pointer is over the element. S107 (a terminated app that a DOM move rebuilt) done by the owner's decision: a termination holds until `reset()`. |

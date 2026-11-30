@@ -160,16 +160,18 @@ describe('what the passes find ends the build with its reason, read by the regis
         }
         expect(VIEW_OPTIONS.findings).toEqual({ worker: findingsOf('worker'), view: findingsOf('view') });
         expect(findingsOf('worker')).toEqual(['entryImport']);
-        expect(findingsOf('view')).toEqual(['entryImport', 'viewFiles']); // the view scans an entry that did not parse (in-sandbox-view.ts, scanEntry)
+        expect(findingsOf('view')).toEqual(['entryImport', 'cssDepth', 'viewFiles']); // the view scans an entry that did not parse (in-sandbox-view.ts, scanEntry)
     });
 
     it('a finding is read by its name, as exactly true; anything else of the realm\'s is the finding, and a name of the other realm is not read', () => {
         expect(buildFinding({ entryImport: true }, 'worker')).toBeNull();
         for (const said of [{ entryImport: false }, {}, { entryImport: 'true' }, null, 'x', { entryimport: true }]) expect(buildFinding(said, 'worker'), JSON.stringify(said)).toBe(reasonText('entryImport'));
-        expect(buildFinding({ entryImport: true, viewFiles: false }, 'view')).toBe(reasonText('viewFilesTooLarge'));
-        expect(buildFinding({ entryImport: false, viewFiles: true }, 'view')).toBe(reasonText('entryImport'));
+        expect(buildFinding({ entryImport: true, cssDepth: true, viewFiles: false }, 'view')).toBe(reasonText('viewFilesTooLarge'));
+        expect(buildFinding({ entryImport: true, cssDepth: false, viewFiles: true }, 'view')).toBe(reasonText('cssTooDeep'));
+        expect(buildFinding({ entryImport: false, cssDepth: true, viewFiles: true }, 'view')).toBe(reasonText('entryImport'));
         expect(buildFinding({ viewFiles: false }, 'view'), 'a name left out is a finding').toBe(reasonText('entryImport'));
-        expect(buildFinding({ entryImport: true, viewFiles: true }, 'view')).toBeNull();
+        expect(buildFinding({ entryImport: true, viewFiles: true }, 'view'), 'a name left out is a finding').toBe(reasonText('cssTooDeep'));
+        expect(buildFinding({ entryImport: true, cssDepth: true, viewFiles: true }, 'view')).toBeNull();
         expect(reasonText('viewFilesTooLarge')).not.toMatch(/a\.css|i\.png/); // names the problem, never a path
     });
 });
@@ -346,6 +348,7 @@ describe('every pass sealed mode runs outside the host page is linear in what it
         { name: "viewFilesPlan: network URLs interleaved with registered files' slots", n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'a.css': 'p{a:url(https://a.example/x)url(p.png)}'.repeat(n / 39), 'p.png': 'x' }); return () => plan(files); } },
         { name: 'viewFilesPlan: a chain of stylesheets that import each other, and themselves', n: 120, make: n => { const app: Record<string, string> = {}; for (let i = 0; i < n; i++) app[`s${i}.css`] = `@import url(s${i + 1}.css); @import url(s${i}.css); p { color: red }`; const files = given(app); return () => plan(files); } },
         { name: 'viewFilesPlan: many stylesheets that each name the same 30 images and each other', n: 100, make: n => { const app: Record<string, string> = {}; for (let i = 0; i < 30; i++) app[`i${i}.png`] = 'x'; const sheet = Array.from({ length: 30 }, (_, i) => `p{a:url(i${i}.png)}`).join(''); for (let i = 0; i < n; i++) app[`s${i}.css`] = `${sheet}@import url(s${(i * 7) % n}.css);`; const files = given(app); return () => plan(files); } },
+        { name: 'viewFilesPlan: a stylesheet of @imports of nothing, each removed whole with what it holds (BD9:LIM-3)', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'a.css': '@import url(zz) { p { background: url(i.png) } }\n'.repeat(n / 48), 'i.png': 'x' }); return () => plan(files); } },
         { name: 'inSandboxFiles: the view installs a stylesheet of cut URLs from its plan', n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'url(zz) '.repeat(n / 8) })).viewFiles; return () => installed(files); } },
     { name: "inSandboxFiles: the view installs a stylesheet of registered files' slots from its plan", n: SCALING_CACHE_BYTES / 8, make: n => { const files = plan(given({ 'a.css': 'a{b:url(i.png)}'.repeat(n / 15), 'i.png': 'x' })).viewFiles; return () => installed(files); } },
     { name: 'workerSource: a long entry and many files', n: SCALING_CACHE_BYTES / 8, make: n => { const files = given({ 'main.js': '"</script>";'.repeat(n / 12), 'a.png': 'x'.repeat(n) }); return () => workerSource('P', files, 'main.js', 'm'); } },

@@ -191,7 +191,11 @@ and another app is another element. Until `start()` the element builds nothing: 
 | `state` | `'idle' \| 'loading' \| 'ready' \| 'terminated'` (read-only) | Where the element is in its lifecycle (`SandboxState`). It already has the new value when `ready` or `terminated` is dispatched. |
 <!-- generated:end -->
 
-The frame lives in an open shadow root and fills the element (`width: 100%; height: 100%`). The element is a block
+<a id="the-two-frames"></a>The frame lives in an open shadow root and fills the element (`width: 100%; height: 100%`). In sealed mode
+"the view" is the second of two frames: the frame of the shadow root is the served file (`documentUrl`), which holds the
+view in an `<iframe sandbox srcdoc>` of its own, an `about:srcdoc` document where the app's markup renders. A test tool or a
+debugger that looks for the app's DOM (a form, a field) finds it in the served file's frame's first child frame (in
+Playwright, `frame.childFrames()[0]`), not in the frame of the shadow root. The element is a block
 (`:host { display: block }`, a constructed stylesheet your page's `style-src` does not govern; your own CSS for the
 element wins); give it a height:
 
@@ -207,13 +211,16 @@ TypeScript: `document.createElement('web-sandbox')` is a `WebSandbox`, and `addE
 
 The element builds an environment only in the document of the window that defined it. Moved into another document
 (`adoptNode()`, an iframe's document), it tears its environment down and stays `idle` there, with one warning; moved
-back, it builds again. Its methods work there as anywhere (in every engine): `start()` keeps the app it is given for
+back, it builds again. A terminated element stays `terminated`, there and back, until `reset()`
+([Lifecycle](#lifecycle)). Its methods work there as anywhere (in every engine): `start()` keeps the app it is given for
 its return and builds nothing, `reset()` builds nothing, calls reject at once with `TERMINATED`.
 
-The guest can post messages to the host page's window (any frame can; it reaches your own `message` listeners).
-Act on a message only from a sender you know, by `event.source`, never by the message's shape. Do not give host
-windows or frames names that host links, forms or `window.open()` target: a frame the guest creates can take such a
-name (the guest's own frame cannot; its `window.name` is inert).
+In cooperative mode the guest document can post messages to the host page's window (any frame can; it reaches your
+own `message` listeners). Act on a message only from a sender you know, by `event.source`, never by the message's
+shape. Do not give host windows or frames names that host links, forms or `window.open()` target: a frame the guest
+creates can take such a name (the guest's own frame cannot; its `window.name` is inert). In sealed, strict and worker
+mode the guest's code runs in a worker, which has no window to post to and makes no frame (sealed and strict mode's view
+runs none of it): the library's port is its only way out ([Guest globals](#guest-globals)).
 
 ---
 
@@ -312,7 +319,7 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
 | `entry` | `string` | none | strict, sealed | The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL. |
 | `watchdogTimeout` | `number` (ms) | `0` (off) | all | Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md) |
 | `workerExecutionTimeout` | `number` (ms) | `0` (off) | strict, worker | A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. |
-| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
+| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. A change is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left, so the guest cannot move your page's content under the pointer; a guest can still change its height blindly, so keep the controls that act away from directly below an auto-sized sandbox, or give it a fixed height or a `min-height` ([Auto-sizing](../README.md#auto-sizing)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
 | `fetchBridge` | `FetchBridgeConfig` | off | strict, cooperative, worker | Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md) |
 | `callLimits` | `CallLimits` | 1000 calls and 64 MiB per second | all | The per-second budget of the calls the guest makes, per environment; see [below](#calllimits). |
 | `allowAnimations` | `boolean` | `false` | strict, sealed | Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
@@ -408,7 +415,9 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
   `@import`, `image-set()`, `@font-face` `src`, any string that reads as one), in a `style` attribute, a `<style>`, text
   set into one or `set({ css })`, each reported as a `violation` of its directive (`img-src`, `style-src`, `font-src`). A
   registered stylesheet reaches the view with only its references to registered files as well, with one warning per file
-  (one that is not UTF-8, or whose `@charset` names another encoding, gets no URL in the view). So nothing loads from
+  (one that is not UTF-8, or whose `@charset` names another encoding with no byte order mark before it, gets no URL in
+  the view; the view reads every other one as UTF-8, whatever it names; one nested deeper than
+  [`VIEW_MAX_CSS_DEPTH`](#guest-styles) ends the build). So nothing loads from
   `styles` or `fonts` in strict mode: register the stylesheets and fonts the guest needs. The rule has no exception, per origin or otherwise: an
   asset whose server does not answer with CORS is either made to answer it (`Access-Control-Allow-Origin: *`), or
   fetched by your page and given as [a file of the app's](#startapp-grants), which the view shows from a `blob:` URL.
@@ -726,9 +735,10 @@ stored. It builds at once while the element is in the document, otherwise when i
  first success on. Reading the arguments may run your code (a getter, a `Proxy`): of two calls that overlap this
  way, the one that finishes validating first binds and the other throws.
 - **Its lifecycle.** `reset()` rebuilds the same app, with its files as they are now, committed writes included;
- `terminate()` ends it, and a later `reset()` starts it again; removing the element ends its environment and
- inserting it again builds the same app. Until `start()` is called the element builds nothing: inserted, reset
- or terminated, it stays `'idle'`.
+ `terminate()` ends it until a later `reset()` starts it again (a terminated element stays `'terminated'` when
+ it is removed, moved or inserted); removing a running element ends its environment and inserting it again
+ builds the same app. Until `start()` is called the element builds nothing: inserted, reset or terminated, it
+ stays `'idle'`.
 
 **Parameters**
 
@@ -764,7 +774,7 @@ terminate(reason?: string): void
 
 Removes the frame now, sets `state` to `'terminated'` and dispatches `terminated` with `{ reason }`. Pending calls
 reject with `TERMINATED` and later calls are refused at once. The sandbox stays terminated until `reset()`
-builds a new environment of the same app.
+builds a new environment of the same app: removing, moving or re-inserting the element builds nothing.
 
 Calling it while terminated does nothing, so `terminated` fires once per termination; so does calling it on an
 element with no app, which stays `'idle'`. The reason is also written to the console as a warning.
@@ -923,7 +933,8 @@ its path, and removes them from the pending list. The guest sees committed files
 - A write whose type is not inert is refused with `FILES_NOT_ALLOWED` unless `options.code` is `true`. Inert types
  are the images, fonts, audio and video a browser only decodes, plain text, JSON and CSS (the inert rows of the one
  type table, `FILE_TYPES`, src/lib/files.ts). JavaScript, HTML, SVG, XML, WebAssembly and any extension the table
- does not have can run or be parsed as code.
+ does not have can run or be parsed as code. `code: true` is for a file the app must run (a script it loads); the
+ view never shows an HTML file, so a page the guest wrote is not one to commit.
 - All checks come first, the quota included (against the files as they are now: in sealed mode their bytes, in the
  network modes with what module and stylesheet rewrites add), so a refusal changes neither the files nor the
  pending list. Sealed mode's view holds the files as it rewrites them to the same cap at the next build, which ends
@@ -955,9 +966,9 @@ The inert types, exactly: `application/json`, `audio/flac`, `audio/mp4`, `audio/
 The browser calls these when the element is inserted, removed or moved; you do not.
 
 <!-- generated:begin api-reactions -->
-- `connectedCallback()`: Custom element reaction: the browser calls it when the element is inserted into a document. It builds an environment of the element's app (see `state`) where the element may build one, and nothing for an element with no app; nothing is dispatched synchronously.
-- `disconnectedCallback()`: Custom element reaction: the browser calls it when the element is removed from a document. The environment ends and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and inserting the element again builds a fresh environment.
-- `adoptedCallback()`: Custom element reaction: the browser calls it when the element is moved into another document (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays `'idle'` there, with one warning; moved back, it builds again.
+- `connectedCallback()`: Custom element reaction: the browser calls it when the element is inserted into a document. It builds an environment of the element's app (see `state`) where the element may build one, and nothing for an element with no app or a terminated one, which stays `'terminated'` until `reset()`; nothing is dispatched synchronously.
+- `disconnectedCallback()`: Custom element reaction: the browser calls it when the element is removed from a document. The environment ends and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and inserting the element again builds a fresh environment. A terminated element stays `'terminated'`: inserting it again builds nothing until `reset()`.
+- `adoptedCallback()`: Custom element reaction: the browser calls it when the element is moved into another document (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays `'idle'` there, with one warning; moved back, it builds again. A terminated element stays `'terminated'`, there and back, until `reset()`.
 <!-- generated:end -->
 
 ---
@@ -1000,7 +1011,8 @@ library's text, which never quotes a value of your configuration, or the text yo
 or the guest's (`GUEST_VALUES`, src/lib/guest-values.ts, which a test holds to each build's API report). The guest's text
 among them is below: show it with `textContent`, never in an HTML, URL (such as a link `href`), `eval`, template or
 `console` format-string sink, and do not forward it to a network sink, an error reporter or analytics (`fetch`,
-`navigator.sendBeacon`) as if it were your page's own event: whoever wrote the app reads that sink. A number or a
+`navigator.sendBeacon`) as if it were your page's own event: a sink the app's author can read makes what you forward a
+channel from the app to them, and a reporter of your own stores text an attacker chose. A number or a
 choice the guest makes within the library's bounds is the guest's too: a write's `size`, `change` and `type`,
 `GuestBytes`'s `size`, `FileInfo`'s `size` and `type`, a log line's `level`, an `RpcError`'s `code`. Each is bounded (by
 the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within that bound.
@@ -1020,6 +1032,25 @@ the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within th
 | a guest write's `content.text()` | `GuestBytes.text` |
 | the message of a call the guest rejected | `RpcError.message` |
 <!-- generated:end -->
+
+<a id="guest-text-in-the-console"></a>**Guest text in your console.** The library's own `console.warn` lines on your page can
+hold text the guest chose, each inside a line that starts with the library's own text, which the registry above does not
+list (it classifies what the API hands you, and a console line is none of that). Four kinds of line quote it:
+- a guest write or removal the element refused, when its message names the path: the path, JSON-quoted and cut at 80
+  characters, in at most `GUEST_WRITES_PER_SECOND` such lines a second (past that the lines say `FILES_BUSY` and quote
+  nothing). It needs `guestWrites`;
+- a host method of yours that throws over the guest's arguments: the engine's message, which may quote them, up to 65536
+  characters (Chromium, Firefox and WebKit quote differently), once per failed call, within the call budget;
+- a note about a registered or committed stylesheet, once per element and text: for a URL the view cut or a stylesheet it
+  could not read, the stylesheet's path and the first cut URL, each JSON-quoted and cut at 256 characters; for one that is
+  not UTF-8, and for a stylesheet that names a file of a type its load does not admit (an `@import` of a font), its path
+  and the named file's, each JSON-quoted and cut at 80; for stylesheets that import each other in a cycle, up to five
+  paths, each cut at 80. An app's file paths are its author's text, as its URLs are.
+
+The guest receives none of it (it gets the library's fixed text for the code), and the app's author cannot read your
+console. A reporter that captures the console (a breadcrumb collector, a RUM SDK, a log-forwarding setting) collects it,
+so it holds text an attacker chose; whether that is acceptable is yours to decide. Catch inside your own method to keep an
+engine message out of the line, and keep guest-chosen paths and URLs out of the stylesheets you register.
 
 The element's own startup message, the guest frame's port announcement (`{ type: 'SANDBOX_PORT' }` from the guest
 frame's window), is taken by a capture listener the element adds to your window at each build; a `message` listener of
@@ -1122,7 +1153,7 @@ so refused loads of one kind never hide a report of another. See [ADR-005](ADR-0
 | `sourceFile` | `string?` | Where the refused code ran, when the browser says (a `blob:` URL, `about:srcdoc` and the like), or `'web-sandbox:request-gate'` for a request the library's request gate refused. At most 2048 characters. Guest-controlled text: show it with `textContent`, never in an HTML, URL (such as a link `href`), `eval`, template or `console` format-string sink. |
 | `lineNumber` | `number?` | The line of the refused code, a positive integer, when the browser gives one. |
 | `columnNumber` | `number?` | The column of the refused code, a positive integer, when the browser gives one. |
-| `source` | `'view' \| 'logic'?` | Strict mode only ([ADR-005](ADR-005-strict-mode.md)): which document's report this is, set by the element from the port it arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own and complete up to the cap. `'logic'` is the worker: the request gate's reports, the same on every engine, and the browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which depend on the engine (WebKit raises none in workers). |
+| `source` | `'view' \| 'logic'?` | Strict and sealed mode ([ADR-005](ADR-005-strict-mode.md), [ADR-008](ADR-008-sealed-mode.md)): which document's report this is, set by the element from the port it arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own and complete up to the cap. `'logic'` is the worker: in strict mode the request gate's reports, the same on every engine, and in both modes the browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which depend on the engine (WebKit raises none in workers). |
 <!-- generated:end -->
 
 ### `fetch` — `FetchRecord`
@@ -1206,6 +1237,7 @@ type FetchRecord = {
 | `the guest entry is not a registered JavaScript file` | Strict and sealed mode: `entry` names no registered JavaScript file. |
 | `the guest entry calls import() or a phase of it (import.source()), which loads nothing in strict and sealed mode: bundle its modules into the entry` | Strict and sealed mode: the entry's text holds `import` followed by `(` or `.` (after any whitespace and comments), in code, a string or a comment: an `import()`, or a phase of one (`import.source()`, `import.defer()`); a static import and `import.meta` do not compile in the worker's classic script. The worker's policy admits no module script, so an import could load nothing, and a policy the worker inherits (strict mode's: the host page's) would report the URL it named to its report endpoint; the build refuses the entry instead, and nothing of the guest's runs. Strict mode scans the entry in the host page, before any frame exists; sealed mode in the worker's prelude, before the entry runs ([design 03](design/03-served-document.md#a-thinner-host)), so its build is never `ready`. Bundle the modules into the entry, and keep `import(` and `import.` out of its strings and comments. |
 | `the app's files, with the references of its stylesheets rewritten to the view's own URLs, would hold more than 8388608 bytes, the most the view takes: register smaller stylesheets, or ones that name fewer files` | Sealed mode: the app's files, as the view and the worker get them, would hold more than `MAX_REWRITTEN_BYTES` (8388608) bytes: every file's bytes as given, with each registered stylesheet's references to the app's files rewritten to the view's own `blob:` URLs (each 48 bytes) and the URLs the view cuts as `""`. `start()` and `commitGuestWrites()` count the bytes given, which they can count without reading a stylesheet; the view reads the stylesheets ([design 03](design/03-served-document.md#a-thinner-host)) and ends the build before it makes a file or starts the worker, so nothing of the guest's runs. |
+| `the app's CSS nests blocks and functions deeper than 256 levels, which no CSS parser of the view's is given (a registered stylesheet, a <style>, a style attribute or a set({ css }) value): nest it at most 256 levels deep` | Strict and sealed mode: a CSS text of the app's nests blocks (`{`, `(`, `[`) and functions deeper than `VIEW_MAX_CSS_DEPTH` (256) levels, which no parser of the view's is given ([Guest styles](#guest-styles)). The app is refused, never run with that CSS left out. A registered stylesheet nested deeper, linked or not, ends the build before anything of the app runs: sealed mode's view finds it before it makes a file or starts the worker ([design 03](design/03-served-document.md#a-thinner-host)), strict mode's host page before any frame exists; so does a `<style>` or a `style` attribute of `html`, which the view renders before it starts the worker. A later render's `<style>` or `style` attribute, text set into a `<style>`, or a `set({ css })` value nested deeper ends the sandbox, with nothing of that operation applied. The reason names neither the file nor the text. |
 | `the sandbox view stopped responding` | Strict and sealed mode: the view did not answer for `VIEW_LIVENESS_TIMEOUT_MS` (always on). |
 | `the view spent more than 2000 ms on one operation twice within 5 minutes` | Strict and sealed mode: an operation of the view (a render, `text()` or `set()` applied, with its layout and the rendering update that showed it) took longer than 2000 ms, measured as the view's time budget measures it, and another one had, at most 5 minutes before it. The first such operation only logs a `warn` line (see [`sandbox-log`](#sandbox-log--sandboxlog)); see [`sandboxView`](#sandboxview-strict-mode). |
 | `the environment could not be built (…)` | Building the frame failed. |
@@ -1268,21 +1300,23 @@ message names the option and what it takes. For the options it refuses as a whol
 
 ## Lifecycle
 
-<!-- describes: lifecycle:states, lifecycle:transitions, api:SandboxState sig:204e249ba4b8 -->
+<!-- describes: lifecycle:states, lifecycle:transitions, api:SandboxState sig:204e729ea4b8 -->
 | State | Meaning |
 | :--- | :--- |
-| `idle` | No app yet (`start()` not called), or not in the document (constructed, or removed): no frame. An element with no app stays `idle` whatever is done to it. |
+| `idle` | No app yet (`start()` not called), or not in the document (constructed, or removed while not terminated): no frame. An element with no app stays `idle` whatever is done to it. |
 | `loading` | A frame was built; waiting for the guest to check in (without `allow-scripts`, for the frame to load; in strict and sealed mode, for the view to announce itself and then check in, and for its worker's start-up gates to hold); in sealed mode a page's first build first waits for the check of the served file, and builds no frame until it answers ([Registering the element](#registering-the-element)); at most `LOAD_TIMEOUT_MS` (host time), then `terminated`. |
 | `ready` | The guest can be reached; `ready` was dispatched. In cooperative mode the guest document may still be loading. |
-| `terminated` | Torn down by `terminate()`, a budget (watchdog, `workerExecutionTimeout`, the view's longest operation), an integrity check or a failed build; `terminated` was dispatched. |
+| `terminated` | Torn down by `terminate()`, a budget (watchdog, `workerExecutionTimeout`, the view's longest operation), an integrity check or a failed build; `terminated` was dispatched (a failed build's from a task of its own). It holds until `reset()`: removed, moved, inserted or adopted into another document, the element stays `terminated` and builds nothing. |
 
 There is no `running` state: nothing reports that guest code is running or that it stopped.
 
 | From | Action | To |
 | :--- | :--- | :--- |
 | `idle` with no app | inserted into the document, moved, `reset()`, `terminate()`, removed | `idle`: nothing is built and nothing is dispatched; a call is refused at once with `TERMINATED` |
-| any, with its app | inserted into the document; `start()` or `reset()` while in it | `loading`, then `ready`, or `terminated` if the build is refused or fails: one `terminated` per attempt, except for an attempt made from a `terminated` listener that ends with the very reason being dispatched (the same refusal again), which ends `terminated` without another event |
-| any | removed from the document | `idle`, no event |
+| `idle` with its app | inserted into the document | `loading`, then `ready`, or `terminated` if the build is refused or fails, as for `reset()` below |
+| any, with its app | `start()` or `reset()` while in the document | `loading`, then `ready`, or `terminated` if the build is refused or fails: one `terminated` per attempt, except for an attempt made from a `terminated` listener that ends with the very reason being dispatched (the same refusal again), which ends `terminated` without another event |
+| `loading` or `ready` | removed from the document (a move is a removal, then an insertion, which builds the app again) | `idle`, no event |
+| `terminated` | removed, moved, inserted into the document, adopted into another document | `terminated`: nothing is built and nothing is dispatched (a failed build's `terminated` still comes from its task); only `reset()` builds it again |
 | any but `terminated`, with its app | `terminate()`, watchdog, `workerExecutionTimeout`, the view's longest operation, integrity check | `terminated` |
 
 Every rebuild and teardown rejects pending calls with `TERMINATED`, aborts in-flight `sandboxFetch()` requests,
@@ -1393,7 +1427,7 @@ why this one was refused is the `fetch` record's `reason`, and the host page's c
 In the guest, the codes other than `NOT_FOUND` come from the element through the broker, so `write()` and
 `remove()` can also reject with a [call code](#calls-rpcerrorcode) such as `BUSY` or `TERMINATED`. Their message is the
 code and the library's fixed text for it (`INVALID_PATH: …`); the element's own message, which names the path, goes to the
-host page's console.
+host page's console, and a path the guest chose is in it ([Guest text in your console](#guest-text-in-the-console)).
 
 ---
 
@@ -1436,8 +1470,9 @@ the engine offers them.
 **No string runs as code** in strict and sealed mode's worker (unless `scriptUnsafe`, which sealed mode refuses): before the
 entry runs, `eval`, `Function`, the constructor of every function kind (async, generator, async generator) and
 `setTimeout` and `setInterval` given a handler that is not a function throw an `EvalError` of the library's
-(`[Sandbox] a string does not run as code in the sandbox …`) and never hand the string to the browser, so your page's
-policy, which the worker inherits, is never asked and reports nothing. A timer given a function works as always. An
+(`[Sandbox] a string does not run as code in the sandbox …`) and never hand the string to the browser, so the policy the
+worker inherits (strict mode's: your page's; sealed mode's: the served file's, with any header on it) is never asked and
+reports nothing. A timer given a function works as always. An
 entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`) is refused
 with the reason `entryImport`: in strict mode by the build, before any frame exists; in sealed mode by the worker's
 prelude, after its scope check and before the entry runs, which ends the build before it is `ready`
@@ -1612,7 +1647,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
 | `text` | `(id: string, text: string) => void` | Makes `text` the only content of the element with that id, as text: the view assigns it and parses nothing, so nothing needs escaping. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). Shares its slot with `render`: the latest of the two per target wins. |
 | `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element, sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
-| `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
+| `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The handler's `detail` is [described below](#the-event-detail). The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
 
 The renderer is an allowlist: what it does not list is gone before insertion.
 
@@ -1674,12 +1709,26 @@ whose `type` is not CSS applies nothing; an `@import` in a `<style>` loads nothi
 `<link rel="stylesheet">`, whose `@import`s load); a `title` makes no alternative style sheet; and a selector that names
 `style` matches none of them. A `style` attribute that declares `all` (outside its comments and strings, however its
 name is escaped) is removed whole: through an element's declaration `all` is hundreds of properties set and serialized
-per element in Firefox and WebKit, where a stylesheet's `all` is not; write it in a `<style>`. Applying the styles this
+per element in Firefox and WebKit, where a stylesheet's `all` is not; write it in a `<style>`. No CSS text of the
+guest's nests blocks (`{`, `(`, `[`) and functions deeper than `VIEW_MAX_CSS_DEPTH` (256) levels where a parser of the
+view's reads it: an engine's parser recurses through that nesting with no bound of its own, and 5 000 nested rules (18 KB)
+ended Chromium's renderer, `:is()` 20 000 deep WebKit's, with your page in it where the view shares its process
+(BD9:LIM-2). An app whose CSS nests deeper is refused, never run with that CSS left out, with the reason
+`cssTooDeep` ([`terminated` reasons](#terminated-reasons)): a registered stylesheet nested deeper, linked or not, ends
+the build before anything of the app runs, and so does a `<style>` or a `style` attribute of `html`, which the view
+renders before it starts the worker; a later render's `<style>` or `style` attribute, text set into a `<style>`, or a
+`set({ css })` value nested deeper ends the sandbox, with nothing of that operation applied. The library's tokenizer
+reads the depth in the pass that reads the text's URLs, linear in the text however deep it nests. Applying the styles this
 way is the operation's own time, inside [the view's budget](#a-the-long-run-bound), and costs about what inline styles
 did. Measured (examples, 2026-11-07, Chromium 145, Firefox 146, WebKit 26, headless on a shared 4-core VM;
 [research 25](research/25_cssom_styles/README.md#the-cost)): a render of 1 500 elements with a `style` attribute
 (100 000 characters) took 24, 39–41 and 37 ms, against 24–25, 29 and 32–35 ms as inline styles; one of 500 `<style>`s,
 26, 20–25 and 27–40 ms, against 22–31, 17–18 and 24–27 ms.
+
+<a id="which-css-rules-apply"></a>**Which rules apply.** Every rule of a `<style>` and of a registered stylesheet applies as
+the engine parses it, a selector on a state the browser keeps of a field among them (`:autofill`, `:placeholder-shown`;
+what that tells the guest is under [Forms and the browser's autofill](#forms-and-the-browsers-autofill)), and every
+declaration of a `style` attribute but one of `all` (above).
 
 Not available in strict mode: `use`, markers, SVG filters, SVG `image`, `foreignObject` and animation; `canvas`,
 `slot`, `selectedcontent` (customizable `select`); popovers (`popover`, `popovertarget`) and invoker commands
@@ -1760,7 +1809,7 @@ What is left to the app is which of your links it opens and when: a few bits per
 or key anywhere on it, not only the click the app's handler reacts to). Never build the address from the app's text, and do not list an address whose server forwards its query (a redirector).
 `test/unit/attacker-text-docs.test.ts` runs this snippet as written and holds that no address but a listed one is opened.
 
-An event handler receives:
+<a id="the-event-detail"></a>An event handler receives:
 
 ```ts
 {
@@ -1785,6 +1834,13 @@ An event handler receives:
 }
 ```
 
+The detail of a `submit` carries the form's fields in `form`, as `[name, value]` pairs under the app's own names (the view's
+names for them are mapped back), in the form's order and with a pair for each text value of a control the app named,
+the `submit` button that was pressed included; a file and a nameless control give none, and the pairs are cut at the
+limit below. Its `target` is the `form` itself (its `value` is `''`, its `checked` `false`). A `change` and an `input` carry
+the control's own state in `target` (`value` as the view accepted it, [Forms](#forms-and-the-browsers-autofill); `checked`
+for a checkbox or a radio) and the ids of the control and its ancestors in `ids`; only a `submit` has `form`.
+
 Never a URL. Strings are cut at 65536 characters, `ids` at 32 entries, `form` at 1000 fields, and all strings of
 one detail together at 262144 characters (of one frame of events, when the view sends several at once); a detail that
 was cut has `truncated: true`. A handler that throws is logged and does not stop the others. [ADR-005](ADR-005-strict-mode.md)
@@ -1796,7 +1852,8 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   are in the view's CSS px, rounded to 0.1 and clamped to its box: a press that begins in the view goes on delivering
   moves over your page until it is released, in every browser, so a move outside the view is forwarded only while such a
   press is held, at the view's edge, with the modifier keys held, as any iframe's document receives them. Nothing else of
-  your page's own input reaches the guest: no keystroke, no coordinate past the edge, no element of yours. `focusin` and
+  your page's own input reaches the guest: no keystroke, no coordinate past the edge, no element of yours, and nothing
+  of your page's selection or drags ([Forms](#forms-and-the-browsers-autofill), "What enters a control"). `focusin` and
   `focusout` say which of the view's elements gained or lost focus, never where it went (no `relatedTarget`), so a
   `focusout` with no `focusin` after it tells the guest that focus left the view, as the `blur` of a window tells an
   iframe. The guest can raise them itself: `set(id, { focus: true })` moves focus while the view has it, one `set` a
@@ -1834,8 +1891,9 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   user's, so a guest that answers its own scroll events does so at most once a frame.
 - **Touch**: pinch and rotation come from two pointer ids. Give the element `touch-action: none` (or `pan-y`) in the
   guest's CSS, or the browser takes the gesture for panning and sends `pointercancel`.
-- **Not available**: native drag-and-drop with data from outside the view (files, a selection of your page's), no drag
-  event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
+- **Not available**: native drag-and-drop with data from outside the view (files, a selection or a link of your page's,
+  an app's drag item): the view cancels a drag it did not start before it is dropped, so it drops nothing
+  ([Forms](#forms-and-the-browsers-autofill), "What enters a control"); no drag event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
   and `gesture*` events; `keyup`.
 
 Measured (2026-10-24, headless, a shared 4-core VM; [research 23](research/23_view_input/README.md#23-latency)): a
@@ -1857,10 +1915,11 @@ page in Chromium and Firefox, with no user activation (measured; cooperative mod
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, inherited-context sig:5378fc24 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53787028570d -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
-receives from a control only what the user entered into that control ([research 29](research/29_autofill/README.md); the
+receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
+data hold a value, never a value (below) ([research 29](research/29_autofill/README.md); the
 `autofill` row of the [threat model](THREAT-MODEL.md#the-host-pages-context)). The browser keeps the user's data for every
 site (the history of what they typed, keyed by a field's name; their addresses, cards and logins) and fills a form's
 fields from it, several at one choice: a guest that names a field `email` would otherwise be offered what the user typed
@@ -1877,35 +1936,45 @@ see included.
   browser offers no history, address, card, login or one-time code in a guest's form, and saves nothing typed into one.
 - **The values are the user's.** A control's value reaches the worker only as the guest set it (`render()`, `text()`,
   `set()`, a form's reset) or as the user entered it into that control: a text field while it is focused and the user's
-  latest pointer press, key, composition or drop was on it; a `select`, range, colour, date or time input the user pressed
-  or keyed; a checkbox or radio by the user's click on it or on its label. What the user types, deletes, pastes, cuts,
-  undoes, composes with an input method or drops reaches the worker unchanged. Any other change (a field filled while the
+  latest press of a pointer's primary button, key, composition, context menu or drop of the view's own drag was on it; a
+  `select`, range, colour, date or time input the user pressed or keyed; a checkbox or radio by the user's click on it or
+  on its label. What the user types, deletes, pastes, cuts, undoes, composes with an input method or drags within the
+  view reaches the worker unchanged. Any other change (a field filled while the
   user is in another one, a value set by script with or without events of its own, as an extension sets one) is undone
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
   so), or text an extension inserts where they type.
-- **The browser's marks are not the guest's to style.** The browser keeps states of its own on a field: Chromium marks
+- **What enters a control is the user's own act in the view.** The browser can put into a field data that is not the
+  view's: on Linux a middle-click pastes the PRIMARY selection, which is whatever the user last selected, on your page
+  or any other, without copying it (Chromium and Firefox), and a drag the user starts on your page, another page or the
+  desktop drops its text, link or file where it is released. The view admits an insertion into a control only by the
+  user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the
+  [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
+  replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
+  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
+  drag that started in the view's own document. Every other insertion is cancelled before the browser applies it: a
+  middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
+  outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
+  insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
+  cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
+- **Which fields hold a value is the guest's to style.** The browser keeps states of its own on a field: Chromium marks
   every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
-  preview turns `:placeholder-shown` off. A rule on such a state would lay the field out by what the user's saved data
-  holds, which the guest reads back (`rect`, scroll extents). So the view applies a rule of the guest's, in a `<style>` or
-  in a registered stylesheet, only when its selector names pseudo-classes and pseudo-elements of its lists
-  (`:hover`, `:focus`, `:checked`, `:valid`, `:has()`, `::placeholder`, `::-webkit-scrollbar` and the rest of
-  VIEW_SELECTOR_PSEUDO_CLASSES and VIEW_SELECTOR_PSEUDO_ELEMENTS, at any depth); any other rule is left out, and
-  `field-sizing` is taken out of every declaration. A registered stylesheet is made so as the view makes its files: the
-  URL a `<link>` or an `@import` names loads its admitted text, so no rule of it applies unadmitted, an imported one
-  included. A field the browser filled while the user was in another one is replaced by a new element with the value the
-  guest gave it, so it keeps no mark (BD8:ISO-1).
+  preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
+  label, a field that grows with what it holds), so it can lay a field out by whether the user's saved address or card
+  holds a value for it, and read that back (`rect`, scroll extents): one bit a field. That is not a leak, by the owner's
+  decision (2026-11-29): the values and their lengths do not reach the guest. The value model above forwards no value of
+  a field the user is not in, and Chromium lays a `field-sizing: content` field it previews or fills out at the fixed
+  size, not by the suggestion's text (210 px wide against 10 px unfilled, measured on Chromium 158.0.8127.36 on
+  2026-11-29, [research 29](research/29_autofill/README.md); no CI job has a seeded profile, so a new Chromium is measured
+  by hand with that research's `probe-state-layout.mjs`; the `autofill` row's residual in the
+  [threat model](THREAT-MODEL.md#the-host-pages-context)).
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
-  dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
-  encoding. A rule that names `:placeholder-shown` (a floating label), `:autofill`, a prefixed or internal pseudo-class, or
-  a pseudo-element off the list does not apply: style the empty state from the guest's own value (a class it sets with
-  `render()`). `field-sizing: content` has no effect: size a growing field with `set({ css: { height } })`. The view
-  admits each registered stylesheet once a build, before the app is shown: a parse of it, a walk of its rules, and, where
-  a rule is left out, its rules written again; bounded by the files' 8 MiB ([Outside the bound](#d-outside-the-bound)).
-  An `@import` of one stays as written only where the engine reads the stylesheet's leading `@import`s as such alone;
-  otherwise they are left out.
+  dictation does), is undone. No middle-click paste of Linux's selection and no drop of what is dragged from outside the
+  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. A
+  hidden field named `_charset_` carries the value the guest gave it, not the document's
+  encoding.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 
 ## Modes
@@ -1920,7 +1989,7 @@ only when it is built with its flag ([Builds](#builds)).
 | Guest markup | `html` is the initial view, rendered without scripts or handlers; then `sandboxView.render()` | as sealed | `html` | none |
 | How code starts | `entry` | `entry`, `execute()` | markup scripts, `execute()` | `execute()` |
 | Strings run as code | never: `eval`, `Function`, the other function constructors and a timer given a string throw the library's `EvalError`; an entry that calls `import()` is refused; `scriptUnsafe: true` makes `start()` throw | as sealed, unless `scriptUnsafe` | with `scriptUnsafe` | with `scriptUnsafe` |
-| The host page's policy | does not reach the view or its worker (the view is the served file, under its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
+| The host page's policy | does not reach the view or its worker (the served file holds the view and sets its policy in its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
 | Network | none: the view's fetch directives are `'none'` or `blob:` for registered files, `connect-src 'none'`; grants that name `origins` or `fetchBridge` make `start()` throw | `origins`, `fetchBridge` | `origins`, `fetchBridge` | `origins`, `fetchBridge` |
 | `autoResize` | ✓ | ✓ | ✓ | — |
 | `workerExecutionTimeout` | — (no `execute()`) | ✓ | — | ✓ |
@@ -1936,8 +2005,8 @@ network source, and `sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`. A config 
 `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``,
 and one that sets `scriptUnsafe: true` with
 `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``.
-In sealed mode your page's Content-Security-Policy does not reach the view or its worker: the view is the served file,
-under its own `<meta>` policy, and what can add a policy to it is a header on the file (ended by the checks of
+In sealed mode your page's Content-Security-Policy does not reach the view or its worker: the view is held by the served
+file, under its own `<meta>` policy, and what can add a policy to it is a header on the file (ended by the checks of
 [Registering the element](#registering-the-element)). So guest code never asks the browser for anything your page's
 policy decides, and your report endpoint hears nothing of it. In strict mode the view and the worker are `srcdoc`
 documents that inherit your page's policy, its text and its report endpoints with it, and the browser reports every
@@ -2223,8 +2292,9 @@ element's whole life.
   lists every text of the app's the API hands you). None of it is a request, and none can run
   code, but each is chosen by the app. Show it with `textContent` and never pass it to a URL or HTML sink, and do not
   forward it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`, a tracker's `capture()`)
-  as if it were your page's own event: whoever wrote the app reads that sink, so what you forward is a channel from the app
-  to them.
+  as if it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to
+  them, and a reporter of your own stores the text an attacker chose, with the library's console lines that quote some of
+  it ([Guest text in your console](#guest-text-in-the-console)).
 - **Never make a URL of the app's bytes with the app's type.** What the app wrote (`listGuestWrites()`) or returned (bytes
   from `call()`) becomes a document of your origin when its object URL is opened. A `Blob` or a `File` from the guest is
   refused wherever it arrives, at any depth: a host method's arguments (`ARGS_NOT_TRANSFERABLE`, before the method runs),
@@ -2247,14 +2317,17 @@ element's whole life.
     data it was handling.
 
   A result that cannot be copied reaches it as `RESULT_NOT_TRANSFERABLE` with the library's text. Each text the app
-  does not receive is written to your page's console (`console.warn`, once per call).
+  does not receive is written to your page's console (`console.warn`, once per call). That line can quote text the guest
+  chose: the engine's message of a method that throws over the guest's arguments, a refused write's path ([Guest text in
+  your console](#guest-text-in-the-console)); a reporter that captures the console collects it.
 - **An element is one app's for its life; to run another app, use a new element.** `start()` gives an element its app
   once, and a second `start()` on it throws, whatever the element's state; no other member takes app content or a grant.
   The app's files, its host methods and every handle a host method holds (`sandbox.call`) belong to that element and so
   to that one app: they stay through `reset()`, `terminate()` and the element's removal, and no other app can reach
   them. `mountTodoApp` makes an element for each mount, and `stop()` terminates it and removes it. After `stop()`:
   - the app is ended and its element is out of the page: its pending guest writes are gone with it, and a `call()` that a
-    handler of the app makes later on the element it holds is refused;
+    handler of the app makes later on the element it holds is refused. It stays ended if code of your page inserts that
+    element again: a terminated element builds nothing until `reset()` ([Lifecycle](#lifecycle));
   - a handler that was already running goes on, and the flag it checks right before it writes to your store (`running`
     above) is what keeps it from writing; nothing it does through the element reaches the next app;
   - the app's methods and files are gone with the element: there is nothing for the next app to call or read.
@@ -2327,9 +2400,16 @@ rather than catch. Read them with `sandboxFiles.read()` or `text()`, which make 
 ### Input
 
 `sandboxView.on(type, id, handler)` delivers the user's input to the app: the example reads a `submit` (the form's fields
-arrive in `event.form`, under the app's own names) and a `change` (the checkbox), and clears the field with
-`sandboxView.set('new', { value: '' })`. The browser's autofill does not reach the app's form, and its fields carry only
-what the user entered ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)).
+arrive in `event.form`, as `[name, value]` pairs under the app's own names) and a `change` (the checkbox; `event.target.checked`), and clears the field with
+`sandboxView.set('new', { value: '' })`; the whole [shape of the detail](#the-event-detail) is one block. The browser's autofill does not reach the app's form, and its fields carry only
+what the user entered ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)): a value the user did not
+type is undone in the view before it is forwarded, and what a test tool does to a field depends on how its engine puts
+the text there. Playwright's `fill()` is undone on Chromium and WebKit (a click then submitted the field as it was, empty);
+on Firefox it inserts the text as trusted input in the field it has focused, which the view takes as the user's text in
+the field the user is in (the `userField` residual of the [autofill](#forms-and-the-browsers-autofill) row), so the app
+receives `input`, `change` and the value. A value an extension sets is undone or taken by the same rule. Drive the view
+with keyboard events (`keyboard.type()`, `press()`) in the field on every engine, and look for the DOM in the served file's
+frame's first child frame ([the two frames](#the-two-frames)).
 For drag and drop, sliders, gestures and virtual lists use the pointer, wheel and scroll events with the `pointerCapture`,
 `rect` and `preventDefault` options, and answer with `set(id, { css, scroll })`: [Pointer, wheel, scroll and focus
 input](#sandboxview-strict-mode) describes them, and [research 23](research/23_view_input/README.md) measures them.
@@ -2377,6 +2457,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | `violation` events per environment (strict mode: per source, and per directive for the view) | 100 | `VIOLATION_EVENT_LIMIT` |
 | Auto-size: tallest height (px) | 100000 | `AUTO_RESIZE_MAX_HEIGHT` |
 | Auto-size: height changes per second (and at most one per frame) | 30 | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` |
+| Auto-size: a height change is held while the user's pointer is over the element, and this long after it left (ms) | 500 | — |
 | URLs of `links` | 32 | `MAX_LINKS` |
 | Characters of a URL of `links` | 2048 | — |
 | Tabs one element opens for `links` in any one-second window | 2 | `LINK_TABS_PER_SECOND` |
@@ -2393,6 +2474,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Strict: loads of the view per second (URL-bearing attributes rendered, and every other load or refused load the browser reports) | 200 | — |
 | Strict: distinct URLs one view loads, over its life | 10000 | — |
 | Strict: nesting depth below the view's body | 256 | — |
+| Strict: nesting of blocks and functions in a CSS text of the guest's (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); an app whose CSS nests deeper is refused with `cssTooDeep`: a registered stylesheet or the `html`'s CSS ends the build before the entry runs, a later text ends the sandbox with nothing of its operation applied | 256 | — |
 | Strict: characters of one event detail, all strings together | 262144 | — |
 | Strict: frames of the view's events the worker has not acknowledged, past which the view holds pointer moves, wheel and scroll events back, coalesced (at most one per pointer or element, sent at most once per animation frame) | 1 | `VIEW_INPUT_IN_FLIGHT` |
 | Strict: style properties one `sandboxView.set(id, { css })` names | 16 | — |
@@ -2466,7 +2548,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 | Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
 | `sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf | `fetchBridge.maxConcurrent` at once, at most `MAX_MAX_CONCURRENT` (16); and each as a call | `fetchBridge.maxBytes` a response, at most `MAX_MAX_BYTES` (33554432); its status text and headers at most `MAX_RESPONSE_HEAD` (262144) characters together | `fetchBridge.timeoutMs` a request, at most `MAX_TIMEOUT_MS` (120000) ms | none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it | none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built | src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
 | CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so the host page's own policy, which the worker inherits, is never asked and its report endpoint receives nothing the worker caused (INHERITED_CONTEXT.cspReporting). The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: what the host page's policy can still refuse there, and report to its endpoint, is a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
-| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | none of its own: one relayout of the host page's frame a change | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
+| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; a change is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left, so the guest cannot time it to where it sees the pointer (only the newest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
 | Liveness answers (PONG, VIEW_PONG), to the host's probes | one a probe of the host's | a number | `VIEW_LIVENESS_TIMEOUT_MS` (5000) ms for the view to answer; `EXECUTION_TIMEOUT_GRACE_MS` (1000) ms past a deadline for the worker (`workerExecutionTimeout`) | none: the library's own | none | src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts |
 | Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log` | `LOG_EVENTS_PER_SECOND` (1000) a second, counted in the view | each cut at `VIEW_OPTIONS.guestText.maxLength` (2048) characters in the view, before it is posted; each uncaught one counted whole against `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, as the worker counts the ones it sees (WebKit mutes those of a revoked script there); past it the sandbox ends | none of its own: one line each | none beyond the count and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (C-4); test/e2e/worker-port-and-view-cost.spec.ts (M-5) |
 | Strict: the view's operations (`sandboxView.render`, `text`, `set`) | one at a time; the body holds at most `VIEW_MAX_ELEMENTS` (50000) elements, `VIEW_MAX_DEPTH` (256) deep; a set names at most `VIEW_SET_STYLE_LIMITS.maxProperties` (16) style properties | `VIEW_RENDER_MAX_LENGTH` (262144) characters an operation, a style value `VIEW_SET_STYLE_LIMITS.maxValue` (1024); `VIEW_RENDER_CHARACTERS_PER_SECOND` (1048576) a second; `VIEW_MAX_CHARACTERS` (1048576) in the body | `VIEW_APPLY_MS_PER_SECOND` (200) ms a second on average, each operation charged in full; the second operation past `VIEW_MAX_OPERATION_MS` (2000) ms within `VIEW_OVERRUN_WINDOW_MS` (300000) ms ends the sandbox | a share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/e2e/view-bound.spec.ts; test/e2e/view-budget.spec.ts; test/unit/view-budget.prop.test.ts; test/unit/view-input.test.ts (set({ css })) |
@@ -2481,7 +2563,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:7db5 -->
+<!-- describes: budgets sig:e750 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;
@@ -2493,7 +2575,11 @@ Chromium, 23.3 ms against 23.7 ms on Firefox and 26.8 ms against 25.2 ms on WebK
 walk of a click from an element 256 deep to its link, 38 to 58 µs. The view's held-key listeners (a keydown's, a
 keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and
 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to
-3.1 µs (Firefox) in a run beside another suite's.
+3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's
+builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns
+(Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and
+0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held change
+keeps one height, however many reports arrive.
 
 ---
 
@@ -2640,6 +2726,7 @@ The first three rows are (a)'s and (b)'s; the rest bound what the view's meter c
 | `VIEW_MAX_DISTINCT_URLS` | 10000 | Distinct URLs one view loads over its life: what stays in the engine's caches (WebKit's stalls grew with it: 1.2 s near 8 000, 8.8 s near 43 000). |
 | `VIEW_MAX_ELEMENTS` | 50000 | Elements the body holds: what any restyle, relayout or repaint, seen or not, covers. |
 | `VIEW_MAX_DEPTH` | 256 | Nesting below the body. |
+| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through, which ended a renderer past 5 000 levels; an app whose CSS nests deeper is refused (`cssTooDeep`), so no such text reaches a parser ([guest styles](#guest-styles)). |
 | `VIEW_MAX_CHARACTERS` | 1048576 | Characters the body holds (its serialization: text, attributes and markup). |
 | `VIEW_RENDER_CHARACTERS_PER_SECOND` | 1048576 | Characters of markup the view parses per second, refused renders included, counted as its parser is given them: with each `<style>` and `style` attribute renamed (the view applies them through the CSSOM), which makes such markup longer than the guest wrote it. |
 | `VIEW_RENDER_MAX_LENGTH` | 262144 | Characters of one operation. |
@@ -2662,7 +2749,8 @@ This list is closed: a cost of the view not listed here and not inside (a) or (b
 | What else runs on its own, which `allowAnimations: false` does not stop: animated images, indeterminate `<progress>`, autoplaying media with `allowAutoplay: true` | 2 000 animated PNGs: WebKit 39% (+22 points), Firefox 12%; 5 000 `<progress>`: up to +4 points; 20 looping videos: up to +6 points | research 16 |
 | Relayout after image decodes or font swaps: the browser's work after the frame the meter measured; only the load rate and the caps of (c) bound it | One render of 1 000 admitted images without dimensions above 15 000 paragraphs, the responses spread over 2 s, so that each arrival lays the paragraphs out again: over the 3 s after it, Chromium 40%, Firefox 22%, WebKit 37% busy, longest gap 226, 55 and 289 ms (the loads themselves included; (a)'s flood of images with dimensions, 3–8%). One `@font-face` swap over 15 000 paragraphs: 2%, 5% and 23% busy over the 3 s around it, longest gap 31, 54 and 214 ms. | [review round 5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md), "What remains"; `test/e2e/view-bound.spec.ts` (d), on demand |
 | The documented single-operation stalls, each one operation's own cost: CSS filters, bidirectional text, small CSS changes over many elements, selectors whose matching grows faster than the elements, `<img>` in Chromium, and WebKit's first value of a 250 000-character textarea | 10 `blur()`s on 1 000 elements: WebKit 3.7 s (100 on 1 000: over 180 s); 240 000 characters of bidirectional text in one paragraph: tens of seconds in Chromium and WebKit; a 31-character `text()` into a `<style>` over 46 000 elements: Firefox 7 s; a rule whose `:has()` looks at every later sibling, over 24 000 elements: Chromium 4.2 s, Firefox 8.9–9.2 s, WebKit 7.1–8.6 s; 6 500 `<img alt>`: Chromium 1.9–2.6 s, Firefox and WebKit about 150 ms (an example, measured 2026-10-18); the first `set()` of a 250 000-character textarea: WebKit over 2 s, an overrun the sandbox survives. Past `VIEW_MAX_OPERATION_MS` each is an overrun, after the stall: charged in full, and the second within `VIEW_OVERRUN_WINDOW_MS` ends the sandbox ((b)). | [broad review](archive/reviews/BROAD-REVIEW-2026-10-14.md), review rounds [1](archive/reviews/REVIEW-ROUND-1-2026-10-15.md), [4](archive/reviews/REVIEW-ROUND-4-2026-10-18.md) and [5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md) |
-| The admission of the registered stylesheets, once a build as the view makes its files ([Forms and the browser's autofill](#forms-and-the-browsers-autofill)): a parse of each, a walk of its rules, and its rules written again where one is left out; bounded by the files' 8 MiB | Measured 2026-11-28 on Chromium 158, Firefox 159 and WebKit 27.2, with the view's own code: 8 MiB of rules none of which is left out, 0.77, 0.75 and 1.37 s; a third of them left out, inside `@media` blocks, 1.09, 1.17 and 2.13 s; every other rule left out, 2.77, 2.66 and 8.43 s (1 MiB: 0.29, 0.24 and 1.01 s). Linear in the stylesheet: the view deletes no rule from a CSSOM, whose `deleteRule` costs the square of the list. | [research 29](research/29_autofill/README.md#the-browsers-state-of-a-field-bd8iso-1) |
+| The view's start-up passes over the app's files, once a build (`start()`, `reset()`), in one task on the view's thread and charged to no budget: the plan (each stylesheet's references and the cut of every URL the one rule does not keep), the install (the files made as one Blob each, a stylesheet's bytes after a UTF-8 byte order mark) and the join of the worker's source; each linear in the files, so bounded by the files' 8 MiB and 1 000 files. Only where the view shares the host page's thread (Firefox, WebKit, Chromium's headless shell) is it the host page's time, and `terminate()` cannot end it while it runs | Measured 2026-11-28 on Firefox 159, WebKit 27.2 and the Chromium 158 headless shell, at the caps, the host page's longest stall: 1 M cut URLs in 8 MiB, ready, 10.3–15.1 s on Firefox and 10.6–12.2 s on WebKit (Chromium, 32 768 cuts, 139–191 ms: its install was made linear, BD8:LIM-1), and measured 2026-11-29 with the install of one part, the same 8 MiB of cut URLs (about 1 M), ready: Chromium 3.7–4.0 s, Firefox 5.1–6.0 s, WebKit 3.7–4.1 s (BD9:LIM-4); 160 k slots, 4.1–4.6 s and 2.9–4.1 s; slots past the cap, which the plan counts and ends with `viewFilesTooLarge`, 4.7–5.7 s, 2.4–2.8 s and 2.4–3.2 s; an 8 MiB entry (the join), 0.34–0.57 s, 0.34–0.49 s and 0.76–0.81 s; a small app, at most 0.11 s. | [board pass 8](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-2); [design 03](design/03-served-document.md#a-thinner-host) |
+| A registered stylesheet the guest links (`<link rel="stylesheet">` of a file's URL): the browser's parse of its rules, and of the stylesheets its `@import`s load, on the view's thread, after the load the budget counts and outside the operation the meter measures; bounded by the files' 8 MiB and cached by URL, so a later link of the same file costs less. Each `@import` it holds names a registered stylesheet the view made: the cut removes one whose URL names no file whole, since `url("")` loads the importing sheet itself and Chromium's cost for those is the square of their number (32 768: 9.3 s; BD9:LIM-3) | Measured 2026-11-28, two files of 3.5 MiB of rules linked alternately six times, the longest host stall: Chromium 1.8 s, Firefox 1.7 s, WebKit 1.0 s (0.27–0.55 s on the later links of the same file). Measured 2026-11-29 on the Chromium 158 headless shell, Firefox 159 and WebKit 27.2, the host page's longest stall over the start of an app that links a stylesheet of `@import url(b.css);`, b.css registered: 16 384 imports (256 KiB), 0.24, 0.19 and 0.16 s; 131 072 (2 MiB), 1.0, 1.3 and 1.0 s, linear; as many of `url(zz)`, a URL that names no file, each @import of which the view leaves out: 0.16, 0.15 and 0.11 s; 0.83, 1.05 and 0.82 s. | [board pass 8](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-4) |
 | Memory: not bounded | No budget counts it. The caps of (c) bound what the document holds, not what that costs in memory (decoded images, the caches of up to `VIEW_MAX_DISTINCT_URLS` URLs, layout structures); measured only where it ended a run: a flood of large rejections took Firefox's content process to 7 GB before the uncaught budget ended such floods | [review round 5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md), N-1 |
 | `:hover` restyles driven by the user's pointer over many elements | 80–100% busy while the pointer moves (5 000 elements under a `:hover ~` rule) | research 16 |
 | Firefox's cost of the worker's unhandled rejections, which it reports on the view's thread, cancelled or not | Within `UNCAUGHT_PER_SECOND`: 1 000 cancelled a second idle, 1 000 handled a tick later 4–7% busy, 1 Mi characters a second 6%; one rejection of 16 Mi characters about 0.5 s, after which the sandbox ends. A relay worker does not change it. The characters of every object's `name` and `message` count, whatever its `Symbol.toStringTag` says. | `src/lib/egress.ts`; [research 19](research/19_relay_worker/README.md) |
@@ -2675,8 +2763,8 @@ page with one loop where it shares its thread ([Modes](#modes)).
 ## Host page policy
 
 <!-- describes: api:viewScriptHash sig:ce76 -->
-Sealed mode's view is the served file, `sealed-document.html` at your `documentUrl` ([Registering the
-element](#registering-the-element)): a document of its own, whose one policy is the file's own `<meta>`, so your
+Sealed mode's frame is the served file, `sealed-document.html` at your `documentUrl` ([Registering the
+element](#registering-the-element)), which holds the view ([the two frames](#the-two-frames)): a document of its own, whose one policy is the file's own `<meta>`, so your
 page's policy does not reach it. What your page's policy decides for sealed mode is only whether the element may frame
 the file: `frame-src` (or `child-src`, or `default-src`, which it falls back to) must admit `documentUrl`. The frames of
 strict, cooperative and worker mode are `srcdoc` documents, and a `srcdoc` document inherits the policies of the page

@@ -79,8 +79,13 @@ describe("M-1: the worker's own postMessage is not a way out: the library's port
             const value = name === 'postMessage' ? function (this: unknown, message: unknown) { posted.push(message); } : null;
             Object.defineProperty(DedicatedWorkerGlobalScope.prototype, name, { value, writable: true, configurable: true });
         }
+        // the navigator: a getter of the scope's prototype, its interface an own name (the globals allowlist prunes its prototype)
+        class WorkerNavigator {}
+        const navigator = new WorkerNavigator();
+        Object.defineProperty(WorkerGlobalScope.prototype, 'navigator', { get: () => navigator, configurable: true });
         const g = new DedicatedWorkerGlobalScope() as any;
         Object.defineProperty(g, 'EventTarget', { value: EventTarget, writable: true, configurable: true });
+        Object.defineProperty(g, 'WorkerNavigator', { value: WorkerNavigator, writable: true, configurable: true });
         return { g, posted, dedicated: DedicatedWorkerGlobalScope.prototype };
     }
 

@@ -32,7 +32,7 @@ import { openSecureHost, type SecureHost } from './secure-host';
  *     canaries' violations is reported as the guest's; the check's cost, from insertion to `ready`. Nor is it refused
  *     in a part of the page that is not shown (4b), where a load that starts only while it is rendered never comes; in
  *     a page that is hidden, a tab in the background (4c), where Chrome puts off a media element's load; or on an
- *     `https:` host page (4d), where the `http:` canaries are mixed content, which no policy is asked about.
+ *     `https:` host page (4d), where the `https:` twins of the canaries are issued beside the `http:` ones.
  *  5. No canary reaches the network.
  */
 
@@ -469,9 +469,11 @@ test.describe('4c. a sandbox started in a page that is hidden (a tab in the back
     });
 });
 
-// The host page and the file on https: (secure-host.ts): the http: twin of each refused canary is mixed content there,
-// blocked (or, for an image, upgraded) before any policy is asked, and the check waits for each load in one scheme only.
-test.describe('4d. on an https: host page, where the http: canaries are mixed content', () => {
+// The host page and the file on https: (secure-host.ts): the check waits for each refused load in one scheme only. The
+// http: canaries still raised violations on an https: page on Chromium, Firefox and WebKit (a build with no https: twin
+// passes this part), so what this part holds is that an https: page starts; the twin stays for a header that names only
+// https: sources, and for an engine that blocks mixed content before any policy is asked.
+test.describe('4d. on an https: host page', () => {
     test.use({ ignoreHTTPSErrors: true });
     let secure: SecureHost;
     test.beforeAll(async () => {

@@ -370,7 +370,7 @@ describe('registered stylesheets reach the view without their network URLs (file
         return new TextDecoder().decode(new Uint8Array(parts.flatMap(part => [...part])));
     };
 
-    it('network references become "", references to registered files keep their slot, other files pass through', () => {
+    it('network references become "", an @import of one goes whole (BD9:LIM-3), references to registered files keep their slot, other files pass through', () => {
         const { entries, dropped } = viewStylesheets(snapshot({
             'a.css': `@import "b.css"; @import url(https://cdn.example/x.css); i { background: url(p.png), url("https://cdn.example/é.png") } @font-face { src: url(https://cdn.example/f.woff2) }`,
             'b.css': 'b { color: red }',
@@ -382,7 +382,7 @@ describe('registered stylesheets reach the view without their network URLs (file
         const slots = a[3]!.filter(edit => Array.isArray(edit));
         expect(slots).toEqual([['b.css'], ['p.png']]);
         expect(textOf(a, '"slot"')).toBe(
-            '@import "slot"; @import url(""); i { background: url("slot"), url("") } @font-face { src: url("") }');
+            '@import "slot";  i { background: url("slot"), url("") } @font-face { src: url("") }');
     });
 
     it('a stylesheet the browser could read otherwise than the tokenizer gets no URL: not UTF-8, or an @charset of another encoding', () => {

@@ -35,10 +35,15 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S93](#s93) | ⏳ open (P3 · S) · low, docs | Dev servers' static directories: the recipe's caveats are from docs and source, not measured |
 | [S94](#s94) | ⏸️ decide (P3 · S) · low | Refusing every origin off http(s) except those named, in place of a list of extension schemes |
 | [S95](#s95) | ⏳ open (P3 · S) · low | `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox |
-| [S96](#s96) | ⏳ open (P3 · M) · medium, availability only | WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` |
+| [S96](#s96) | ⏳ open (P3 · M) · medium, availability only | WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` (per control) |
 | [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
 | [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
+| [S100](#s100) | ⏳ open (P3 · M) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
+| [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
+| [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
+| [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
+| [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -325,7 +330,9 @@ docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's 
 board is **clean** (owner, 2026-10-21) when none of a pass's confirmed findings leaks data or can manipulate it, at
 any severity, a documentation gap that leads embedders into such a leak included. DoS and availability-only findings
 are backlogged and do not count against a pass. Docs drift, test gaps and correctness bugs with no data effect do not
-count either, and are fixed right away where that makes sense. The board clears after **two consecutive clean passes**.
+count either, and are fixed right away where that makes sense. Whether a field of the user's autofill data holds a value
+is not a leak (owner, 2026-11-29); its values, and anything that reveals a value's content or length, are. The board
+clears after **two consecutive clean passes**.
 **Scope (owner, 2026-10-21; replaced on 2026-10-24 by sealed mode, below): strict mode first.** Strict mode at its
 default configuration, with its two opt-ins (`origins` and `fetchBridge`), was the supported baseline: only findings
 that reached it counted toward a clean pass.
@@ -908,15 +915,26 @@ which longhands a laid-out and an unlaid-out document report on each engine.
 
 ### <a id="s96"></a>S96 · WebKit keeps a frame's memory when it held a `<track>` whose mode was not `disabled`, or a media element with `controls` — ⏳ **open** (P3 · M · medium, availability only)
 
-Class E-mem. Measured 2026-11-28, WebKit 27.2 (WPE): about 11 MB per frame stays after the frame is removed (9 MB for
-`controls`). The policy check no longer makes such a frame on WebKit (its media-src canaries are preload links of a
-track). A guest's own `<track default>`, or its `<audio controls>` or `<video controls>`, still does, one per view, and
-removing the element does not give the memory back, which the availability rule (CONTRIBUTING.md, "Availability
-findings") assumes. Medium, availability only.
+Class E-mem. Measured 2026-11-28, WebKit 27.2 (WPE): about 11 MB per frame that held a `<track>` stays after the frame is
+removed. The policy check no longer makes such a frame on WebKit (its media-src canaries are preload links of a track). A
+guest's own `<track default>` still does, one per view.
+
+The memory of a media control is not one per view, it is one per control the guest held ([BD8:LIM-3](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-3),
+RSS of `WebKitWebProcess`, five sandboxes of each shape, ready, shown 2 s, removed, read 4 s later): 300 `<audio controls>`
+a sandbox +932 MB in all (about 186 MB a sandbox, 0.6 MB a control), 300 `<video controls>` +368 MB (about 74 MB a
+sandbox, 0.25 MB a control), one `<audio controls>` +62 MB (about 12 MB a sandbox), a plain `<p>` +17 MB (S97). In one view
+that rendered and cleared 300 `<audio controls>` 20 times the RSS plateaued near +270 MB and kept +286 MB after removal,
+so what WebKit keeps follows the controls held at once. Removing the sandbox frees none of it, which the availability
+rule (CONTRIBUTING.md, "Availability findings") assumes: the embedder cannot end it, and the bound is only
+`VIEW_MAX_ELEMENTS` times the cost per control, which projects to tens of GB; the ledger records the host page's web process
+"stopped answering" near 10 GB. The full projection was not run.
+
+**Severity.** Medium, availability only, as measured; **high** under exception 1 (a bound that nothing the library states
+sets, and the embedder cannot end it) if the projection to `VIEW_MAX_ELEMENTS` holds.
 
 **Candidate by construction.** The renderer keeps no `default` on a `<track>` and no `controls` on WebKit, so the state is
-not built; failing that, a documented limit with the bound (11 MB per view). **Measure first** on Safari, whether it
-shares the engine's behaviour, and how many views a page can hold before the cost shows.
+not built; failing that, a documented limit with the per-control bound. **Measure first** on Safari, whether it shares the
+engine's behaviour, and the projection to `VIEW_MAX_ELEMENTS` controls on a machine that can take it.
 
 ### <a id="s97"></a>S97 · WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process — ⏳ **open** (P3 · M · low, availability only)
 
@@ -942,6 +960,76 @@ row for it. **Measure first** that Firefox's entry for a fetched and an unfetche
 
 No data effect. The third is a wording fix; the first two need an engine's own switch or a different probe, to measure
 first.
+
+### <a id="s100"></a>S100 · The library's own console lines name the broken rule and quote no guest text — ⏳ **open** (P3 · S · low, no data effect)
+
+BD8:CHL-1, class P. The documented limit is in docs/API.md, "Guest text in your console": a refused guest write's path, an
+embedder method's engine message and a cut stylesheet's URL reach the host page's `console.warn`, where a
+console-capturing reporter collects them. This item is the code side, so the lines stop holding guest text by
+construction:
+
+- `reportWithheld` (`src/lib/rpc.ts`) takes a closed value built from fixed tables (the method, the code, the broken
+  rule's fixed text from `PATH_RULES`), not a string; a refusal of a guest write mints its `FileError` with a rule key
+  and no `describePath` text (the guest knows its own path).
+- The `cut` note (`viewFileNoteWarning`, `src/host.ts`) renders a count and the registered path, never the first URL.
+- A structural test lists every `console.*` call of the sealed modules (`BUILD_MODULES`), each with where its arguments
+  come from (fixed, the embedder's, a library table); a new site, or an argument made from a frame, fails it.
+
+An embedder method's own engine message stays: printing none would reverse the documented promise that each text the app
+does not receive goes to the console (BD5:LIM-2, BD5:DOC-1), which is the owner's to change. Existing tests that assert the
+quoted text change with it (`test/unit/rpc-what-crosses.test.ts`).
+
+### <a id="s101"></a>S101 · An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends — ⏳ **open** (P3 · S · low, correctness)
+
+BD8:CHL-2, class D/L. An entry such as `}).call(this); let Promise = 1; (function () {` passes `assertEntryScoped` (it checks
+non-configurable function-valued globals, which a `let` leaves none of); the prelude posts its verdicts, then throws by
+the temporal dead zone before the comms exist: the build reaches `ready` and then ends with "the guest entry failed to
+start". The entry never runs and no data moves; the cost is that `ready` promised the worker's verdicts held.
+
+[BD10:REALM-3](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-realm-3) found the same for a top-level `class` or `const`; this item's construction covers it.
+
+**By construction.** The prelude posts its verdicts as its last statement, after every statement that can fail and right
+before the entry, so a prelude that throws has posted none. **Test:** each escape form (`function`, `let`, `const`,
+`class`, over a name the prelude reads) never yields `ready`; the reproduction is `test/e2e/zz-p8chl-early.spec.ts` of the
+pass 8 reviewer (not committed).
+
+### <a id="s102"></a>S102 · Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms — ⏳ **open** (P3 · S · low, test infrastructure)
+
+`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) expects the removal of an endlessly rendering frame
+under 5 000 ms on WebKit and on Chromium where the view shares the thread. The library's specs measure against the
+machine's own idle baseline instead ([T7](archive/backlog/BACKLOG-done.md#t7), `test/e2e/host-share.ts`). A loaded CI
+runner took 5 371 ms on 9cebf20; locally the removal takes 11 to 13 ms.
+
+**By construction.** The bound is a multiple of the same page's idle stall, measured in the run (`quietStall`), as the
+specs of `host-share.ts` do, and the probe stays out of the specs' meters (`test/unit/host-share.test.ts` covers
+`test/e2e/` and does not cover the research folder: extend it to).
+
+### <a id="s103"></a>S103 · A WebVTT `STYLE` block is CSS the view never cuts — ⏳ **open** (P3 · S · low, to measure)
+
+`viewFilesPlan` cuts the references of `text/css` only (`src/lib/view-passes.ts`), and `text/vtt` is a type the view shows;
+a `STYLE` block of a WebVTT file holds CSS for `::cue`, whose `background-image: url(…)` is a property `::cue` allows. Pass
+8's probe (`test/e2e/zz-p8iso-vtt-style.spec.ts`, not committed): a registered VTT whose `STYLE` names
+`https://vtt-style.example/…`, a playing `<video>` with the track showing and its cue active, on Chromium, Firefox and
+WebKit (headless): no violation and no routed request. So no engine loaded it there; it is a CSS source outside the one URL
+rule, and a guest-chosen load under a header the policy check cannot see, or sees late (`lateFinding`), if an engine renders
+it. Not a finding today.
+
+**Classify, with the probe as its test.** Add `text/vtt` `STYLE` to the URL rule's enumeration as "not applied" with the
+probe committed as its spec on all three engines; where an engine applies it, cut or refuse it by construction.
+
+### <a id="s105"></a>S105 · The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry — ⏳ **open** (P3 · S · low, availability only, to measure)
+
+Since the entry is decoded once ([BD8:TST-1](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-tst-1)), the worker's source
+holds its text as code and again as the JSON literal the prelude takes as its third argument (`entrySource`, `<` written as
+`\u003c`). A literal of control characters is up to 6 times its length (`\u0000`), so an 8 MiB entry of NULs makes a join of
+about 48 MiB of literal besides the entry and the files' base64 literal. Observed by pass 9's channels reviewer
+([pass 9's observation](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-chl-observation)), not measured: docs/API.md (d) gives "an 8 MiB
+entry (the join), 0.34–0.57 s", and it is not known whether that figure was taken with the doubled source or with a worst-case
+entry. The cost is linear and bounded by the 8 MiB quota.
+
+**Measure, then document.** An 8 MiB entry of NULs, and of `<`, on the three engines: the join, the Blob and the worker's
+start. State the figure in (d)'s row for the entry; if it is past the row's bound, hand the scan the entry's bytes once and
+let the prelude read them from the source's own text instead of a second literal.
 
 ---
 

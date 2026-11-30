@@ -54,6 +54,49 @@ export interface CssReference {
     // `loads` scope: a string in no position where CSS reads a string as a URL (a `content`, a font family name, an area
     // of a grid template, a custom property's value), which the browser reads as text unless var() carries it into one
     text: boolean;
+    // a scan given `outline.items`: for a reference of an @import at the top level as CSS Syntax reads it, that rule (its
+    // CssItem), which the view's cut removes whole where its URL names no file the view makes (BD9:LIM-3)
+    statement?: CssItem;
+}
+
+/**
+ * What one scan reads of the structure of a CSS text besides its references (cssReferences, `outline`).
+ */
+export interface CssOutline {
+    /**
+     * The deepest nesting of blocks (`{`, `(`, `[`) and functions, as CSS Syntax consumes them: a closing token closes
+     * the innermost one only where it matches it, and is a token of it otherwise. That is the nesting an engine's parser
+     * recurses through, whatever it recovers from; the view gives no parser a text nested deeper than VIEW_MAX_CSS_DEPTH
+     * (in-sandbox-view.ts; BD9:LIM-2).
+     */
+    depth: number;
+    /**
+     * Given, every item of the text, in source order (CssItem): the rules, at-rules and declarations at the top level and
+     * in each block of rules, as CSS Syntax reads them. The view's cut removes an @import at the top level whole by its
+     * item (CssReference.statement; view-passes.ts, viewFilesPlan; file-rewrites.ts, viewStylesheets; BD9:LIM-3).
+     */
+    items?: CssItem[];
+}
+
+/**
+ * One item of a CSS text as CSS Syntax reads it (https://drafts.csswg.org/css-syntax/#consume-stylesheet-contents): at
+ * the top level, a qualified rule (its prelude up to its block, `;` and a stray `}` included) or an at-rule (up to its
+ * `;` or through its block); in a block of rules, the same, or a declaration: an identifier and a `:` first, up to its
+ * `;` or the end of the block, unless a `{` follows at its level, which makes it a rule, as a declaration with a block
+ * and other values cannot be one (a custom property's value holds any block). An item at an engine's error recovery is
+ * read as the syntax reads it, so it errs only where an engine departs from the syntax.
+ */
+export interface CssItem {
+    /** [start, end): its first token through its last. */
+    start: number;
+    end: number;
+    /** Where its block starts (its `{`): [start, body) is a rule's prelude; `end` where it has none. */
+    body: number;
+    /** The blocks of rules it is in: 0 at the top level. */
+    level: number;
+    kind: 'rule' | 'at' | 'declaration';
+    /** An at-rule's name or a declaration's property, escapes decoded, in ASCII lower case; '' for a rule. */
+    name: string;
 }
 
 // The tokens: a type only, so nothing of it is left in the function below, which must close over nothing of this module.
@@ -92,19 +135,14 @@ type Token =
  * is never taken for the property of what is inside its block. After a closing bracket that matches nothing open (where
  * engines may disagree on what is nested in what), no reference has a property.
  *
- * `head`, when given, asks for the stylesheet's head alone: its leading `@charset`, `@layer` statements and `@import`
- * rules, the only rules CSS reads an @import after. The scan stops at the first token at the top level that starts
- * anything else (a style rule, another at-rule, an at-rule with a block, a stray token), answers the references before
- * it, and sets `head.end` to the offset just past the `;` of the head's last @import (the end of the input where that
- * @import runs to it), or leaves it where it was when the head has none. The view cuts a registered stylesheet's head
- * from the rules it admits there (in-sandbox-view.ts, admittedStylesheet; BD8:ISO-1), and checks the cut with the
- * engine's own parser, so a head this scan reads wrongly only loses its imports.
+ * `outline`, when given, is filled with what the same pass reads of the structure of `source` (CssOutline); with its
+ * `items`, each reference of an @import at the top level carries that rule as its `statement`.
  *
  * Self-contained: it closes over nothing of this module, and uses no syntax the build compiles into module-scope
  * helpers, because the strict view runs it too, stringified into its bootstrap (realms.ts, STRINGIFIED). Never throws,
  * one linear pass.
  */
-export function cssReferences(source: string, scope: 'files' | 'loads', property = '', head?: { end: number }): CssReference[] {
+export function cssReferences(source: string, scope: 'files' | 'loads', property = '', outline?: CssOutline): CssReference[] {
     // Character classes by UTF-16 code unit. At the end of the input a code is NaN, which is in no class.
     const isNewline = (c: number) => c === 0x0a || c === 0x0d || c === 0x0c;
     const isWhitespace = (c: number) => c === 0x20 || c === 0x09 || isNewline(c);
@@ -132,6 +170,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
         const at = (index: number) => source.charCodeAt(index); // NaN past the end
         // A leading byte order mark is not part of the stylesheet (the decoder strips it).
         let i = at(0) === 0xfeff ? 1 : 0;
+        let tokenStart = i;
 
         const validEscape = (index: number) => at(index) === BACKSLASH && !isNewline(at(index + 1));
         const startsIdent = (index: number) => {
@@ -296,6 +335,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                     i = close === -1 ? n : close + 2; // an unclosed comment runs to the end
                     continue;
                 }
+                tokenStart = i;
                 if (isWhitespace(c)) {
                     while (isWhitespace(at(i))) i++;
                     return WHITESPACE;
@@ -342,22 +382,36 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 return OTHER;
             }
         };
-        // and the offset just past the token it read last
-        return { next: nextToken, offset: () => i };
+        // and the offsets of the token it read last: where it starts, and just past it
+        return { next: nextToken, start: () => tokenStart, offset: () => i };
     };
 
     const IMAGE_SET = ['image-set', '-webkit-image-set'];
     const URL_STRINGS = ['image-set', '-webkit-image-set', 'src', 'image']; // the functions whose strings are URLs
-    // The statements a stylesheet's head may hold (`head`): CSS reads an @import only before every other rule but these.
-    const HEAD_RULES = ['charset', 'layer', 'import'];
 
     const tokens = tokenizer();
     const next = tokens.next;
     const references: CssReference[] = [];
     const loads = scope === 'loads';
 
-    // Open blocks and functions, innermost last. `fontFace`: the block of an @font-face rule.
-    const stack: { closer: ')' | ']' | '}'; imageSet: boolean; urlStrings: boolean; fontFace: boolean }[] = [];
+    // Open blocks and functions, innermost last. `fontFace`: the block of an @font-face rule. How many of them are `{`
+    // blocks and @font-face blocks is counted as they open and close, so that no token reads the whole stack: the scan
+    // stays linear however deep the text nests (BD9:LIM-2).
+    type Open = { closer: ')' | ']' | '}'; imageSet: boolean; urlStrings: boolean; fontFace: boolean };
+    const stack: Open[] = [];
+    let blocks = 0;
+    let fontFaces = 0;
+    const enter = (entry: Open) => {
+        stack.push(entry);
+        if (entry.closer === '}') blocks++;
+        if (entry.fontFace) fontFaces++;
+    };
+    const leave = (): Open => {
+        const entry = stack.pop()!;
+        if (entry.closer === '}') blocks--;
+        if (entry.fontFace) fontFaces--;
+        return entry;
+    };
     // An at-rule prelude in progress: 'import' until its first token, then 'skip'; 'skip' for any other
     // at-rule. It ends at ";" or "{" at the depth it started, or when its enclosing block closes.
     let prelude: 'none' | 'import' | 'skip' = 'none';
@@ -398,22 +452,89 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
         if (token.type === 'colon') declared = asciiLower(candidate);
     };
     const push = (start: number, end: number, url: string, kind: CssReference['kind'], text: boolean) => {
-        references.push({ start, end, url, kind, property: declaration === 'value' && !mismatched ? declared : '', text });
+        const reference: CssReference = { start, end, url, kind, property: declaration === 'value' && !mismatched ? declared : '', text };
+        const statement = kind === 'style' ? importItem() : null;
+        if (statement) reference.statement = statement;
+        references.push(reference);
     };
-    const inFontFace = () => stack.some(entry => entry.fontFace);
+    const inFontFace = () => fontFaces > 0;
+    // The blocks and functions open as CSS Syntax matches them (CssOutline.depth): their closing tokens, innermost last.
+    const nest: string[] = [];
+    // The blocks of rules open (CssOutline.items), innermost last: the nest's length inside each, its item in progress,
+    // and how far that item has been read: as a declaration ('name' after its identifier, 'value' after the `:`), or not.
+    type Level = { inside: number; item: CssItem | null; reading: 'name' | 'value' | 'other' };
+    const levels: Level[] = [{ inside: 0, item: null, reading: 'other' }];
+    const items = outline && outline.items;
+    // The @import at the top level the scan is in, as CSS Syntax reads it, or null (CssReference.statement).
+    const importItem = (): CssItem | null => {
+        const item = items && levels.length === 1 ? levels[0]!.item : null;
+        return item !== null && item.kind === 'at' && item.name === 'import' ? item : null;
+    };
+    const endItem = (level: Level, end: number) => {
+        if (level.item === null) return;
+        level.item.end = end;
+        if (level.item.body < 0) level.item.body = end;
+        level.item = null;
+    };
+    // The item `token` starts in `level`: an at-rule, a declaration where it may be one, or a rule.
+    const startItem = (level: Level, token: Token, from: number, depth: number) => {
+        const at = token.type === 'at-keyword';
+        const named = depth > 0 && token.type === 'ident';
+        const name = at || named ? asciiLower((token as { name: string }).name) : '';
+        level.item = { start: from, end: from, body: -1, level: depth, kind: at ? 'at' : named ? 'declaration' : 'rule', name };
+        level.reading = named ? 'name' : 'other';
+        items![items!.length] = level.item;
+    };
+    // `token`, from `from` to `to`, at the level of the innermost block of rules.
+    const readItem = (level: Level, token: Token, from: number, to: number) => {
+        const depth = levels.length - 1;
+        if (token.type === 'whitespace') return;
+        if (token.type === 'close' && token.char === '}' && depth > 0) { // the block ends, and the rule it is the block of
+            endItem(level, from);
+            levels.pop();
+            endItem(levels[levels.length - 1]!, to);
+            return;
+        }
+        const opens = token.type === 'open' && token.closer === '}';
+        if (level.item === null) {
+            if (token.type === 'semicolon' && depth > 0) return; // nothing between two items of a block
+            startItem(level, token, from, depth);
+            if (!opens) return;
+        } else if (level.reading === 'name') {
+            level.reading = token.type === 'colon' ? 'value' : 'other';
+            if (token.type !== 'colon') {
+                level.item.kind = 'rule';
+                level.item.name = '';
+            }
+        }
+        const item = level.item!;
+        if (token.type === 'semicolon' && (depth > 0 || item.kind === 'at')) return endItem(level, to);
+        if (!opens) return;
+        if (item.kind === 'declaration' && item.name.slice(0, 2) === '--') return; // a block of a custom property's value
+        if (item.kind === 'declaration') {
+            item.kind = 'rule';
+            item.name = '';
+        }
+        item.body = from;
+        levels[levels.length] = { inside: nest.length + 1, item: null, reading: 'other' };
+    };
+    const outlineStep = (token: Token, from: number, to: number) => {
+        const level = levels[levels.length - 1]!;
+        if (items && nest.length === level.inside) readItem(level, token, from, to);
+        if (token.type === 'function' || token.type === 'open') {
+            nest.push(token.type === 'open' ? token.closer : ')');
+            if (nest.length > outline!.depth) outline!.depth = nest.length;
+        } else if (token.type === 'close' && nest.length > 0 && nest[nest.length - 1] === token.char) {
+            nest.pop();
+        }
+    };
 
     for (let token = next(); token !== null; token = next()) {
+        if (outline) outlineStep(token, tokens.start(), tokens.offset());
         if (token.type === 'whitespace') continue;
         const argumentKind = urlArgument;
         urlArgument = null;
         if (stack.length === declarationDepth && token.type !== 'close') read(token);
-        // The head (`head`): a token at the top level outside a statement's prelude starts the next item, which ends the
-        // head unless it is a statement of HEAD_RULES; a block ends it too, since a statement has none.
-        if (head && stack.length === 0) {
-            const ends = prelude === 'none' ? token.type !== 'at-keyword' || HEAD_RULES.indexOf(token.name) < 0 : token.type === 'open' && token.closer === '}';
-            if (ends) return references;
-            if (prelude !== 'none' && token.type === 'semicolon' && preludeName === 'import') head.end = tokens.offset();
-        }
 
         const firstOfImport = prelude === 'import' && stack.length === preludeDepth;
         if (firstOfImport) prelude = 'skip'; // only the first token of an @import prelude names a file
@@ -435,7 +556,7 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 if ((token.closed || loads) && accepted) push(token.start, token.end, token.value, kind, false);
                 break;
             case 'function':
-                stack.push({ closer: ')', imageSet: IMAGE_SET.indexOf(token.name) >= 0, urlStrings: URL_STRINGS.indexOf(token.name) >= 0, fontFace: false });
+                enter({ closer: ')', imageSet: IMAGE_SET.indexOf(token.name) >= 0, urlStrings: URL_STRINGS.indexOf(token.name) >= 0, fontFace: false });
                 if (token.name === 'url' && accepted) urlArgument = kind;
                 else if (firstOfImport) importArgument = stack.length;
                 break;
@@ -454,18 +575,18 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
                 // the block an at-rule's prelude ends with; it is an @font-face block when that rule was one
                 const opensRule = token.closer === '}' && prelude !== 'none' && stack.length === preludeDepth;
                 if (opensRule) prelude = 'none';
-                stack.push({ closer: token.closer, imageSet: false, urlStrings: false, fontFace: opensRule && preludeName === 'font-face' });
+                enter({ closer: token.closer, imageSet: false, urlStrings: false, fontFace: opensRule && preludeName === 'font-face' });
                 if (token.closer === '}') startDeclarations();
                 break;
             }
             case 'close': {
-                const closesBlock = token.char === '}' && stack.some(entry => entry.closer === '}');
+                const closesBlock = token.char === '}' && blocks > 0;
                 if (stack.at(-1)?.closer === token.char) {
-                    stack.pop();
+                    leave();
                 } else {
                     mismatched = true;
                     // a block closes whatever is still open inside it
-                    if (closesBlock) while (stack.pop()!.closer !== '}') { /* popped */ }
+                    if (closesBlock) while (leave().closer !== '}') { /* popped */ }
                 }
                 if (prelude !== 'none' && stack.length < preludeDepth) prelude = 'none';
                 if (closesBlock) startDeclarations(); // a stray `}` is part of the declaration it is in
@@ -473,8 +594,8 @@ export function cssReferences(source: string, scope: 'files' | 'loads', property
             }
         }
     }
-    // an @import of the head that the end of the input closes
-    if (head && prelude !== 'none' && preludeDepth === 0 && preludeName === 'import') head.end = source.length;
+    // the items the end of the input closes, innermost first
+    for (let i = levels.length - 1; items && i >= 0; i--) endItem(levels[i]!, source.length);
     return references;
 }
 

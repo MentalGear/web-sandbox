@@ -500,7 +500,9 @@ response. What the text above left open:
 - **One host per load and scheme** (`font-http.canary.invalid`, `font-https.canary.invalid`), not per load: an engine that
   upgrades the `http:` canary (`upgrade-insecure-requests`, Chromium's upgrade of mixed media) or cuts it to its origin
   still names the canary it was issued as. The check waits for each refused load in one scheme at least: on an `https:`
-  host page the `http:` twin is blocked as mixed content, which no policy is asked about, so it may raise nothing.
+  host page the `http:` twin may raise nothing where an engine blocks it as mixed content before any policy is asked (on
+  Chromium, Firefox and WebKit measured, it still raised the violations), and a header that names only `https:` sources
+  admits one scheme: the check does not need both.
 - **The worker's half is the view's canary worker.** A `blob:` worker inherits the policies of the document that makes
   it, which are fixed when that document is created, so the guest's worker, made later by the same view, runs under
   exactly the policies the canary worker ran under, and the canary worker's findings come before anything of the guest's
@@ -559,8 +561,9 @@ response. What the text above left open:
   makes its Trusted Types policy, after its announcement, and ends the build then; Firefox logs the admitted font's
   rejection by its font sanitizer. WebKit sees a header that names the canaries' host (`policy-canary-host` in the engine
   ledger).
-- **On an `https:` host page** (part 4d), where the `http:` twin of each refused canary is mixed content, blocked (or,
-  for an image, upgraded) before any policy is asked: the check answers through the `https:` twins, 20 starts of 20 are
+- **On an `https:` host page** (part 4d), where the `http:` canaries still raised violations on each engine, so a
+  build with no `https:` twin passes it too (the twin stays for a header that names only `https:` sources, or an engine
+  that blocks mixed content first): 20 starts of 20 are
   ready on each engine (2026-11-28; medians from insertion 71 to 78 ms on Chromium, 98 on Firefox, 90 on WebKit, the
   last two in CI), and a header at the `<meta>`'s own value (`img-src`, `font-src`, `media-src blob:`), which only the refused
   canaries see, ends the build with its kind's reason. A media element's resource as the canary crashed the renderer
@@ -770,19 +773,19 @@ bootstrap and the worker's source are given the names each mode runs (`gatesOf`)
 `test/e2e/startup-gates.spec.ts` runs each gate under its mutant on three engines, and each of the file's mutants again in
 a part of the page that is not shown, where the view is not laid out.
 
-<!-- describes: startup-gates sig:98c1 -->
+<!-- describes: startup-gates sig:05cc -->
 <!-- generated:begin startup-gates -->
 | Gate | Runs in | Modes | Provokes | Passes | Fails | Ends the build with | Its mutant |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `opaque` | worker | sealed, strict | reads the worker's `self.origin` (the view's own is the environment check's, environment-check.ts, the `origin` row: it runs first, and ends the build with `environmentOrigin`) | `'null'`: the worker has an opaque origin | an origin: the worker holds an origin's authority | `gateOpaque`: a start-up gate failed: the sandbox's worker has an origin, not an opaque one: this browser did not keep the sandbox sandboxed, so the guest's entry did not run | none through the element alone: a view that is not opaque (its `sandbox` attribute with `allow-same-origin`, in a copy without its guard, framed without `sandbox`) is refused by the environment check before it starts a worker; test/unit/startup-gates.test.ts runs the canary |
 | `framing` | view | sealed, strict | compares the view's window with its parent and its parent's parent | all three differ: the view is a frame of a frame, as the file or the wrapper holds it | the view is the top-level document, or its frame is | `gateFraming`: a start-up gate failed: the sandbox's view is not a frame of a frame: it is not in the frame the library built, so nothing of the app was sent | none through the element, which always frames the file: a file opened at the top level without its guard has no host page to announce itself to; test/unit/startup-gates.test.ts runs the view top-level, where it fails |
-| `stringCode` | view, worker | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | builds a function from the empty string (`new Function('')`) | it throws: the policy runs no code from strings | the function is built | `gateStringCode`: a start-up gate failed: the sandbox's view or its worker can run a string as code, which its policy forbids: this browser did not enforce it, so nothing of the app was sent | `'unsafe-eval'` in `script-src`; no `<meta>` |
+| `stringCode` | view, worker | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | builds a function from the empty string (`new Function('')`) | it throws: the policy runs no code from strings | the function is built (in the worker also: its global object has no `Function` to ask) | `gateStringCode`: a start-up gate failed: the sandbox's view or its worker can run a string as code, which its policy forbids: this browser did not enforce it, so nothing of the app was sent | `'unsafe-eval'` in `script-src`; no `<meta>` |
 | `connect` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | requests a `blob:` URL of the view's own with `fetch` (the worker has no name that makes a request: the allowlist took them, and `allowlist` confirms it) | the request is refused, before it leaves the realm | the request is answered | `gateConnect`: a start-up gate failed: a request of the sandbox's view was not refused, though its policy forbids every connection: this browser did not enforce it, so nothing of the app was sent | `connect-src * data: blob:`; no `<meta>` |
 | `image` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | loads a `data:` image (an empty SVG) | the image's `error` event | its `load` event | `gateImage`: a start-up gate failed: the sandbox's view loaded an image its policy forbids: this browser did not enforce it, so nothing of the app was sent | `img-src * data: blob:`; no `<meta>` |
 | `style` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | inserts a `<style>` of a text the policy does not admit by hash | the element gets no style sheet (its `sheet` is null), whether or not the view is laid out | it gets one | `gateStyle`: a start-up gate failed: the sandbox's view applied a stylesheet its policy forbids: this browser did not enforce it, so nothing of the app was sent | `style-src 'unsafe-inline' blob:`; no `<meta>` |
 | `base` | view | sealed (it provokes a refusal of the view's policy: strict mode's view inherits the host page's policy, which would report the canary to the host page's endpoint, and admits what the embedder's network options name) | inserts a `<base href="http://gate.invalid/">` (a reserved name: nothing is requested) | the document's base URL is unchanged | it is the canary's | `gateBase`: a start-up gate failed: the sandbox's view took a <base> its policy forbids: this browser did not enforce it, so nothing of the app was sent | `base-uri *`; no `<meta>` |
 | `cookie` | view | sealed, strict | writes a cookie of a fixed name, for 5 seconds | the write throws, or the cookie is not kept | it is kept | `gateCookie`: a start-up gate failed: the sandbox's view kept a cookie, which an opaque document cannot: this browser did not keep its frames sandboxed, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |
-| `storage` | view, worker | sealed, strict | `localStorage` in the view, `indexedDB.open` in the worker | it throws | a store opens | `gateStorage`: a start-up gate failed: the sandbox's view or its worker opened a store, which an opaque document cannot: this browser did not keep its frames sandboxed, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |
+| `storage` | view, worker | sealed, strict | `localStorage` in the view, `indexedDB.open` in the worker | it throws | a store opens, or the worker has no `indexedDB` factory with an `open` to ask | `gateStorage`: a start-up gate failed: the sandbox's view or its worker opened a store, which an opaque document cannot: this browser did not keep its frames sandboxed, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |
 | `parent` | view | sealed, strict | reads its parent's document | the read throws: the parent is of another origin | the parent's document is read | `gateParent`: a start-up gate failed: the sandbox's view read its parent's document: this browser did not keep its frames apart, so nothing of the app was sent | none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary |
 | `allowlist` | worker | sealed, strict | reads, right after the globals allowlist, every name of the worker's global and of its prototypes (what the allowlist prunes) | each is a name of the allowlist (sealed mode's has none that makes a request: no `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` or `importScripts`), a prototype's `constructor`, or a constant | a name off the allowlist is still there | `gateAllowlist`: a start-up gate failed: the sandbox's worker still had a name off its globals allowlist after the allowlist ran: the guest's entry did not run, and no call was sent | a name off the allowlist given back between the allowlist and this gate (the worker's source with `fetch` put back) |
 <!-- generated:end -->
@@ -856,8 +859,8 @@ for forms, which is the only layer between Chromium's autofill and the guest ([0
 index of `links` and the view's port. A parser of guest text that runs in the view puts a parser bug next to all of
 them; the same parser in the guest's own worker puts it where the guest's code already runs (review 2, finding 11).
 
-**Reasons that come from a parse.** A build that ends because of what a parse found (an `import()` in the entry, the
-bound on rewritten files) ends with an identifier the view or the worker sends and text the host page holds. A path in
+**Reasons that come from a parse.** A build that ends because of what a parse found (an `import()` in the entry, a
+stylesheet nested past `VIEW_MAX_CSS_DEPTH`, the bound on rewritten files) ends with an identifier the view or the worker sends and text the host page holds. A path in
 it is the guest's, and is classified as such in `GUEST_VALUES` ([02](02-what-an-app-hands-over.md)).
 
 From reading the code; not measured.
@@ -872,7 +875,7 @@ Per pass, where it went and why:
 | the entry scan, for an entry that does not parse | a worker the view starts only then, whose source holds the entry as a string literal, the same text the view joined, and nothing to run of the guest's (`scanEntry`, `options.entryScan`); its finding goes in `VIEW_FINDINGS` | an entry that does not parse stops its own script, the prelude with it (Chromium does not parse `import.source()` or `import.defer()`), so the prelude's scan never runs; the scan stays out of the view's document |
 | the module rewrite | nowhere: a sealed store reads no file (`FileQuota` `bytes`) | nothing in sealed mode reads a rewrite: a JavaScript file has no URL in the worker (`urlTypes`) and the view gets none |
 | the assembly of the worker's source | the view (`workerSource`, `view-passes.ts`): the host page gives the library's prelude, a function of the global, the files and the entry's text that holds nothing of the guest's (`_workerPrelude`), and the view finds the entry, decodes it once (UTF-8, a leading BOM taken off, an invalid sequence as U+FFFD), calls the prelude with the app's files as given and that text, and joins the same text and the marker | the code does not allow the worker: the worker is made from that text, and its policy admits no code from strings and its allowlist no `importScripts`, so the entry and the files the entry reads synchronously must be in its script; the view decodes, encodes and joins, and parses nothing of the text |
-| the stylesheet scans and the cut | the view, before it makes a file (`viewFilesPlan`): each stylesheet's references to the app's files, their order, the cut of every URL the one rule does not keep, and what the element warns of (`VIEW_FILE_NOTES`, in the texts of strict mode's warnings, once per element) | the view applies the sheets and mints the URLs the slots become; its renderer already runs this tokenizer and this rule over every `<style>` and style value of the guest's, so a registered stylesheet adds text of the same kind to the same parser; in the worker, the edits would cross to the view from a realm that then runs guest code |
+| the stylesheet scans and the cut | the view, before it makes a file (`viewFilesPlan`): each stylesheet's references to the app's files, their order, the cut of every URL the one rule does not keep, its depth (one nested past `VIEW_MAX_CSS_DEPTH` ends the build with `cssTooDeep`, `VIEW_FINDINGS`), and what the element warns of (`VIEW_FILE_NOTES`, in the texts of strict mode's warnings, once per element) | the view applies the sheets and mints the URLs the slots become; its renderer already runs this tokenizer and this rule over every `<style>` and style value of the guest's, so a registered stylesheet adds text of the same kind to the same parser; in the worker, the edits would cross to the view from a realm that then runs guest code |
 | the policy from the kinds of file, the `srcdoc` and Trusted Types | none (steps 3.2 to 3.6); since step 4 the default build has none of their code ([05](05-build-order.md#step-4--delete-what-the-served-document-made-unreachable)) | the served file's policy is constant |
 
 What a sealed build's host realm still does with the app's text is store it: `start()` and a commit check each path and
@@ -894,7 +897,9 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
   48 bytes of its URL, a cut URL as `""`) against `MAX_REWRITTEN_BYTES`, the same number, before it makes a file, and a
   build past it ends with `viewFilesTooLarge` (`VIEW_FINDINGS`), before the worker starts. An app the network modes'
   quota takes is within the bound (that quota counts every reference that could name a file at its path plus 72 bytes;
-  a slot adds at most 48 and a cut takes away): `test/unit/view-passes.test.ts` holds it on 3000 generated apps.
+  a slot adds at most 48 and a cut replaces the URL by `""`, which adds a byte to a URL of one character, which the
+  72 bytes per reference cover): `test/unit/view-passes.test.ts` holds it on 3000 generated apps. An app only the bytes-given quota takes can pass
+  the bound: stylesheets of one-character URLs at `MAX_TOTAL_BYTES` end with `viewFilesTooLarge`.
 - **The files.** The view makes every file of the plan as a Blob of one part (`inSandboxFiles`, BD8:LIM-1): a
   stylesheet's kept byte ranges and the texts of its slots and cuts are copied into one array, sized from its edits
   before anything is copied, and that array is the Blob. The edits are as many as the stylesheet's references, and
@@ -931,7 +936,18 @@ policy from the kinds of file is deleted. `test/unit/default-build.test.ts` hold
   `//import`); to `ready`, 4.1 s against 3.9 s for the stylesheets, where the view's application of the sheet, the same
   before and after, is most of it. Where the view shares the host page's thread (Firefox, WebKit, Chromium's headless
   shell), the view's passes are that thread's time too: the longest task of the stylesheets' start was 2.6 s before and
-  3.3 s after, since the plan now runs in the view's task. Not measured on Firefox and WebKit.
+  3.3 s after, since the plan now runs in the view's task: that 3.3 s is of 256 KiB of stylesheets with a Blob of a part
+  per edit, which Chromium joins at a cost that grows faster than the edits (512 KiB of cuts held the host page 46 s);
+  the install is one part now (BD8:LIM-1), and the same shape with 32 768 cuts held the host page's longest stall
+  139 to 191 ms (Chromium 158 headless shell, 2026-11-28).
+- **Measured on Firefox and WebKit** (2026-11-28, Firefox 159 and WebKit 27.2, the host page's longest stall, 8 MiB at the
+  caps, the plan, the install, the admission and the join in one task): 1 M cut URLs in the cap, ready, 10.3 to 15.1 s
+  and 10.6 to 12.2 s; 160 k slots, 4.1 to 4.6 s and 2.9 to 4.1 s; slots past the cap, ended by the plan with
+  `viewFilesTooLarge`, 4.7 to 5.7 s and 2.4 to 2.8 s; an 8 MiB entry (the join), 0.34 to 0.57 s and 0.34 to 0.49 s; a
+  small app, at most 0.11 s. Once per build and linear, bounded by `MAX_TOTAL_BYTES`; the embedder cannot end it where
+  the view shares the host page's thread. docs/API.md lists it in
+  [(d)](../API.md#d-outside-the-bound), with the browser's parse of a stylesheet the guest links (1.0 to 1.8 s for 3.5
+  MiB).
 
 ## Optional: the file on a second hostname
 

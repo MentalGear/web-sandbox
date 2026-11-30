@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../../../test/e2e/browser-checked';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

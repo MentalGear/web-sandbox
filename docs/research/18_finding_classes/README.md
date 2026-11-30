@@ -729,6 +729,20 @@ carrier × every kind of URL, on three engines. The same pass found the permissi
 default (BD7:ISO-3: picture-in-picture, which a user could start on a guest's video): the renderer turns it off on every
 video, and every feature an engine lists is a classified row (`VIEW_FEATURES`, `test/e2e/view-permissions.spec.ts`).
 
+**What enters a control is one allowlist (board pass 10).** The enumeration classified what a sealed guest can reach,
+but not what the browser puts into the view on the user's behalf: the value model took any trusted edit of the field the
+user was in as theirs, and the browser also inserts data from stores that are not the view's, Linux's PRIMARY selection on
+a middle-click ([BD10:EMBEDDER-1](../../archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-embedder-1)) and a drag the user
+started on the host page ([BD10:EMBEDDER-2](../../archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-embedder-2)). Deconstructed,
+the root is again a rule over the cases seen: "the user's control" was defined by the events found so far, and an
+insertion path of the browser's was not a case. The construction lists the domain: every kind of insertion the view can
+see (each `inputType` of Input Events Level 2, and the `paste`, `dragenter`, `dragover` and `drop` before one) has a kind,
+and each kind the user's acts in the view that admit it (`VIEW_INSERTIONS`, `VIEW_INSERTION_KINDS`): a key, a composition,
+a primary press, the context menu, and a drag the view's own document started. Anything else is cancelled before the
+browser applies it. The row is `insertion`, with its column in `SEALED_REACH`; `test/unit/view-insertions.test.ts`
+enumerates the registry and the clipboard and drag events and fails on a kind that is not classified, and
+`test/e2e/view-insertions.spec.ts` drives the two paths on the engines that have them.
+
 **What keeps it closed.** A new allowlisted name, element, attribute or load kind fails the unit test until it has a
 surface; a new row fails until it has a column; a member an engine adds to a kept global is called by the sweep on every
 engine, so one that requests, raises a violation or reports fails it; a new position that loads a URL is held to the one

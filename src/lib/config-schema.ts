@@ -197,8 +197,9 @@ export function sealedNetworkRefusal(mode: unknown, source: Record<string, unkno
  * A sealed config that turns `scriptUnsafe` on (a literal `true`, the one value that enables it) is refused whole, with
  * its reason (`sealedScriptUnsafe`), as one that names a network option is: never read as strict mode, never stripped
  * (S74, class A: INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1). The option asks the platform to run strings as code, and
- * the platform checks every string against the policy list the worker inherits from the host page, which reports the
- * refusal with the page's policy text and to its endpoint; sealed mode runs no string as code (code-from-strings.ts).
+ * the platform checks every string against the policy list the worker inherits from its view (sealed mode's: the served
+ * file's, with any header on it), which reports the refusal with that policy's text and to its endpoint; sealed mode runs
+ * no string as code (code-from-strings.ts).
  */
 export function sealedScriptUnsafeRefusal(mode: unknown, source: Record<string, unknown>): ConfigRefusal | null {
     if (mode !== 'sealed') return null;
@@ -253,8 +254,9 @@ export function unknownModeNotice(mode: unknown): string {
 export const STRICT_VIEW_FLAGS = ['allow-scripts', 'allow-forms'] as const;
 const STRICT_CAPABILITIES = [...SAFE_CAPABILITIES, ...STRICT_VIEW_FLAGS] as const;
 
-// The strict view's two switches: the value each takes when it is left out, and what `false` means, in words. A value
-// that is a boolean is itself; anything else is false, the safe side of both (animations removed, no autoplay).
+// The strict view's switches: the value each takes when it is left out, and what `false` means, in words. A value that
+// is a boolean is itself; anything else makes `start()` throw (the `false` of each is its safe side: animations removed,
+// no autoplay).
 const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false } as const;
 type ViewSwitch = keyof typeof VIEW_SWITCHES;
 const VIEW_SWITCH_OFF: Readonly<Record<ViewSwitch, string>> = {
@@ -412,7 +414,7 @@ const linksOf = (given: unknown): readonly string[] => {
     return read.links;
 };
 
-/** One of the view's switches (strict mode): its default when left out, the boolean it is, else false with a warning. */
+/** One of the view's switches (strict mode): its default when left out, the boolean it is; anything else is refused (`start()` throws), and read as false only where a refusal is a warning. */
 const viewSwitch = (name: ViewSwitch) => ({ given, mode, invalid }: OptionInput): boolean => {
     if (given === undefined) return VIEW_SWITCHES[name];
     if (typeof given === 'boolean') return given;

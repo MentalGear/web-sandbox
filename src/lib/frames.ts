@@ -113,7 +113,7 @@ export const FRAMES = {
         },
     },
     VIEW_FINDINGS: {
-        purpose: "Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding.",
+        purpose: "Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): a stylesheet nested past VIEW_MAX_CSS_DEPTH, or the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding.",
         routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: {
             findings: { bound: 'not a string', how: "one boolean per finding of the view's (BUILD_FINDINGS), keyed by its names, false for the one found; the host reads only the registry's names" },
@@ -130,13 +130,13 @@ export const FRAMES = {
         purpose: "The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame.",
         routes: [{ channel: 'view-init', from: ['host'], to: ['view'] }],
         fields: {
-            workerSource: { bound: 'host', how: "strict mode: the worker's source, the prelude and the embedder's entry" },
+            workerSource: { bound: 'host', how: "strict mode: the worker's source, the prelude and the app's entry" },
             entryDone: { bound: 'host', how: "the build's marker of the entry's end, drawn by the host" },
             viewFiles: { bound: 'host', how: 'strict mode: the registered files the view may show (no type that opens as a document)' },
-            workerPrelude: { bound: 'host', how: "sealed mode: the library's prelude of the worker's source, a function of the global, the files and the entry's path, which holds nothing of the guest's" },
+            workerPrelude: { bound: 'host', how: "sealed mode: the library's prelude of the worker's source, a function of the global, the files and the entry's text, which the view decodes once and joins into the source (view-passes.ts, workerSource); it holds nothing of the guest's" },
             appFiles: { bound: 'host', how: "sealed mode: the app's files as start() and the commits stored them, no rewrite among them, for the view to make its files and the worker's source from" },
             entry: { bound: 'host', how: "sealed mode: the path of the app's entry, or ''" },
-            html: { bound: 'host', how: "the embedder's markup" },
+            html: { bound: 'host', how: "the app's markup, at most VIEW_RENDER_MAX_LENGTH characters" },
             autoResize: { bound: 'host', how: "the embedder's switch" },
             allowAnimations: { bound: 'host', how: "the embedder's switch" },
             allowAutoplay: { bound: 'host', how: "the embedder's switch" },
@@ -207,7 +207,7 @@ export const FRAMES = {
         },
     },
     RESIZE: {
-        purpose: "The content's height, for autoResize: from cooperative mode's bootstrap, or strict mode's view.",
+        purpose: "The content's height, for autoResize: from cooperative mode's bootstrap, or the view (strict and sealed mode).",
         routes: [{ channel: 'logic-port', from: ['cooperative'], to: ['host'] }, { channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: { height: { bound: 'not a string', how: 'a measured height (the host clamps it at AUTO_RESIZE_MAX_HEIGHT)' } },
     },
@@ -270,6 +270,11 @@ export const FRAMES = {
     },
     VIEW_OVERRUN: {
         purpose: 'A second overrun within VIEW_OVERRUN_WINDOW_MS: the sandbox ends.',
+        routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
+        fields: NONE,
+    },
+    VIEW_CSS_TOO_DEEP: {
+        purpose: "A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later render's, text()'s or set()'s, of which nothing applied. Posted once; the view applies nothing more, and the host ends the sandbox with the reason `cssTooDeep`, in strict and sealed mode.",
         routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: NONE,
     },

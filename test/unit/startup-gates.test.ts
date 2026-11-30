@@ -166,6 +166,19 @@ describe("the worker's gates (workerGates), run as the prelude runs them", () =>
         expect((worker.posted[0] as any).verdicts).toEqual({ opaque: false, stringCode: false, storage: false, allowlist: true });
     });
 
+    // what a top-level `var` of an entry that escapes its scope leaves (BD10:OPEN-1): an own, writable, non-configurable
+    // undefined in place of the platform's sink, whose call would throw as a refusal does
+    it.each([['indexedDB', 'storage'], ['Function', 'stringCode']])('a %s that is not the platform\'s sink fails its gate (%s), rather than read a TypeError as a refusal', (name, gate) => {
+        for (const shadow of [undefined, null, {}]) {
+            const worker = fakeWorker(true);
+            Object.defineProperty(worker.g, name, { value: shadow, writable: true, enumerable: true, configurable: false });
+            const finish = workerGates(worker.g, names, KEPT);
+            worker.allowlist(null);
+            expect(finish).toThrow(/a start-up gate of the worker failed/);
+            expect((worker.posted[0] as any).verdicts[gate]).toBe(false);
+        }
+    });
+
     it("the violation its canary raises is taken, once, ahead of the bootstrap's listener; another passes on; the listener leaves once it took it", () => {
         const worker = fakeWorker(true);
         takeGateViolations(worker.g, names, raises);

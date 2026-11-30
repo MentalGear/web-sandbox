@@ -37,8 +37,8 @@ wrote them. The model described the element at `c7672bb`, before round 4's fixes
 
 | Operation | Effect |
 | :--- | :--- |
-| `initialize()`: setConfig unless it is a no-op, load, reset, insert, move back | `buildWithin` = the reason being dispatched, if any. Teardown: `gen++`, the pending build event is cancelled, every unsettled call must end `TERMINATED`, the environment is dropped. Writes are cleared. Not in its own document: `idle`. Otherwise `loading`; a refusal gives `terminated` plus one pending event in a task, unless the refusal equals `buildWithin`. |
-| `stop()`: remove, move to a foreign document | Teardown, writes cleared, `idle`. |
+| `initialize()`: setConfig unless it is a no-op, load, reset, insert or move back of an element that is not terminated | `buildWithin` = the reason being dispatched, if any. Teardown: `gen++`, the pending build event is cancelled, every unsettled call must end `TERMINATED`, the environment is dropped. Writes are cleared. Not in its own document: `idle`. Otherwise `loading`; a refusal gives `terminated` plus one pending event in a task, unless the refusal equals `buildWithin`. |
+| `stop()`: remove, move to a foreign document | Teardown, writes cleared, `idle`. A terminated element has no environment: writes cleared, and it stays `terminated`, its pending build event kept ([S107](../../archive/backlog/BACKLOG-done.md#s107): a termination holds until `reset()`; insertion builds nothing then). |
 | `terminate(r)` | A no-op when already terminated. Otherwise teardown, `terminated`, and one synchronous event with `r`, or the default reason if `r` is not a non-blank string. |
 | `setConfig(c)` | A no-op if the clone succeeds, there is no refusal, the state is loading or ready, `inputs` is unchanged and the copy equals `lastCopy`. Otherwise `inputs++`, refuse ("could not be used (Name)") or store, then `initialize()`. |
 | File operations | If something changed: `inputs++` and one synchronous `fileschanged`. |
@@ -152,7 +152,7 @@ to 19, missed its pings with nothing busy (WebKit seed 225 at 500 sequences, bef
 | `test/model/generator.ts` | The seeded generator (mulberry32) and the shrinker (delta debugging over the commands, then the listener plans). |
 | `test/model/runner.ts` | Runs one sequence against the real element in the e2e harness page and feeds every observation to the model. |
 | `test/e2e/lifecycle-model.spec.ts` | N sequences per engine, plus round 4's L-1 as a property. |
-| `test/unit/lifecycle-model.test.ts` | The model itself, on hand-written traces of round 4's L-1 and L-3 and round 5's L-1, L-2 and L-3. |
+| `test/unit/lifecycle-model.test.ts` | The model itself, on hand-written traces of round 4's L-1 and L-3, round 5's L-1, L-2 and L-3, and S107. |
 
 **The rules it holds the element to.**
 - One app per element (design 01, I1): a `start()` that succeeds binds the app and its grants for the element's life; a
@@ -161,6 +161,9 @@ to 19, missed its pings with nothing busy (WebKit seed 225 at 500 sequences, bef
 - A build is refused for what the app's files hold when it starts: a strict entry they do not hold, or one whose text
   calls `import()`. A committed guest write can make either, so a `reset()` of a bound app is then refused, with its
   `terminated`, and so is every build after it until a commit puts the entry back.
+- A termination holds until `reset()` ([S107](../../archive/backlog/BACKLOG-done.md#s107)): removed, moved, adopted or
+  inserted, a terminated element stays `terminated` and builds nothing, and a failed build's `terminated` still comes from
+  its task.
 - `ready` is the only flush point, in every mode: a call made while `loading` that times out before `ready` never runs.
 - One "no repeat" rule for every `terminated`: a build started while a `terminated` is dispatched, and refused with that
   very reason, ends `terminated` without another event.
@@ -275,7 +278,8 @@ and checks that they make only the transitions listed from the reducer's declara
 the listed ones they never make are exactly a list kept in the test, each with its reason: unreachable by the element or
 the executor (a `connect` of a standing build, a `dispatchStarted` outside `terminated`, …), or not reached by the model
 (a second announcement, a navigated wrapper, a host page's refusal, a build that throws, a refused rebuild from
-`loading`, for which the files would have to change while loading). Of the 60 listed transitions the runs make 37.
+`loading`, for which the files would have to change while loading). Of the 66 listed transitions the runs make 41. The
+same test enumerates the transitions out of `terminated`: only `build` (`reset()`) leaves it.
 
 **What it checks besides the model.**
 - After every operation and task, the reducer's state is the model's: the same state and pending build termination, no

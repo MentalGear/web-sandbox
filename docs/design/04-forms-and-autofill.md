@@ -29,16 +29,24 @@ The invariant: the guest receives from a control only what the user entered into
 | The view owns `name` | every control gets a name the view drew; the guest sees its own names in what is forwarded | by construction: no store of the browser holds anything under that name |
 | `autocomplete` is the view's | off the guest's allowlist, and `off` on every form and field | by construction, for the browsers that honour it |
 | The value model | a control's value is accepted only from a trusted event on the control the user is in; any other change is undone before anything is forwarded | a model in the view, independent of any one browser's rules |
-| The browser's state of a control is not the guest's to select (BD8:ISO-1) | no guest rule names a pseudo-class or pseudo-element off the view's allowlists (`:autofill` and `:placeholder-shown`, which a preview sets and unsets, are not on them), in a `<style>` or a registered stylesheet, which the view makes admitted, so a `<link>` and its `@import`s load no other text, and no declaration keeps `field-sizing`; a field the browser filled and the model undid is replaced by a new element | by construction: the guest's layout is not a function of the browser's state, so its readback (`rect`, scroll extents) says nothing of it, during a preview or after it |
 
 What remains by design: a value written into the field the user is in, while they are in it, is taken as theirs (one
 suggestion they pick for that field, or text an extension inserts where they type).
+
+What is not a leak (owner, 2026-11-29): whether a field of the user's saved data holds a value, one bit a field. The
+guest's CSS may name the browser's states of a field (`:autofill` on every field Chromium previews or fills,
+`:placeholder-shown`, which a preview turns off) and `field-sizing`, as any other CSS, and read the layout back (`rect`,
+scroll extents), so it learns which fields of the user's saved address or card hold a value (the `autofill` row's
+residual `fieldPresence`). The values and their lengths do not reach it: the value model forwards none of a field the
+user is not in, and Chromium lays a field it previews or fills out at the fixed size, not by the suggestion's text
+(measured in [research 29](../research/29_autofill/README.md#the-browsers-state-of-a-field-bd8iso-1) on Chromium
+158.0.8127.36, 2026-11-29).
 
 ## What is still owed
 
 | Owed | When |
 | :--- | :--- |
-| The research 29 harness against the library **in the served document**: **measured on Chromium 158.0.8127.36** (2026-11-28), framed as the element frames it (the file's frame `sandbox="allow-scripts allow-forms"`): one choice gives the guest the chosen field and nothing else, at Chromium's defaults and with `AutofillExtractShadowDomIframes`; no login and no history. The view forwards no event of a field the browser filled besides the chosen one (the run found that it did, with the undone value: one bit per field of the saved profile; fixed in the value model, `b28ee25`, and measured again). The guest's CSS did read which fields a preview or a fill reached, through `:autofill`, `:placeholder-shown` and `field-sizing` and the layout it reads back (BD8:ISO-1); with the allowlists no extent changes on a preview, after Escape or after a fill ([research 29](../research/29_autofill/README.md#the-browsers-state-of-a-field-bd8iso-1)) | done |
+| The research 29 harness against the library **in the served document**: **measured on Chromium 158.0.8127.36** (2026-11-28), framed as the element frames it (the file's frame `sandbox="allow-scripts allow-forms"`): one choice gives the guest the chosen field and nothing else, at Chromium's defaults and with `AutofillExtractShadowDomIframes`; no login and no history. The view forwards no event of a field the browser filled besides the chosen one (the run found that it did, with the undone value: one bit per field of the saved profile; fixed in the value model, `b28ee25`, and measured again). The guest's CSS reads which fields a preview or a fill reached, through `:autofill`, `:placeholder-shown` and `field-sizing` and the layout it reads back (BD8:ISO-1): which fields hold a value, never a value or its length, which the owner classes as no leak (2026-11-29) ([research 29](../research/29_autofill/README.md#the-browsers-state-of-a-field-bd8iso-1)) | done |
 | The same on **Firefox 159.0**: **measured** (2026-11-28): no login, no form history and no address reached the guest in the served document; Firefox offers no address in a frame inside a shadow root (the plain served document in one was offered only its form history, which the view keeps out), so the value model is what holds if it starts to. WebKit 27.2 (Playwright's build): its control offered nothing, so it measures nothing ([research 29](../research/29_autofill/README.md#firefox-1590-and-webkit-272)) | done |
 | Safari, with the checklist of research 29 | before the docs promise it there |
 | Firefox's saved cards (its addresses: the row above) | the same |

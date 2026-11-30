@@ -43,10 +43,8 @@ const NEVER_MADE: Readonly<Record<string, string>> = {
     'ready -dispatchEnded-> ready': "unreachable by the element: a 'terminated' dispatch starts in `terminated`, and a build a listener starts completes only after the listeners returned (the wrapper's load in a microtask, the announcement and the view's check-in in a task)",
     'loading -connect-> idle': STANDING_IS_CONNECTED,
     'loading -connect-> loading': STANDING_IS_CONNECTED,
-    'loading -connect-> terminated': STANDING_IS_CONNECTED,
     'ready -connect-> idle': STANDING_IS_CONNECTED,
-    'ready -connect-> loading': STANDING_IS_CONNECTED,
-    'ready -connect-> terminated': STANDING_IS_CONNECTED,
+    'ready -connect-> ready': STANDING_IS_CONNECTED,
     'loading -build-> idle': BUILD_WHERE_IT_BUILDS,
     'ready -build-> idle': BUILD_WHERE_IT_BUILDS,
     'ready -viewReady-> ready': "unreachable by the element: the view checks in once, at the INIT_VIEW the element sends at its one announcement (a second announcement ends the build); lifecycle-reducer.test.ts makes it by hand (\"the view's check-in counts only while loading\")",
@@ -101,6 +99,14 @@ describe('the transitions listed from the declaration (lifecycleTransitions)', (
         expect(exploration.transitions.some(transition => transition.from === 'idle' && (transition.input === 'buildFailed' || transition.input === 'announced'))).toBe(false);
     });
 
+    it('a termination holds until a build (S107, BD10:EMBEDDER-4): nothing out of `terminated` but `build` (reset()); a removal, a move, an adoption and an insertion leave it `terminated`', () => {
+        const fromTerminated = exploration.transitions.filter(transition => transition.from === 'terminated');
+        const leaving = fromTerminated.filter(transition => transition.to !== 'terminated');
+        expect(new Set(leaving.map(transition => transition.input))).toEqual(new Set(['build']));
+        const moves = fromTerminated.filter(transition => transition.input === 'connect' || transition.input === 'disconnect');
+        expect(moves.map(transitionKey).sort()).toEqual(['terminated -connect-> terminated', 'terminated -disconnect-> terminated']);
+    });
+
     it(`the model runs (${RUNS} generated sequences, through the executor and a fake element) make only listed transitions, and arrive only in declared states`, () => {
         const listed = new Set(exploration.transitions.map(transitionKey));
         const made = new Set<string>();
@@ -141,8 +147,8 @@ describe('the transitions listed from the declaration (lifecycleTransitions)', (
         const unmade = [...listed].filter(key => !made.has(key)).sort();
         expect(unmade).toEqual(Object.keys(NEVER_MADE).sort());
         // among what the runs make: a rebuild of a bound app refused for a committed change of its entry (API.md, `entry`),
-        // and the insertion's refused build of an element terminate() ended while detached
-        expect([made.has('ready -build-> terminated'), made.has('terminated -connect-> terminated')]).toEqual([true, true]);
+        // and the removal and the insertion of a terminated element, which stays so (S107)
+        expect([made.has('ready -build-> terminated'), made.has('terminated -disconnect-> terminated'), made.has('terminated -connect-> terminated')]).toEqual([true, true, true]);
     }, 120_000);
 
     it('every never-made transition is one the declaration lists, with a reason', () => {

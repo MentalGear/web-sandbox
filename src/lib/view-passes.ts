@@ -1,5 +1,5 @@
 import type { ByteEdits, FileSlot, FileSnapshotEntry } from './files';
-import type { cssReferences, keepsUrl } from './css-references';
+import type { CssOutline, cssReferences, keepsUrl } from './css-references';
 
 /**
  * Sealed mode's passes over the app's files that run in the view, not in the host page (design 03, "A thinner host";
@@ -9,7 +9,8 @@ import type { cssReferences, keepsUrl } from './css-references';
  * - viewFilesPlan: the stylesheet scans and the cut. Which of a registered stylesheet's references name a registered
  *   file (its slots, which become the view's own blob: URLs), in which order the view makes the files so that every
  *   stylesheet comes after the files it names, and which of its other references the one rule for a URL in the view
- *   (keepsUrl, BD7:ISO-1) cuts to `""`. It is the host's pipeline for strict mode in one pass over the same tokenizer and
+ *   (keepsUrl, BD7:ISO-1) cuts to `""`, an @import whose URL names no file the view makes cut whole (BD9:LIM-3). It is
+ *   the host's pipeline for strict mode in one pass over the same tokenizer and
  *   rule: the file store's reading at registration (files.ts, stylesheetReferences), its snapshot (FileStore.snapshot) and
  *   the view's cut (viewStylesheets); test/unit/view-passes.test.ts holds the two to the same files, notes and order. It
  *   runs in the view because the view applies the sheets and mints the URLs the slots become, and because the view's
@@ -20,9 +21,9 @@ import type { cssReferences, keepsUrl } from './css-references';
  *   from strings, so the worker cannot take the entry later); it decodes the entry once, the one text every scan of it
  *   reads (BD8:TST-1), encodes and joins, and reads nothing of the guest's text.
  *
- * What the view finds that ends the build is a name of BUILD_FINDINGS (build-findings.ts): the app's files, its
- * stylesheets rewritten, past `rules.maxBytes` (MAX_REWRITTEN_BYTES), which the view checks before it makes a file. The
- * notes are what the element warns of (host.ts, viewFileNoteWarning), in the texts the host's own pipeline warns with in
+ * What the view finds that ends the build is a name of BUILD_FINDINGS (build-findings.ts), which the view checks before
+ * it makes a file: a stylesheet nested deeper than `rules.maxCssDepth` (VIEW_MAX_CSS_DEPTH; `tooDeep`), and the app's
+ * files, its stylesheets rewritten, past `rules.maxBytes` (MAX_REWRITTEN_BYTES). The notes are what the element warns of (host.ts, viewFileNoteWarning), in the texts the host's own pipeline warns with in
  * strict mode.
  *
  * Self-contained: each closes over nothing of this module and uses no syntax the build compiles into module-scope helpers.
@@ -48,14 +49,16 @@ export interface ViewFileRules {
     readonly maxUrl: number;
     /** The most notes one plan makes. */
     readonly maxNotes: number;
+    /** The deepest a stylesheet may nest blocks and functions; one nested deeper ends the build (in-sandbox-view.ts, VIEW_MAX_CSS_DEPTH). */
+    readonly maxCssDepth: number;
 }
 
 /**
  * One thing the element warns of, by the texts of files.ts and host.ts: a stylesheet that is not UTF-8 (`unlexed`: none
  * of its references name a file), a reference to a registered file of a type its load does not admit (`type`), the
  * stylesheets of one cycle (`cycle`: at most five, and how many), the URLs the view cut from a stylesheet (`cut`: the
- * first, and how many), and a stylesheet the view gets no URL of (`unreadable`). Paths are the app's, at most
- * MAX_PATH_LENGTH; a URL is cut to `maxUrl`.
+ * first, and how many), and a stylesheet the view gets no URL of (`unreadable`: not UTF-8, or a `@charset` of another
+ * encoding). Paths are the app's, at most MAX_PATH_LENGTH; a URL is cut to `maxUrl`.
  */
 export type ViewFileNote =
     | readonly [note: 'unlexed', path: string]
@@ -64,12 +67,23 @@ export type ViewFileNote =
     | readonly [note: 'cut', path: string, first: string, count: number]
     | readonly [note: 'unreadable', path: string, why: 'utf8' | 'charset'];
 
-/** What viewFilesPlan answers: the view's files, in the order to make them, with their edits; the notes; the bytes. */
+/**
+ * What viewFilesPlan answers: the view's files, in the order to make them, with their edits; the notes; the bytes; and
+ * whether a stylesheet nests deeper than `maxCssDepth`, which ends the build.
+ */
 export interface ViewFilesPlan {
     readonly viewFiles: FileSnapshotEntry[];
     readonly notes: ViewFileNote[];
-    /** What the app's files hold as the view and the worker get them: every file's bytes, a slot as `slotBytes`, a cut as `""`. */
+    /**
+     * What the app's files hold as the view and the worker get them: every file's bytes, a slot as `slotBytes`, a cut as
+     * `""`, an @import cut whole as nothing.
+     */
     readonly bytes: number;
+    /**
+     * A stylesheet nests blocks and functions deeper than `maxCssDepth` (BD9:LIM-2): the build ends with its finding
+     * (BUILD_FINDINGS.cssDepth), and the view makes no file and starts no worker.
+     */
+    readonly tooDeep: boolean;
 }
 
 /**
@@ -97,6 +111,7 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
     };
     const isStylesheet = (type: string) => admits('style', type);
     const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c: string) => c.charCodeAt(0));
+    // a BOM kept as U+FEFF at offset 0, so that offsets stay those of the bytes (files.ts, CHARSET_RULE)
     const fatal = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const decoded = (base64: string): string | null => {
         try {
@@ -119,6 +134,22 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
         const path = href.slice(rules.root.length);
         if (path.indexOf('?') >= 0 || path.indexOf('#') >= 0) return null;
         return path;
+    };
+
+    // `edits` (sorted) without those inside a range of `removed` (sorted, apart), and each range as an edit to '', in order:
+    // one walk of both. An edit lies inside a removed @import or after it, since a reference is in one item.
+    type Edit = [start: number, end: number, replacement: string | FileSlot];
+    const withoutRemoved = (edits: readonly Edit[], removed: readonly [start: number, end: number][]): Edit[] => {
+        const out: Edit[] = [];
+        let r = 0;
+        for (let i = 0; i < edits.length; i++) {
+            const edit = edits[i]!;
+            for (; r < removed.length && removed[r]![1] <= edit[0]; r++) out[out.length] = [removed[r]![0], removed[r]![1], ''];
+            if (r < removed.length && removed[r]![0] <= edit[0]) continue;
+            out[out.length] = edit;
+        }
+        for (; r < removed.length; r++) out[out.length] = [removed[r]![0], removed[r]![1], ''];
+        return out;
     };
 
     // 1. Each stylesheet's references that can name a file, as the store reads them at registration: a stylesheet that is
@@ -244,6 +275,7 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
     // file's bytes as given, and what each edit of a stylesheet adds or takes.
     const sizeOf = (base64: string) => Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
     let bytes = 0;
+    let tooDeep = false;
     for (let i = 0; i < entries.length; i++) bytes += sizeOf(entries[i]![2]);
     const files: FileSnapshotEntry[] = [];
     for (const path of order) {
@@ -265,25 +297,49 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
             continue;
         }
         const slots = slotsOf.get(path) ?? [];
-        const edits: [start: number, end: number, replacement: string | FileSlot][] = [];
+        const edits: Edit[] = [];
         for (let i = 0; i < slots.length; i++) edits[edits.length] = [slots[i]!.start, slots[i]!.end, [slots[i]!.target]];
+        // The references, the @imports they are in, and the nesting no parser of the view's is given past `maxCssDepth`
+        // (BD9:LIM-2), in one scan: a stylesheet nested deeper ends the build.
+        const outline: CssOutline = { depth: 0, items: [] };
+        const found = scan(source, 'loads', '', outline);
+        if (outline.depth > rules.maxCssDepth) {
+            tooDeep = true;
+            continue;
+        }
         // The slots and the references, both in source order, are read in one walk: the slots that end before a reference
         // starts end before every later one starts too.
-        const references = scan(source, 'loads').sort((a, b) => a.start - b.start);
+        // An @import at the top level whose URL is not a slot is removed whole (`removed`), its `;` or block included
+        // (BD9:LIM-3): an @import of `""` (the cut's, or the guest's own) resolves to the importing sheet, and Chromium's
+        // host thread took the square of their number, 95 s for 131 072. So no stylesheet the view makes holds an @import
+        // of nothing; the edits of what a removed @import held go with it (withoutRemoved).
+        const references = found.sort((a, b) => a.start - b.start);
+        const removed: [start: number, end: number][] = [];
         let first = '';
         let cut = 0;
         let at = 0;
+        const cutOne = (url: string) => {
+            if (cut === 0) first = url.slice(0, rules.maxUrl);
+            cut++;
+        };
         for (let i = 0; i < references.length; i++) {
             const reference = references[i]!;
+            if (removed.length > 0 && reference.start < removed[removed.length - 1]![1]) continue; // in an @import removed
             while (at < slots.length && slots[at]!.end <= reference.start) at++;
             const isSlot = () => at < slots.length && slots[at]!.start < reference.end; // a URL the view mints: its blob: URL
+            const statement = reference.statement;
+            if (statement && !isSlot()) {
+                removed[removed.length] = [statement.start, statement.end];
+                cutOne(reference.url);
+                continue;
+            }
             if (keeps(reference.url, isSlot, reference.property, reference.text)) continue;
             edits[edits.length] = [reference.start, reference.end, '""'];
-            if (cut === 0) first = reference.url.slice(0, rules.maxUrl);
-            cut++;
+            cutOne(reference.url);
         }
         if (cut > 0) note(['cut', path, first, cut]);
         edits.sort((a, b) => a[0] - b[0]);
+        const made = removed.length > 0 ? withoutRemoved(edits, removed) : edits;
         // UTF-16 offsets to UTF-8 byte offsets, asked in increasing order: one pass of the source (files.ts, utf8Offsets).
         // The source came from a fatal UTF-8 decode, so every surrogate is paired.
         let char = 0;
@@ -300,16 +356,16 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
             return byte;
         };
         const flat: ByteEdits = [];
-        for (let i = 0; i < edits.length; i++) {
-            const start = toByte(edits[i]![0]);
-            const end = toByte(edits[i]![1]);
-            const replacement = edits[i]![2];
+        for (let i = 0; i < made.length; i++) {
+            const start = toByte(made[i]![0]);
+            const end = toByte(made[i]![1]);
+            const replacement = made[i]![2];
             flat.push(start, end, replacement);
             bytes += (typeof replacement === 'string' ? replacement.length : rules.slotBytes) - (end - start);
         }
         files[files.length] = flat.length > 0 ? [path, type, base64, flat] : [path, type, base64];
     }
-    return { viewFiles: files, notes, bytes };
+    return { viewFiles: files, notes, bytes, tooDeep };
 }
 
 /** What workerSource answers: the worker's source, and the entry's text as the source holds it. */

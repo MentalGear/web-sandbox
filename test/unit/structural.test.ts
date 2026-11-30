@@ -169,6 +169,7 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     ['VIEW_EVENT', 'details', 'details'],
     ['VIEW_FIRST_OVERRUN', 'type', "'VIEW_FIRST_OVERRUN'"],
     ['VIEW_OVERRUN', 'type', "'VIEW_OVERRUN'"],
+    ['VIEW_CSS_TOO_DEEP', 'type', "'VIEW_CSS_TOO_DEEP'"],
     ['VIEW_ACK', 'type', "'VIEW_ACK'"],
     ['VIEW_ACK', 'refused', 'refused'],
     ['VIEW_ACK', 'dropped', 'dropped'],
@@ -188,6 +189,7 @@ const SENT: readonly (readonly [type: string, field: string, expression: string]
     ['WORKER_VERDICTS', 'verdicts', 'verdictsOf(message.data, options.gates.worker)'],
     ['WORKER_VERDICTS', 'findings', "verdictsOf(message.data, options.findings.worker, 'findings')"],
     ['VIEW_FINDINGS', 'type', "'VIEW_FINDINGS'"],
+    ['VIEW_FINDINGS', 'findings', "viewFindings('cssDepth')"],
     ['VIEW_FINDINGS', 'findings', "viewFindings('viewFiles')"],
     ['VIEW_FINDINGS', 'findings', "viewFindings('entryImport')"],
     ['VIEW_FILE_NOTES', 'type', "'VIEW_FILE_NOTES'"],
@@ -1117,7 +1119,7 @@ describe('every error the library makes in host-realm code is made by the one fa
         }
         expect(found).toEqual([]);
         expect(exempted).toBeGreaterThan(20); // the guest realms' own errors: the scan sees constructions
-        expect([...classes].sort()).toEqual(['ConfigRefusal', 'OriginsTypeError', 'TrustedTypesRefusal']);
+        expect([...classes].sort()).toEqual(['ConfigRefusal', 'CssTooDeepRefusal', 'OriginsTypeError', 'TrustedTypesRefusal']);
     });
 
     it('and the scan flags each way host code could make an error, and not a reference that makes none', () => {

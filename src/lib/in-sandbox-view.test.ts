@@ -389,7 +389,38 @@ describe('review C2 and C3: the strict worker prelude against hostile globals', 
         expect(() => assertEntryScoped(g)).toThrowError(/the entry declares "Worker" at the top level/);
         const values: any = {};
         Object.defineProperty(values, 'NaN', { value: NaN, configurable: false });
-        expect(() => assertEntryScoped(values)).not.toThrow(); // non-configurable, but not a function: the platform's own
+        expect(() => assertEntryScoped(values)).not.toThrow(); // non-configurable, but read-only: the platform's own
+    });
+
+    // BD10:OPEN-1: a script's `var` (and an Annex B function in a block) leaves an own data property that is writable and
+    // not configurable, whatever its value: `undefined` until the entry assigns it, which hides a name of the prototypes
+    it.each([['undefined', undefined], ['a number', 1], ['an object', {}], ['null', null]])('assertEntryScoped refuses a writable, non-configurable data property holding %s (what a top-level var leaves), and passes the platform\'s kinds of property', (_label, value) => {
+        const g: any = {};
+        Object.defineProperty(g, 'NaN', { value: NaN, writable: false, enumerable: false, configurable: false });
+        Object.defineProperty(g, 'fixed', { get: () => 1, enumerable: false, configurable: false }); // an accessor: no declaration makes one
+        Object.defineProperty(g, 'Worker', { value: function Worker() {}, writable: true, enumerable: false, configurable: true });
+        expect(() => assertEntryScoped(g)).not.toThrow();
+        Object.defineProperty(g, 'navigator', { value, writable: true, enumerable: true, configurable: false });
+        expect(() => assertEntryScoped(g)).toThrowError(/the entry declares "navigator" at the top level/);
+    });
+
+    it("assertEntryScoped calls none of the names an escaped entry declares, String and Error among them, on its refusal either: the error is %Error%'s and names the declaration, cut at 64 (BD9:CHL-1)", () => {
+        const called: string[] = [];
+        const theEntrys = (name: string) => function () { called.push(name); return 'x'; };
+        const check = new Function('String', 'Error', 'Object', `return (${assertEntryScoped.toString()})`)(theEntrys('String'), theEntrys('Error'), theEntrys('Object'));
+        const g: any = {};
+        const long = 'L'.repeat(80);
+        Object.defineProperty(g, long, { value: function () {}, writable: true, enumerable: true, configurable: false });
+        let thrown: unknown;
+        try {
+            check(g);
+        } catch (error) {
+            thrown = error;
+        }
+        expect(called).toEqual([]);
+        expect(thrown).toBeInstanceOf(Error);
+        expect(Object.getPrototypeOf(thrown)).toBe(Error.prototype);
+        expect((thrown as Error).message).toBe(`[Sandbox] the entry declares "${'L'.repeat(64)}" at the top level of the worker script, outside its own scope; the worker did not start`);
     });
 
     it('a name the prelude must remove but cannot is an error, not a silent pass (C2)', () => {

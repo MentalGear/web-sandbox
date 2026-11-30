@@ -11,7 +11,7 @@
  * Data only, imported by tests and the docs.
  */
 import { EXECUTION_TIMEOUT_GRACE_MS, LOAD_TIMEOUT_MS, VIEW_LIVENESS_TIMEOUT_MS } from '../host';
-import { AUTO_RESIZE_MAX_HEIGHT, AUTO_RESIZE_MAX_UPDATES_PER_SECOND } from './auto-resize';
+import { AUTO_RESIZE_MAX_HEIGHT, AUTO_RESIZE_MAX_UPDATES_PER_SECOND, AUTO_RESIZE_POINTER_QUIET_MS } from './auto-resize';
 import { GUEST_CALL_BYTES_PER_SECOND, GUEST_CALLS_PER_SECOND } from './config-schema';
 import { UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from './egress';
 import { DEFAULT_FETCH_TIMEOUT_MS, DEFAULT_MAX_BYTES, DEFAULT_MAX_CONCURRENT, MAX_HEADER_VALUE, MAX_HEADERS, MAX_MAX_BYTES, MAX_MAX_CONCURRENT, MAX_TIMEOUT_MS, MAX_URL } from './fetch-bridge';
@@ -20,7 +20,7 @@ import { MAX_RESPONSE_HEAD } from './in-bridge-frame';
 import { GUEST_WRITE_BYTES_PER_SECOND, GUEST_WRITES_PER_SECOND } from './guest-writes';
 import { LINK_ACTIVATION_WAIT_MS, LINK_TABS_PER_SECOND, MAX_LINK_LENGTH, MAX_LINKS } from './links';
 import {
-    VIEW_APPLY_MS_PER_SECOND, VIEW_EVENT_LIMITS, VIEW_INPUT_IN_FLIGHT, VIEW_SET_STYLE_LIMITS, VIEW_MAX_CHARACTERS, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS,
+    VIEW_APPLY_MS_PER_SECOND, VIEW_EVENT_LIMITS, VIEW_INPUT_IN_FLIGHT, VIEW_SET_STYLE_LIMITS, VIEW_MAX_CHARACTERS, VIEW_MAX_CSS_DEPTH, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS,
     VIEW_MAX_OPERATION_MS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_OVERRUN_WINDOW_MS, VIEW_RENDER_CHARACTERS_PER_SECOND,
     VIEW_RENDER_MAX_LENGTH, VIEW_TARGET_MAX_LENGTH, VIEW_URLS_PER_SECOND,
 } from './in-sandbox-view';
@@ -77,6 +77,7 @@ export const LIMITS = {
     VIOLATION_MAX_STRING: { value: VIOLATION_MAX_STRING, unit: 'characters', label: null, enforced: 'in-sandbox-script.ts and the view, before posting; violation.ts, toViolationDetail, again on receipt', exported: false },
     AUTO_RESIZE_MAX_HEIGHT: { value: AUTO_RESIZE_MAX_HEIGHT, unit: 'px', label: 'Auto-size: tallest height (px)', enforced: 'auto-resize.ts, the host', exported: true },
     AUTO_RESIZE_MAX_UPDATES_PER_SECOND: { value: AUTO_RESIZE_MAX_UPDATES_PER_SECOND, unit: 'count', label: 'Auto-size: height changes per second (and at most one per frame)', enforced: 'auto-resize.ts, the host', exported: true },
+    AUTO_RESIZE_POINTER_QUIET_MS: { value: AUTO_RESIZE_POINTER_QUIET_MS, unit: 'ms', label: "Auto-size: a height change is held while the user's pointer is over the element, and this long after it left (ms)", enforced: "auto-resize.ts, the host (the host page's pointer events on the element); in-sandbox-view.ts, the view (a press that began in it, a touch's included)", exported: false },
     MAX_LINKS: { value: MAX_LINKS, unit: 'count', label: 'URLs of `links`', enforced: 'links.ts, readLinks (at start())', exported: true },
     MAX_LINK_LENGTH: { value: MAX_LINK_LENGTH, unit: 'characters', label: 'Characters of a URL of `links`', enforced: 'links.ts, readLinks (at start())', exported: false },
     LINK_TABS_PER_SECOND: { value: LINK_TABS_PER_SECOND, unit: 'count', label: 'Tabs one element opens for `links` in any one-second window', enforced: 'host.ts, _openListedLink (links.ts, createLinkTabLimiter)', exported: true },
@@ -93,6 +94,7 @@ export const LIMITS = {
     VIEW_URLS_PER_SECOND: { value: VIEW_URLS_PER_SECOND, unit: 'count', label: 'Strict: loads of the view per second (URL-bearing attributes rendered, and every other load or refused load the browser reports)', enforced: `${VIEW}, viewBudget`, exported: false },
     VIEW_MAX_DISTINCT_URLS: { value: VIEW_MAX_DISTINCT_URLS, unit: 'count', label: 'Strict: distinct URLs one view loads, over its life', enforced: VIEW, exported: false },
     VIEW_MAX_DEPTH: { value: VIEW_MAX_DEPTH, unit: 'count', label: 'Strict: nesting depth below the view\'s body', enforced: `${VIEW}, sanitizeRender`, exported: false },
+    VIEW_MAX_CSS_DEPTH: { value: VIEW_MAX_CSS_DEPTH, unit: 'count', label: 'Strict: nesting of blocks and functions in a CSS text of the guest\'s (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); an app whose CSS nests deeper is refused with `cssTooDeep`: a registered stylesheet or the `html`\'s CSS ends the build before the entry runs, a later text ends the sandbox with nothing of its operation applied', enforced: `${VIEW}, its keptCss; view-passes.ts, viewFilesPlan; file-rewrites.ts, viewStylesheets`, exported: false },
     'VIEW_EVENT_LIMITS.maxTotal': { value: VIEW_EVENT_LIMITS.maxTotal, unit: 'characters', label: 'Strict: characters of one event detail, all strings together', enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },
     'VIEW_EVENT_LIMITS.maxString': { value: VIEW_EVENT_LIMITS.maxString, unit: 'characters', label: null, enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },
     'VIEW_EVENT_LIMITS.maxIds': { value: VIEW_EVENT_LIMITS.maxIds, unit: 'count', label: null, enforced: `${VIEW}, before posting a VIEW_EVENT`, exported: false },

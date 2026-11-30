@@ -65,7 +65,11 @@ function worker() {
     class XMLHttpRequest extends XMLHttpRequestEventTarget {
         upload = new XMLHttpRequestUpload();
     }
-    for (const [name, value] of [['fetch', () => 'native fetch'], ['XMLHttpRequest', XMLHttpRequest], ['XMLHttpRequestEventTarget', XMLHttpRequestEventTarget], ['XMLHttpRequestUpload', XMLHttpRequestUpload], ['WebSocket', function WebSocket() {}], ['EventTarget', EventTarget], ['Object', Object]] as const) {
+    // the navigator: a getter of the scope's prototype, its interface an own name (the globals allowlist prunes its prototype)
+    class WorkerNavigator {}
+    const navigator = new WorkerNavigator();
+    Object.defineProperty(WorkerGlobalScope.prototype, 'navigator', { get: () => navigator, configurable: true });
+    for (const [name, value] of [['fetch', () => 'native fetch'], ['XMLHttpRequest', XMLHttpRequest], ['XMLHttpRequestEventTarget', XMLHttpRequestEventTarget], ['XMLHttpRequestUpload', XMLHttpRequestUpload], ['WebSocket', function WebSocket() {}], ['EventTarget', EventTarget], ['Object', Object], ['WorkerNavigator', WorkerNavigator]] as const) {
         Object.defineProperty(g, name, { value, writable: true, configurable: true });
     }
     return g;

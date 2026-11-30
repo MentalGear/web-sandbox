@@ -25,6 +25,7 @@ function standInWorker() {
     for (const name of ['EventSource', 'WebTransport', 'FontFace', 'Worker', 'SharedWorker', 'Notification', 'SomeFutureApi', 'WebSocket', 'XMLHttpRequest', 'Object', 'EventTarget']) {
         Object.defineProperty(g, name, { value: name === 'EventTarget' ? EventTarget : function () {}, writable: true, configurable: true });
     }
+    Object.defineProperty(g, 'WorkerNavigator', { value: WorkerNavigator, writable: true, configurable: true }); // an interface: own, as every engine has it
     Object.defineProperty(g, 'NaN', { value: NaN, configurable: false });
     return { g, scope: WorkerGlobalScope.prototype, dedicated: DedicatedWorkerGlobalScope.prototype, navigatorPrototype: WorkerNavigator.prototype };
 }
@@ -33,7 +34,7 @@ describe('V1: the worker keeps only the allowlisted globals', () => {
     it('deletes every own and scope-prototype name off the list (EventSource, FontFace, fonts, caches, nested workers, a name nobody listed) and keeps the listed ones', () => {
         const { g, scope, dedicated, navigatorPrototype } = standInWorker();
         run(g);
-        expect(Object.getOwnPropertyNames(g).sort()).toEqual(['EventTarget', 'NaN', 'Object', 'WebSocket', 'XMLHttpRequest']);
+        expect(Object.getOwnPropertyNames(g).sort()).toEqual(['EventTarget', 'NaN', 'Object', 'WebSocket', 'WorkerNavigator', 'XMLHttpRequest']);
         expect(Object.getOwnPropertyNames(scope).sort()).toEqual(['constructor', 'fetch', 'importScripts', 'navigator', 'setTimeout']);
         expect(Object.getOwnPropertyNames(dedicated).sort()).toEqual(['TEMPORARY', 'constructor']); // a constant cannot be deleted, and requests nothing
         expect(Object.getOwnPropertyNames(navigatorPrototype).sort()).toEqual(['constructor', 'userAgent']);
@@ -46,6 +47,21 @@ describe('V1: the worker keeps only the allowlisted globals', () => {
         const other = standInWorker();
         Object.defineProperty(other.g, 'connection', { get: () => ({}), configurable: false });
         expect(() => run(other.g)).toThrowError(/could not remove connection/);
+    });
+
+    it("prunes the navigator on WorkerNavigator.prototype, whatever `navigator` reads on the global object, and fails closed where that is not the platform's navigator (BD10:OPEN-1)", () => {
+        // what a top-level `var navigator` of an entry that escapes its scope leaves: an own, writable, non-configurable undefined
+        const shadowed = standInWorker();
+        Object.defineProperty(shadowed.g, 'navigator', { value: undefined, writable: true, enumerable: true, configurable: false });
+        expect(() => run(shadowed.g)).toThrowError(/navigator is not a WorkerNavigator/);
+        expect(Object.getOwnPropertyNames(shadowed.navigatorPrototype).sort()).toEqual(['constructor', 'userAgent']); // pruned before the throw
+        const noInterface = standInWorker();
+        delete noInterface.g.WorkerNavigator;
+        expect(() => run(noInterface.g)).toThrowError(/found no WorkerNavigator.prototype/);
+        expect(Object.getOwnPropertyNames(noInterface.navigatorPrototype)).toContain('serviceWorker'); // nothing pruned: the worker stops first
+        const other = standInWorker();
+        Object.defineProperty(other.g, 'navigator', { value: {}, writable: true, configurable: true });
+        expect(() => run(other.g)).toThrowError(/navigator is not a WorkerNavigator/);
     });
 
     it('lists exactly four globals that can make a request: fetch, XMLHttpRequest, WebSocket, importScripts (each measured as governed on every engine)', () => {

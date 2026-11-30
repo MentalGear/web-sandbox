@@ -170,10 +170,12 @@ describe("the view: names map back, and the value model forwards only what the u
         render.postMessage({ type: 'VIEW_STARTED' });
         render.postMessage({ type: 'VIEW_LISTEN', types: ['input', 'change', 'submit', 'click'] });
         await new Promise(resolve => setTimeout(resolve, 150));
-        // `event` is what a browser would dispatch: listeners run in their order, as a capture listener on the window
+        // `event` is what a browser would dispatch: listeners run in their order, as a capture listener on the window; a
+        // press is the primary button's unless `init` says otherwise, as the user's press of a field is
         const fire = (type: string, target: Element | null, init: Record<string, unknown> = {}) => {
-            const event = { isTrusted: true, type, target, timeStamp: 1, preventDefault() {}, ...init };
+            const event = { isTrusted: true, type, target, timeStamp: 1, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...(type === 'pointerdown' ? { button: 0 } : {}), ...init };
             for (const listener of listeners[type] ?? []) listener(event);
+            return event;
         };
         const dispatch = (event: Event) => {
             for (const listener of listeners[event.type] ?? []) listener(event);
@@ -373,5 +375,90 @@ describe("the view: names map back, and the value model forwards only what the u
         expect(formReconciled).toBeLessThan(reads[2]!.index!);
         // and no other property of an element that holds what a control holds is read by name
         expect(source).not.toMatch(/\.(?:valueAsNumber|valueAsDate|selectedIndex|selectedOptions|selectionStart|selectionEnd|files)\b/);
+    });
+
+    // The insertions the view admits (VIEW_INSERTIONS; INHERITED_CONTEXT.insertion): each insertion event and `beforeinput` is
+    // cancelled unless the user's latest act in the view admits its kind; the engines' side is test/e2e/view-insertions.spec.ts.
+    describe('the insertions the view admits (VIEW_INSERTIONS)', () => {
+        const paste = (fire: (type: string, target: Element | null, init?: Record<string, unknown>) => { defaultPrevented: boolean }, target: Element) =>
+            [fire('paste', target).defaultPrevented, fire('beforeinput', target, { inputType: 'insertFromPaste' }).defaultPrevented];
+        // a key of the user's: a KeyboardEvent
+        const keyOn = (dispatch: (event: Event) => void, type: string, target: Element) => {
+            const event = Object.create(KeyboardEvent.prototype);
+            for (const [name, value] of Object.entries({ isTrusted: true, type, target, key: 'v', code: 'KeyV', repeat: false, isComposing: false, altKey: false, ctrlKey: true, metaKey: false, shiftKey: false, timeStamp: 1, preventDefault() {} })) Object.defineProperty(event, name, { value });
+            dispatch(event);
+        };
+
+        it("a middle press, or the middle button's auxclick, admits no paste and makes no control the user's (BD10:EMBEDDER-1)", async () => {
+            const { fire, dispatch, details, $, submit } = await startView();
+            fire('pointerdown', $('other'), { button: 1 });
+            $('other').focus();
+            expect(paste(fire, $('other'))).toEqual([true, true]);
+            // an engine whose beforeinput is not cancelable inserts all the same: that input is undone, and not forwarded
+            $('other').value = 'HOST-SELECTION';
+            fire('input', $('other'), { inputType: 'insertFromPaste' });
+            // a key, then the middle button's release, in whose task Linux pastes: still nothing
+            keyOn(dispatch, 'keyup', $('other'));
+            fire('auxclick', $('other'), { button: 1 });
+            expect(paste(fire, $('other'))).toEqual([true, true]);
+            submit();
+            await until(() => details().some(d => d.type === 'submit'));
+            expect($('other').value).toBe('');
+            expect(details().map(d => d.type)).toEqual(['submit']);
+        });
+
+        it("the clipboard pasted by a key, by the context menu, or after a primary press is the user's; the right button's auxclick after its menu takes nothing back", async () => {
+            const { fire, dispatch, $ } = await startView();
+            fire('pointerdown', $('other'));
+            expect(paste(fire, $('other'))).toEqual([false, false]);
+            fire('pointerdown', $('other'), { button: 1 });
+            fire('keydown', $('other'), {});
+            expect(paste(fire, $('other'))).toEqual([true, true]); // a key event that is no KeyboardEvent is no act of the user's
+            keyOn(dispatch, 'keydown', $('other'));
+            expect(paste(fire, $('other'))).toEqual([false, false]);
+            fire('pointerdown', $('other'), { button: 1 });
+            fire('pointerdown', $('other'), { button: 2 });
+            fire('contextmenu', $('other'), { button: 2 });
+            fire('auxclick', $('other'), { button: 2 });
+            expect(paste(fire, $('other'))).toEqual([false, false]);
+        });
+
+        it('before any act of the user, and for an inputType the list does not name or admits for nothing, the beforeinput is cancelled', async () => {
+            const { fire, $ } = await startView();
+            expect(fire('beforeinput', $('other'), { inputType: 'insertText' }).defaultPrevented).toBe(true);
+            fire('pointerdown', $('other'));
+            expect(fire('beforeinput', $('other'), { inputType: 'insertText' }).defaultPrevented).toBe(false);
+            expect(fire('beforeinput', $('other'), { inputType: '' }).defaultPrevented).toBe(false); // WebKit's step of a number field
+            for (const inputType of ['formatBold', 'insertLink', 'insertFromElsewhere', 'constructor', '__proto__', 'toString']) {
+                expect(fire('beforeinput', $('other'), { inputType }).defaultPrevented, inputType).toBe(true);
+            }
+        });
+
+        it("a drop is admitted only of a drag the view's own document started, until it ends; a drop from outside is cancelled and makes no control the user's (BD10:EMBEDDER-2)", async () => {
+            const { fire, details, $, submit } = await startView();
+            const dropOn = (target: Element) => ['dragenter', 'dragover', 'drop'].map(type => fire(type, target).defaultPrevented)
+                .concat(fire('beforeinput', target, { inputType: 'insertFromDrop' }).defaultPrevented);
+            expect(dropOn($('other'))).toEqual([true, true, true, true]);
+            $('other').focus();
+            $('other').value = 'HOST-DRAG';
+            fire('input', $('other'), { inputType: 'insertFromDrop' });
+            // the view's own drag: a trusted dragstart nothing cancelled, until its dragend, or the next press
+            fire('pointerdown', $('email'));
+            fire('dragstart', $('email'));
+            expect(dropOn($('bare'))).toEqual([false, false, false, false]);
+            fire('dragend', $('email'));
+            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
+            fire('dragstart', $('email'));
+            fire('pointerdown', $('email'));
+            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
+            fire('dragstart', $('email'), { isTrusted: false });
+            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
+            fire('dragstart', $('email'), { defaultPrevented: true });
+            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
+            submit();
+            await until(() => details().some(d => d.type === 'submit'));
+            expect($('other').value).toBe('');
+            expect(details().map(d => d.type)).toEqual(['submit']);
+        });
     });
 });

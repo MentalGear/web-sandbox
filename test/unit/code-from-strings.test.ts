@@ -148,6 +148,14 @@ describe('refuseCodeFromStrings: every sink throws the library\'s EvalError and 
         const f = run('f');
         expect(calls()).toEqual([['setTimeout', f, 5, 'a', 2], ['setInterval', f, 7]]);
     });
+
+    it("fails closed where a timer's nearest copy is not a function (what a top-level `var setTimeout` leaves, BD10:OPEN-1): it throws, so the entry never starts, rather than leave the platform's timer behind it unwrapped", () => {
+        for (const name of REFUSED_TIMERS) {
+            const { run } = stringlessRealm();
+            run(`Object.defineProperty(globalThis, ${JSON.stringify(name)}, { value: undefined, writable: true, enumerable: true, configurable: false })`);
+            expect(() => run(prelude())).toThrowError(new RegExp(`could not replace ${name}$`));
+        }
+    });
 });
 
 describe('the other compilers are absent from the worker', () => {
