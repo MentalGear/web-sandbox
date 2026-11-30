@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../../test/e2e/browser-checked';
 import { chromiumOutOfProcessFrames } from '../../../test/e2e/strict-view';
 import { lag, oneApplyStall, quietStall, startLag, stopLag } from '../../../test/e2e/host-share';
 import {

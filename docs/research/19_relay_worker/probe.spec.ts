@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect, chromium, firefox, webkit, type Page } from '@playwright/test';
+import { expect, chromium, firefox, webkit, type Page } from '@playwright/test';
+import { test } from '../../../test/e2e/browser-checked';
 import { CANARY_PORT, payload, wrapperDocument, type Opts } from './harness';
 
 /**

@@ -59,6 +59,12 @@ WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
   `test/e2e/fixture.ts`, or a path relative to `baseURL`. `bun run dev` stays on 4444. The e2e server listens on
   127.0.0.1, so `ORIGIN` (`localhost`) and `OFFSITE_ORIGIN` (`127.0.0.1`, the same server as another site) both reach it
   on a machine whose `localhost` is `::1` first.
+- **The browser's version.** A run on a browser whose version is not the one the installed Playwright expects stops
+  before any result is read: `test/e2e/browser-checked.ts`, the `test` every spec derives from (`test/e2e/fixture.ts`; the
+  research probes import it directly), has a worker-scoped automatic fixture that compares `browser.version()`, exactly,
+  with the `browserVersion` in playwright-core's own `browsers.json` (`test/e2e/browser-version.ts`) and throws naming the
+  project, the version found and the version expected. A browser cache that serves another version under a revision's
+  directory is caught by it.
 - **The bundles.** The server's start builds `dist/` (the default build) and `dist-network/` (the bundle of the build
   with the network modes); `package.spec.ts` mounts each from its bundle.
 - **The served file.** Sealed mode's view is each build's `sealed-document.html`, which the server answers at
