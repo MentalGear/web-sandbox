@@ -389,7 +389,19 @@ describe('review C2 and C3: the strict worker prelude against hostile globals', 
         expect(() => assertEntryScoped(g)).toThrowError(/the entry declares "Worker" at the top level/);
         const values: any = {};
         Object.defineProperty(values, 'NaN', { value: NaN, configurable: false });
-        expect(() => assertEntryScoped(values)).not.toThrow(); // non-configurable, but not a function: the platform's own
+        expect(() => assertEntryScoped(values)).not.toThrow(); // non-configurable, but read-only: the platform's own
+    });
+
+    // BD10:OPEN-1: a script's `var` (and an Annex B function in a block) leaves an own data property that is writable and
+    // not configurable, whatever its value: `undefined` until the entry assigns it, which hides a name of the prototypes
+    it.each([['undefined', undefined], ['a number', 1], ['an object', {}], ['null', null]])('assertEntryScoped refuses a writable, non-configurable data property holding %s (what a top-level var leaves), and passes the platform\'s kinds of property', (_label, value) => {
+        const g: any = {};
+        Object.defineProperty(g, 'NaN', { value: NaN, writable: false, enumerable: false, configurable: false });
+        Object.defineProperty(g, 'fixed', { get: () => 1, enumerable: false, configurable: false }); // an accessor: no declaration makes one
+        Object.defineProperty(g, 'Worker', { value: function Worker() {}, writable: true, enumerable: false, configurable: true });
+        expect(() => assertEntryScoped(g)).not.toThrow();
+        Object.defineProperty(g, 'navigator', { value, writable: true, enumerable: true, configurable: false });
+        expect(() => assertEntryScoped(g)).toThrowError(/the entry declares "navigator" at the top level/);
     });
 
     it("assertEntryScoped calls none of the names an escaped entry declares, String and Error among them, on its refusal either: the error is %Error%'s and names the declaration, cut at 64 (BD9:CHL-1)", () => {

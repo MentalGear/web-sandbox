@@ -183,7 +183,8 @@ export const STRICT_WORKER_NAVIGATOR_MEMBERS: readonly string[] = WORKER_NAVIGAT
  * pruned, up to EventTarget.prototype (its methods are listeners, nothing more).
  *
  * Fails closed: a name off the list that is still there after its deletion (non-configurable), unless it is a constant
- * (a primitive value), throws, and the worker
+ * (a primitive value), throws, and so does a global object with no `WorkerNavigator.prototype` or whose `navigator` is
+ * not of it, and the worker
  * script ends there, before the library's channel or any guest code exists: the worker never attaches its port
  * (worker mode) or its entry never starts (strict mode, "the guest entry failed to start").
  *
@@ -195,6 +196,13 @@ export function keepOnlyWorkerGlobals(g: object, allowed: readonly string[], nav
     const O = ({}).constructor as ObjectConstructor;
     const found = (g as { postMessage?: unknown }).postMessage; // read once, before the pruning below deletes it
     const postToParent = typeof found === 'function' ? found as (message: unknown) => void : null;
+    // The navigator's members are pruned on its interface's prototype, `WorkerNavigator.prototype`, reached through the
+    // interface, an own property of the global object (all three engines), never through `navigator`, a getter of the
+    // scope's prototype that an own property of the same name hides (BD10:OPEN-1). Fails closed: the worker does not
+    // start without the interface, or with a navigator of another prototype (below).
+    const navigatorInterface = (g as { WorkerNavigator?: { prototype?: unknown } }).WorkerNavigator;
+    const navigatorPrototype = typeof navigatorInterface === 'function' ? navigatorInterface.prototype : null;
+    if (navigatorPrototype === null || typeof navigatorPrototype !== 'object') throw new Error('[Sandbox] the worker found no WorkerNavigator.prototype; it did not start');
     // A WebIDL constant (Chromium's TEMPORARY and PERSISTENT on DedicatedWorkerGlobalScope.prototype) is a
     // non-configurable data property holding a number: it cannot be deleted, and a primitive makes no request.
     const isConstant = (descriptor: PropertyDescriptor) => 'value' in descriptor && (descriptor.value === null || (typeof descriptor.value !== 'object' && typeof descriptor.value !== 'function'));
@@ -215,8 +223,9 @@ export function keepOnlyWorkerGlobals(g: object, allowed: readonly string[], nav
     for (let scope = O.getPrototypeOf(g); scope && scope !== eventTargetPrototype && scope !== O.prototype; scope = O.getPrototypeOf(scope)) {
         prune(scope, allowed, '');
     }
-    const navigator = (g as { navigator?: object }).navigator;
-    if (navigator) prune(O.getPrototypeOf(navigator), navigatorMembers, 'navigator.');
+    prune(navigatorPrototype, navigatorMembers, 'navigator.');
+    const navigator = (g as { navigator?: unknown }).navigator;
+    if (navigator === null || typeof navigator !== 'object' || O.getPrototypeOf(navigator) !== navigatorPrototype) throw new Error("[Sandbox] the worker's navigator is not a WorkerNavigator; it did not start");
     return postToParent;
 }
 

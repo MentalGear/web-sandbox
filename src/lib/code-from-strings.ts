@@ -99,7 +99,7 @@ export const ABSENT_COMPILERS = {
  * throws for a handler that is not a function and hands every other call to the platform's timer, with its arguments as
  * given. Every copy of a replaced name on the global object's prototype chain is removed, so the platform's is reachable
  * from no object the guest holds; a copy that stays after its removal fails the worker (the entry never starts), as the
- * globals allowlist does.
+ * globals allowlist does, and so does a timer whose nearest copy on that chain is not a function.
  */
 export function refuseCodeFromStrings(g: object, kinds: readonly object[], globals: readonly string[], timers: readonly string[], text: string) {
     const apply = Reflect.apply;
@@ -164,7 +164,10 @@ export function refuseCodeFromStrings(g: object, kinds: readonly object[], globa
     for (let i = 0; i < timers.length; i++) {
         const name = timers[i]!;
         const platform = platformOf(name);
-        if (typeof platform !== 'function') continue;
+        // every engine's worker has both timers, as functions on its scope's prototype: anything else at the nearest copy
+        // (an own `undefined` that a top-level `var` leaves, BD10:OPEN-1) would leave the platform's timer behind it
+        // unwrapped, so the worker does not start
+        if (typeof platform !== 'function') throw failed(name);
         const timer = function (handler: unknown) {
             if (typeof handler !== 'function') throw construct(EvalErrorConstructor, [text]);
             return apply(platform, g, arguments); // as given: the platform reads its own arguments, delay and extra ones included

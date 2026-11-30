@@ -1159,8 +1159,13 @@ export function inSandboxScript(
         }
         return null;
     };
-    const rows = features?.listeners;
-    for (let i = 0; rows && typeof addGlobalListener === 'function' && i < rows.length; i++) {
+    const rows = features?.listeners ?? [];
+    const rowCount = rows.length;
+    // A build that asks for its listeners (the relay, cancel and budget of errors, rejections and violations) and finds
+    // no addEventListener on the global object, where every realm the library runs in has one (an own property that hides
+    // it: BD10:OPEN-1), does not start, rather than run its guest without them.
+    if (rowCount > 0 && typeof addGlobalListener !== 'function') throw construct(TypeErrorConstructor, ['[Sandbox] the bootstrap found no addEventListener for its listeners']);
+    for (let i = 0; i < rowCount; i++) {
         const listener = rows[i]!;
         const handler = listenerFor(listener);
         if (handler) apply(addGlobalListener, g, [listener.type, handler, true]);

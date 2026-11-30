@@ -181,6 +181,33 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                 expect(await sandbox.state()).toBe('terminated');
             });
         }
+
+        // A top-level `var` is refused as a function is (BD10:OPEN-1; every name of the worker global, in every form:
+        // test/e2e/entry-scope-domain.spec.ts). A top-level let, const or class is no property of the global object, so
+        // every `g.<name>` the prelude reads stays the platform's; one that shadows a name the prelude reads bare throws
+        // there, in its temporal dead zone, and the entry never runs. (The build can reach `ready` first, where the
+        // name is read after the worker's verdicts are posted: backlog S101.)
+        for (const declaration of ['let Object = 1;', 'const Reflect = 1;', 'class EventTarget {}']) {
+            test(`an entry that escapes its scope with a top-level \`${declaration}\` of a name the prelude reads bare ends in the prelude, and none of its code runs`, async ({ sandbox }) => {
+                await sandbox.registerFiles({ 'main.js': `}).call(this); ${declaration} (function () { console.log('ENTRY RAN');` });
+                await sandbox.mount(inMode(mode, { entry: 'main.js' }));
+                await expect.poll(() => sandbox.state(), { timeout: 8000 }).toBe('terminated');
+                expect(await sandbox.waitForLog('the guest entry failed to start')).toBe('[Sandbox] the guest entry failed to start');
+                expect((await sandbox.logs()).filter(line => line.includes('ENTRY RAN'))).toEqual([]);
+            });
+        }
+
+        test("an entry that escapes its scope with a top-level `let navigator` hides nothing the prelude reads through the global object: the platform's navigator, read past it, has no permission API", async ({ sandbox }) => {
+            await sandbox.registerFiles({ 'main.js': `}).call(this); let navigator = null; (function () {
+                let platform = null;
+                for (let p = Object.getPrototypeOf(self); p && !platform; p = Object.getPrototypeOf(p)) {
+                    const d = Object.getOwnPropertyDescriptor(p, 'navigator');
+                    if (d && d.get) platform = d.get.call(self);
+                }
+                console.log('NAVIGATOR ' + JSON.stringify({ own: navigator, platform: String(platform), permissions: typeof platform.permissions, inPlatform: 'permissions' in platform }));` });
+            expect(await sandbox.mount(inMode(mode, { entry: 'main.js' }))).toBe('ready');
+            expect(await sandbox.waitForLog(/^NAVIGATOR /)).toBe('NAVIGATOR ' + JSON.stringify({ own: null, platform: '[object WorkerNavigator]', permissions: 'undefined', inPlatform: false }));
+        });
     });
 
     test('C3: guest code watching every array write (a Proxy in Array.prototype\'s chain) sees none of the prelude\'s lists, and renders and events still flow, one at a time', async ({ sandbox, page, browserName }) => {

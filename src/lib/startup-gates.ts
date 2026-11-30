@@ -78,7 +78,7 @@ export const STARTUP_GATES = {
         realms: ['view', 'worker'], modes: ['sealed'], modesWhy: PROVOKES_A_POLICY,
         provokes: "builds a function from the empty string (`new Function('')`)",
         pass: 'it throws: the policy runs no code from strings',
-        fail: 'the function is built',
+        fail: 'the function is built (in the worker also: its global object has no `Function` to ask)',
         reason: 'gateStringCode', raises: 'script-src',
         mutant: "`'unsafe-eval'` in `script-src`; no `<meta>`",
     },
@@ -126,7 +126,7 @@ export const STARTUP_GATES = {
         realms: ['view', 'worker'], modes: ['sealed', 'strict'],
         provokes: '`localStorage` in the view, `indexedDB.open` in the worker',
         pass: 'it throws',
-        fail: 'a store opens',
+        fail: 'a store opens, or the worker has no `indexedDB` factory with an `open` to ask',
         reason: 'gateStorage', raises: null,
         mutant: "none through the element: the environment check refuses a view that is not opaque first (`opaque`); test/unit/startup-gates.test.ts runs the canary",
     },
@@ -271,20 +271,33 @@ export function workerGates(g: any, names: readonly string[], allowed: readonly 
         const value: unknown = descriptor.value;
         return value === null || (typeof value !== 'object' && typeof value !== 'function');
     };
-    // The canaries that need the worker's own names, before the allowlist removes them.
+    // The canaries that need the worker's own names, before the allowlist removes them. Each holds only where the
+    // platform's own sink refused: a sink that is not there, or not of its kind (what an own property of the global object
+    // that hides the scope's reads as), fails its gate, never reads as a refusal (BD10:OPEN-1).
     const before: Record<string, () => boolean> = {
         opaque: () => String(g.origin) === 'null',
         stringCode: () => {
+            const FunctionFound = g.Function;
+            if (typeof FunctionFound !== 'function') return false;
             try {
-                new g.Function('');
+                new FunctionFound('');
                 return false;
             } catch {
                 return true;
             }
         },
         storage: () => {
+            let factory: unknown;
             try {
-                g.indexedDB.open('web-sandbox-gate');
+                factory = g.indexedDB;
+            } catch {
+                return true; // the platform's getter refused: only an accessor throws, and no declaration makes one
+            }
+            if (factory === null || typeof factory !== 'object') return false;
+            const open = (factory as { open?: unknown }).open;
+            if (typeof open !== 'function') return false;
+            try {
+                apply(open, factory, ['web-sandbox-gate']);
                 return false;
             } catch {
                 return true;

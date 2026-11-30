@@ -112,19 +112,22 @@ export interface StringifiedRow {
 const RUNS_FIRST = 'it runs to its end before any guest code, and leaves no closure behind';
 /**
  * The strict worker's prelude and entry are one script, whose declarations are bound before any of it runs: an entry that
- * escapes its own scope has its top-level functions bound to global names before the prelude's first statement. The scope
- * check (assertEntryScoped) refuses to go on once it finds one, so what runs after it has passed finds every global name
- * the platform's: no top-level function of the entry's exists, and a top-level let, const or class is in its temporal
- * dead zone, where a read throws and ends the build.
+ * escapes its own scope has its top-level `var`s and functions bound to global names before the prelude's first
+ * statement, each an own property of the global object, writable and not configurable. The scope check (assertEntryScoped)
+ * refuses to go on once it finds one (BD9:CHL-1, BD10:OPEN-1), so what runs after it has passed finds every global name
+ * and every property of the global object's chain the platform's: no top-level `var` or function of the entry's exists,
+ * and a top-level let, const or class is no property of the global object and is in its temporal dead zone, where a
+ * bare read throws and ends the build.
  */
 const AFTER_SCOPE_CHECK = "it runs to its end before any guest code, and leaves no closure behind; in the strict worker after the scope check has passed, so every global name it reads is the platform's (a top-level let, const or class of the entry's throws when read, which ends the build)";
 /**
  * What runs before the scope check has passed, the check itself included (BD9:CHL-1): any global name may then be bound
- * to a function the entry declared at the top level of the script, so the text names no free identifier but its
- * parameters, and reads no property of them (the scope-check scan, test/unit/scope-check-names.test.ts). It reaches
- * intrinsics through syntax only: an object literal's constructor, a primitive's methods, a caught error's prototype.
+ * to a function the entry declared at the top level of the script, or to the `undefined` of its `var`, so the text names
+ * no free identifier but its parameters, and reads no property of them (the scope-check scan,
+ * test/unit/scope-check-names.test.ts). It reaches intrinsics through syntax only: an object literal's constructor, a
+ * primitive's methods, a caught error's prototype.
  */
-export const BEFORE_SCOPE_CHECK = 'it runs before the scope check has passed, when any global name may be a function of the entry\'s: it names no free identifier but its parameters, and reads no property of them (the scope-check scan)';
+export const BEFORE_SCOPE_CHECK = 'it runs before the scope check has passed, when any global name may be a declaration of the entry\'s: it names no free identifier but its parameters, and reads no property of them (the scope-check scan)';
 const NO_GUEST = 'its realm runs no guest code';
 const VIEW_STATEMENTS = "in-sandbox-view.ts's own: the typeof-then-read statement scan covers it";
 const OWN_RECORDS = 'it reads a string and the tokens and references it makes itself, in realms that run no guest code';
