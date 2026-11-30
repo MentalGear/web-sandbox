@@ -17,7 +17,7 @@
  *     oscillates (or that floods the port) costs the host page at most AUTO_RESIZE_MAX_UPDATES_PER_SECOND
  *     relayouts per second. A report is never lost to the cap: the newest one is written once the
  *     interval has passed, so the element always ends at the guest's last reported height;
- *   - the pointer hold: a change is not written while the user's pointer is over the element, nor until
+ *   - the pointer hold (BD10:EGRESS-1): a change is not written while the user's pointer is over the element, nor until
  *     AUTO_RESIZE_POINTER_QUIET_MS after it left (PointerPresence, below). The guest sees the pointer only while it is
  *     over its box (or pressed there), so without the hold it could change its height the moment the pointer rests on
  *     a control of its own, and the host page's content after the element would move under the pointer: the user's

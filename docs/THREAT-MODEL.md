@@ -490,7 +490,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   [research 34](research/34_non_http_host/README.md)'s fixture, under `connect-src 'none'`), so a strict-mode guest with a
   network option could detect installed extensions; with the library this is not yet measured ([S90](BACKLOG.md#s90)).
 - **UI spoofing inside the element's box**, and what the user chooses to do with what the view shows.
-- **A blind shift of the host page's content by `autoResize`.** Moving the host page's content outside the box is not
+- **A blind shift of the host page's content by `autoResize`** ([BD10:EGRESS-1](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-egress-1)). Moving the host page's content outside the box is not
   spoofing inside it: with `autoResize` the library holds every height change while the user's pointer is over the
   element, during a press that began there (a touch's too in sealed and strict mode, whose view holds it) and for
   `AUTO_RESIZE_POINTER_QUIET_MS` after the pointer left ([auto-resize.ts](../src/lib/auto-resize.ts),
