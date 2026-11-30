@@ -779,11 +779,123 @@ export function viewControlNames(prefix: string) {
 export const VIEW_NAME_PREFIX_DIGITS = 18;
 
 /**
+ * The user's acts in the view that can admit an insertion into one of its controls (VIEW_INSERTIONS; INHERITED_CONTEXT.insertion):
+ *   key          a key, its `keydown` or `keyup` (a KeyboardEvent);
+ *   composition  an input method's composition (`compositionstart`);
+ *   press        a press of a pointer's primary button (`pointerdown` with `button` 0: a mouse's main button, a touch's or
+ *                a pen's contact), which pastes nothing by itself on any platform; the browser's Edit menu and a touch's
+ *                paste callout follow one;
+ *   menu         the context menu (`contextmenu`, by the secondary button or its key);
+ *   drag         a drag the view's own document started (a trusted `dragstart` not cancelled), until it ends (`dragend`,
+ *                or the next press).
+ * The view keeps the latest of the first four. A press of any other button, and the middle button's `auxclick`, in whose
+ * task Linux pastes the PRIMARY selection (what the user last selected, on any page), make the latest act none: they
+ * admit nothing (BD10:EMBEDDER-1).
+ */
+export const VIEW_INSERTION_ACTS = ['key', 'composition', 'press', 'menu', 'drag'] as const;
+export type ViewInsertionAct = (typeof VIEW_INSERTION_ACTS)[number];
+
+/**
+ * The kinds of insertion into a control of the view, each with the user's acts in the view that admit it
+ * (VIEW_INSERTION_ACTS):
+ *   typing       text typed or dictated, a line break, a transposition: a key, a composition, a press or the menu;
+ *   composition  an input method's text: a composition, a key or a press;
+ *   deletion     what the user deletes: a key, a composition, a press or the menu;
+ *   replacement  a word the spellchecker or autocorrect replaces, a suggestion the user picks, a number field's step
+ *                (Firefox): a key, a composition, a press or the menu;
+ *   history      undo and redo: a key, a press (the browser's Edit menu, a touch's gesture) or the menu;
+ *   clipboard    the clipboard pasted, cut or yanked by the user's deliberate act: a key, a press (the Edit menu, a touch's
+ *                callout) or the menu; never after a press of another button (Linux's PRIMARY selection, BD10:EMBEDDER-1);
+ *   drag         a drop, and the deletion a move makes at its source, only of a drag the view's own document started
+ *                (BD10:EMBEDDER-2): a drag from your page, another page or the desktop is refused;
+ *   none         nothing admits it: rich-text structure and formatting, which only a `contenteditable` takes, and the
+ *                renderer keeps none.
+ */
+export const VIEW_INSERTION_KINDS = {
+    typing: ['key', 'composition', 'press', 'menu'],
+    composition: ['composition', 'key', 'press'],
+    deletion: ['key', 'composition', 'press', 'menu'],
+    replacement: ['key', 'composition', 'press', 'menu'],
+    history: ['key', 'press', 'menu'],
+    clipboard: ['key', 'press', 'menu'],
+    drag: ['drag'],
+    none: [],
+} as const satisfies Record<string, readonly ViewInsertionAct[]>;
+export type ViewInsertionKind = keyof typeof VIEW_INSERTION_KINDS;
+
+/**
+ * Every native insertion into a control the view can see, by kind (VIEW_INSERTION_KINDS; INHERITED_CONTEXT.insertion,
+ * BD10:EMBEDDER-1, BD10:EMBEDDER-2): each `inputType` of a `beforeinput` (the Input Events Level 2 registry, and the empty
+ * one WebKit gives the step of a number field by its spin button or an arrow key), and the events before one that the view
+ * can cancel (`paste`; `dragenter`, `dragover` and `drop`). The view cancels, in capture, each whose kind the user's
+ * latest act does not admit, and an `inputType` that is not listed, before the browser applies it; an `input` the
+ * engine raised past a `beforeinput` it gave as not cancelable (an input method's composition) is held to the same list,
+ * and what it changed is undone (the value model).
+ */
+export const VIEW_INSERTIONS = {
+    inputTypes: {
+        '': 'typing',
+        insertText: 'typing',
+        insertLineBreak: 'typing',
+        insertParagraph: 'typing',
+        insertTranspose: 'typing',
+        insertCompositionText: 'composition',
+        deleteCompositionText: 'composition',
+        insertFromComposition: 'composition',
+        deleteWordBackward: 'deletion',
+        deleteWordForward: 'deletion',
+        deleteSoftLineBackward: 'deletion',
+        deleteSoftLineForward: 'deletion',
+        deleteEntireSoftLine: 'deletion',
+        deleteHardLineBackward: 'deletion',
+        deleteHardLineForward: 'deletion',
+        deleteContent: 'deletion',
+        deleteContentBackward: 'deletion',
+        deleteContentForward: 'deletion',
+        insertReplacementText: 'replacement',
+        historyUndo: 'history',
+        historyRedo: 'history',
+        insertFromPaste: 'clipboard',
+        insertFromPasteAsQuotation: 'clipboard',
+        insertFromYank: 'clipboard',
+        deleteByCut: 'clipboard',
+        insertFromDrop: 'drag',
+        deleteByDrag: 'drag',
+        insertOrderedList: 'none',
+        insertUnorderedList: 'none',
+        insertHorizontalRule: 'none',
+        insertLink: 'none',
+        formatBold: 'none',
+        formatItalic: 'none',
+        formatUnderline: 'none',
+        formatStrikeThrough: 'none',
+        formatSuperscript: 'none',
+        formatSubscript: 'none',
+        formatJustifyFull: 'none',
+        formatJustifyCenter: 'none',
+        formatJustifyRight: 'none',
+        formatJustifyLeft: 'none',
+        formatIndent: 'none',
+        formatOutdent: 'none',
+        formatRemove: 'none',
+        formatSetBlockTextDirection: 'none',
+        formatSetInlineTextDirection: 'none',
+        formatBackColor: 'none',
+        formatFontColor: 'none',
+        formatFontName: 'none',
+    },
+    events: { paste: 'clipboard', dragenter: 'drag', dragover: 'drag', drop: 'drag' },
+} as const satisfies { readonly inputTypes: Record<string, ViewInsertionKind>; readonly events: Record<string, ViewInsertionKind> };
+
+/**
  * The kinds of control of the view's value model (INHERITED_CONTEXT.autofill, inSandboxView), by input type: every type of
  * HTML's `input` is in one list (a type the engine does not know reads as `text`). A `textarea` is `text`, a `select`
- * `chosen`, a `button` `fixed`. What the user enters into each kind is accepted when:
- *   text        the control is focused, and the user's latest pointer press, key, composition or drop was on it;
- *   chosen      the user's latest press or key was on it, and it was a pointer's or the control is focused;
+ * `chosen`, a `button` `fixed`. What the user enters into each kind is accepted when it is an insertion the view admits
+ * (VIEW_INSERTIONS) and:
+ *   text        the control is focused, and the user's latest primary press, key, composition, context menu or drop of
+ *               the view's own drag was on it;
+ *   chosen      the user's latest primary press, context menu or key was on it, and it was a pointer's or the control is
+ *               focused;
  *   checked     the trusted click on it, not cancelled;
  *   fixed       never: only the guest sets one;
  *   unmodelled  a file input, whose value only the user's own choice of a file sets (script can only clear it).
@@ -1861,6 +1973,10 @@ export interface ViewOptions {
     namePrefixDigits: number;
     /** VIEW_VALUE_KINDS: the kind of each input type in the view's value model. */
     values: { readonly [Kind in keyof typeof VIEW_VALUE_KINDS]: readonly string[] };
+    /** VIEW_INSERTION_KINDS: the acts that admit each kind of insertion. */
+    insertionKinds: { readonly [Kind in ViewInsertionKind]: readonly string[] };
+    /** VIEW_INSERTIONS: the kind of each insertion the view can see, by `inputType` and by event type. */
+    insertions: { readonly inputTypes: Readonly<Record<string, ViewInsertionKind>>; readonly events: Readonly<Record<string, ViewInsertionKind>> };
     /** VIEW_LINK_CLICK_STOPS: the elements a click inside a marked link is for instead of the link. */
     linkStops: readonly string[];
     /** WRAPPER_STYLE (frame-documents.ts): the wrapper's sizing sheet, whose text the view tries under the policies it inherits. */
@@ -2249,9 +2365,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     //   - by the guest: a render, a text() or a set() (each flush that applies one accepts the state it leaves in the
     //     controls it can change, having undone anything else there first: acceptOperations);
     //   - by a form's reset (the guest's own defaults);
-    //   - by the user, in a trusted `input` or `change` event of that control, as its kind says (VIEW_VALUE_KINDS,
-    //     `entered`; the user's control, `userControl`, is the one their latest pointer press, key, composition or drop
-    //     was on): a text field when it is focused and the user's control (on all three engines, measured: typing,
+    //   - by the user, in a trusted `input` or `change` event of that control, of an insertion the view admits
+    //     (`insertionAdmitted`, below), as its kind says (VIEW_VALUE_KINDS, `entered`; the user's control, `userControl`,
+    //     is the one their latest primary press, key, composition, context menu or drop of the view's own drag was on): a
+    //     text field when it is focused and the user's control (on all three engines, measured: typing,
     //     deleting, cutting, pasting, undoing and redoing, IME composition and a drop of text, which has focused the field
     //     by its `input`; every field Chromium fills besides the one the user chose from is neither); a chosen control
     //     when it is the user's control by a pointer, or focused (a range's `input` comes before its focus, and Safari
@@ -2268,6 +2385,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // which fields a fill reached, each with an empty value, is what the user's saved data holds (an address with a phone,
     // a second line, an organization), one bit a field, off-screen fields included (research 29, "Measured in the served
     // document").
+    // What enters a control at all is the user's own act in the view (VIEW_INSERTIONS; INHERITED_CONTEXT.insertion): the
+    // browser also inserts what is not the view's, Linux's PRIMARY selection on a middle press (BD10:EMBEDDER-1, Chromium
+    // and Firefox) and the data of a drag the user started on the host page (BD10:EMBEDDER-2, Firefox; Chromium's external
+    // drags too), each with a trusted `paste` or `drop`, `beforeinput` and `input` on the control under the pointer. So
+    // every insertion has a kind, and a kind the user's latest act in the view does not admit is cancelled, in capture,
+    // before the browser applies it: its `paste`, `dragenter`, `dragover` (with no drop effect) or `drop`, and its
+    // `beforeinput`; an `inputType` that is not listed is cancelled too. An `input` past a `beforeinput` the engine gave
+    // as not cancelable is held to the same list, and undone.
     const VALUE_TEXT = 1, VALUE_CHOSEN = 2, VALUE_CHECKED = 3, VALUE_FIXED = 4;
     // the kind of each input type (VIEW_VALUE_KINDS); one the engine does not know reads as `text`
     const INPUT_KINDS: Record<string, number> = Object.create(null);
@@ -2434,9 +2559,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             for (let m = 0; m < members.length; m++) visit(members[m]!, kind);
         }
     };
-    // The control the user's latest pointer press, key, composition or drop was on (a label's is its control, an option's its
-    // select), and whether it was a pointer's; a script's focus() raises trusted focus events, so focus says nothing of the
-    // user. A key's `keyup` counts too: after Tab it is on the field the key moved to.
+    // The control the user's latest primary press, key, composition, context menu or drop of the view's own drag was on (a
+    // label's is its control, an option's its select), and whether it was a pointer's; a script's focus() raises trusted
+    // focus events, so focus says nothing of the user. A key's `keyup` counts too: after Tab it is on the field the key moved
+    // to. A press of another button is none of these (BD10:EMBEDDER-1).
     let userControl: Element | null = null;
     let userPointed = false;
     const controlOf = (node: unknown): Element | null => {
@@ -2472,6 +2598,73 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const focused = call(activeElementOf, document, []) === element;
         return kind === VALUE_TEXT ? focused : focused || userPointed;
     };
+    // The insertions the view admits (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each kind of insertion by `inputType` and by
+    // event type, and the acts that admit each kind, copied into objects of no prototype, so an `inputType` the engine gives
+    // names nothing but a kind of the list.
+    const nullRecord = <T>(from: Readonly<Record<string, T>>): Record<string, T> => {
+        const record: Record<string, T> = Object.create(null);
+        const keys = Object.keys(from);
+        for (let i = 0; i < keys.length; i++) record[keys[i]!] = from[keys[i]!]!;
+        return record;
+    };
+    const ACTS_OF_KIND = nullRecord<readonly string[]>(options.insertionKinds);
+    const KIND_OF_INPUT_TYPE = nullRecord<string>(options.insertions.inputTypes);
+    const KIND_OF_EVENT = nullRecord<string>(options.insertions.events);
+    // The user's latest act in the view that can admit an insertion (VIEW_INSERTION_ACTS: `key`, `composition`, `press`,
+    // `menu`), '' before any and after a press of another button; and the source of the drag the view's own document
+    // started, until it ends (the `drag` act).
+    let latestAct = '';
+    let viewDrag: unknown = null;
+    const admits = (kind: string | undefined): boolean => {
+        const acts = kind === undefined ? undefined : ACTS_OF_KIND[kind];
+        if (acts === undefined) return false;
+        if (viewDrag !== null && acts.indexOf('drag') >= 0) return true;
+        return latestAct !== '' && acts.indexOf(latestAct) >= 0;
+    };
+    // An `input` is of an insertion the view admits, or names no `inputType` (a select's, a range's, a checkbox's: the
+    // value model's kinds decide those).
+    const insertionAdmitted = (event: any): boolean => {
+        const inputType = event.inputType;
+        return typeof inputType !== 'string' || admits(KIND_OF_INPUT_TYPE[inputType]);
+    };
+    const actOn = (event: Event, act: string, pointed: boolean) => {
+        if (!event.isTrusted) return;
+        latestAct = act;
+        userOn(event, pointed);
+    };
+    const pressOn = (event: any) => {
+        if (!event.isTrusted) return;
+        viewDrag = null; // a press: no drag is in progress
+        if (event.button === 0) actOn(event, 'press', true);
+        else latestAct = '';
+    };
+    // the middle button's release, in whose task Linux pastes its PRIMARY selection (after the `auxclick`, on Chromium and
+    // Firefox): no key's event between the press and the paste stands for an act
+    const middleReleased = (event: any) => {
+        if (event.isTrusted && event.button === 1) latestAct = '';
+    };
+    const dragEnded = (event: Event) => {
+        if (event.isTrusted) viewDrag = null;
+    };
+    // A drag the view's own document started: a trusted `dragstart` that nothing cancelled (the dragstart listener, below,
+    // cancels one inside a captured pointer's element first). Its `dragend` is dispatched to its source, which a render can
+    // have taken out of the document by then, so the source hears it as well as the window.
+    const listenOn = EventTarget.prototype.addEventListener;
+    const dragStarted = (event: Event) => {
+        if (!event.isTrusted || event.defaultPrevented) return;
+        viewDrag = event.target;
+        call(listenOn, event.target, ['dragend', dragEnded]);
+    };
+    // An insertion event (`paste`, `dragenter`, `dragover`, `drop`) of a kind the user's latest act does not admit is
+    // cancelled, a drag's with no drop effect, so the browser drops nothing into the view; true when it is admitted.
+    const dropEffectSetter = g.DataTransfer ? Object.getOwnPropertyDescriptor(g.DataTransfer.prototype, 'dropEffect')!.set! : null; // every engine has it; jsdom does not
+    const gateInsertion = (event: any): boolean => {
+        if (admits(KIND_OF_EVENT[event.type])) return true;
+        event.preventDefault();
+        const transfer = event.dataTransfer;
+        if (transfer && dropEffectSetter) call(dropEffectSetter, transfer, ['none']);
+        return false;
+    };
     // The events the view does not forward (forward), though trusted: an `input` or `change` whose change the value model
     // did not accept, and a key event that is no KeyboardEvent (Chromium's autofill raises `keydown` and `keyup` as plain
     // Events on every field it fills).
@@ -2484,7 +2677,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const kind = kindOf(target);
         if (!kind) return;
         const element = target as Element;
-        if (event.isTrusted && entered(element, kind)) {
+        if (event.isTrusted && insertionAdmitted(event) && entered(element, kind)) {
             accept(element, kind);
             if (event.type === 'input') edited.add(element);
             else edited.delete(element);
@@ -2498,15 +2691,24 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         notTheUsers.add(event);
     };
     const keyOn = (event: Event) => {
-        if (event instanceof KeyboardEventFound) userOn(event, false);
+        if (event instanceof KeyboardEventFound) actOn(event, 'key', false);
         else notTheUsers.add(event);
     };
-    addEventListener('pointerdown', (event: Event) => userOn(event, true), true);
-    addEventListener('drop', (event: Event) => userOn(event, true), true);
+    addEventListener('pointerdown', pressOn, true);
+    addEventListener('auxclick', middleReleased, true);
+    addEventListener('contextmenu', (event: Event) => actOn(event, 'menu', true), true);
     addEventListener('keydown', keyOn, true);
     addEventListener('keyup', keyOn, true);
-    addEventListener('compositionstart', (event: Event) => userOn(event, false), true);
-    addEventListener('beforeinput', (event: Event) => {
+    addEventListener('compositionstart', (event: Event) => actOn(event, 'composition', false), true);
+    addEventListener('dragend', dragEnded, true);
+    const insertionEvents = Object.keys(KIND_OF_EVENT);
+    for (let i = 0; i < insertionEvents.length; i++) addEventListener(insertionEvents[i]!, gateInsertion, true);
+    // a drop of the view's own drag makes the control under it the user's (it focuses the field before its `input`)
+    addEventListener('drop', (event: Event) => {
+        if (!event.defaultPrevented) userOn(event, true);
+    }, true);
+    addEventListener('beforeinput', (event: any) => {
+        if (!admits(KIND_OF_INPUT_TYPE[event.inputType])) event.preventDefault();
         if (event.isTrusted) reconcile(event.target);
     }, true);
     addEventListener('input', observeValue, true);
@@ -2607,7 +2809,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             if (call(containsNode, element, [event.target])) event.preventDefault();
         });
     };
-    addEventListener('dragstart', cancelInCapture, true);
+    addEventListener('dragstart', (event: Event) => {
+        cancelInCapture(event);
+        dragStarted(event);
+    }, true);
     addEventListener('selectstart', cancelInCapture, true);
     let inputWork = 0; // ms the event path spent since it was last charged
     const isContinuous = (type: string) => options.events.continuous.indexOf(type) >= 0;
@@ -5338,6 +5543,8 @@ export const VIEW_OPTIONS: ViewOptions = {
     still: { pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations: VIEW_STILL_DECLARATIONS },
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
     values: VIEW_VALUE_KINDS,
+    insertionKinds: VIEW_INSERTION_KINDS,
+    insertions: VIEW_INSERTIONS,
     linkStops: VIEW_LINK_CLICK_STOPS,
     wrapperStyle: WRAPPER_STYLE,
     versionAttribute: VERSION_ATTRIBUTE,

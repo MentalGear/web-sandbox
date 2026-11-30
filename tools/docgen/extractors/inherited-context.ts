@@ -4,7 +4,7 @@
  */
 import { ENVIRONMENT_CHECKS } from '../../../src/lib/environment-check';
 import { CONTEXT_ENGINES, inheritedContextRows, type SealedStanding } from '../../../src/lib/inherited-context';
-import { RENDER_FORCED_ATTRIBUTES, RENDER_NAMED_CONTROLS, VIEW_VALUE_KINDS } from '../../../src/lib/in-sandbox-view';
+import { RENDER_FORCED_ATTRIBUTES, RENDER_NAMED_CONTROLS, VIEW_INSERTION_KINDS, VIEW_INSERTIONS, VIEW_VALUE_KINDS } from '../../../src/lib/in-sandbox-view';
 import { signatureOf } from '../engine';
 import { code, table, row, type Extractor } from './markdown';
 
@@ -41,6 +41,8 @@ export const inheritedContext: Extractor = {
         // what the view does to a guest's form against the browser's autofill (the `autofill` row): the controls whose name
         // is the view's, the attributes it forces on them, and the kinds of its value model
         { id: 'view-forms', signature: signatureOf([RENDER_NAMED_CONTROLS, RENDER_FORCED_ATTRIBUTES.filter(([, attribute]) => attribute === 'autocomplete'), VIEW_VALUE_KINDS]), render: () => '' },
+        // what the view admits into a control (the `insertion` row): each kind of insertion and the user's acts that admit it
+        { id: 'view-insertions', signature: signatureOf([VIEW_INSERTIONS, VIEW_INSERTION_KINDS]), render: () => '' },
     ],
     regions: {
         'inherited-context': () => table(['Channel', 'Inherited by', 'How the library neutralises it', 'Engines', 'Sealed mode', 'Covered by'], rows()),

@@ -1846,7 +1846,8 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   are in the view's CSS px, rounded to 0.1 and clamped to its box: a press that begins in the view goes on delivering
   moves over your page until it is released, in every browser, so a move outside the view is forwarded only while such a
   press is held, at the view's edge, with the modifier keys held, as any iframe's document receives them. Nothing else of
-  your page's own input reaches the guest: no keystroke, no coordinate past the edge, no element of yours. `focusin` and
+  your page's own input reaches the guest: no keystroke, no coordinate past the edge, no element of yours, and nothing
+  of your page's selection or drags ([Forms](#forms-and-the-browsers-autofill), "What enters a control"). `focusin` and
   `focusout` say which of the view's elements gained or lost focus, never where it went (no `relatedTarget`), so a
   `focusout` with no `focusin` after it tells the guest that focus left the view, as the `blur` of a window tells an
   iframe. The guest can raise them itself: `set(id, { focus: true })` moves focus while the view has it, one `set` a
@@ -1884,8 +1885,9 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   user's, so a guest that answers its own scroll events does so at most once a frame.
 - **Touch**: pinch and rotation come from two pointer ids. Give the element `touch-action: none` (or `pan-y`) in the
   guest's CSS, or the browser takes the gesture for panning and sends `pointercancel`.
-- **Not available**: native drag-and-drop with data from outside the view (files, a selection of your page's), no drag
-  event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
+- **Not available**: native drag-and-drop with data from outside the view (files, a selection or a link of your page's,
+  an app's drag item): the view cancels a drag it did not start before it is dropped, so it drops nothing
+  ([Forms](#forms-and-the-browsers-autofill), "What enters a control"); no drag event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
   and `gesture*` events; `keyup`.
 
 Measured (2026-10-24, headless, a shared 4-core VM; [research 23](research/23_view_input/README.md#23-latency)): a
@@ -1907,7 +1909,7 @@ page in Chromium and Firefox, with no user activation (measured; cooperative mod
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, inherited-context sig:5378fc24 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53787028570d -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -1928,14 +1930,28 @@ see included.
   browser offers no history, address, card, login or one-time code in a guest's form, and saves nothing typed into one.
 - **The values are the user's.** A control's value reaches the worker only as the guest set it (`render()`, `text()`,
   `set()`, a form's reset) or as the user entered it into that control: a text field while it is focused and the user's
-  latest pointer press, key, composition or drop was on it; a `select`, range, colour, date or time input the user pressed
-  or keyed; a checkbox or radio by the user's click on it or on its label. What the user types, deletes, pastes, cuts,
-  undoes, composes with an input method or drops reaches the worker unchanged. Any other change (a field filled while the
+  latest press of a pointer's primary button, key, composition, context menu or drop of the view's own drag was on it; a
+  `select`, range, colour, date or time input the user pressed or keyed; a checkbox or radio by the user's click on it or
+  on its label. What the user types, deletes, pastes, cuts, undoes, composes with an input method or drags within the
+  view reaches the worker unchanged. Any other change (a field filled while the
   user is in another one, a value set by script with or without events of its own, as an extension sets one) is undone
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
   so), or text an extension inserts where they type.
+- **What enters a control is the user's own act in the view.** The browser can put into a field data that is not the
+  view's: on Linux a middle-click pastes the PRIMARY selection, which is whatever the user last selected, on your page
+  or any other, without copying it (Chromium and Firefox), and a drag the user starts on your page, another page or the
+  desktop drops its text, link or file where it is released. The view admits an insertion into a control only by the
+  user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the
+  [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
+  replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
+  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
+  drag that started in the view's own document. Every other insertion is cancelled before the browser applies it: a
+  middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
+  outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
+  insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
+  cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
 - **Which fields hold a value is the guest's to style.** The browser keeps states of its own on a field: Chromium marks
   every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
   preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
@@ -1949,7 +1965,9 @@ see included.
   [threat model](THREAT-MODEL.md#the-host-pages-context)).
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
-  dictation does), is undone. A hidden field named `_charset_` carries the value the guest gave it, not the document's
+  dictation does), is undone. No middle-click paste of Linux's selection and no drop of what is dragged from outside the
+  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. A
+  hidden field named `_charset_` carries the value the guest gave it, not the document's
   encoding.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 

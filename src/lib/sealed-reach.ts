@@ -251,6 +251,11 @@ export const CHOKEPOINTS = {
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const entered = (element: Element, kind: number): boolean => {',
     },
+    viewInsertions: {
+        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu, or a drop by a drag the view's own document started; a press of another button admits nothing, so Linux's PRIMARY selection and a drag from outside the view never enter a control",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'export const VIEW_INSERTIONS = {',
+    },
     secureContextRemoval: {
         what: "strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page",
         file: 'src/lib/worker-globals.ts',
@@ -934,6 +939,15 @@ export const SEALED_REACH = {
             'html:form': neutralised(['forcedAutocompleteOff', 'controlNames'], "a form of the view has `autocomplete='off'`, whatever the guest wrote, and its controls the view's names: the browser saves nothing typed into it, and matches none of its fields with a store"),
             ...Object.fromEntries(RENDER_NAMED_CONTROLS.map(control => [`html:${control}@name`, neutralised(['controlNames'], "the guest's name is read and replaced by the view's own, which no store of the browser holds anything under; the guest sees its own name back")])),
             'html:*@id': neutralised(['controlNames'], "every control has a name of the view's, so a browser that keys a nameless field by its id never keys a control of the view so"),
+        },
+    },
+    insertion: {
+        rest: 'is no control the browser inserts into, and carries nothing inserted to the guest',
+        cells: {
+            host: HOST_NOTHING,
+            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes, and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
+            viewApi: remains(['userPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel)"),
+            'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
         },
     },
     eventDispatch: {

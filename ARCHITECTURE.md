@@ -122,7 +122,7 @@ it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render pa
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebfc242960 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb570d2960 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -175,7 +175,9 @@ with its network options left empty: the sealed path never reaches the code that
   of the browser's autofill reaches the guest from a field the user is not in. Its CSS may name the browser's states of a
   field (`:autofill`, `:placeholder-shown`, `field-sizing`), so it can read which fields of the user's saved address or
   card hold a value, never the values: not a leak, by the owner's decision (2026-11-29)
-  ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
+  ([API.md](docs/API.md#forms-and-the-browsers-autofill)). What enters a control at all is an insertion the user's own
+  act in the view admits (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from
+  outside the view are cancelled before the browser applies them.
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host

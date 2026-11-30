@@ -485,6 +485,22 @@ export const ENGINE_DIFFERENCES = {
         why: "The engines' routing of a touch to a frame of another origin. Made uniform where it matters: the host page's hold follows no touch, and in sealed and strict mode the view, which forwards every press to the guest, holds its height reports while a press that began in it lasts (auto-resize.ts, in-sandbox-view.ts). Cooperative mode's touch press stays unheld on Chromium and WebKit (documented). The suite holds a touch down through Chromium's DevTools protocol: Playwright has no touch held down on Firefox or WebKit",
         tests: [`${E2E}auto-resize.spec.ts`],
     },
+    'primary-selection-paste': {
+        what: "Whether a middle-click pastes Linux's PRIMARY selection (what the user last selected, on any page) into the control under the pointer",
+        chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux)',
+        firefox: 'The same events as Chromium (Firefox 159, Linux)',
+        webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
+        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: a press of any button but the primary one, and the middle button's `auxclick`, admit no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), so no engine pastes the selection into a control of the view; WebKit is the control of an engine without the path",
+        tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'drag-into-a-frame': {
+        what: "Which drag from outside the view the suite can release over a sandboxed frame",
+        chromium: "Playwright's mouse drag of the host page reaches no sandboxed frame; the DevTools protocol's `Input.dispatchDragEvent` is an external drag, which no document of the page started, and reaches the view's control",
+        firefox: "Playwright's mouse drag of the host page's item, link or selection reaches the view's control under the pointer",
+        webkit: "Playwright's mouse drag reaches no sandboxed frame, and the driver has no external drag: the evidence is the view's cancel of a dispatched `dragover` and `drop`",
+        why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and each engine's spec drives the drag its driver has",
+        tests: [`${E2E}view-insertions.spec.ts`],
+    },
 } as const satisfies Record<string, EngineDifference>;
 
 export type EngineDifferenceId = keyof typeof ENGINE_DIFFERENCES;

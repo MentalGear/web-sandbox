@@ -338,10 +338,11 @@ and the view that strict and sealed mode share:
 3. **The view's value model** (by construction in the view, on every engine, whatever a browser fills by heuristics). The
    view keeps the state it accepted per control and changes it only after the guest's own operations (a flush that renders,
    writes text, or sets a value or checkedness accepts what it leaves, having undone anything else first), a form's reset
-   (the guest's defaults), or the user's entry in a trusted `input` or `change` event of that control, by its kind
-   (`VIEW_VALUE_KINDS`): a text field when it is focused and the user's latest pointer press, key (`KeyboardEvent`
-   `keydown`/`keyup`), composition or drop was on it; a select, range, colour, date or time input when the user's latest press
-   was on it, or their key with it focused; a checkbox or radio by the trusted click on it that is not cancelled (accepted in
+   (the guest's defaults), or the user's entry in a trusted `input` or `change` event of that control, of an insertion the
+   user's own act in the view admits (`VIEW_INSERTIONS`, the `insertion` row), by its kind (`VIEW_VALUE_KINDS`): a text
+   field when it is focused and the user's latest press of a pointer's primary button, key (`KeyboardEvent`
+   `keydown`/`keyup`), composition, context menu or drop of the view's own drag was on it; a select, range, colour, date or
+   time input when the user's latest primary press or context menu was on it, or their key with it focused; a checkbox or radio by the trusted click on it that is not cancelled (accepted in
    the click, which the browser dispatches after it has toggled the control). A file input is not modelled: only the user's
    choice sets one. Anything else is undone where it is seen: in the `input` or `change` event it raised, at the user's next
    press, key, composition, drop or `beforeinput` on the control (so a user's edit applies to what the view accepted), and at
@@ -376,11 +377,11 @@ root as the view is (both agree on every engine); raw output in [`results/2026-1
 | Way | What the document sees (all three engines unless named) | The model |
 | :--- | :--- | :--- |
 | typing, Backspace, Delete | `keydown`, `beforeinput` and `input` (`InputEvent`, `insertText`, `deleteContentBackward`, `deleteContentForward`), focused | accepted |
-| paste (keyboard), cut | `paste`/`cut`, then `beforeinput` and `input` (`insertFromPaste`, `deleteByCut`), focused | accepted |
+| paste (keyboard), cut | `paste`/`cut`, then `beforeinput` and `input` (`insertFromPaste`, `deleteByCut`), focused | accepted: a key admits the clipboard (`VIEW_INSERTIONS`); a paste after a press of any button but the primary one, Linux's PRIMARY selection on a middle-click (Chromium and Firefox: `pointerdown` and `auxclick` of button 1, then the same `paste` and `insertFromPaste`), is cancelled at its `paste` and `beforeinput` (BD10:EMBEDDER-1) |
 | undo, redo (Control+Z, Control+Shift+Z, Control+Y) | `beforeinput` and `input` (`historyUndo`, `historyRedo`), focused | accepted |
 | an input method's commit (`keyboard.insertText`) | Chromium, WebKit: `beforeinput` and `input` (`insertText`); Firefox: `compositionstart`, `insertCompositionText`, `compositionend`; focused | accepted |
 | IME composition (CDP `Input.imeSetComposition`, Chromium) | `compositionstart`, `beforeinput` and `input` (`insertCompositionText`) per update, focused | accepted |
-| a drop of text, into the focused field or another | `drop` while the field is not yet focused, then `focusin`, `beforeinput` and `input` (`insertFromDrop`), focused | accepted (the drop makes it the user's control) |
+| a drop of text, into the focused field or another | `drop` while the field is not yet focused, then `focusin`, `beforeinput` and `input` (`insertFromDrop`), focused | accepted only of a drag the view's own document started (its trusted `dragstart`, until its `dragend`; the drop makes it the user's control); a drag from outside the view (the host page's, Firefox; an external one, Chromium) is cancelled at its `dragenter` and `dragover`, with no drop effect, and its `drop` and `beforeinput` (`VIEW_INSERTIONS`, BD10:EMBEDDER-2) |
 | a value set by script, with no event; `setRangeText()` | nothing | undone at the next read |
 | a value set by script with a synthetic `input` | an untrusted `input` | undone at once |
 | `execCommand('insertText')` into the focused field | a trusted `input` (`insertText`; WebKit also `beforeinput`), focused | accepted only where the user's latest press or key was (the residual); undone after a script's `focus()` |
