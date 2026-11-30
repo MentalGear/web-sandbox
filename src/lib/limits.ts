@@ -11,7 +11,7 @@
  * Data only, imported by tests and the docs.
  */
 import { EXECUTION_TIMEOUT_GRACE_MS, LOAD_TIMEOUT_MS, VIEW_LIVENESS_TIMEOUT_MS } from '../host';
-import { AUTO_RESIZE_MAX_HEIGHT, AUTO_RESIZE_MAX_UPDATES_PER_SECOND } from './auto-resize';
+import { AUTO_RESIZE_MAX_HEIGHT, AUTO_RESIZE_MAX_UPDATES_PER_SECOND, AUTO_RESIZE_POINTER_QUIET_MS } from './auto-resize';
 import { GUEST_CALL_BYTES_PER_SECOND, GUEST_CALLS_PER_SECOND } from './config-schema';
 import { UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from './egress';
 import { DEFAULT_FETCH_TIMEOUT_MS, DEFAULT_MAX_BYTES, DEFAULT_MAX_CONCURRENT, MAX_HEADER_VALUE, MAX_HEADERS, MAX_MAX_BYTES, MAX_MAX_CONCURRENT, MAX_TIMEOUT_MS, MAX_URL } from './fetch-bridge';
@@ -77,6 +77,7 @@ export const LIMITS = {
     VIOLATION_MAX_STRING: { value: VIOLATION_MAX_STRING, unit: 'characters', label: null, enforced: 'in-sandbox-script.ts and the view, before posting; violation.ts, toViolationDetail, again on receipt', exported: false },
     AUTO_RESIZE_MAX_HEIGHT: { value: AUTO_RESIZE_MAX_HEIGHT, unit: 'px', label: 'Auto-size: tallest height (px)', enforced: 'auto-resize.ts, the host', exported: true },
     AUTO_RESIZE_MAX_UPDATES_PER_SECOND: { value: AUTO_RESIZE_MAX_UPDATES_PER_SECOND, unit: 'count', label: 'Auto-size: height changes per second (and at most one per frame)', enforced: 'auto-resize.ts, the host', exported: true },
+    AUTO_RESIZE_POINTER_QUIET_MS: { value: AUTO_RESIZE_POINTER_QUIET_MS, unit: 'ms', label: "Auto-size: a height change is held while the user's pointer is over the element, and this long after it left (ms)", enforced: "auto-resize.ts, the host (the host page's pointer events on the element); in-sandbox-view.ts, the view (a press that began in it, a touch's included)", exported: false },
     MAX_LINKS: { value: MAX_LINKS, unit: 'count', label: 'URLs of `links`', enforced: 'links.ts, readLinks (at start())', exported: true },
     MAX_LINK_LENGTH: { value: MAX_LINK_LENGTH, unit: 'characters', label: 'Characters of a URL of `links`', enforced: 'links.ts, readLinks (at start())', exported: false },
     LINK_TABS_PER_SECOND: { value: LINK_TABS_PER_SECOND, unit: 'count', label: 'Tabs one element opens for `links` in any one-second window', enforced: 'host.ts, _openListedLink (links.ts, createLinkTabLimiter)', exported: true },

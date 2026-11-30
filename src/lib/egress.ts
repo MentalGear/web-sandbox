@@ -409,7 +409,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         surfaces: [['port', 'message']],
         count: '{AUTO_RESIZE_MAX_UPDATES_PER_SECOND} a second, and one a frame',
         bytes: 'a number, at most {AUTO_RESIZE_MAX_HEIGHT} px',
-        time: "none of its own: one relayout of the host page's frame a change",
+        time: "one relayout of the host page's frame a change; a change is held while the user's pointer is over the element, a press that began there included, and {AUTO_RESIZE_POINTER_QUIET_MS} ms after it left, so the guest cannot time it to where it sees the pointer (only the newest is kept)",
         cost: "a cap: {AUTO_RESIZE_MAX_UPDATES_PER_SECOND} relayouts of the host page's frame a second",
         sealed: 'none',
         test: 'src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts' },

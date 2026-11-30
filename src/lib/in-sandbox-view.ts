@@ -21,6 +21,7 @@ import { viewFilesPlan, workerSource, type ViewFileRules } from './view-passes';
 import { CHARSET_RULE, MAX_FILES, MAX_PATH_LENGTH, MAX_REWRITTEN_BYTES, SLOT_URL_BYTES, UTF8_CHARSETS } from './files';
 import { findingsOf } from './build-findings';
 import { entryHoldsNoImport, importExpressionAt, pastTrivia } from './entry-imports';
+import { AUTO_RESIZE_POINTER_QUIET_MS } from './auto-resize';
 
 /**
  * Strict mode's view and worker prelude (ADR-005).
@@ -1892,6 +1893,8 @@ export interface ViewOptions {
      * source (view-passes.ts, workerSource; BD8:TST-1).
      */
     entryScan: string;
+    /** AUTO_RESIZE_POINTER_QUIET_MS (auto-resize.ts): how long a height stays held after a press that began in the view ended. */
+    pointerQuietMs: number;
 }
 
 /**
@@ -2523,6 +2526,18 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     let subscribed: string[] = [];
     const inputs = makeOutbox(options.events.inFlight);
     const pressed = new Map<number, boolean>(); // the pointers whose press began in the view, until released
+    let pressEndedAt = -Infinity; // when the last of them was released (performance.now()), for auto-sizing's hold
+    // A press ends at its pointerup or pointercancel, which goes to the press's target even once a render took that
+    // target out of the document, where this window's listener does not hear it (Chromium, a touch): so the target
+    // hears them too, by one listener each from its first press on.
+    const addTargetListener = EventTarget.prototype.addEventListener;
+    const releaseHeard = new WeakSet<object>();
+    const released = (event: any) => {
+        if (!event.isTrusted) return;
+        pressed.delete(event.pointerId);
+        captured.delete(event.pointerId); // the platform releases the capture here
+        pressEndedAt = performance.now();
+    };
     // The subscriptions with options (VIEW_LISTEN's marks; sandboxView.on's options): which elements the view captures a
     // pointer for on a trusted pointerdown (CAPTURE), which elements' rectangles a detail carries (RECT: the worker
     // cannot read layout), and inside which elements, or anywhere for null, it cancels a wheel's default (PREVENT).
@@ -2773,11 +2788,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const started = performance.now();
         const type = event.type;
         // the presses that began here, whether or not anyone listens (the rule for moves outside the box, above)
-        if (type === 'pointerdown') pressed.set(event.pointerId, true);
-        else if (type === 'pointerup' || type === 'pointercancel') {
-            pressed.delete(event.pointerId);
-            captured.delete(event.pointerId); // the platform releases the capture here
-        }
+        if (type === 'pointerdown') {
+            pressed.set(event.pointerId, true);
+            const target = event.target;
+            if (target && !releaseHeard.has(target)) {
+                releaseHeard.add(target);
+                call(addTargetListener, target, ['pointerup', released, true]);
+                call(addTargetListener, target, ['pointercancel', released, true]);
+            }
+        } else if (type === 'pointerup' || type === 'pointercancel') released(event);
         if (!renderPort || stopped || subscribed.indexOf(type) < 0) return;
         if (type === 'pointerdown') {
             // Captured for the guest now, in the trusted event (a worker's answer would come a frame too late): moves and
@@ -3985,9 +4004,24 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
 
     // Content auto-sizing (B6), when the host asks for it: the view has the document, so it measures, exactly
     // as the default bootstrap does, and reports on the view port, which no guest code can reach.
+    // The pointer hold's half that only the view can keep (auto-resize.ts): a height is not reported while a press that
+    // began in the view lasts, nor until options.pointerQuietMs after the last one ended; the newest is reported then.
+    // The guest learns where a touch is only from the presses the view forwards, and the host page sees no event of a
+    // touch on the view in Chromium and WebKit.
     const startAutoResize = () => {
         if (typeof ResizeObserver !== 'function') return;
         let lastHeight = -1;
+        let held: ReturnType<typeof setTimeout> | null = null;
+        const report = () => {
+            held = null;
+            const wait = pressed.size > 0 ? options.pointerQuietMs : pressEndedAt + options.pointerQuietMs - performance.now();
+            if (wait > 0) {
+                held = setTimeout(report, wait);
+                return;
+            }
+            const height = lastHeight;
+            toHost({ type: 'RESIZE', height });
+        };
         const measure = () => {
             const root = call(rootOf, document, []);
             if (!root) return;
@@ -3995,7 +4029,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             const height = root.scrollHeight > root.clientHeight ? Math.max(box, root.scrollHeight) : box;
             if (height === lastHeight) return;
             lastHeight = height;
-            toHost({ type: 'RESIZE', height });
+            if (held === null) report();
         };
         const observer = new ResizeObserver(measure);
         observer.observe(call(rootOf, document, []));
@@ -5324,6 +5358,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     },
     findings: { worker: findingsOf('worker'), view: findingsOf('view') },
     entryScan: `(function (text) { return (${entryHoldsNoImport.toString()})(text, ${importExpressionAt.toString()}, ${pastTrivia.toString()}); })`,
+    pointerQuietMs: AUTO_RESIZE_POINTER_QUIET_MS,
 };
 
 // The bootstrap's text and its hash, with the bridge frame's part they were built for (the network modes', or none).

@@ -22,7 +22,7 @@ import { startWatchdog, watchdogBudget } from "./lib/watchdog";
 import { createRateLimiter, type RateLimiter } from "./lib/rate-limit";
 import { toViolationDetail, VIOLATION_EVENT_FIELDS, VIOLATION_EVENT_LIMIT, violationBucket, type SandboxViolation } from "./lib/violation";
 import { createLogLimiter, LOG_MAX_BYTES, LOG_OWN_LINES, toLogDetail, type SandboxLog, type SandboxLogLevel } from "./lib/sandbox-log";
-import { startAutoResize } from "./lib/auto-resize";
+import { createPointerPresence, hoverPointerOf, startAutoResize, type AutoResizer } from "./lib/auto-resize";
 import { fetchRefusal, FETCH_METHOD } from "./lib/fetch-method";
 import { networkModes, type FetchHandler, type NetworkElement, type PreparedBuild, type SealedInit, type StrictInit, type ViewNetwork } from "./lib/network-modes";
 import { setWrapperFrameIsolation, toInlineScriptLiteral } from "./lib/frame-documents";
@@ -429,6 +429,17 @@ export interface SandboxConfigOptions {
      * second. A value that is not a boolean makes `start()` throw, except in worker mode, where it does nothing (`true`
      * with one warning). Strict, sealed and cooperative mode.
      *
+     * @remarks
+     * A change the guest reports is held while the user's pointer is over the element (a press that began there
+     * included, a touch's too in strict and sealed mode), and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits)
+     * after the pointer left; the newest height applies then. The guest sees the pointer only while it is over its box,
+     * so it cannot time a change of its height to the pointer resting on its own control, which would move your page's
+     * content below the element under the pointer and the user's click onto a control of yours. The first height of a
+     * build applies at once, wherever the pointer is. What remains: a guest can still change its height blindly, without
+     * knowing where the pointer is, as often as the rate above allows, so a click on your content near an auto-sized
+     * sandbox can land on another control by chance. Keep the controls that act (delete, publish, pay) away from directly
+     * below an auto-sized sandbox, or give it a fixed height or a `min-height`.
+     *
      * @defaultValue `false`
      */
     autoResize?: boolean;
@@ -739,6 +750,9 @@ export class WebSandbox extends ElementBase {
     private _watchdog: EnvironmentFields['_watchdog'] = null;
     private _resizer: EnvironmentFields['_resizer'] = null; // this environment's auto-sizing (BL:B6), or null when off
     private _autoHeight: string | null = null;   // the inline height auto-sizing last wrote on the element
+    // Where the user's pointer is, from the host page's own events on the element, for the element's life: every
+    // resizer holds a height change while a pointer is over the element (src/lib/auto-resize.ts, the pointer hold).
+    private readonly _pointerPresence = createPointerPresence();
     private _fetchPolicy: object | null = null; // the validated fetchBridge config, the network modes' to read, or null when off (BL:B5)
     private _origins: OriginPolicy = NO_ORIGINS; // the parsed `origins` (ADR-007), what the guest policy admits
     private _fetchBridge: EnvironmentFields['_fetchBridge'] = null; // this environment's bridge: its requests end with it
@@ -835,6 +849,22 @@ export class WebSandbox extends ElementBase {
         // (_startFetchBridge, _startGuestWrites); until the first build, none: every request is refused.
         this._exposeFetch(null);
         this._exposeGuestWrites(null);
+        this._followPointer();
+    }
+
+    // The host page's own pointer events on the element feed the pointer hold of auto-sizing (src/lib/auto-resize.ts,
+    // PointerPresence): from construction, so that a pointer already over the element when an environment starts is
+    // known to it. Passive: the hold only reads them.
+    private _followPointer() {
+        const presence = this._pointerPresence;
+        this.addEventListener('pointerenter', (event) => {
+            const pointerId = hoverPointerOf(event);
+            if (pointerId !== null) presence.enter(pointerId);
+        }, { passive: true });
+        this.addEventListener('pointerleave', (event) => {
+            const pointerId = hoverPointerOf(event);
+            if (pointerId !== null) presence.leave(pointerId);
+        }, { passive: true });
     }
 
     /**
@@ -945,6 +975,7 @@ export class WebSandbox extends ElementBase {
      */
     disconnectedCallback() {
         disconnected(this);
+        this._pointerPresence.clear(); // no pointer is over an element outside the document, and no leave will say so
     }
 
     // connectedCallback then refuses to build in the other document (BR:CB7).
@@ -1727,22 +1758,29 @@ export class WebSandbox extends ElementBase {
         });
     }
 
-    // Auto-sizing applies to cooperative and strict mode: a worker has no document to measure, a strict view does.
+    // Auto-sizing applies to cooperative, strict and sealed mode: a worker has no document to measure, a view does.
     private _autoResizeEnabled(): boolean {
         return this._config.autoResize === true && this._config.mode !== 'worker';
     }
 
-    // One resizer per environment (BL:B6, src/lib/auto-resize.ts), started with the port it listens on
-    // and stopped by _teardown. It is the only path from a RESIZE frame to the element's height.
-    private _startAutoResize() {
-        if (!this._autoResizeEnabled()) return;
-        this._resizer = startAutoResize((height) => {
+    // One resizer per environment (BL:B6, src/lib/auto-resize.ts), made by the build's attach, so that it keeps the
+    // newest report from the build's first one on (the view reports from its INIT, before `ready`), opened at `ready`,
+    // and stopped by _teardown. It is the only path from a RESIZE frame to the element's height, and holds a change
+    // while the element's pointer presence says the guest can see the pointer.
+    private _makeResizer(): AutoResizer | null {
+        if (!this._autoResizeEnabled()) return null;
+        return startAutoResize((height) => {
             const value = `${height}px`;
             // the embedder's own inline height, kept to give back (R1:R3-8), unless it is one auto-sizing wrote
             if (this._autoHeight === null || this.style.height !== this._autoHeight) this._heightBeforeAuto = this.style.height;
             this.style.height = value;
             this._autoHeight = value;
-        });
+        }, this._pointerPresence);
+    }
+
+    // The lifecycle's `startAutoResize` effect, at `ready`: the height follows the content from now on.
+    private _startAutoResize() {
+        this._resizer?.open();
     }
 
     // Gives the height back to the embedder when auto-sizing is off for the environment being built: the inline height
@@ -1989,6 +2027,7 @@ export class WebSandbox extends ElementBase {
     // resources are one set.
     private _attachBuild(prepared: PreparedBuild) {
         this._startGuestWrites(prepared.built);
+        this._resizer = this._makeResizer();
         const iframe = prepared.iframe;
         this._iframe = iframe;
         this._strictInit = prepared.strictInit;

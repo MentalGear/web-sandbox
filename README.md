@@ -367,7 +367,8 @@ Why it is built this way: [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
 ## Auto-sizing
 
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
-content, growing and shrinking with it, a frame or two after the content changes.
+content, growing and shrinking with it, a frame or two after the content changes (later while the user's pointer is
+over the element: see below).
 
 ```js
 sandbox.start({ entry: 'main.js', files }, { autoResize: true });
@@ -385,6 +386,18 @@ sandbox.start({ entry: 'main.js', files }, { autoResize: true });
     (`AUTO_RESIZE_MAX_HEIGHT`), and writes at most once per animation frame and at most 30 times a second
     (`AUTO_RESIZE_MAX_UPDATES_PER_SECOND`), always ending at the newest report. So a guest whose height
     oscillates costs the host page a bounded number of relayouts. Off, nothing a guest does changes the element.
+*   **Not while the user points at it.** The guest sees the pointer while it is over the element (or pressed
+    there), so a change it reported then would move your page's content below the element under a pointer it knows
+    the position of: it could shrink the moment the pointer rests on its own button, so that the user's click lands
+    on your control instead. A change is therefore held while the pointer is over the element, during a press that
+    began there (a touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
+    (`AUTO_RESIZE_POINTER_QUIET_MS`); then the newest height applies. The first height of a build applies at once,
+    wherever the pointer is, and a change while the pointer is elsewhere applies at the next frame.
+*   **What remains**: a guest can still change its height blindly, without knowing where the pointer is, up to 30
+    times a second, so a click on your content near an auto-sized sandbox can land on another control by chance.
+    Keep the controls that act (delete, publish, pay) away from directly below an auto-sized sandbox, or give it a
+    fixed height or a `min-height`. In cooperative mode the host page sees no touch on the guest's frame in Chromium
+    and WebKit, so there a touch press is not held.
 *   **Lifecycle**: the height stays across `reset()` until the new guest reports. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
 

@@ -207,7 +207,7 @@ export const FRAMES = {
         },
     },
     RESIZE: {
-        purpose: "The content's height, for autoResize: from cooperative mode's bootstrap, or strict mode's view.",
+        purpose: "The content's height, for autoResize: from cooperative mode's bootstrap, or the view (strict and sealed mode).",
         routes: [{ channel: 'logic-port', from: ['cooperative'], to: ['host'] }, { channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: { height: { bound: 'not a string', how: 'a measured height (the host clamps it at AUTO_RESIZE_MAX_HEIGHT)' } },
     },

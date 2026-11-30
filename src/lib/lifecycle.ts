@@ -293,7 +293,7 @@ export const LC_EFFECTS = {
     checkView: { summary: "the view's size and still-style warnings (R3-1)", fields: { height: /* @__PURE__ */ field<unknown>('unknown'), stillStyleRefused: /* @__PURE__ */ field<boolean>('boolean'), wrapperStyleRefused: /* @__PURE__ */ field<boolean>('boolean') } },
     flush: { summary: 'what waited for `ready` goes to the port (`_flushQueues`)' },
     startWatchdogs: { summary: "the guest's and, in strict mode, the view's" },
-    startAutoResize: { summary: 'the resizer, in place for the reports buffered before the port' },
+    startAutoResize: { summary: 'the resizer, made by the attach, writes from now on: the newest report the build sent, then each later one' },
     warn: { summary: 'a console warning', fields: { text: /* @__PURE__ */ field<string>('string') } },
     warnForeignDocument: { summary: 'once per element (CB7)' },
     dispatch: { summary: "one of the lifecycle's two events", variants: [{ event: /* @__PURE__ */ field<'ready'>("'ready'") }, { event: /* @__PURE__ */ field<'terminated'>("'terminated'"), reason: /* @__PURE__ */ field<string>('string') }] },

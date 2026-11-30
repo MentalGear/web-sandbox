@@ -312,7 +312,7 @@ How a field is bounded:
 | `RPC_RES` | `logic-port`: cooperative, worker, strict-worker → host<br>`logic-port`: host → cooperative, worker, strict-worker | `id` (checked), `ok` (not a string), `value` (measured), `error` (cut), `code` (constant) | A call's answer, on the port its request came from. Built by resultFrame and refusalFrame only (rpc.ts). |
 | `LOG` | `logic-port`: cooperative, worker, strict-worker → host | `level` (constant), `args` (measured), `own` (not a string) | A console line of the guest's, or one of the relay's own (`own`): sandbox-log. |
 | `VIOLATION` | `logic-port`: cooperative, worker, strict-worker → host<br>`view-port`: view → host | `directive` (cut), `blockedURI` (cut), `sourceFile` (cut), `lineNumber` (not a string), `columnNumber` (not a string) | A Content-Security-Policy violation report: violation. Labelled by the port it arrived on in strict mode. |
-| `RESIZE` | `logic-port`: cooperative → host<br>`view-port`: view → host | `height` (not a string) | The content's height, for autoResize: from cooperative mode's bootstrap, or strict mode's view. |
+| `RESIZE` | `logic-port`: cooperative → host<br>`view-port`: view → host | `height` (not a string) | The content's height, for autoResize: from cooperative mode's bootstrap, or the view (strict and sealed mode). |
 | `UNCAUGHT_PAST_BUDGET` | `logic-port`: worker, strict-worker → host<br>`view-port`: view → host | — | The guest raised more uncaught errors and rejections in a second than their budget: the sandbox ends. |
 | `VIEW_READY` | `view-port`: view → host | `width` (not a string), `height` (not a string), `stillStyleRefused` (not a string), `wrapperStyleRefused` (not a string) | The view's check-in, its first frame: the build is ready once its worker's verdicts have held too. |
 | `VIEW_INITIAL` | `view-port`: view → host | `dropped` (constant) | What the initial view (the configuration's `html`) dropped that the author may not expect: the element warns once from it, and reads no markup itself (BD7:LIM-1). Posted once a build, after the initial render, when it dropped something. |
@@ -441,7 +441,7 @@ stateDiagram-v2
 | `checkView` | the view's size and still-style warnings (R3-1) | `height: unknown`, `stillStyleRefused: boolean`, `wrapperStyleRefused: boolean` |
 | `flush` | what waited for `ready` goes to the port (`_flushQueues`) | — |
 | `startWatchdogs` | the guest's and, in strict mode, the view's | — |
-| `startAutoResize` | the resizer, in place for the reports buffered before the port | — |
+| `startAutoResize` | the resizer, made by the attach, writes from now on: the newest report the build sent, then each later one | — |
 | `warn` | a console warning | `text: string` |
 | `warnForeignDocument` | once per element (CB7) | — |
 | `dispatch` | one of the lifecycle's two events | `event: 'ready'`<br>`event: 'terminated'`, `reason: string` |

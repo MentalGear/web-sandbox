@@ -216,3 +216,130 @@ test('worker mode: autoResize has no effect, with one warning per instance', asy
     expect(warnings[0]).toContain('worker mode');
     expect(warnings[1]).toBe(warnings[0]);
 });
+
+/**
+ * The pointer hold (src/lib/auto-resize.ts): the guest sees the pointer only while it is over its box, or during a
+ * press that began there. Without the hold, a guest whose own button the pointer rests on shrinks at that moment, the
+ * host page's content after the element moves up under the pointer, and the user's click lands on the host page's
+ * control instead (a layout-shift click redirect, a trusted click). Held, a change lands only once the pointer has
+ * left and AUTO_RESIZE_POINTER_QUIET_MS has passed.
+ */
+test.describe('the pointer hold: a change the guest times to the pointer does not move the host page under it', () => {
+    test.use({ build: 'default' });
+
+    // The guest: 400 px of content with its "Continue" button 300 px down; it shrinks to 100 px (no button) when the
+    // pointer comes to rest on that button (`move`) or when a press begins there (`press`). `setHeight` is the control.
+    const APP = `
+        const tall = '<div id="app" style="height:400px;position:relative"><button id="go" style="position:absolute;top:300px;left:50px;width:300px;height:80px">Continue</button></div>';
+        let shrunk = false;
+        const clicks = [];
+        const shrink = () => { shrunk = true; sandboxView.render('<div id="app" style="height:100px"></div>', 'root'); };
+        sandboxView.render(tall, 'root');
+        sandboxView.on('pointermove', null, (e) => { if (globalThis.arm === 'move' && !shrunk && e.pointer && e.pointer.y >= 300) shrink(); });
+        sandboxView.on('pointerdown', null, (e) => { if (globalThis.arm === 'press' && !shrunk) shrink(); });
+        sandboxView.on('click', null, (e) => clicks.push(e.target.id || e.target.tag));
+        bridge.expose('arm', (how) => { globalThis.arm = how; });
+        bridge.expose('state', () => ({ shrunk, clicks }));
+        bridge.expose('setHeight', (height) => { sandboxView.render('<div id="app" style="height:' + height + 'px"></div>', 'root'); });
+    `;
+    const QUIET_MS = 500; // AUTO_RESIZE_POINTER_QUIET_MS
+
+    // Mounts the guest at its 400 px, with the host page's own control right after the element, as an embedder lays out a
+    // "Publish" under a plugin; records the host control's clicks, every height written and the host page's leave.
+    async function mountWithHostControl(sandbox: SandboxDriver, page: Page) {
+        await sandbox.registerFiles({ 'main.js': APP });
+        expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', html: '<style>html,body{margin:0}</style><div id="root"></div>', autoResize: true })).toBe('ready');
+        await page.evaluate(() => {
+            const w = window as any;
+            const el = document.querySelector('web-sandbox') as HTMLElement;
+            w.hostClicks = [];
+            w.leftAt = null;
+            w.heightWrites = [];
+            const control = document.createElement('button');
+            control.textContent = 'Delete everything';
+            control.style.cssText = 'display:block;width:400px;height:300px;margin:0';
+            control.addEventListener('click', (e) => w.hostClicks.push(e.isTrusted ? 'trusted' : 'synthetic'));
+            el.after(control);
+            el.addEventListener('pointerleave', () => { w.leftAt = performance.now(); });
+            new MutationObserver(() => w.heightWrites.push({ height: el.style.height, at: performance.now() })).observe(el, { attributes: true, attributeFilter: ['style'] });
+        });
+        await expect.poll(() => elementHeight(page)).toBe(400);
+        const box = (await page.locator('web-sandbox').boundingBox())!;
+        return { x: box.x + 200, y: box.y + 340, below: box.y + box.height + 150 }; // the middle of "Continue"; a point past the host control
+    }
+    const hostClicks = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).hostClicks);
+
+    for (const dwell of [30, 100, 250]) {
+        test(`the user's click ${dwell} ms after the pointer comes to rest on the guest's button reaches the guest, never the host page's control`, async ({ sandbox, page }) => {
+            const button = await mountWithHostControl(sandbox, page);
+            await sandbox.call('arm', 'move');
+            await page.mouse.move(button.x, button.y - 60);
+            await page.waitForTimeout(200);
+            await page.mouse.move(button.x, button.y, { steps: 2 });
+            await expect.poll(async () => ((await sandbox.call('state')) as { shrunk: boolean }).shrunk, 'the guest saw the pointer and shrank').toBe(true);
+            await page.waitForTimeout(dwell);
+            await page.mouse.click(button.x, button.y);
+            await page.waitForTimeout(300);
+
+            expect(await hostClicks(page), "the host page's control was clicked").toEqual([]);
+            expect(((await sandbox.call('state')) as { clicks: string[] }).clicks, 'the click reached the guest').toHaveLength(1);
+            expect(await elementHeight(page), 'the element kept its height while the pointer is over it').toBe(400);
+
+            // the held change lands once the pointer has left and the quiet period has passed
+            await page.mouse.move(button.x, button.below, { steps: 4 });
+            await expect.poll(() => elementHeight(page)).toBe(100);
+            const { leftAt, written } = await page.evaluate(() => ({ leftAt: (window as any).leftAt as number, written: (window as any).heightWrites.at(-1) as { height: string; at: number } }));
+            expect(written.height).toBe('100px');
+            expect(written.at - leftAt, 'ms from the leave to the write').toBeGreaterThanOrEqual(QUIET_MS - 20);
+            expect(written.at - leftAt, 'ms from the leave to the write').toBeLessThan(QUIET_MS + 1500);
+            expect(await hostClicks(page)).toEqual([]);
+        });
+    }
+
+    test('a change while the pointer is elsewhere is written at once (positive control)', async ({ sandbox, page }) => {
+        const button = await mountWithHostControl(sandbox, page);
+        await page.mouse.move(button.x, button.below); // never over the element
+        await sandbox.call('setHeight', 250);
+        await expect.poll(() => elementHeight(page)).toBe(250);
+        await sandbox.call('setHeight', 380);
+        await expect.poll(() => elementHeight(page)).toBe(380);
+        expect(await page.evaluate(() => (window as any).leftAt), 'the pointer never left the element: nothing was held').toBeNull();
+    });
+
+    test('the first size is written at once with the pointer resting over the element; the next change is held', async ({ sandbox, page }) => {
+        const before = (await page.locator('web-sandbox').boundingBox())!;
+        await page.mouse.move(before.x + 100, before.y + 100, { steps: 3 }); // over the element before its app starts
+        await sandbox.registerFiles({ 'main.js': `bridge.expose('setHeight', (height) => { sandboxView.render('<div style="height:' + height + 'px"></div>', 'root'); });` });
+        expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', html: '<style>html,body{margin:0}</style><div id="root"><div style="height:420px"></div></div>', autoResize: true })).toBe('ready');
+        await expect.poll(() => elementHeight(page)).toBe(420);
+        expect(await page.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).matches(':hover')), 'the pointer is still over the element').toBe(true);
+
+        // the element did see the pointer: a later change waits for its leave
+        await sandbox.call('setHeight', 150);
+        await page.waitForTimeout(QUIET_MS + 300);
+        expect(await elementHeight(page)).toBe(420);
+        await page.mouse.move(before.x + 100, before.y + 420 + 50, { steps: 4 });
+        await expect.poll(() => elementHeight(page)).toBe(150);
+    });
+
+    test.describe('a touch', () => {
+        test.use({ hasTouch: true });
+
+        test("a press: a guest that shrinks as the press begins does not move the host page's control under the finger (the view's hold)", async ({ sandbox, page, browserName }) => {
+            // ledger: touch-on-the-view
+            test.skip(browserName !== 'chromium', 'a touch held down needs CDP (Input.dispatchTouchEvent); the host page sees no event of a touch on the view in Chromium and WebKit, so the view holds it in every engine');
+            const button = await mountWithHostControl(sandbox, page);
+            await sandbox.call('arm', 'press');
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: button.x, y: button.y }] });
+            await expect.poll(async () => ((await sandbox.call('state')) as { shrunk: boolean }).shrunk, 'the guest saw the press and shrank').toBe(true);
+            await page.waitForTimeout(150);
+            expect(await elementHeight(page), 'the element kept its height during the press').toBe(400);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(300);
+            expect(await hostClicks(page), "the host page's control was tapped").toEqual([]);
+            // after the press, the quiet period, then the newest height
+            await expect.poll(() => elementHeight(page)).toBe(100);
+        });
+    });
+});

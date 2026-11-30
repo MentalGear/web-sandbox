@@ -7,7 +7,7 @@ import { FileStore } from '@src/lib/files';
 import { createGuestWrites, GUEST_WRITES_PER_SECOND, GUEST_WRITE_BYTES_PER_SECOND, parseCommitArguments, type MintedWrites } from '@src/lib/guest-writes';
 import { commitAt, commitOverlayAt } from './guest-commit';
 import { createLogLimiter, LOG_EVENTS_PER_SECOND } from '@src/lib/sandbox-log';
-import { AUTO_RESIZE_MAX_UPDATES_PER_SECOND, startAutoResize } from '@src/lib/auto-resize';
+import { AUTO_RESIZE_MAX_UPDATES_PER_SECOND, createPointerPresence, startAutoResize } from '@src/lib/auto-resize';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { parseOrigins } from '@src/lib/csp/origins';
 import { cooperativePolicy, strictViewPolicy } from '@src/lib/csp/csp-generator';
@@ -139,13 +139,14 @@ describe('W2: every rate the library states per second holds in any one-second w
         const frames: (() => void)[] = [];
         const timers: { at: number; run: () => void }[] = [];
         const applied: [number, number][] = [];
-        const resizer = startAutoResize(() => applied.push([time, 1]), {
+        const resizer = startAutoResize(() => applied.push([time, 1]), createPointerPresence({ now: () => time }), {
             now: () => time,
             requestFrame: (callback) => frames.push(callback),
             cancelFrame: () => {},
             setTimer: (run, ms) => { timers.push({ at: time + ms, run }); return 0 as any; },
             clearTimer: () => {},
         });
+        resizer.open(); // the environment is ready
         for (let step = 0; step < 5000; step++) {
             time = step;
             resizer.report({ height: 100 + step }); // a new height every millisecond

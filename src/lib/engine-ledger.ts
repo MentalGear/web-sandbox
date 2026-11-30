@@ -477,6 +477,14 @@ export const ENGINE_DIFFERENCES = {
         why: "WebKit 27.2 (WPE): the engine's, not the page's to free. The policy check makes no `<track>` where the preload link of a track is fetched (`track-preload`), so on WebKit a healthy start makes none; a guest's own `<track>` keeps its frame's memory the same way, and each media control in its view keeps its own (S96), which the library does not mitigate",
         tests: [`${E2E}policy-check.spec.ts`],
     },
+    'touch-on-the-view': {
+        what: "Whether the host page hears a touch on a sandbox's frame, which `autoResize`'s pointer hold reads",
+        chromium: "No pointer event of the touch reaches the element; the guest's frame gets the press, and the tap's click is hit-tested at its end, so content moved under the finger during the press takes it (measured 2026-11-30)",
+        firefox: '`pointerover` and `pointerenter` (`pointerType` touch) on the element at the touch, and its `pointerleave` only at a later touch elsewhere',
+        webkit: 'No pointer event of the touch reaches the element',
+        why: "The engines' routing of a touch to a frame of another origin. Made uniform where it matters: the host page's hold follows no touch, and in sealed and strict mode the view, which forwards every press to the guest, holds its height reports while a press that began in it lasts (auto-resize.ts, in-sandbox-view.ts). Cooperative mode's touch press stays unheld on Chromium and WebKit (documented). The suite holds a touch down through Chromium's DevTools protocol: Playwright has no touch held down on Firefox or WebKit",
+        tests: [`${E2E}auto-resize.spec.ts`],
+    },
 } as const satisfies Record<string, EngineDifference>;
 
 export type EngineDifferenceId = keyof typeof ENGINE_DIFFERENCES;
