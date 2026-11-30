@@ -214,10 +214,12 @@ The element builds an environment only in the document of the window that define
 back, it builds again. Its methods work there as anywhere (in every engine): `start()` keeps the app it is given for
 its return and builds nothing, `reset()` builds nothing, calls reject at once with `TERMINATED`.
 
-The guest can post messages to the host page's window (any frame can; it reaches your own `message` listeners).
-Act on a message only from a sender you know, by `event.source`, never by the message's shape. Do not give host
-windows or frames names that host links, forms or `window.open()` target: a frame the guest creates can take such a
-name (the guest's own frame cannot; its `window.name` is inert).
+In cooperative mode the guest document can post messages to the host page's window (any frame can; it reaches your
+own `message` listeners). Act on a message only from a sender you know, by `event.source`, never by the message's
+shape. Do not give host windows or frames names that host links, forms or `window.open()` target: a frame the guest
+creates can take such a name (the guest's own frame cannot; its `window.name` is inert). In sealed, strict and worker
+mode the guest's code runs in a worker, which has no window to post to and makes no frame (sealed and strict mode's view
+runs none of it): the library's port is its only way out ([Guest globals](#guest-globals)).
 
 ---
 
