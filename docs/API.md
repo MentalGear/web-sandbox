@@ -1149,7 +1149,7 @@ so refused loads of one kind never hide a report of another. See [ADR-005](ADR-0
 | `sourceFile` | `string?` | Where the refused code ran, when the browser says (a `blob:` URL, `about:srcdoc` and the like), or `'web-sandbox:request-gate'` for a request the library's request gate refused. At most 2048 characters. Guest-controlled text: show it with `textContent`, never in an HTML, URL (such as a link `href`), `eval`, template or `console` format-string sink. |
 | `lineNumber` | `number?` | The line of the refused code, a positive integer, when the browser gives one. |
 | `columnNumber` | `number?` | The column of the refused code, a positive integer, when the browser gives one. |
-| `source` | `'view' \| 'logic'?` | Strict mode only ([ADR-005](ADR-005-strict-mode.md)): which document's report this is, set by the element from the port it arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own and complete up to the cap. `'logic'` is the worker: the request gate's reports, the same on every engine, and the browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which depend on the engine (WebKit raises none in workers). |
+| `source` | `'view' \| 'logic'?` | Strict and sealed mode ([ADR-005](ADR-005-strict-mode.md), [ADR-008](ADR-008-sealed-mode.md)): which document's report this is, set by the element from the port it arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own and complete up to the cap. `'logic'` is the worker: in strict mode the request gate's reports, the same on every engine, and in both modes the browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which depend on the engine (WebKit raises none in workers). |
 <!-- generated:end -->
 
 ### `fetch` — `FetchRecord`
@@ -1464,8 +1464,9 @@ the engine offers them.
 **No string runs as code** in strict and sealed mode's worker (unless `scriptUnsafe`, which sealed mode refuses): before the
 entry runs, `eval`, `Function`, the constructor of every function kind (async, generator, async generator) and
 `setTimeout` and `setInterval` given a handler that is not a function throw an `EvalError` of the library's
-(`[Sandbox] a string does not run as code in the sandbox …`) and never hand the string to the browser, so your page's
-policy, which the worker inherits, is never asked and reports nothing. A timer given a function works as always. An
+(`[Sandbox] a string does not run as code in the sandbox …`) and never hand the string to the browser, so the policy the
+worker inherits (strict mode's: your page's; sealed mode's: the served file's, with any header on it) is never asked and
+reports nothing. A timer given a function works as always. An
 entry that holds an import expression (`import()`, or a phase of one: `import.source()`, `import.defer()`) is refused
 with the reason `entryImport`: in strict mode by the build, before any frame exists; in sealed mode by the worker's
 prelude, after its scope check and before the entry runs, which ends the build before it is `ready`

@@ -1361,7 +1361,7 @@ export class WebSandbox extends ElementBase {
     }
 
     // One frame from the guest's port: the guest document's bootstrap's, or (worker and strict mode) the worker's.
-    // `source` labels its violation reports in strict mode ('logic'); null elsewhere.
+    // `source` labels its violation reports in strict and sealed mode ('logic'); null elsewhere.
     // Only the current environment's port is heard (AR:B4): teardown closes a port, and a closed port
     // delivers nothing more, but this does not rely on it — a frame from any other port changes nothing.
     // So past that check the port is the standing environment's, and the generation read then is the one the port was

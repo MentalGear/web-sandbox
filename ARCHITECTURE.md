@@ -160,9 +160,9 @@ with its network options left empty: the sealed path never reaches the code that
   (`bridge.call('sandbox:fetch')`); the host's handler has no bridge in a sealed build and refuses it with the same code,
   and no request is made. The prelude's last statement puts the library's `EvalError` in place of every code-from-string
   sink (`src/lib/code-from-strings.ts`), and its prelude refuses an entry that calls `import()` before the entry runs
-  (`src/lib/entry-imports.ts`; the finding ends the build: `src/lib/build-findings.ts`), so nothing the worker does makes the browser check the host page's own policy, which the
-  worker inherits with its text and its report endpoints; a violation the browser still raises there is relayed and
-  stopped before guest code hears it.
+  (`src/lib/entry-imports.ts`; the finding ends the build: `src/lib/build-findings.ts`), so nothing the worker does makes the browser check the policy it inherits from its view (the
+  served file's, with any header on its response), with that policy's text and its report endpoints; a violation the
+  browser still raises there is relayed and stopped before guest code hears it.
 - **The view.** `INIT_VIEW` carries no origins, the library's prelude of the worker's source and the app's files as
   given: the view makes its files from them (the stylesheets' references to the app's files, and the URLs it cuts) and
   joins the worker's source (`src/lib/view-passes.ts`), so the host page reads no text of the guest's

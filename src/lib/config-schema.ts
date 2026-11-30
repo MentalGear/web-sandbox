@@ -197,8 +197,9 @@ export function sealedNetworkRefusal(mode: unknown, source: Record<string, unkno
  * A sealed config that turns `scriptUnsafe` on (a literal `true`, the one value that enables it) is refused whole, with
  * its reason (`sealedScriptUnsafe`), as one that names a network option is: never read as strict mode, never stripped
  * (S74, class A: INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1). The option asks the platform to run strings as code, and
- * the platform checks every string against the policy list the worker inherits from the host page, which reports the
- * refusal with the page's policy text and to its endpoint; sealed mode runs no string as code (code-from-strings.ts).
+ * the platform checks every string against the policy list the worker inherits from its view (sealed mode's: the served
+ * file's, with any header on it), which reports the refusal with that policy's text and to its endpoint; sealed mode runs
+ * no string as code (code-from-strings.ts).
  */
 export function sealedScriptUnsafeRefusal(mode: unknown, source: Record<string, unknown>): ConfigRefusal | null {
     if (mode !== 'sealed') return null;

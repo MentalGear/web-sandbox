@@ -369,8 +369,9 @@ export function inSandboxScript(
         });
     };
     // Where the row stops it (the guest's worker: strict, sealed and worker mode; S74, class A:
-    // INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): the worker inherits the host page's policy list, and a violation of it
-    // carries the page's policy text, its nonce and its report endpoint. Relayed, then stopped, past the cap too, so no
+    // INHERITED_CONTEXT.cspPolicyText; BD6:ISO-1): the worker inherits its view's policy list (strict and worker mode's:
+    // the host page's; sealed mode's: the served file's, with any header on it), and a violation of it carries that
+    // policy's text, its nonce and its report endpoint. Relayed, then stopped, past the cap too, so no
     // listener of the guest's receives a trusted violation; the guest's own events go on. This listener is the first on
     // the event's path (a capture listener on the global, installed before any guest code).
     const stopViolation = (event: Event) => {

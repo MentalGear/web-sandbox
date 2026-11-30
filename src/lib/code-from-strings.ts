@@ -1,10 +1,11 @@
 /**
  * Code from strings in the guest's worker (S74, class A: INHERITED_CONTEXT.cspPolicyText and cspReporting; BD6:ISO-1,
- * BD6:ISO-2). The worker inherits the host page's whole policy list through the view, the policy's text and its reporting
- * endpoints with it, and the browser checks every policy of that list when code asks it to run a string: a policy that
- * refuses dispatches a `securitypolicyviolation` event in the worker carrying its text (`originalPolicy`: the page's nonce,
+ * BD6:ISO-2). The worker inherits its view's whole policy list (strict mode's: the host page's, through the srcdoc view;
+ * sealed mode's: the served file's, with any header on it), each policy's text and its reporting endpoints with it, and
+ * the browser checks every policy of that list when code asks it to run a string: a policy that refuses dispatches a
+ * `securitypolicyviolation` event in the worker carrying its text (`originalPolicy`: in strict mode the host page's nonce,
  * its report endpoint and the key in it), puts its directive in the engine's error message (Chromium), and makes the
- * browser POST a report, with a sample of the string, to the page's endpoint. So in strict and sealed mode the guest never
+ * browser POST a report, with a sample of the string, to the policy's endpoint. So in strict and sealed mode the guest never
  * reaches that check: before its entry runs, the prelude puts the library's own refusal in place of every sink below, an
  * `EvalError` with the library's text that never calls the platform. Nothing is checked, so nothing is dispatched,
  * reported or quoted. The platform's sinks are not kept anywhere guest code can reach; the bootstrap's own `execute()`

@@ -2777,7 +2777,7 @@
             {
               "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!SandboxViolation#source:member",
-              "docComment": "/**\n * Strict mode only (ADR-005): which document's report this is, set by the element from the port it arrived on, never\n * read from the report. `'view'` is the view document, which runs no guest code, so its reports are the library's own\n * and complete up to the cap. `'logic'` is the worker: the request gate's reports, the same on every engine, and the\n * browser's own worker reports, which guest code can forge or suppress like any cooperative-mode report and which\n * depend on the engine (WebKit raises none in workers).\n */\n",
+              "docComment": "/**\n * Strict and sealed mode (ADR-005, ADR-008): which document's report this is, set by the element from the port it\n * arrived on, never read from the report. `'view'` is the view document, which runs no guest code, so its reports are\n * the library's own and complete up to the cap. `'logic'` is the worker: in strict mode the request gate's reports, the\n * same on every engine, and in both modes the browser's own worker reports, which guest code can forge or suppress\n * like any cooperative-mode report and which depend on the engine (WebKit raises none in workers).\n */\n",
               "excerptTokens": [
                 {
                   "kind": "Content",
