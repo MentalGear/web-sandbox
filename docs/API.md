@@ -211,7 +211,8 @@ TypeScript: `document.createElement('web-sandbox')` is a `WebSandbox`, and `addE
 
 The element builds an environment only in the document of the window that defined it. Moved into another document
 (`adoptNode()`, an iframe's document), it tears its environment down and stays `idle` there, with one warning; moved
-back, it builds again. Its methods work there as anywhere (in every engine): `start()` keeps the app it is given for
+back, it builds again. A terminated element stays `terminated`, there and back, until `reset()`
+([Lifecycle](#lifecycle)). Its methods work there as anywhere (in every engine): `start()` keeps the app it is given for
 its return and builds nothing, `reset()` builds nothing, calls reject at once with `TERMINATED`.
 
 In cooperative mode the guest document can post messages to the host page's window (any frame can; it reaches your
@@ -734,9 +735,10 @@ stored. It builds at once while the element is in the document, otherwise when i
  first success on. Reading the arguments may run your code (a getter, a `Proxy`): of two calls that overlap this
  way, the one that finishes validating first binds and the other throws.
 - **Its lifecycle.** `reset()` rebuilds the same app, with its files as they are now, committed writes included;
- `terminate()` ends it, and a later `reset()` starts it again; removing the element ends its environment and
- inserting it again builds the same app. Until `start()` is called the element builds nothing: inserted, reset
- or terminated, it stays `'idle'`.
+ `terminate()` ends it until a later `reset()` starts it again (a terminated element stays `'terminated'` when
+ it is removed, moved or inserted); removing a running element ends its environment and inserting it again
+ builds the same app. Until `start()` is called the element builds nothing: inserted, reset or terminated, it
+ stays `'idle'`.
 
 **Parameters**
 
@@ -772,7 +774,7 @@ terminate(reason?: string): void
 
 Removes the frame now, sets `state` to `'terminated'` and dispatches `terminated` with `{ reason }`. Pending calls
 reject with `TERMINATED` and later calls are refused at once. The sandbox stays terminated until `reset()`
-builds a new environment of the same app.
+builds a new environment of the same app: removing, moving or re-inserting the element builds nothing.
 
 Calling it while terminated does nothing, so `terminated` fires once per termination; so does calling it on an
 element with no app, which stays `'idle'`. The reason is also written to the console as a warning.
@@ -964,9 +966,9 @@ The inert types, exactly: `application/json`, `audio/flac`, `audio/mp4`, `audio/
 The browser calls these when the element is inserted, removed or moved; you do not.
 
 <!-- generated:begin api-reactions -->
-- `connectedCallback()`: Custom element reaction: the browser calls it when the element is inserted into a document. It builds an environment of the element's app (see `state`) where the element may build one, and nothing for an element with no app; nothing is dispatched synchronously.
-- `disconnectedCallback()`: Custom element reaction: the browser calls it when the element is removed from a document. The environment ends and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and inserting the element again builds a fresh environment.
-- `adoptedCallback()`: Custom element reaction: the browser calls it when the element is moved into another document (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays `'idle'` there, with one warning; moved back, it builds again.
+- `connectedCallback()`: Custom element reaction: the browser calls it when the element is inserted into a document. It builds an environment of the element's app (see `state`) where the element may build one, and nothing for an element with no app or a terminated one, which stays `'terminated'` until `reset()`; nothing is dispatched synchronously.
+- `disconnectedCallback()`: Custom element reaction: the browser calls it when the element is removed from a document. The environment ends and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and inserting the element again builds a fresh environment. A terminated element stays `'terminated'`: inserting it again builds nothing until `reset()`.
+- `adoptedCallback()`: Custom element reaction: the browser calls it when the element is moved into another document (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays `'idle'` there, with one warning; moved back, it builds again. A terminated element stays `'terminated'`, there and back, until `reset()`.
 <!-- generated:end -->
 
 ---
@@ -1298,21 +1300,23 @@ message names the option and what it takes. For the options it refuses as a whol
 
 ## Lifecycle
 
-<!-- describes: lifecycle:states, lifecycle:transitions, api:SandboxState sig:204e249ba4b8 -->
+<!-- describes: lifecycle:states, lifecycle:transitions, api:SandboxState sig:204e729ea4b8 -->
 | State | Meaning |
 | :--- | :--- |
-| `idle` | No app yet (`start()` not called), or not in the document (constructed, or removed): no frame. An element with no app stays `idle` whatever is done to it. |
+| `idle` | No app yet (`start()` not called), or not in the document (constructed, or removed while not terminated): no frame. An element with no app stays `idle` whatever is done to it. |
 | `loading` | A frame was built; waiting for the guest to check in (without `allow-scripts`, for the frame to load; in strict and sealed mode, for the view to announce itself and then check in, and for its worker's start-up gates to hold); in sealed mode a page's first build first waits for the check of the served file, and builds no frame until it answers ([Registering the element](#registering-the-element)); at most `LOAD_TIMEOUT_MS` (host time), then `terminated`. |
 | `ready` | The guest can be reached; `ready` was dispatched. In cooperative mode the guest document may still be loading. |
-| `terminated` | Torn down by `terminate()`, a budget (watchdog, `workerExecutionTimeout`, the view's longest operation), an integrity check or a failed build; `terminated` was dispatched. |
+| `terminated` | Torn down by `terminate()`, a budget (watchdog, `workerExecutionTimeout`, the view's longest operation), an integrity check or a failed build; `terminated` was dispatched (a failed build's from a task of its own). It holds until `reset()`: removed, moved, inserted or adopted into another document, the element stays `terminated` and builds nothing. |
 
 There is no `running` state: nothing reports that guest code is running or that it stopped.
 
 | From | Action | To |
 | :--- | :--- | :--- |
 | `idle` with no app | inserted into the document, moved, `reset()`, `terminate()`, removed | `idle`: nothing is built and nothing is dispatched; a call is refused at once with `TERMINATED` |
-| any, with its app | inserted into the document; `start()` or `reset()` while in it | `loading`, then `ready`, or `terminated` if the build is refused or fails: one `terminated` per attempt, except for an attempt made from a `terminated` listener that ends with the very reason being dispatched (the same refusal again), which ends `terminated` without another event |
-| any | removed from the document | `idle`, no event |
+| `idle` with its app | inserted into the document | `loading`, then `ready`, or `terminated` if the build is refused or fails, as for `reset()` below |
+| any, with its app | `start()` or `reset()` while in the document | `loading`, then `ready`, or `terminated` if the build is refused or fails: one `terminated` per attempt, except for an attempt made from a `terminated` listener that ends with the very reason being dispatched (the same refusal again), which ends `terminated` without another event |
+| `loading` or `ready` | removed from the document (a move is a removal, then an insertion, which builds the app again) | `idle`, no event |
+| `terminated` | removed, moved, inserted into the document, adopted into another document | `terminated`: nothing is built and nothing is dispatched (a failed build's `terminated` still comes from its task); only `reset()` builds it again |
 | any but `terminated`, with its app | `terminate()`, watchdog, `workerExecutionTimeout`, the view's longest operation, integrity check | `terminated` |
 
 Every rebuild and teardown rejects pending calls with `TERMINATED`, aborts in-flight `sandboxFetch()` requests,
@@ -2322,7 +2326,8 @@ element's whole life.
   to that one app: they stay through `reset()`, `terminate()` and the element's removal, and no other app can reach
   them. `mountTodoApp` makes an element for each mount, and `stop()` terminates it and removes it. After `stop()`:
   - the app is ended and its element is out of the page: its pending guest writes are gone with it, and a `call()` that a
-    handler of the app makes later on the element it holds is refused;
+    handler of the app makes later on the element it holds is refused. It stays ended if code of your page inserts that
+    element again: a terminated element builds nothing until `reset()` ([Lifecycle](#lifecycle));
   - a handler that was already running goes on, and the flag it checks right before it writes to your store (`running`
     above) is what keeps it from writing; nothing it does through the element reaches the next app;
   - the app's methods and files are gone with the element: there is nothing for the next app to call or read.

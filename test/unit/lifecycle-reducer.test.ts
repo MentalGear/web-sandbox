@@ -435,11 +435,73 @@ describe('class L, finding by finding', () => {
             expect(result.ok, result.divergence).toBe(true);
             expect(heard).toEqual([{ reason: ENTRY_IMPORT_REASON }]);
         });
-        it('and not at all if the environment ended meanwhile (the element was removed)', () => {
-            const result = runReducerSequence(sequence('strict', [{ op: 'insert' }, { op: 'settle' }, REFUSED_APP, { op: 'remove' }, { op: 'settle' }]), { silentGuests: 0 });
+        it('and not at all if another build started meanwhile (a reset() of the removed element, which leaves it idle)', () => {
+            const result = runReducerSequence(sequence('strict', [{ op: 'insert' }, { op: 'settle' }, REFUSED_APP, { op: 'remove' }, { op: 'reset' }, { op: 'settle' }]), { silentGuests: 0 });
             expect(result.ok, result.divergence).toBe(true);
             expect(result.stats['event:terminated'] ?? 0).toBe(0);
             expect(result.stats['stale:buildTerminationDue']).toBe(1);
+        });
+        it('a removal is no build: the element stays `terminated`, and the event of its termination comes from its task (S107)', () => {
+            const result = runReducerSequence(sequence('strict', [{ op: 'insert' }, { op: 'settle' }, REFUSED_APP, { op: 'remove' }, { op: 'settle' }]), { silentGuests: 0 });
+            expect(result.ok, result.divergence).toBe(true);
+            expect(result.stats['event:terminated']).toBe(1);
+            expect(result.stats['stale:buildTerminationDue'] ?? 0).toBe(0);
+        });
+    });
+
+    describe('S107 (BD10:EMBEDDER-4): a termination holds until reset(); a move of the element builds nothing', () => {
+        // the move of a connected element: disconnectedCallback, then connectedCallback (lifecycle.ts, `stop` and `connect`)
+        const move = (host: RecordingHost, ctx: BuildContext = COOPERATIVE) => {
+            host.step({ t: 'disconnect' });
+            host.step({ t: 'connect', ctx });
+        };
+        const terminations: [string, (host: RecordingHost) => void][] = [
+            ['terminate()', host => host.step({ t: 'terminate', reason: 'bye' })],
+            ["the element's own (the watchdog)", host => host.step({ t: 'terminate', reason: reasonText('watchdog'), gen: host.lc.gen })],
+        ];
+        for (const [name, end] of terminations) {
+            it(`${name}, then a move: terminated, nothing built or dispatched, only the pending writes dropped; reset() builds it once`, () => {
+                const host = readyHost();
+                end(host);
+                expect(host.lc.state).toBe('terminated');
+                const gen = host.lc.gen;
+                host.log = [];
+                host.events = [];
+                move(host);
+                expect([host.lc.state, host.lc.gen, host.log, host.events, host.tasks]).toEqual(['terminated', gen, ['discardWrites'], [], []]);
+                // into another document and back (adoption: a second disconnect, then a connect where it may not build)
+                host.step({ t: 'disconnect' });
+                host.step({ t: 'connect', ctx: { ...COOPERATIVE, buildsHere: false } });
+                move(host);
+                expect([host.lc.state, host.log.filter(line => line === 'build'), host.events]).toEqual(['terminated', [], []]);
+                host.log = [];
+                host.step({ t: 'build', ctx: COOPERATIVE });
+                expect([host.lc.state, host.log.filter(line => line === 'build')]).toEqual(['loading', ['build']]);
+            });
+        }
+
+        it('a termination while the element is out of the document holds too: its insertion builds nothing', () => {
+            const host = readyHost();
+            host.step({ t: 'disconnect' });
+            expect(host.lc.state).toBe('idle');
+            host.step({ t: 'terminate', reason: 'bye' });
+            host.log = [];
+            host.events = [];
+            host.step({ t: 'connect', ctx: COOPERATIVE });
+            expect([host.lc.state, host.log, host.events]).toEqual(['terminated', [], []]);
+        });
+
+        it('a running element is built again by a move: its environment ends with the removal (idle), and the insertion builds the same app', () => {
+            const host = readyHost();
+            const gen = host.lc.gen;
+            host.step({ t: 'disconnect' });
+            expect([host.lc.state, host.log]).toEqual(['idle', ['teardown', 'discardWrites']]);
+            host.log = [];
+            host.step({ t: 'connect', ctx: COOPERATIVE });
+            expect(host.lc.state).toBe('loading');
+            expect(host.lc.gen).toBeGreaterThan(gen);
+            expect(host.log).toEqual(['teardown', 'discardWrites', 'build', 'attach {"build":1}', 'startLoadDeadline']);
+            expect(host.events).toEqual([]);
         });
     });
 });

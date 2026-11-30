@@ -1,7 +1,8 @@
 # ADR-003: How does the host observe and control a sandbox's lifecycle?
 
 **Status**: Accepted · **Date**: 2026-10-11 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's frame
-is the served file's, whose view announces itself first.
+is the served file's, whose view announces itself first; and by the owner's decision of 2026-11-30
+([S107](archive/backlog/BACKLOG-done.md#s107)): a termination holds until `reset()`, whatever the element's moves.
 
 ## Context
 
@@ -32,7 +33,9 @@ Three needs meet in the element's lifecycle:
 4. **Removal tears down.** `disconnectedCallback` releases the frame, port, timers and watchdog, rejects pending calls
    with `TERMINATED` and returns to `idle`, without a `terminated` event: the embedder removed the element, nothing
    failed. Re-insertion builds a fresh environment. A frame outside the document is unusable, so keeping its port
-   alive would only let calls hang. Moving the element is therefore a clean rebuild.
+   alive would only let calls hang. Moving a running element is therefore a clean rebuild. A terminated element has
+   no environment: removal, re-insertion and adoption leave it `terminated`, and only `reset()` builds it again, so
+   what `terminate()` or the library ended stays ended whatever the page does with the node (S107).
 5. **An opt-in ping/pong watchdog, outside the broker.** With `watchdogTimeout` set, the host posts
    `{ type: 'PING', n }` on the port and the guest bootstrap answers `{ type: 'PONG', n }` before any broker dispatch.
    Four ticks per budget; termination after four silent ticks in a row, so a guest is stopped between one and 1.25
@@ -88,7 +91,8 @@ transitions, generated from the code. The rules this ADR decides, each one a cas
   `WebSandbox.prototype`, never the element's prototype chain (Firefox gives an element adopted into another document that
   document's `HTMLElement` prototype). `adoptedCallback` tears down like a removal; `connectedCallback` builds only in the
   document of the realm that defined the element, and otherwise stays `idle` with one warning. Back in its own document, an
-  element whose prototype Firefox replaced gets the class's prototype back and builds again.
+  element whose prototype Firefox replaced gets the class's prototype back and builds again (a terminated one stays
+  `terminated`, there and back).
 
 ### `ready` is the guest's check-in
 

@@ -352,7 +352,7 @@ How a field is bounded:
 
 ## The lifecycle: one reducer, one executor
 
-<!-- describes: lifecycle:states, lifecycle:inputs, lifecycle:effects, lifecycle:transitions sig:204e582af23e249b -->
+<!-- describes: lifecycle:states, lifecycle:inputs, lifecycle:effects, lifecycle:transitions sig:204e582af23e729e -->
 
 The element's `state` is not kept by the code that reacts to the DOM. Every platform callback, timer, embedder call and
 build result is an **input** to one pure function, `reduce(state, input)`, which returns the next state and a list of
@@ -368,12 +368,13 @@ the environment it is told about in place. This is what makes the rules checkabl
   leave an element with no app `idle`); `reduce` asserts that, the model runs check it, and the diagram below is drawn
   by exploring `reduce` over exactly those pairs.
 
-The states: `idle` (no environment: the element has no app, or is not in a document), `loading` (an environment is being built, and its
+The states: `idle` (no environment: the element has no app, or is not in a document and was not terminated), `loading` (an environment is being built, and its
 guest has not checked in; in sealed mode a build of a registration with no answer kept waits first for the check of the
 served file, `fileChecked`, before anything is prepared or framed; in strict and sealed mode the view's announcement,
 `viewAnnounced`, carries the finding of its version and gates, and the build is `ready` only once the view has checked in,
 `viewReady`, and its worker's gates have held, `workerVerdicts`), `ready` (the guest checked in; its document may still be loading) and `terminated` (the
-environment is gone, with a reason). See [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
+environment is gone, with a reason; only `build`, reset(), leaves it: `disconnect` and `connect` leave a terminated element
+`terminated`, so a move of the element builds nothing, S107). See [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
 
 <!-- generated:begin lifecycle-states -->
 | State | Inputs that can arrive in it |
@@ -393,15 +394,15 @@ stateDiagram-v2
     idle --> terminated: build, connect, terminate
     loading --> loading: announced, build, built, connect, dispatchEnded, dispatchStarted, fileChecked, frameLoad, terminate, viewAnnounced, viewReady, workerVerdicts
     loading --> ready: announced, frameLoad, viewReady, workerVerdicts
-    loading --> terminated: announced, build, buildFailed, connect, fileChecked, frameLoad, loadDeadline, terminate, viewAnnounced, workerVerdicts
+    loading --> terminated: announced, build, buildFailed, fileChecked, frameLoad, loadDeadline, terminate, viewAnnounced, workerVerdicts
     loading --> idle: build, connect, disconnect
-    ready --> terminated: announced, build, connect, frameLoad, terminate, viewAnnounced
+    ready --> terminated: announced, build, frameLoad, terminate, viewAnnounced
     ready --> idle: build, connect, disconnect
-    ready --> loading: build, connect
-    ready --> ready: dispatchEnded, dispatchStarted, frameLoad, loadDeadline, terminate, viewReady, workerVerdicts
-    terminated --> idle: build, connect, disconnect
-    terminated --> loading: build, connect
-    terminated --> terminated: build, buildTerminationDue, connect, dispatchEnded, dispatchStarted, terminate
+    ready --> loading: build
+    ready --> ready: connect, dispatchEnded, dispatchStarted, frameLoad, loadDeadline, terminate, viewReady, workerVerdicts
+    terminated --> idle: build
+    terminated --> loading: build
+    terminated --> terminated: build, buildTerminationDue, connect, disconnect, dispatchEnded, dispatchStarted, terminate
 ```
 <!-- generated:end -->
 

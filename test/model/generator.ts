@@ -174,7 +174,7 @@ function genCmd(rng: Rng, mode: Mode, variant: () => number): Cmd {
  * (`entryImport`), and a rebuild of a bound app is refused then, from `ready` or from `terminated`, each time with its
  * `terminated`. Sometimes the guest writes the agent back and that is committed too, before the rebuild: the entry is
  * back, and the next build stands again. Then, sometimes, the element is removed, terminated while detached and inserted:
- * the insertion's build is refused or stands the same way.
+ * the insertion builds nothing, the termination holds (S107), and the reset() after it is refused or stands the same way.
  */
 function entryRewritten(rng: Rng, mode: Mode): Cmd[] {
     const cmds: Cmd[] = [{ op: 'settle' }];
@@ -184,8 +184,8 @@ function entryRewritten(rng: Rng, mode: Mode): Cmd[] {
     cmds.push({ op: 'call', method: 'act', spec: change }, { op: 'wait', ms: 80 }, { op: 'listWrites' }, commit);
     if (rng.chance(0.3)) cmds.push({ op: 'call', method: 'act', spec: { k: 'write', path: AGENT_PATH, text: AGENT_TEXT } }, { op: 'wait', ms: 80 }, { op: 'commit', paths: [AGENT_PATH], code: true });
     cmds.push({ op: 'reset' }, { op: 'settle' }, { op: 'reset' }, { op: 'settle' });
-    // and the insertion's build: of an element terminate() ended while detached, which is `terminated` when it connects
-    if (rng.chance(0.5)) cmds.push({ op: 'remove' }, { op: 'terminate', reason: undefined }, { op: 'insert' }, { op: 'settle' });
+    // and an element terminate() ended while detached: `terminated` when it connects, and built by the reset() after it
+    if (rng.chance(0.5)) cmds.push({ op: 'remove' }, { op: 'terminate', reason: undefined }, { op: 'insert' }, { op: 'settle' }, { op: 'reset' }, { op: 'settle' });
     return cmds;
 }
 

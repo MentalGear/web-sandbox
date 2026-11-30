@@ -540,13 +540,14 @@ export interface CallLimits {
 /**
  * Where the element is in its lifecycle; read it from `state`.
  *
- * - `'idle'`: no app yet (`start()` was not called), or not in the document (constructed, removed). There is no frame:
- *   an element with no app builds nothing, wherever it is, and is never `'terminated'`.
+ * - `'idle'`: no app yet (`start()` was not called), or not in the document (constructed, removed) and not terminated.
+ *   There is no frame: an element with no app builds nothing, wherever it is, and is never `'terminated'`.
  * - `'loading'`: a frame was built and the guest has not checked in (without a bootstrap, the frame has not loaded).
  * - `'ready'`: the guest checked in and `ready` was dispatched. In cooperative mode the guest document may still be
  *   loading; its calls wait until it is parsed.
  * - `'terminated'`: torn down by `terminate()`, a budget (`watchdogTimeout`, `workerExecutionTimeout`),
- *   a frame check, or a build that failed. It stays so until `reset()` builds a new environment.
+ *   a frame check, or a build that failed. It stays so until `reset()` builds a new environment: removing, moving or
+ *   inserting the element builds nothing then (S107).
  *
  * @remarks
  * There is deliberately no `'running'` state: nothing the guest reports could make it truthful. Lifecycle
@@ -909,9 +910,10 @@ export class WebSandbox extends ElementBase {
      *   first success on. Reading the arguments may run your code (a getter, a `Proxy`): of two calls that overlap this
      *   way, the one that finishes validating first binds and the other throws.
      * - **Its lifecycle.** `reset()` rebuilds the same app, with its files as they are now, committed writes included;
-     *   `terminate()` ends it, and a later `reset()` starts it again; removing the element ends its environment and
-     *   inserting it again builds the same app. Until `start()` is called the element builds nothing: inserted, reset
-     *   or terminated, it stays `'idle'`.
+     *   `terminate()` ends it until a later `reset()` starts it again (a terminated element stays `'terminated'` when
+     *   it is removed, moved or inserted); removing a running element ends its environment and inserting it again
+     *   builds the same app. Until `start()` is called the element builds nothing: inserted, reset or terminated, it
+     *   stays `'idle'`.
      *
      * @param app - The app: its markup, its entry and its files; see {@link SandboxApp}.
      * @param grants - What the embedder allows it: its host methods and options; see {@link SandboxGrants}. None when
@@ -959,7 +961,7 @@ export class WebSandbox extends ElementBase {
     /**
      * Custom element reaction: the browser calls it when the element is inserted into a document. It builds an
      * environment of the element's app (see `state`) where the element may build one, and nothing for an element with
-     * no app; nothing is dispatched synchronously.
+     * no app or a terminated one, which stays `'terminated'` until `reset()`; nothing is dispatched synchronously.
      */
     connectedCallback() {
         connected(this);
@@ -967,11 +969,13 @@ export class WebSandbox extends ElementBase {
 
     // A frame outside the document cannot be used, and keeping its port, timers and watchdog alive would only let
     // pending calls hang. This is not a termination — no 'terminated' event — and re-inserting the element builds
-    // a fresh environment through connectedCallback (which also makes moving the element a clean re-init).
+    // a fresh environment through connectedCallback (which also makes moving the element a clean re-init). A
+    // terminated element has no environment, and stays terminated (S107).
     /**
      * Custom element reaction: the browser calls it when the element is removed from a document. The environment ends
      * and pending calls reject with `TERMINATED`. This is not a termination: no `terminated` event is dispatched, and
-     * inserting the element again builds a fresh environment.
+     * inserting the element again builds a fresh environment. A terminated element stays `'terminated'`: inserting
+     * it again builds nothing until `reset()`.
      */
     disconnectedCallback() {
         disconnected(this);
@@ -982,7 +986,8 @@ export class WebSandbox extends ElementBase {
     /**
      * Custom element reaction: the browser calls it when the element is moved into another document
      * (`adoptNode()`, or appending it to an iframe's document). Its environment ends as for a removal and it stays
-     * `'idle'` there, with one warning; moved back, it builds again.
+     * `'idle'` there, with one warning; moved back, it builds again. A terminated element stays `'terminated'`, there
+     * and back, until `reset()`.
      */
     adoptedCallback() {
         adopted(this);
@@ -991,7 +996,7 @@ export class WebSandbox extends ElementBase {
     /**
      * Removes the frame now, sets `state` to `'terminated'` and dispatches `terminated` with `{ reason }`. Pending calls
      * reject with `TERMINATED` and later calls are refused at once. The sandbox stays terminated until `reset()`
-     * builds a new environment of the same app.
+     * builds a new environment of the same app: removing, moving or re-inserting the element builds nothing.
      *
      * @remarks
      * Calling it while terminated does nothing, so `terminated` fires once per termination; so does calling it on an
@@ -2374,10 +2379,11 @@ function dropsScript(dropped: unknown): boolean {
     return false;
 }
 
-// Insertion: the reducer's `connect` builds, or, where the element may not build, stops and warns once (`initialize`,
-// `warnForeignDocument`). Neither dispatches anything synchronously: a build's failure comes in a task (R1:R3-2).
+// Insertion: the reducer's `connect` builds an idle element's app (a terminated one stays terminated, S107), or, where
+// the element may not build, stops and warns once (`initialize`, `warnForeignDocument`). Neither dispatches anything synchronously: a build's failure comes in a task (R1:R3-2).
 function connected(element: WebSandbox) {
-    // The engine refuses to give a Firefox-adopted element its prototype back: it stays idle (it stopped when it left).
+    // The engine refuses to give a Firefox-adopted element its prototype back: it stays as it stopped when it left (idle,
+    // or terminated).
     if (buildsHere(element) && !restorePrototype(element)) return;
     step(element, { t: 'connect', ctx: Reflect.apply(LIFECYCLE._buildContext, element, []) });
 }

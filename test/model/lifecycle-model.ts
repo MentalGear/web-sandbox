@@ -11,6 +11,8 @@
  * - one app per element (design 01, I1): a start() that succeeds binds it for the element's life, a second start() and
  *   one whose arguments are unusable throw and change nothing; an element with no app builds nothing: inserted, reset
  *   or terminated, it stays `idle` and dispatches nothing;
+ * - a termination holds until reset() (S107): removed, moved, adopted or inserted, a terminated element stays
+ *   `terminated` and builds nothing, and the event of a build's termination still comes, in its task;
  * - `ready` is the only flush point: a call made while `loading` that settles before `ready` (its timeout) never runs;
  * - one "no repeat" rule for every `terminated`: a build started while a `terminated` is dispatched and refused with that
  *   very reason ends `terminated` without another event;
@@ -432,9 +434,12 @@ export class LifecycleModel {
         }
     }
 
+    // Leaving the document ends the environment, into `idle`. A terminated element has none and stays `terminated`,
+    // its build's event still to come if it is (S107: a termination holds until reset()); only its pending writes go.
     private stop() {
-        this.teardown();
         this.discardWrites();
+        if (this.state === 'terminated') return;
+        this.teardown();
         this.state = 'idle';
     }
 
@@ -471,11 +476,12 @@ export class LifecycleModel {
         switch (cmd.op) {
             case 'insert': {
                 // a move, and an adoption back from another document, are disconnected (stop), then connected (a build,
-                // of an element that has its app)
+                // of an element that has its app and is not terminated: a terminated one stays so until reset(), S107)
                 const moved = this.where !== 'none' || this.doc !== 'own';
                 this.where = 'own';
                 this.doc = 'own';
-                if (!this.started && moved) this.stop();
+                if (moved && (!this.started || this.state === 'terminated')) this.stop();
+                if (this.state === 'terminated') break;
                 this.initialize(now);
                 break;
             }

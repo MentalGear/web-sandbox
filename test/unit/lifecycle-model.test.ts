@@ -229,6 +229,47 @@ describe('design 01, I1: one app per element', () => {
     });
 });
 
+describe('S107 (BD10:EMBEDDER-4): a termination holds until reset()', () => {
+    function terminated(mode: 'strict' | 'cooperative'): LifecycleModel {
+        const model = standing(mode);
+        model.event(seen(model, 'ready', null));
+        op(model, { op: 'terminate', reason: 'bye' }, () => {
+            model.event(seen(model, 'terminated', { reason: 'bye' }, { depth: 1 }));
+            model.eventEnd('terminated');
+        });
+        return model;
+    }
+    it('before the fix: a move, a removal and insertion, or an adoption and return that build the app again are a divergence', () => {
+        for (const moves of [[{ op: 'insert' }], [{ op: 'remove' }, { op: 'insert' }], [{ op: 'foreign' }, { op: 'insert' }]] as Cmd[][]) {
+            const model = terminated('cooperative');
+            for (const cmd of moves) op(model, cmd);
+            expect([model.state, model.env], JSON.stringify(moves)).toEqual(['terminated', null]);
+            expect(() => model.event(seen(model, 'ready', null)), JSON.stringify(moves)).toThrow(/ready while the model is terminated/);
+        }
+    });
+    it('after it: the element stays terminated through every move, and reset() builds it', () => {
+        const model = terminated('strict');
+        for (const cmd of [{ op: 'insert' }, { op: 'remove' }, { op: 'insert' }, { op: 'foreign' }, { op: 'insert' }] as Cmd[]) {
+            op(model, cmd);
+            expect(model.state, cmd.op).toBe('terminated');
+        }
+        op(model, { op: 'reset' });
+        expect(model.state).toBe('loading');
+        model.event(seen(model, 'ready', null));
+    });
+    it("a removal keeps a build's termination still to come: its event from the task is the element's", () => {
+        const model = standing('strict');
+        model.event(seen(model, 'ready', null));
+        delete model.files['agent.js'];
+        op(model, { op: 'reset' });
+        expect(model.pendingTermination?.reason).toBe(ENTRY_NOT_REGISTERED_REASON);
+        op(model, { op: 'remove' });
+        expect(model.state).toBe('terminated');
+        model.event(seen(model, 'terminated', { reason: ENTRY_NOT_REGISTERED_REASON }));
+        expect(model.quiet).toBe(true);
+    });
+});
+
 describe("backlog S72: the view's first overrun is a host line the model allows in a standing strict environment", () => {
     const line = (model: LifecycleModel) => seen(model, 'sandbox-log', { type: 'LOG', level: 'warn', args: ['[Sandbox] the view spent more than 2000 ms on one operation; a second such operation within 5 minutes ends the sandbox.'], source: 'host' });
     it('strict, loading or ready: allowed', () => {

@@ -44,7 +44,6 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
-| [S107](#s107) | ⏸️ decide (P3 · S) · low | A terminated app is built again, host methods included, when its element is only moved in the DOM; `terminate()`'s TSDoc and the lifecycle table say opposite things (BD10:EMBEDDER-4) |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -1031,29 +1030,6 @@ entry. The cost is linear and bounded by the 8 MiB quota.
 **Measure, then document.** An 8 MiB entry of NULs, and of `<`, on the three engines: the join, the Blob and the worker's
 start. State the figure in (d)'s row for the entry; if it is past the row's bound, hand the scan the entry's bytes once and
 let the prelude read them from the source's own text instead of a second literal.
-
-### <a id="s107"></a>S107 · A terminated app is built again, host methods included, when its element is only moved in the DOM — ⏸️ **decide** (P3 · S · low)
-
-[BD10:EMBEDDER-4](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-embedder-4), class L (the lifecycle). `connect` in
-`src/lib/lifecycle.ts` builds the app whenever it was started, whatever its state before the element was removed. An
-element moved in the DOM (a framework reordering keyed nodes, a panel moved into a modal) is a disconnect and a connect,
-so an app that `terminate()`, the watchdog, the uncaught budget or the repeated-overrun rule ended runs its entry again
-and calls the host methods again, with no `reset()`. The guest cannot cause the move; no data effect is shown, and
-Chromium, Firefox and WebKit behave alike. The docs contradict each other: the TSDoc of `terminate()` and docs/API.md's
-text on it say the app "stays terminated until `reset()`", while docs/API.md's lifecycle table ("inserted into the
-document" starts the app) and `start()`'s remark say a re-insertion builds it.
-
-**Two options.**
-1. *By construction (recommended):* a termination is sticky. The reducer keeps a flag that `disconnect` does not clear,
-   and a `connect` of a terminated element stays `terminated` until `reset()`. It makes the embedder's belief that
-   `terminate()` ended the app true by construction, and the TSDoc is right as it stands; the lifecycle table and
-   `start()`'s remark change, and the lifecycle model (research 17) gains the transition.
-2. *A documented limit:* correct `terminate()`'s TSDoc and the "After `stop()`" text to say that a re-insertion builds the
-   app again; to end an app for good, remove the element and drop every reference to it. Smaller, but it leaves the
-   embedder to guard against its own DOM moves.
-
-**Awaiting the owner** (a documented promise changes either way). Test, with option 1: for every state that ends an app,
-a move leaves it `terminated` and runs no entry or host method until `reset()`.
 
 ---
 
