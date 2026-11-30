@@ -2116,7 +2116,7 @@ document" starts the app) and `start()`'s remark say a re-insertion builds it.
 **Awaiting the owner** (a documented promise changes either way). Test, with option 1: for every state that ends an app,
 a move leaves it `terminated` and runs no entry or host method until `reset()`.
 
-**Done (owner, 2026-11-30): option 1, a termination holds until `reset()`.** The reducer's `stop` (a removal, an adoption,
+**Done (owner, 2026-11-30): option 1, a termination holds until `reset()`** (`226e287`). The reducer's `stop` (a removal, an adoption,
 an insertion where the element may not build) leaves a terminated element `terminated`, with only its pending writes
 dropped and a failed build's `terminated` still to come from its task, and `connect` builds from `idle` alone, so a move,
 a removal and an insertion, or an adoption and the way back build nothing; only `build` (`reset()`) leaves `terminated`.
