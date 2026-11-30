@@ -21,9 +21,9 @@ import type { CssOutline, cssReferences, keepsUrl } from './css-references';
  *   from strings, so the worker cannot take the entry later); it decodes the entry once, the one text every scan of it
  *   reads (BD8:TST-1), encodes and joins, and reads nothing of the guest's text.
  *
- * What the view finds that ends the build is a name of BUILD_FINDINGS (build-findings.ts): the app's files, its
- * stylesheets rewritten, past `rules.maxBytes` (MAX_REWRITTEN_BYTES), which the view checks before it makes a file. The
- * notes are what the element warns of (host.ts, viewFileNoteWarning), in the texts the host's own pipeline warns with in
+ * What the view finds that ends the build is a name of BUILD_FINDINGS (build-findings.ts), which the view checks before
+ * it makes a file: a stylesheet nested deeper than `rules.maxCssDepth` (VIEW_MAX_CSS_DEPTH; `tooDeep`), and the app's
+ * files, its stylesheets rewritten, past `rules.maxBytes` (MAX_REWRITTEN_BYTES). The notes are what the element warns of (host.ts, viewFileNoteWarning), in the texts the host's own pipeline warns with in
  * strict mode.
  *
  * Self-contained: each closes over nothing of this module and uses no syntax the build compiles into module-scope helpers.
@@ -49,7 +49,7 @@ export interface ViewFileRules {
     readonly maxUrl: number;
     /** The most notes one plan makes. */
     readonly maxNotes: number;
-    /** The deepest a stylesheet may nest blocks and functions to get a URL in the view (in-sandbox-view.ts, VIEW_MAX_CSS_DEPTH). */
+    /** The deepest a stylesheet may nest blocks and functions; one nested deeper ends the build (in-sandbox-view.ts, VIEW_MAX_CSS_DEPTH). */
     readonly maxCssDepth: number;
 }
 
@@ -57,18 +57,20 @@ export interface ViewFileRules {
  * One thing the element warns of, by the texts of files.ts and host.ts: a stylesheet that is not UTF-8 (`unlexed`: none
  * of its references name a file), a reference to a registered file of a type its load does not admit (`type`), the
  * stylesheets of one cycle (`cycle`: at most five, and how many), the URLs the view cut from a stylesheet (`cut`: the
- * first, and how many), and a stylesheet the view gets no URL of (`unreadable`: not UTF-8, a `@charset` of another
- * encoding, or nested deeper than `maxCssDepth`). Paths are the app's, at most
- * MAX_PATH_LENGTH; a URL is cut to `maxUrl`.
+ * first, and how many), and a stylesheet the view gets no URL of (`unreadable`: not UTF-8, or a `@charset` of another
+ * encoding). Paths are the app's, at most MAX_PATH_LENGTH; a URL is cut to `maxUrl`.
  */
 export type ViewFileNote =
     | readonly [note: 'unlexed', path: string]
     | readonly [note: 'type', from: string, target: string, type: string, load: string]
     | readonly [note: 'cycle', paths: readonly string[], count: number]
     | readonly [note: 'cut', path: string, first: string, count: number]
-    | readonly [note: 'unreadable', path: string, why: 'utf8' | 'charset' | 'depth'];
+    | readonly [note: 'unreadable', path: string, why: 'utf8' | 'charset'];
 
-/** What viewFilesPlan answers: the view's files, in the order to make them, with their edits; the notes; the bytes. */
+/**
+ * What viewFilesPlan answers: the view's files, in the order to make them, with their edits; the notes; the bytes; and
+ * whether a stylesheet nests deeper than `maxCssDepth`, which ends the build.
+ */
 export interface ViewFilesPlan {
     readonly viewFiles: FileSnapshotEntry[];
     readonly notes: ViewFileNote[];
@@ -77,6 +79,11 @@ export interface ViewFilesPlan {
      * `""`, an @import cut whole as nothing.
      */
     readonly bytes: number;
+    /**
+     * A stylesheet nests blocks and functions deeper than `maxCssDepth` (BD9:LIM-2): the build ends with its finding
+     * (BUILD_FINDINGS.cssDepth), and the view makes no file and starts no worker.
+     */
+    readonly tooDeep: boolean;
 }
 
 /**
@@ -268,6 +275,7 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
     // file's bytes as given, and what each edit of a stylesheet adds or takes.
     const sizeOf = (base64: string) => Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
     let bytes = 0;
+    let tooDeep = false;
     for (let i = 0; i < entries.length; i++) bytes += sizeOf(entries[i]![2]);
     const files: FileSnapshotEntry[] = [];
     for (const path of order) {
@@ -292,11 +300,11 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
         const edits: Edit[] = [];
         for (let i = 0; i < slots.length; i++) edits[edits.length] = [slots[i]!.start, slots[i]!.end, [slots[i]!.target]];
         // The references, the @imports they are in, and the nesting no parser of the view's is given past `maxCssDepth`
-        // (BD9:LIM-2), in one scan.
+        // (BD9:LIM-2), in one scan: a stylesheet nested deeper ends the build.
         const outline: CssOutline = { depth: 0, items: [] };
         const found = scan(source, 'loads', '', outline);
         if (outline.depth > rules.maxCssDepth) {
-            note(['unreadable', path, 'depth']);
+            tooDeep = true;
             continue;
         }
         // The slots and the references, both in source order, are read in one walk: the slots that end before a reference
@@ -357,7 +365,7 @@ export function viewFilesPlan(entries: readonly FileSnapshotEntry[], rules: View
         }
         files[files.length] = flat.length > 0 ? [path, type, base64, flat] : [path, type, base64];
     }
-    return { viewFiles: files, notes, bytes };
+    return { viewFiles: files, notes, bytes, tooDeep };
 }
 
 /** What workerSource answers: the worker's source, and the entry's text as the source holds it. */

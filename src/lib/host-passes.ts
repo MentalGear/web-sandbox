@@ -184,11 +184,11 @@ export const HOST_PASSES = {
         inSealed: "the view, which applies the sheets and mints the URLs their slots become: viewFilesPlan (view-passes.ts) finds each stylesheet's references with the same tokenizer, resolves them, orders the files and notes what the element warns of (VIEW_FILE_NOTES)",
     },
     viewStylesheets: {
-        does: "at a strict or sealed build, every reference of a registered stylesheet the one rule for a URL in the view does not keep becomes `\"\"` by an edit of the snapshot (viewStylesheets, keepsUrl: a registered file's slot stays; BD7:ISO-1), its slots and its references read in one walk; the element warns once, naming the file and the first URL, each cut",
+        does: "at a strict or sealed build, every reference of a registered stylesheet the one rule for a URL in the view does not keep becomes `\"\"` by an edit of the snapshot (viewStylesheets, keepsUrl: a registered file's slot stays; BD7:ISO-1), its slots and its references read in one walk; the element warns once, naming the file and the first URL, each cut; the same scan reads the stylesheet's nesting, and one nested past VIEW_MAX_CSS_DEPTH ends the build with `cssTooDeep` before any frame exists (CssTooDeepRefusal)",
         takes: ['files'], modes: STRICT, rule: 'pure',
         units: ['src/lib/file-rewrites.ts#viewStylesheets', 'src/lib/file-rewrites.ts#slotRanges', 'src/lib/css-references.ts#keepsUrl', 'src/lib/in-sandbox-view.ts#isViewFileType'],
         cost: `linear in the stylesheets (BD7:LIM-2's class); ${FILES_CAP}`,
-        inSealed: "the view, before it makes a file: viewFilesPlan (view-passes.ts) cuts each reference the one rule does not keep (keepsUrl, BD7:ISO-1), and counts what the files hold so rewritten against MAX_REWRITTEN_BYTES, past which the build ends (BUILD_FINDINGS.viewFiles)",
+        inSealed: "the view, before it makes a file: viewFilesPlan (view-passes.ts) cuts each reference the one rule does not keep (keepsUrl, BD7:ISO-1), and counts what the files hold so rewritten against MAX_REWRITTEN_BYTES, past which the build ends (BUILD_FINDINGS.viewFiles), as it does for a stylesheet nested past VIEW_MAX_CSS_DEPTH (BUILD_FINDINGS.cssDepth)",
     },
     viewBuild: {
         does: "the strict build: the entry and the files become the worker's source (the files as an escaped literal, toInlineScriptLiteral, in the prelude's statements), and that source, the view's files and `html` travel to the view in INIT_VIEW, a structured clone (_viewInit); the wrapper and view documents are the library's own (the policy and the bootstrap), so no markup of the guest's reaches a sink or a parser of the host realm (BD7:LIM-1)",

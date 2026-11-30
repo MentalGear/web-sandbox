@@ -72,17 +72,26 @@ export const VIEW_MAX_DEPTH = 256;
  * `outline`; BD9:LIM-2). An engine's parser recurses through that nesting and has no bound of its own short of the
  * thread's stack: 5 000 nested style rules (18 KB) ended the Chromium renderer's process in `replaceSync`, and with it the
  * host page where the view shares it (the headless shell, Android WebView), and `:is()` 20 000 deep ended WebKit's;
- * Firefox stops at about 74 nested rules, WebKit at about 128. So no parser of the view's is given a text nested deeper:
- * a registered stylesheet gets no URL in the view (viewFilesPlan; file-rewrites.ts, viewStylesheets), and a `<style>`'s
- * text, a `style` attribute or a `set({ css })` value applies as the empty text (the view's `keptCss`), the one scan that
- * reads its URLs reading its depth. A stylesheet nests a few levels (rules in `@media`, a selector in `:is()`, `calc()`
- * in `var()`); 256 levels of every form parse on the three engines with a margin of 16 times to the shallowest that ended
- * a renderer.
+ * Firefox stops at about 74 nested rules, WebKit at about 128. So no parser of the view's is given a text nested deeper,
+ * and an app whose CSS nests deeper is refused, never run with that CSS left out: the sandbox ends
+ * with the reason `cssTooDeep`. A registered stylesheet ends the build before anything of the app runs (sealed mode: the
+ * view's plan, viewFilesPlan, a finding of BUILD_FINDINGS; strict mode: the host page's viewStylesheets, CssTooDeepRefusal);
+ * the `html`'s `<style>` or `style` attribute ends it too, as the initial view renders it, before the view starts the
+ * worker; a later `<style>`'s text, `style` attribute or `set({ css })` value ends the sandbox with nothing of its
+ * operation applied (VIEW_CSS_TOO_DEEP). The one scan that reads a text's URLs reads its depth. A stylesheet nests a few
+ * levels (rules in `@media`, a selector in `:is()`, `calc()` in `var()`); 256 levels of every form parse on the three
+ * engines with a margin of 16 times to the shallowest that ended a renderer.
  */
 export const VIEW_MAX_CSS_DEPTH = 256;
 
-/** Why a registered stylesheet nested past VIEW_MAX_CSS_DEPTH gets no URL in the view, in the element's warning. */
-export const VIEW_CSS_TOO_DEEP = `it nests blocks and functions deeper than ${VIEW_MAX_CSS_DEPTH} levels, which the view gives no CSS parser`;
+/**
+ * Strict mode's build refused at the host page's reading of the registered stylesheets (file-rewrites.ts, viewStylesheets):
+ * one nests deeper than VIEW_MAX_CSS_DEPTH. The build ends with the reason `cssTooDeep` (host.ts, buildFailureReason)
+ * before any frame exists.
+ */
+export class CssTooDeepRefusal extends Error {
+    override name = 'CssTooDeepRefusal';
+}
 
 /**
  * The most characters the view's body may hold, counted like its elements over the document a render would leave
@@ -1031,7 +1040,8 @@ export const RENDER_RULES: RenderRules = {
  * `keeps` is keepsUrl (css-references.ts) over the view's minted URLs, for a position of markup; `keptCss` is
  * withKeptReferences over cssReferences and keepsUrl: the CSS (a stylesheet or a declaration list, or the value of the
  * property it is given) with only the URLs it may keep, each one it dropped added to the list it is given, with its kind
- * of load.
+ * of load; the view's throws a RangeError 'VIEW_MAX_CSS_DEPTH' for a text nested past VIEW_MAX_CSS_DEPTH, which ends the
+ * render before anything of it is inserted.
  * The URL attributes it keeps are counted (context.urls) against `room.urls`, what is left of VIEW_MAX_URLS: past it it
  * throws, like the element budget, a RangeError 'VIEW_MAX_URLS'. Each URL it dropped, of markup or of CSS, is reported
  * (context.refused) with the directive of its load, for the view to report as the browser would report a refusal.
@@ -2727,7 +2737,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     };
     let inputScheduled = false;
     const requestInput = () => {
-        if (inputScheduled || overran || !renderPort || !inputs.ready()) return;
+        if (inputScheduled || stopped || !renderPort || !inputs.ready()) return;
         inputScheduled = true;
         let ran = false;
         let frame = 0;
@@ -2738,7 +2748,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             if (inFrame && timer !== null) clearTimeout(timer);
             if (!inFrame) cancelAnimationFrame(frame);
             inputScheduled = false;
-            if (overran || !renderPort || !inputs.ready()) return;
+            if (stopped || !renderPort || !inputs.ready()) return;
             const wait = budget.wait(0, performance.now());
             if (wait > 0) {
                 // the time budget is in debt (the view's operations, or this path): the next frame after it is repaid
@@ -2768,7 +2778,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             pressed.delete(event.pointerId);
             captured.delete(event.pointerId); // the platform releases the capture here
         }
-        if (!renderPort || overran || subscribed.indexOf(type) < 0) return;
+        if (!renderPort || stopped || subscribed.indexOf(type) < 0) return;
         if (type === 'pointerdown') {
             // Captured for the guest now, in the trusted event (a worker's answer would come a frame too late): moves and
             // the release are retargeted to that element, so its id stays in their ids after the pointer leaves it.
@@ -3246,14 +3256,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const keeps = (url: string, property: string, text: boolean) => keepsUrlRule(url, isMinted, property, text);
     const keepsMarkup = (url: string) => keepsUrlRule(url, isMinted);
     // And no text nested deeper than VIEW_MAX_CSS_DEPTH reaches a parser (BD9:LIM-2): the scan that reads its URLs reads its
-    // depth (cssReferences, `outline`), and a text past the cap is the empty text, which applies nothing and loads nothing.
+    // depth (cssReferences, `outline`), and a text past the cap throws before anything of its operation is changed, which
+    // ends the sandbox (`cssTooDeep`, below).
     const keptCss = (css: string, dropped: [kind: string, url: string][], property: string) => {
         const outline = { depth: 0 };
         const scanned: typeof scanCss = (source, scope, of = '') => scanCss(source, scope, of, outline);
         const kept = keepCss(css, scanned, keeps, dropped as [kind: 'style' | 'font' | 'image', url: string][], property);
-        if (outline.depth <= options.maxCssDepth) return kept;
-        dropped.length = 0;
-        return '';
+        if (outline.depth > options.maxCssDepth) throw new RangeError('VIEW_MAX_CSS_DEPTH');
+        return kept;
     };
     const cssInto = (text: string, refused: [directive: string, url: string][], property = ''): string => {
         const dropped: [string, string][] = [];
@@ -3485,7 +3495,20 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const setProperty = CSSStyleDeclaration.prototype.setProperty;
     const removeProperty = CSSStyleDeclaration.prototype.removeProperty;
     const setCssText = setter(CSSStyleDeclaration.prototype, 'cssText');
-    const applyCss = (target: Element, given: Record<string, string | null>, refused: [directive: string, url: string][]) => {
+    // Each value with only the URLs it may keep, as a style attribute the renderer keeps (cssInto, keepsUrl; S74,
+    // BD7:ISO-1): every other one becomes `""` and is reported as refused, so set() loads nothing the renderer would not.
+    // Read before the set changes anything: a value nested past VIEW_MAX_CSS_DEPTH throws, and the set applies nothing.
+    const keptValues = (given: Record<string, string | null>, refused: [directive: string, url: string][]) => {
+        const names = Object.keys(given);
+        const css: Record<string, string | null> = {};
+        for (let i = 0; i < names.length; i++) {
+            const value = given[names[i]!];
+            css[names[i]!] = typeof value === 'string' ? cssInto(value, refused, names[i]!) : null;
+        }
+        return css;
+    };
+    // `css`: the values as keptValues answered them.
+    const applyCss = (target: Element, css: Record<string, string | null>) => {
         let style: CSSStyleDeclaration | null = null;
         for (let i = 0; !style && i < styleGetters.length; i++) {
             try {
@@ -3495,14 +3518,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             }
         }
         if (!style) return;
-        const names = Object.keys(given);
-        // Each value with only the URLs it may keep, as a style attribute the renderer keeps (cssInto, keepsUrl; S74,
-        // BD7:ISO-1): every other one becomes `""` and is reported as refused, so set() loads nothing the renderer would not.
-        const css: Record<string, string | null> = {};
-        for (let i = 0; i < names.length; i++) {
-            const value = given[names[i]!];
-            css[names[i]!] = typeof value === 'string' ? cssInto(value, refused, names[i]!) : null;
-        }
+        const names = Object.keys(css);
         let loads = 0;
         for (let i = 0; i < names.length; i++) {
             const value = css[names[i]!];
@@ -3588,12 +3604,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const target = elementInBody(id);
         if (!target) return;
         const refused: [string, string][] = [];
-        // css: each value with only the URLs it may keep, as the renderer's style attributes (applyCss)
-        if (fields.css) applyCss(target, fields.css, refused);
+        // css: each value with only the URLs it may keep, as the renderer's style attributes (keptValues)
+        const css = fields.css ? keptValues(fields.css, refused) : null;
         const html = call(namespaceOf, target, []) === HTML_NS;
         const name = call(localNameOf, target, []);
         // a text a sheet could read (see inStyle), with only the URLs it may keep; the renderer leaves no control inside a style
         const value = !html ? undefined : fields.value !== undefined && (name === 'textarea' || name === 'output') && inStyle(target) ? cssInto(fields.value, refused) : fields.value;
+        // every CSS text of the set read (keptCss) before anything of it applies
+        if (css) applyCss(target, css);
         if (value !== undefined) {
             if (name === 'input' && call(inputType, target, []) !== 'file') {
                 const before = counts(call(bodyOf, document, []));
@@ -3690,17 +3708,29 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // (VIEW_FIRST_OVERRUN), for the host's one warning per environment (host.ts). The frame needs no budget of its own: one
     // overrun leaves at least 9 s of debt, so at most one is posted per 9 s. The second within the window: the view says
     // so on its port (VIEW_OVERRUN), once, and applies nothing more; the host ends the sandbox with the reason.
-    let overran = false;
+    // `stopped`: the view applies nothing more, and forwards no input: the host ends the sandbox.
+    let stopped = false;
+    const stop = () => {
+        stopped = true;
+        pending = [];
+    };
     const judge = (verdict: ViewVerdict) => {
-        if (overran) return;
+        if (stopped) return;
         if (verdict === 'overrun') {
             if (viewPort) viewPort.postMessage({ type: 'VIEW_FIRST_OVERRUN' });
             return;
         }
         if (verdict !== 'second-overrun') return;
-        overran = true;
-        pending = [];
+        stop();
         if (viewPort) viewPort.postMessage({ type: 'VIEW_OVERRUN' });
+    };
+    // A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH (keptCss threw, before its operation changed anything): the
+    // view says so on its port (VIEW_CSS_TOO_DEEP), once, and applies nothing more; the host ends the sandbox with the
+    // reason `cssTooDeep`. The app is refused, never run with that CSS left out.
+    const cssTooDeep = () => {
+        if (stopped) return;
+        stop();
+        if (viewPort) viewPort.postMessage({ type: 'VIEW_CSS_TOO_DEEP' });
     };
     const hiddenOf = getter(Document.prototype, 'hidden');
     let visibilityChanges = 0;
@@ -3809,8 +3839,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         work = 0;
         const started = performance.now();
         const refused: string[] = [];
+        let tooDeep = false;
         const operations = () => {
-            for (let i = 0; i < jobs.length; i++) {
+            for (let i = 0; i < jobs.length && !tooDeep; i++) {
                 const job = jobs[i]!;
                 try {
                     if (job.kind === 'render') apply(job.input!, job.target);
@@ -3819,9 +3850,11 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                 } catch (error: any) {
                     // refused before anything was changed (the renderer, or a budget): this operation is dropped, and the ack
                     // below still releases the next one; one past the view's budget, or a focus the view refused, is named to
-                    // the worker, which says so
+                    // the worker, which says so. A CSS text nested past VIEW_MAX_CSS_DEPTH ends the sandbox: nothing more
+                    // applies, and no ack is posted.
                     const message = error && error.message;
-                    if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS') refused.push(message);
+                    if (message === 'VIEW_MAX_CSS_DEPTH') tooDeep = true;
+                    else if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS') refused.push(message);
                 }
             }
         };
@@ -3829,17 +3862,18 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const changed = changedBy(jobs);
         if (changed) acceptOperations(operations, changed);
         else operations();
+        if (tooDeep) cssTooDeep();
         settleOperations(started, inFrame);
         const dropped = renderDropped;
         renderDropped = [];
-        if (!renderPort) return;
+        if (!renderPort || tooDeep) return;
         if (refused.length > 0 && dropped.length > 0) renderPort.postMessage({ type: 'VIEW_ACK', refused, dropped });
         else if (refused.length > 0) renderPort.postMessage({ type: 'VIEW_ACK', refused });
         else if (dropped.length > 0) renderPort.postMessage({ type: 'VIEW_ACK', dropped });
         else renderPort.postMessage({ type: 'VIEW_ACK' });
     };
     const schedule = () => {
-        if (scheduled || overran) return;
+        if (scheduled || stopped) return;
         scheduled = true;
         let ran = false;
         let frame = 0;
@@ -3849,7 +3883,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             ran = true;
             if (inFrame && timer !== null) clearTimeout(timer);
             if (!inFrame) cancelAnimationFrame(frame);
-            if (overran) return;
+            if (stopped) return;
             if (budget.owes(performance.now())) {
                 // charged since this was scheduled (the rendering of the last flush, a load): wait for the budget again
                 scheduled = false;
@@ -4031,10 +4065,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             return;
         }
         // Sealed mode's passes over the app's files (view-passes.ts; design 03, "A thinner host"), before anything of the
-        // app is shown and before any file is made: the stylesheets' slots and the URLs the one rule cuts, and the bound on
-        // what the files hold so rewritten (MAX_REWRITTEN_BYTES), past which the build ends here (VIEW_FINDINGS), before
-        // the check-in, so the build is never `ready`. Strict mode's host page made the same files (files.ts).
+        // app is shown and before any file is made: the stylesheets' slots and the URLs the one rule cuts, their depth,
+        // which past VIEW_MAX_CSS_DEPTH ends the build here, and the bound on what the files hold so rewritten
+        // (MAX_REWRITTEN_BYTES), past which it ends too (VIEW_FINDINGS), before the check-in, so the build is never `ready`.
+        // Strict mode's host page made the same files (files.ts).
         const plan = sealed ? planFiles(data.appFiles, options.appFiles, scanCss, keepsUrlRule) : null;
+        if (plan !== null && plan.tooDeep) {
+            viewPort.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('cssDepth') });
+            return;
+        }
         if (plan !== null && plan.bytes > options.appFiles.maxBytes) {
             viewPort.postMessage({ type: 'VIEW_FINDINGS', findings: viewFindings('viewFiles') });
             return;
@@ -4083,6 +4122,38 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             const url = files.url(path);
             viewFiles.set(path, { url, type: String(entries[i][1]) }); // the type the store gave it, which its blob carries
             minted.add(url);
+        }
+
+        // The initial view, before the worker starts (so before the guest's entry runs): what `html` holds of the guest's CSS
+        // nested past VIEW_MAX_CSS_DEPTH ends the build here (VIEW_CSS_TOO_DEEP), with no worker started and nothing of
+        // the app shown or run.
+        observeBody();
+        observeLoads();
+        const initial = data.html;
+        if (typeof initial === 'string' && initial !== '') {
+            budget.charge('characters', initial.length, performance.now()); // the initial view is charged like any render (R1:R1-1)
+            work = 0;
+            const started = performance.now();
+            let tooDeep = false;
+            acceptOperations(() => {
+                try {
+                    apply(parserInput(initial), null);
+                } catch (error: any) {
+                    // past the budget, or anything else the renderer refused: the initial view stays empty
+                    tooDeep = !!error && error.message === 'VIEW_MAX_CSS_DEPTH';
+                }
+            }, eachControl);
+            if (tooDeep) {
+                cssTooDeep();
+                return;
+            }
+            settleOperations(started, false);
+            // The initial view's notes are the element's to say, not a render's: what it dropped of `html` that the author
+            // may not expect, its scripts and handlers among them (BD7:LIM-1). The element warns from these once; it reads
+            // no markup itself, so no parser of the host page's realm checks the guest's markup against the host page's
+            // policy (HOST_PASSES, host-passes.ts).
+            if (renderDropped.length > 0) viewPort.postMessage({ type: 'VIEW_INITIAL', dropped: renderDropped });
+            renderDropped = [];
         }
 
         // The worker's source URL is revoked on the first message the worker sends on the render port (AR:C1).
@@ -4311,28 +4382,6 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         };
         worker!.postMessage({ type: 'INIT_WORKER' }, [logicPort, channel.port2]);
 
-        observeBody();
-        observeLoads();
-        const initial = data.html;
-        if (typeof initial === 'string' && initial !== '') {
-            budget.charge('characters', initial.length, performance.now()); // the initial view is charged like any render (R1:R1-1)
-            work = 0;
-            const started = performance.now();
-            acceptOperations(() => {
-                try {
-                    apply(parserInput(initial), null);
-                } catch {
-                    // past the budget, or anything else the renderer refused: the initial view stays empty
-                }
-            }, eachControl);
-            settleOperations(started, false);
-            // The initial view's notes are the element's to say, not a render's: what it dropped of `html` that the author
-            // may not expect, its scripts and handlers among them (BD7:LIM-1). The element warns from these once; it reads
-            // no markup itself, so no parser of the host page's realm checks the guest's markup against the host page's
-            // policy (HOST_PASSES, host-passes.ts).
-            if (renderDropped.length > 0) viewPort.postMessage({ type: 'VIEW_INITIAL', dropped: renderDropped });
-            renderDropped = [];
-        }
         if (data.autoResize === true) startAutoResize();
     }, true);
 

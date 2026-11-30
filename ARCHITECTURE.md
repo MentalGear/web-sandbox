@@ -100,7 +100,7 @@ bundle, so those functions close over nothing, and the tests scan their text).
 
 ## Strict mode: the worker and the view
 
-<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:3c9d0e3642cb49d7 -->
+<!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:3c9db1be42cb49d7 -->
 
 Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
 logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
@@ -261,7 +261,7 @@ Each test runs against its build: a unit test of a network mode imports `@src/ne
 
 ## Channels and frames
 
-<!-- describes: channels, frames sig:0bb7b512 -->
+<!-- describes: channels, frames sig:00c8aa8e -->
 
 Realms talk on channels, and every message on them is a frame of a declared type. A frame is declared once, with the
 channels it may cross, the realms at its ends, and for each field what bounds it. What a frame carries out of a guest
@@ -283,7 +283,7 @@ How a field is bounded:
 | :--- | :--- | :--- | :--- | :--- |
 | `announcement` | window message | `host`, `cooperative`, `worker-frame`, `view`, `bridge-frame` | A library frame's message to the host page's window, before any port: the guest frame's one announcement (the logic port, or worker mode's refusal), the view's announcement, and any bootstrap's refusal of an environment other than the one built. | 3 |
 | `logic-port` | MessagePort | `host`, `cooperative`, `worker`, `strict-worker` | The host and the guest: calls both ways, execute(), liveness, and the guest bootstrap's lines and reports. | 9 |
-| `view-port` | MessagePort | `host`, `view` | Strict mode: the host and the view, which runs no guest code; the view's check-in, reports and liveness, and the user's click on a listed link. | 21 |
+| `view-port` | MessagePort | `host`, `view` | Strict mode: the host and the view, which runs no guest code; the view's check-in, reports and liveness, and the user's click on a listed link. | 22 |
 | `render-port` | MessagePort | `view`, `strict-worker` | Strict mode: the view and the guest's worker; the host is not on this path. | 8 |
 | `view-init` | window message | `host`, `view` | Strict and sealed mode: the host hands the view its two ports, once per build, in answer to its announcement. | 1 |
 | `worker` | worker message | `worker-frame`, `worker`, `view`, `strict-worker` | A frame and the worker it spawned: the worker gets its ports, and worker mode's worker says it started. | 4 |
@@ -301,7 +301,7 @@ How a field is bounded:
 | `VIEW_ANNOUNCE` | `announcement`: view → host | `version` (constant), `verdicts` (not a string), `policy` (not a string) | The view speaks first (design 03, "The start-up order"): once its start-up gates have answered it announces itself to its parent's parent before it has a port, and the host page posts INIT_VIEW only to the window that announced itself from the first frame of the element's frame, and only when the version and the verdicts are its own (startup-verdicts.ts). It holds nothing else, and nothing in it is a secret. |
 | `VIEW_POLICY` | `view-port`: view → host | `policy` (not a string) | The served file's view saw a policy that is not the file's own after it announced itself (policy-check.ts; design 03, "What the policy check provokes"): posted once, whenever the violation came, and first on the view port when it came before INIT_VIEW, which then starts nothing. The host ends the build with the reason of the first finding. |
 | `WORKER_VERDICTS` | `worker`: strict-worker → view<br>`view-port`: view → host | `verdicts` (not a string), `findings` (not a string) | The verdicts of the worker's start-up gates (startup-gates.ts, workerGates): the worker's first message, posted by its prelude before any code of the guest's exists, which the view hands on to the host after its check-in. The build is `ready` only once they held. |
-| `VIEW_FINDINGS` | `view-port`: view → host | `findings` (not a string) | Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding. |
+| `VIEW_FINDINGS` | `view-port`: view → host | `findings` (not a string) | Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): a stylesheet nested past VIEW_MAX_CSS_DEPTH, or the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding. |
 | `VIEW_FILE_NOTES` | `view-port`: view → host | `notes` (cut) | What sealed mode's view noted of the app's stylesheets as it made its files (view-passes.ts, ViewFileNote): a stylesheet it could not read, a reference to a file of the wrong type, a cycle, the URLs it cut. The element says each as the warning strict mode's host page says from its own reading, once per element and text. |
 | `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
 | `INIT_WORKER` | `worker`: view → strict-worker | — | The view hands the guest's worker the logic port and the render port. |
@@ -323,6 +323,7 @@ How a field is bounded:
 | `VIEW_WRITTEN` | `view-port`: view → host | `id` (not a string) | The view shows the write: the guest may now be told it stands. |
 | `VIEW_FIRST_OVERRUN` | `view-port`: view → host | — | An operation of the view overran VIEW_MAX_OPERATION_MS, with no other in the window: one host line an environment. |
 | `VIEW_OVERRUN` | `view-port`: view → host | — | A second overrun within VIEW_OVERRUN_WINDOW_MS: the sandbox ends. |
+| `VIEW_CSS_TOO_DEEP` | `view-port`: view → host | — | A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later render's, text()'s or set()'s, of which nothing applied. Posted once; the view applies nothing more, and the host ends the sandbox with the reason `cssTooDeep`, in strict and sealed mode. |
 | `GUEST_ERROR` | `view-port`: view → host | `message` (cut) | The entry failed to start, with its error text: the sandbox ends, and the text follows as a guest line. |
 | `GUEST_UNCAUGHT` | `view-port`: view → host | `message` (cut) | A later uncaught error of the worker's that only the view can describe: a guest line. |
 | `GUEST_TEXT_DROPPED` | `view-port`: view → host | — | The view dropped a guest error text past its per-second window: one warn line an environment. |

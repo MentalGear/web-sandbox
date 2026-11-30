@@ -60,7 +60,7 @@ cooperative mode's are ([S74](BACKLOG.md#s74)). `scriptUnsafe` is for testing an
 
 ## Trust boundaries
 
-<!-- describes: realms, channels sig:3c9d0bb7 -->
+<!-- describes: realms, channels sig:3c9d00c8 -->
 
 The realms and the channels between them are generated from the code in [ARCHITECTURE.md](../ARCHITECTURE.md#modes-and-realms)
 (which realm runs guest code, which library functions are stringified into it) and
@@ -373,7 +373,7 @@ bridge's requests are `fetch` events
 
 ### Channel integrity
 
-<!-- describes: frames sig:b512 -->
+<!-- describes: frames sig:aa8e -->
 
 | Property | Mechanism | Chokepoint | Enforced by | Evidence |
 | :--- | :--- | :--- | :--- | :--- |

@@ -31,6 +31,12 @@ export const BUILD_FINDINGS = {
         finds: 'an import expression in the entry: its build ends before the entry runs, so no import is ever asked of a policy',
         reason: 'entryImport',
     },
+    cssDepth: {
+        realms: ['view'],
+        pass: "the stylesheet scans (view-passes.ts, viewFilesPlan): the one scan of each registered stylesheet that reads its references reads its nesting of blocks and functions",
+        finds: 'a registered stylesheet nested deeper than VIEW_MAX_CSS_DEPTH, which no parser of the view\'s is given (BD9:LIM-2): its build ends before the view makes a file, whether or not a render would link it',
+        reason: 'cssTooDeep',
+    },
     viewFiles: {
         realms: ['view'],
         pass: "the stylesheet scans and the cut (view-passes.ts, viewFilesPlan): each registered stylesheet's references to the app's files, and the URLs the view cuts",

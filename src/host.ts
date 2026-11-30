@@ -42,7 +42,7 @@ import { detachEnvironment, releaseEnvironment, type EnvironmentFields } from ".
 import { errorName, hostLine, reasonText } from "./lib/reasons";
 import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE } from "./lib/environment-check";
 import { INITIAL_LIFECYCLE, runNotices, step as runStep, type BuildContext, type Generation, type LcInput, type LcState, type LifecycleHost, type Notice } from "./lib/lifecycle";
-import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, VIEW_CSS_TOO_DEEP, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
+import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, CssTooDeepRefusal, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
 
 /**
  * The options of one of the modes the build has ({@link SandboxConfigByMode}), the app's and the embedder's together: a
@@ -699,7 +699,7 @@ function viewFileNoteWarning(note: unknown): string | null {
     if (kind === 'type' && (d === 'style' || d === 'font' || d === 'image')) return kindMismatchWarning(text(a), text(b), text(c), d);
     if (kind === 'cycle' && Array.isArray(a)) return stylesheetCycleWarning(a.slice(0, 5).map(text), count(b));
     if (kind === 'cut') return viewStylesheetWarning('sealed', text(a), text(b), count(c), null);
-    if (kind === 'unreadable') return viewStylesheetWarning('sealed', text(a), '', 1, b === 'charset' ? 'its @charset names an encoding other than UTF-8' : b === 'depth' ? VIEW_CSS_TOO_DEEP : 'it is not UTF-8');
+    if (kind === 'unreadable') return viewStylesheetWarning('sealed', text(a), '', 1, b === 'charset' ? 'its @charset names an encoding other than UTF-8' : 'it is not UTF-8');
     return null;
 }
 
@@ -1523,6 +1523,13 @@ export class WebSandbox extends ElementBase {
             step(this, { t: 'terminate', reason: reasonText('viewOverrun'), gen });
             return;
         }
+        if (data?.type === 'VIEW_CSS_TOO_DEEP') {
+            // A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (BD9:LIM-2; in-sandbox-view.ts,
+            // keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later operation's, of
+            // which nothing applied. The view has stopped applying operations; the app is refused, in either mode.
+            step(this, { t: 'terminate', reason: reasonText('cssTooDeep'), gen });
+            return;
+        }
         if (data?.type === 'VIEW_WRITTEN') {
             // the view holds a guest write (R1:R4-4): the guest may now be told its write stands
             const pending = typeof data.id === 'number' ? this._viewWrites.get(data.id) : undefined;
@@ -2282,10 +2289,12 @@ export function hostNotice(text: string): Notice {
 }
 
 // The reason of a build that threw (S26, FR:F3: the error's name, never its message): while it was
-// built (_prepareBuild), the host page's Trusted Types policy is named; while it completed (the wrapper's load, the
-// guest's check-in), any throw is a build failure.
+// built (_prepareBuild), the host page's Trusted Types policy is named, and so is a registered stylesheet strict mode's
+// host page found nested past VIEW_MAX_CSS_DEPTH; while it completed (the wrapper's load, the guest's check-in), any
+// throw is a build failure.
 function buildFailureReason(error: unknown, phase: 'build' | 'complete'): string {
     if (phase === 'build' && error instanceof TrustedTypesRefusal) return reasonText('trustedTypes');
+    if (phase === 'build' && error instanceof CssTooDeepRefusal) return reasonText('cssTooDeep');
     return reasonText('buildFailed', errorName(error));
 }
 

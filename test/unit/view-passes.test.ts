@@ -160,16 +160,18 @@ describe('what the passes find ends the build with its reason, read by the regis
         }
         expect(VIEW_OPTIONS.findings).toEqual({ worker: findingsOf('worker'), view: findingsOf('view') });
         expect(findingsOf('worker')).toEqual(['entryImport']);
-        expect(findingsOf('view')).toEqual(['entryImport', 'viewFiles']); // the view scans an entry that did not parse (in-sandbox-view.ts, scanEntry)
+        expect(findingsOf('view')).toEqual(['entryImport', 'cssDepth', 'viewFiles']); // the view scans an entry that did not parse (in-sandbox-view.ts, scanEntry)
     });
 
     it('a finding is read by its name, as exactly true; anything else of the realm\'s is the finding, and a name of the other realm is not read', () => {
         expect(buildFinding({ entryImport: true }, 'worker')).toBeNull();
         for (const said of [{ entryImport: false }, {}, { entryImport: 'true' }, null, 'x', { entryimport: true }]) expect(buildFinding(said, 'worker'), JSON.stringify(said)).toBe(reasonText('entryImport'));
-        expect(buildFinding({ entryImport: true, viewFiles: false }, 'view')).toBe(reasonText('viewFilesTooLarge'));
-        expect(buildFinding({ entryImport: false, viewFiles: true }, 'view')).toBe(reasonText('entryImport'));
+        expect(buildFinding({ entryImport: true, cssDepth: true, viewFiles: false }, 'view')).toBe(reasonText('viewFilesTooLarge'));
+        expect(buildFinding({ entryImport: true, cssDepth: false, viewFiles: true }, 'view')).toBe(reasonText('cssTooDeep'));
+        expect(buildFinding({ entryImport: false, cssDepth: true, viewFiles: true }, 'view')).toBe(reasonText('entryImport'));
         expect(buildFinding({ viewFiles: false }, 'view'), 'a name left out is a finding').toBe(reasonText('entryImport'));
-        expect(buildFinding({ entryImport: true, viewFiles: true }, 'view')).toBeNull();
+        expect(buildFinding({ entryImport: true, viewFiles: true }, 'view'), 'a name left out is a finding').toBe(reasonText('cssTooDeep'));
+        expect(buildFinding({ entryImport: true, cssDepth: true, viewFiles: true }, 'view')).toBeNull();
         expect(reasonText('viewFilesTooLarge')).not.toMatch(/a\.css|i\.png/); // names the problem, never a path
     });
 });

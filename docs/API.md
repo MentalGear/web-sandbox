@@ -413,8 +413,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
   set into one or `set({ css })`, each reported as a `violation` of its directive (`img-src`, `style-src`, `font-src`). A
   registered stylesheet reaches the view with only its references to registered files as well, with one warning per file
   (one that is not UTF-8, or whose `@charset` names another encoding with no byte order mark before it, gets no URL in
-  the view, as does one nested deeper than [`VIEW_MAX_CSS_DEPTH`](#guest-styles); the view reads every other one as
-  UTF-8, whatever it names). So nothing loads from
+  the view; the view reads every other one as UTF-8, whatever it names; one nested deeper than
+  [`VIEW_MAX_CSS_DEPTH`](#guest-styles) ends the build). So nothing loads from
   `styles` or `fonts` in strict mode: register the stylesheets and fonts the guest needs. The rule has no exception, per origin or otherwise: an
   asset whose server does not answer with CORS is either made to answer it (`Access-Control-Allow-Origin: *`), or
   fetched by your page and given as [a file of the app's](#startapp-grants), which the view shows from a `blob:` URL.
@@ -1233,6 +1233,7 @@ type FetchRecord = {
 | `the guest entry is not a registered JavaScript file` | Strict and sealed mode: `entry` names no registered JavaScript file. |
 | `the guest entry calls import() or a phase of it (import.source()), which loads nothing in strict and sealed mode: bundle its modules into the entry` | Strict and sealed mode: the entry's text holds `import` followed by `(` or `.` (after any whitespace and comments), in code, a string or a comment: an `import()`, or a phase of one (`import.source()`, `import.defer()`); a static import and `import.meta` do not compile in the worker's classic script. The worker's policy admits no module script, so an import could load nothing, and a policy the worker inherits (strict mode's: the host page's) would report the URL it named to its report endpoint; the build refuses the entry instead, and nothing of the guest's runs. Strict mode scans the entry in the host page, before any frame exists; sealed mode in the worker's prelude, before the entry runs ([design 03](design/03-served-document.md#a-thinner-host)), so its build is never `ready`. Bundle the modules into the entry, and keep `import(` and `import.` out of its strings and comments. |
 | `the app's files, with the references of its stylesheets rewritten to the view's own URLs, would hold more than 8388608 bytes, the most the view takes: register smaller stylesheets, or ones that name fewer files` | Sealed mode: the app's files, as the view and the worker get them, would hold more than `MAX_REWRITTEN_BYTES` (8388608) bytes: every file's bytes as given, with each registered stylesheet's references to the app's files rewritten to the view's own `blob:` URLs (each 48 bytes) and the URLs the view cuts as `""`. `start()` and `commitGuestWrites()` count the bytes given, which they can count without reading a stylesheet; the view reads the stylesheets ([design 03](design/03-served-document.md#a-thinner-host)) and ends the build before it makes a file or starts the worker, so nothing of the guest's runs. |
+| `the app's CSS nests blocks and functions deeper than 256 levels, which no CSS parser of the view's is given (a registered stylesheet, a <style>, a style attribute or a set({ css }) value): nest it at most 256 levels deep` | Strict and sealed mode: a CSS text of the app's nests blocks (`{`, `(`, `[`) and functions deeper than `VIEW_MAX_CSS_DEPTH` (256) levels, which no parser of the view's is given ([Guest styles](#guest-styles)). The app is refused, never run with that CSS left out. A registered stylesheet nested deeper, linked or not, ends the build before anything of the app runs: sealed mode's view finds it before it makes a file or starts the worker ([design 03](design/03-served-document.md#a-thinner-host)), strict mode's host page before any frame exists; so does a `<style>` or a `style` attribute of `html`, which the view renders before it starts the worker. A later render's `<style>` or `style` attribute, text set into a `<style>`, or a `set({ css })` value nested deeper ends the sandbox, with nothing of that operation applied. The reason names neither the file nor the text. |
 | `the sandbox view stopped responding` | Strict and sealed mode: the view did not answer for `VIEW_LIVENESS_TIMEOUT_MS` (always on). |
 | `the view spent more than 2000 ms on one operation twice within 5 minutes` | Strict and sealed mode: an operation of the view (a render, `text()` or `set()` applied, with its layout and the rendering update that showed it) took longer than 2000 ms, measured as the view's time budget measures it, and another one had, at most 5 minutes before it. The first such operation only logs a `warn` line (see [`sandbox-log`](#sandbox-log--sandboxlog)); see [`sandboxView`](#sandboxview-strict-mode). |
 | `the environment could not be built (…)` | Building the frame failed. |
@@ -1705,10 +1706,12 @@ per element in Firefox and WebKit, where a stylesheet's `all` is not; write it i
 guest's nests blocks (`{`, `(`, `[`) and functions deeper than `VIEW_MAX_CSS_DEPTH` (256) levels where a parser of the
 view's reads it: an engine's parser recurses through that nesting with no bound of its own, and 5 000 nested rules (18 KB)
 ended Chromium's renderer, `:is()` 20 000 deep WebKit's, with your page in it where the view shares its process
-(BD9:LIM-2). A `style` attribute, a `<style>`'s text, text set
-into one, or a `set({ css })` value nested deeper applies as the empty text (no rule, no declaration, nothing loads);
-a registered stylesheet nested deeper gets no URL in the view, with one warning. The library's tokenizer reads the depth
-in the pass that reads the text's URLs, linear in the text however deep it nests. Applying the styles this
+(BD9:LIM-2). An app whose CSS nests deeper is refused, never run with that CSS left out, with the reason
+`cssTooDeep` ([`terminated` reasons](#terminated-reasons)): a registered stylesheet nested deeper, linked or not, ends
+the build before anything of the app runs, and so does a `<style>` or a `style` attribute of `html`, which the view
+renders before it starts the worker; a later render's `<style>` or `style` attribute, text set into a `<style>`, or a
+`set({ css })` value nested deeper ends the sandbox, with nothing of that operation applied. The library's tokenizer
+reads the depth in the pass that reads the text's URLs, linear in the text however deep it nests. Applying the styles this
 way is the operation's own time, inside [the view's budget](#a-the-long-run-bound), and costs about what inline styles
 did. Measured (examples, 2026-11-07, Chromium 145, Firefox 146, WebKit 26, headless on a shared 4-core VM;
 [research 25](research/25_cssom_styles/README.md#the-cost)): a render of 1 500 elements with a `style` attribute
@@ -2444,7 +2447,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Strict: loads of the view per second (URL-bearing attributes rendered, and every other load or refused load the browser reports) | 200 | — |
 | Strict: distinct URLs one view loads, over its life | 10000 | — |
 | Strict: nesting depth below the view's body | 256 | — |
-| Strict: nesting of blocks and functions in a CSS text of the guest's (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); a stylesheet nested deeper gets no URL in the view, and any other text applies as the empty text | 256 | — |
+| Strict: nesting of blocks and functions in a CSS text of the guest's (a registered stylesheet, a `<style>`, a `style` attribute, a `set({ css })` value); an app whose CSS nests deeper is refused with `cssTooDeep`: a registered stylesheet or the `html`'s CSS ends the build before the entry runs, a later text ends the sandbox with nothing of its operation applied | 256 | — |
 | Strict: characters of one event detail, all strings together | 262144 | — |
 | Strict: frames of the view's events the worker has not acknowledged, past which the view holds pointer moves, wheel and scroll events back, coalesced (at most one per pointer or element, sent at most once per animation frame) | 1 | `VIEW_INPUT_IN_FLIGHT` |
 | Strict: style properties one `sandboxView.set(id, { css })` names | 16 | — |
@@ -2692,7 +2695,7 @@ The first three rows are (a)'s and (b)'s; the rest bound what the view's meter c
 | `VIEW_MAX_DISTINCT_URLS` | 10000 | Distinct URLs one view loads over its life: what stays in the engine's caches (WebKit's stalls grew with it: 1.2 s near 8 000, 8.8 s near 43 000). |
 | `VIEW_MAX_ELEMENTS` | 50000 | Elements the body holds: what any restyle, relayout or repaint, seen or not, covers. |
 | `VIEW_MAX_DEPTH` | 256 | Nesting below the body. |
-| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through, which ended a renderer past 5 000 levels; a text nested deeper applies nothing, a stylesheet gets no URL ([guest styles](#guest-styles)). |
+| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through, which ended a renderer past 5 000 levels; an app whose CSS nests deeper is refused (`cssTooDeep`), so no such text reaches a parser ([guest styles](#guest-styles)). |
 | `VIEW_MAX_CHARACTERS` | 1048576 | Characters the body holds (its serialization: text, attributes and markup). |
 | `VIEW_RENDER_CHARACTERS_PER_SECOND` | 1048576 | Characters of markup the view parses per second, refused renders included, counted as its parser is given them: with each `<style>` and `style` attribute renamed (the view applies them through the CSSOM), which makes such markup longer than the guest wrote it. |
 | `VIEW_RENDER_MAX_LENGTH` | 262144 | Characters of one operation. |

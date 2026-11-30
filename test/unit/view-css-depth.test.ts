@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, type RenderSwitches, sanitizeRender, VIEW_CSS_TOO_DEEP, VIEW_MAX_CSS_DEPTH, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
+import '@src/network'; // the network build: strict mode's host page reads the registered stylesheets (ADR-009)
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cssLoadBound, CssTooDeepRefusal, inSandboxView, isStyleProperty, RENDER_RULES, type RenderSwitches, sanitizeRender, VIEW_MAX_CSS_DEPTH, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox } from '@src/lib/in-sandbox-view';
 import { cssReferences, keepsUrl, withKeptReferences, type CssOutline } from '@src/lib/css-references';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { styleMarkup } from '@src/lib/style-markup';
@@ -7,13 +8,20 @@ import { FileStore } from '@src/lib/files';
 import { viewFilesPlan } from '@src/lib/view-passes';
 import { viewStylesheets } from '@src/lib/file-rewrites';
 import { LIMITS } from '@src/lib/limits';
+import { reasonText } from '@src/lib/reasons';
+import { BUILD_FINDINGS, findingsOf } from '@src/lib/build-findings';
+import { buildFinding } from '@src/lib/startup-verdicts';
 import { scalingRatio, SCALING_CACHE_BYTES, SCALING_TIMEOUT_MS, type ScalingSize } from './scaling';
+import { startWith } from './start-app';
 
 /**
  * The depth of the guest's CSS no parser of the view's is given past VIEW_MAX_CSS_DEPTH (BD9:LIM-2): an engine's parser
  * recurses through the nesting of blocks and functions and stops only at the thread's stack, which ended the renderer
  * (and the host page in it) on Chromium and WebKit. The one reading of a text's depth is the tokenizer's (cssReferences,
- * `outline`), the scan that reads its URLs; the engines' side is test/e2e/view-css-bounds.spec.ts.
+ * `outline`), the scan that reads its URLs. An app whose CSS nests deeper is refused, never run with that CSS left out: a
+ * registered stylesheet, or a `<style>` or `style` attribute of `html`, ends the build before the guest's entry runs, and a
+ * later text ends the sandbox with nothing of its operation applied, each with the reason `cssTooDeep`. The engines'
+ * side is test/e2e/view-css-bounds.spec.ts.
  */
 
 const depthOf = (source: string) => {
@@ -75,26 +83,83 @@ describe('the depth of a CSS text (cssReferences, `outline`)', () => {
         expect(LIMITS.VIEW_MAX_CSS_DEPTH.value).toBe(VIEW_MAX_CSS_DEPTH);
         expect(VIEW_OPTIONS.maxCssDepth).toBe(VIEW_MAX_CSS_DEPTH);
         expect(VIEW_OPTIONS.appFiles.maxCssDepth).toBe(VIEW_MAX_CSS_DEPTH);
-        expect(VIEW_CSS_TOO_DEEP).toContain(`deeper than ${VIEW_MAX_CSS_DEPTH} levels`);
+    });
+
+    it('past the cap is refused with one reason, which states the cap and what to do, and names no file or text of the app', () => {
+        const reason = reasonText('cssTooDeep');
+        expect(reason).toContain(`deeper than ${VIEW_MAX_CSS_DEPTH} levels`);
+        expect(reason).toContain(`nest it at most ${VIEW_MAX_CSS_DEPTH} levels deep`);
+        expect(BUILD_FINDINGS.cssDepth.reason).toBe('cssTooDeep');
+        const held = Object.fromEntries(findingsOf('view').map(name => [name, true]));
+        expect(buildFinding({ ...held, cssDepth: false }, 'view')).toBe(reason);
     });
 });
 
-describe('a registered stylesheet nested past the cap gets no URL in the view', () => {
-    it("sealed mode's plan leaves it out with a note; one at the cap is the view's", () => {
-        const plan = viewFilesPlan(given({ 'deep.css': rules(VIEW_MAX_CSS_DEPTH + 1), 'cap.css': rules(VIEW_MAX_CSS_DEPTH), 'main.js': '1' }), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl);
-        expect(plan.viewFiles.map(entry => entry[0]).sort()).toEqual(['cap.css']);
-        expect(plan.notes).toEqual([['unreadable', 'deep.css', 'depth']]);
+/** An element of `mode` started on `files`, with the reasons of its `terminated` events. */
+async function mounted(mode: 'sealed' | 'strict', files: Record<string, string>) {
+    const { defineWebSandbox } = await import('@src/host');
+    defineWebSandbox({ documentUrl: '/sealed-document.html' });
+    const el = document.createElement('web-sandbox') as any;
+    const reasons: string[] = [];
+    el.addEventListener('terminated', (event: CustomEvent) => reasons.push(event.detail?.reason));
+    document.body.appendChild(el);
+    startWith(el, { mode, entry: 'main.js' }, { files });
+    return { el, reasons };
+}
+
+describe("a registered stylesheet nested past the cap ends the build before the guest's entry runs", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
     });
 
-    it("strict mode's host page leaves it out with the same reason", () => {
-        const { entries, dropped } = viewStylesheets(given({ 'deep.css': rules(VIEW_MAX_CSS_DEPTH + 1), 'cap.css': rules(VIEW_MAX_CSS_DEPTH) }));
-        expect(entries.map(entry => entry[0])).toEqual(['cap.css']);
-        expect(dropped).toEqual([{ path: 'deep.css', urls: [], unreadable: VIEW_CSS_TOO_DEEP }]);
+    it("sealed mode's plan finds it, linked or not (the view then makes no file and starts no worker: VIEW_FINDINGS); one at the cap is the view's, with no note", () => {
+        const deep = viewFilesPlan(given({ 'deep.css': rules(VIEW_MAX_CSS_DEPTH + 1), 'cap.css': rules(VIEW_MAX_CSS_DEPTH), 'main.js': '1' }), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl);
+        expect(deep.tooDeep).toBe(true);
+        expect(deep.notes).toEqual([]);
+        const cap = viewFilesPlan(given({ 'cap.css': rules(VIEW_MAX_CSS_DEPTH), 'main.js': '1' }), VIEW_OPTIONS.appFiles, cssReferences, keepsUrl);
+        expect(cap.tooDeep).toBe(false);
+        expect(cap.viewFiles.map(entry => entry[0])).toEqual(['cap.css']);
+        expect(cap.notes).toEqual([]);
     });
+
+    it("strict mode's host page refuses it as it reads the stylesheets: the build ends with the reason before any frame exists", async () => {
+        expect(() => viewStylesheets(given({ 'deep.css': rules(VIEW_MAX_CSS_DEPTH + 1), 'cap.css': rules(VIEW_MAX_CSS_DEPTH) }))).toThrow(CssTooDeepRefusal);
+        expect(viewStylesheets(given({ 'cap.css': rules(VIEW_MAX_CSS_DEPTH) })).entries.map(entry => entry[0])).toEqual(['cap.css']);
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { el, reasons } = await mounted('strict', { 'main.js': 'void 0', 'deep.css': rules(VIEW_MAX_CSS_DEPTH + 1) });
+        await vi.waitFor(() => expect(reasons).toEqual([reasonText('cssTooDeep')]));
+        expect(el.state).toBe('terminated');
+        expect(el.shadowRoot.querySelector('iframe')).toBeNull();
+    });
+
+    it('the control: a strict app whose stylesheet nests at the cap builds its frame', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { el, reasons } = await mounted('strict', { 'main.js': 'void 0', 'cap.css': rules(VIEW_MAX_CSS_DEPTH) });
+        expect(el.state).toBe('loading');
+        expect(el.shadowRoot.querySelector('iframe')).not.toBeNull();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(reasons).toEqual([]);
+    });
+
+    for (const mode of ['sealed', 'strict'] as const) {
+        it(`${mode} mode: the view's VIEW_CSS_TOO_DEEP ends the sandbox with the reason`, async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const { el, reasons } = await mounted(mode, { 'main.js': 'void 0' });
+            const { port1 } = new MessageChannel();
+            el._viewPort = port1;
+            el._onViewMessage(port1, { type: 'VIEW_CSS_TOO_DEEP' });
+            port1.close();
+            await vi.waitFor(() => expect(el.state).toBe('terminated'));
+            expect(reasons).toEqual([reasonText('cssTooDeep')]);
+        });
+    }
 });
 
 // The view's bootstrap in this document.
-describe("the view gives no parser a text nested past the cap: a <style>, a style attribute, a set({ css }) value", () => {
+describe('the view ends the sandbox on a text nested past the cap, with nothing of it applied: a <style>, a style attribute, a set({ css }) value', () => {
     const originalWorker = (globalThis as any).Worker;
     afterEach(() => {
         (globalThis as any).Worker = originalWorker;
@@ -103,7 +168,10 @@ describe("the view gives no parser a text nested past the cap: a <style>, a styl
         document.body.replaceChildren();
     });
 
-    /** The view started on `html`, its render port and the sheets it adopted. */
+    /**
+     * The view started on `html`: the workers it started, its render port (none without a worker), the frames it posted on
+     * its view port, and the sheets it adopted.
+     */
     async function startView(html: string) {
         const adopted: CSSStyleSheet[][] = [];
         Object.defineProperty(Document.prototype, 'adoptedStyleSheets', { configurable: true, get: () => adopted[adopted.length - 1] ?? [], set: (list: CSSStyleSheet[]) => { adopted.push(list); } });
@@ -115,43 +183,82 @@ describe("the view gives no parser a text nested past the cap: a <style>, a styl
         };
         new Function(`(${inSandboxView.toString()})(${inSandboxFiles.toString()}, ${sanitizeRender.toString()}, ${viewBudget.toString()}, ${cssLoadBound.toString()}, ${cssReferences.toString()}, ${withKeptReferences.toString()}, ${keepsUrl.toString()}, ${JSON.stringify(VIEW_OPTIONS)}, ${viewInputOutbox.toString()}, ${isStyleProperty.toString()}, ${styleMarkup.toString()}, ${viewControlNames.toString()}, undefined, undefined);`)();
         const a = new MessageChannel(), b = new MessageChannel();
+        const frames: string[] = [];
+        b.port2.onmessage = (event: MessageEvent) => frames.push(event.data?.type);
         window.dispatchEvent(new MessageEvent('message', { data: { type: 'INIT_VIEW', workerSource: 'void 0', viewFiles: [], html, allowAnimations: true }, source: window, ports: [a.port1, b.port1] }));
-        const render = workers[0]!.transfer[1]!;
-        render.postMessage({ type: 'VIEW_STARTED' });
-        await new Promise(resolve => setTimeout(resolve, 100));
+        const render = workers.length > 0 ? workers[0]!.transfer[1]! : null;
+        render?.postMessage({ type: 'VIEW_STARTED' });
+        await settle();
         const sheets = () => (adopted[adopted.length - 1] ?? []).map(sheet => [...sheet.cssRules].map(rule => rule.cssText.replace(/\s+/g, ' ')).join(' '));
-        return { render, sheets };
+        return { workers, render, frames, sheets };
     }
-    const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+    const settle = () => new Promise(resolve => setTimeout(resolve, 150));
+    // jsdom's parser takes nested blocks to its own time: the depth is in a value's parentheses here
+    const nested = (depth: number) => `.p { --x: ${'('.repeat(depth - 1)}${')'.repeat(depth - 1)} }`;
+    const deepValue = 'calc(' + '('.repeat(VIEW_MAX_CSS_DEPTH) + '1px' + ')'.repeat(VIEW_MAX_CSS_DEPTH) + ')';
+    const capValue = 'calc(' + '('.repeat(VIEW_MAX_CSS_DEPTH - 1) + '1px' + ')'.repeat(VIEW_MAX_CSS_DEPTH - 1) + ')';
 
-    it("a <style> past the cap has no rules, one at it has its own; so for a text() into one", async () => {
-        // jsdom's parser takes nested blocks to its own time: the depth is in a value's parentheses here
-        const nested = (depth: number) => `.p { --x: ${'('.repeat(depth - 1)}${')'.repeat(depth - 1)} }`;
-        const past = '#m { color: red } ' + nested(VIEW_MAX_CSS_DEPTH + 1);
-        const atCap = '#n { color: blue } ' + nested(VIEW_MAX_CSS_DEPTH);
-        const { render, sheets } = await startView(`<style id="s">${past}</style><style>${atCap}</style>`);
-        expect(sheets()).toHaveLength(2);
-        expect(sheets()[0]).toBe('');
-        expect(sheets()[1]).toContain('#n');
-        render.postMessage({ type: 'VIEW_TEXT', into: 's', text: `#k { color: green } ${'('.repeat(VIEW_MAX_CSS_DEPTH + 1)}` });
-        await settle();
-        expect(sheets()[0]).toBe('');
-        render.postMessage({ type: 'VIEW_TEXT', into: 's', text: `#k { color: green } ${'('.repeat(VIEW_MAX_CSS_DEPTH - 1)}` });
-        await settle();
-        expect(sheets()[0]).toContain('#k');
+    it("html's <style> or style attribute past the cap ends the build before the worker starts: nothing shown, no entry run", async () => {
+        for (const html of [`<p id="m">m</p><style>#m { color: red } ${nested(VIEW_MAX_CSS_DEPTH + 1)}</style>`, `<p id="d" style="color: red; width: ${deepValue}">d</p>`]) {
+            const { workers, frames, sheets } = await startView(html);
+            expect(frames, html.slice(0, 40)).toContain('VIEW_CSS_TOO_DEEP');
+            expect(workers, 'no worker, so no entry').toHaveLength(0);
+            expect(document.body.children, 'nothing of the initial view').toHaveLength(0);
+            expect(sheets()).toEqual([]);
+            document.body.replaceChildren();
+            delete (globalThis as any).__sandboxViewRuns;
+        }
     });
 
-    it('a style attribute past the cap is dropped, one at it applies; a set({ css }) value past it sets nothing', async () => {
-        const deepValue = 'calc(' + '('.repeat(VIEW_MAX_CSS_DEPTH) + '1px' + ')'.repeat(VIEW_MAX_CSS_DEPTH) + ')';
-        const capValue = 'calc(' + '('.repeat(VIEW_MAX_CSS_DEPTH - 1) + '1px' + ')'.repeat(VIEW_MAX_CSS_DEPTH - 1) + ')';
-        const { render } = await startView(`<p id="d" style="color: red; width: ${deepValue}">d</p><p id="c" style="color: red; width: ${capValue}">c</p>`);
-        expect(document.getElementById('d')!.getAttribute('style')).toBeNull();
+    it("the control: html's CSS at the cap applies, and the worker starts", async () => {
+        const { workers, frames, sheets } = await startView(`<p id="c" style="color: red; width: ${capValue}">c</p><style>#n { color: blue } ${nested(VIEW_MAX_CSS_DEPTH)}</style>`);
+        expect(frames).not.toContain('VIEW_CSS_TOO_DEEP');
+        expect(workers).toHaveLength(1);
         expect((document.getElementById('c') as HTMLElement).style.color).toBe('red');
-        render.postMessage({ type: 'VIEW_SET', id: 'c', css: { '--deep': '('.repeat(VIEW_MAX_CSS_DEPTH + 1), '--shallow': '('.repeat(4) + 'x' + ')'.repeat(4) } });
+        expect(sheets()[0]).toContain('#n');
+    });
+
+    it('a text() into a <style> past the cap ends the sandbox: its sheet stays as it was, and nothing applies after it', async () => {
+        const { render, frames, sheets } = await startView('<style id="s">#n { color: blue }</style><p id="t">t</p>');
+        render!.postMessage({ type: 'VIEW_TEXT', into: 's', text: `#k { color: green } ${'('.repeat(VIEW_MAX_CSS_DEPTH + 1)}` });
         await settle();
+        expect(frames.filter(type => type === 'VIEW_CSS_TOO_DEEP')).toHaveLength(1);
+        expect(sheets()[0]).toContain('#n');
+        expect(sheets()[0]).not.toContain('#k');
+        render!.postMessage({ type: 'VIEW_TEXT', into: 't', text: 'later' });
+        await settle();
+        expect(document.getElementById('t')!.textContent).toBe('t');
+    });
+
+    it('a render whose style attribute or <style> nests past the cap ends the sandbox, and inserts nothing', async () => {
+        for (const markup of [`<p id="x" style="width: ${deepValue}">x</p>`, `<p id="x">x</p><style>${nested(VIEW_MAX_CSS_DEPTH + 1)}</style>`]) {
+            const { render, frames } = await startView('<div id="root">r</div>');
+            render!.postMessage({ type: 'VIEW_RENDER', into: 'root', html: markup });
+            await settle();
+            expect(frames, markup.slice(0, 40)).toContain('VIEW_CSS_TOO_DEEP');
+            expect(document.getElementById('root')!.textContent).toBe('r');
+            expect(document.getElementById('x')).toBeNull();
+            document.body.replaceChildren();
+            delete (globalThis as any).__sandboxViewRuns;
+        }
+    });
+
+    it('a set({ css }) value past the cap ends the sandbox, and no value of that set applies', async () => {
+        const { render, frames } = await startView('<p id="c">c</p>');
+        render!.postMessage({ type: 'VIEW_SET', id: 'c', css: { '--shallow': '('.repeat(4) + 'x' + ')'.repeat(4), '--deep': '('.repeat(VIEW_MAX_CSS_DEPTH + 1) } });
+        await settle();
+        expect(frames.filter(type => type === 'VIEW_CSS_TOO_DEEP')).toHaveLength(1);
         const style = (document.getElementById('c') as HTMLElement).style;
         expect(style.getPropertyValue('--deep')).toBe('');
-        expect(style.getPropertyValue('--shallow')).toBe('((((x))))');
+        expect(style.getPropertyValue('--shallow')).toBe('');
+    });
+
+    it('the control: a set({ css }) value at the cap applies', async () => {
+        const { render, frames } = await startView('<p id="c">c</p>');
+        render!.postMessage({ type: 'VIEW_SET', id: 'c', css: { '--shallow': '('.repeat(4) + 'x' + ')'.repeat(4), '--cap': '('.repeat(VIEW_MAX_CSS_DEPTH - 1) } });
+        await settle();
+        expect(frames).not.toContain('VIEW_CSS_TOO_DEEP');
+        expect((document.getElementById('c') as HTMLElement).style.getPropertyValue('--shallow')).toBe('((((x))))');
     });
 
     it("the renderer's keptCss is the view's: a style attribute is applied as the text keptCss answers", () => {

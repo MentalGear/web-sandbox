@@ -113,7 +113,7 @@ export const FRAMES = {
         },
     },
     VIEW_FINDINGS: {
-        purpose: "Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding.",
+        purpose: "Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): a stylesheet nested past VIEW_MAX_CSS_DEPTH, or the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding.",
         routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: {
             findings: { bound: 'not a string', how: "one boolean per finding of the view's (BUILD_FINDINGS), keyed by its names, false for the one found; the host reads only the registry's names" },
@@ -270,6 +270,11 @@ export const FRAMES = {
     },
     VIEW_OVERRUN: {
         purpose: 'A second overrun within VIEW_OVERRUN_WINDOW_MS: the sandbox ends.',
+        routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
+        fields: NONE,
+    },
+    VIEW_CSS_TOO_DEEP: {
+        purpose: "A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later render's, text()'s or set()'s, of which nothing applied. Posted once; the view applies nothing more, and the host ends the sandbox with the reason `cssTooDeep`, in strict and sealed mode.",
         routes: [{ channel: 'view-port', from: ['view'], to: ['host'] }],
         fields: NONE,
     },
