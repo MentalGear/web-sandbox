@@ -164,7 +164,10 @@ reaches the guest through `keydown`, as before.
   same way (discrete, so posted at once, but one `set` a flush and charged to the time budget). No bound depends on an
   event being the user's (`test/e2e/strict-scroll-and-wheel.spec.ts` drives such a loop).
 - **Find-in-page scrolls the view.** The browser's find bar scrolls the view to a match, and the `scroll` event tells
-  the guest that the user searched for text it shows. Iframes and cooperative guests learn the same.
+  the guest that the user searched for text it shows. With the scroll extents the view forwards, an adaptive guest that
+  lays out candidate strings at known offsets can read which one the browser scrolled to, and so follow a
+  find-as-you-type query character by character (reasoned, not measured: no driver reaches the find bar). Iframes and
+  cooperative guests learn the same.
 
 ### 3.2 Side channels and UI redress
 

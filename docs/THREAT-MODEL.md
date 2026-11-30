@@ -735,7 +735,10 @@ origin opens as that origin's document (`ADR-005#the-renderer`); and, in strict 
 causing it (`set({ scroll })` raises one, and `rect` and the scroll extents read layout, so the guest can make its own
 readback events, at most one frame of them per animation frame, within the view's time budget), and the browser's
 find-in-page scrolls the view to a match, so a `scroll` event can tell the guest that the user searched for text it
-shows (iframes and cooperative guests learn the same).
+shows, and, since the view forwards the scroll extents, an adaptive guest that lays out every candidate string at a known
+offset can read which one the browser scrolled to and follow a find-as-you-type query character by character, while the
+active match falls in the view (iframes and cooperative guests learn the same; reasoned, not measured: no driver reaches
+the browser's find bar).
 
 ## Reporting and fixing a finding
 
