@@ -98,20 +98,27 @@ test.describe('a top-level declaration of the worker script changes the global o
     });
 });
 
-/** An entry that closes its own function, makes `declaration` at the top level of the worker script, and opens a function again. */
-const escaping = (declaration: string) => `}).call(this);\n${declaration}\n(function () {\nconsole.log('ENTRY RAN');`;
+/**
+ * An entry that closes its own function, makes `declaration` at the top level of the worker script, and opens a function
+ * again; were it to run, it would log the line `ran`.
+ */
+const escaping = (declaration: string, ran: string) => `}).call(this);\n${declaration}\n(function () {\nconsole.log(${JSON.stringify(ran)});`;
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Mounts `entry` in `mode` and says what went wrong, or null where it never started and its refusal names `name`. */
-async function refusal(sandbox: SandboxDriver, mode: ViewMode, entry: string, name: string): Promise<string | null> {
+/**
+ * Mounts an entry that escapes its scope with `declaration` in `mode`, and says what went wrong: null where it never
+ * started (terminated before `ready`, its code never run) and its refusal names `name`.
+ */
+async function refusal(sandbox: SandboxDriver, mode: ViewMode, declaration: string, name: string): Promise<string | null> {
+    const ran = `ENTRY RAN: ${declaration}`;
     await sandbox.forgetFiles();
     await sandbox.clearLogs();
-    expect(await sandbox.registerFiles({ 'main.js': entry })).toBe('ok');
+    expect(await sandbox.registerFiles({ 'main.js': escaping(declaration, ran) })).toBe('ok');
     const state = await sandbox.mount({ mode, entry: 'main.js' });
     if (state !== 'terminated') return `${name}: ${state}`;
     const named = await sandbox.waitForLog(new RegExp(`^Uncaught .*the entry declares "${literal(name)}" at the top level`), 3000).then(() => true, () => false);
     const logs = await sandbox.logs();
-    if (logs.some(line => line.includes('ENTRY RAN'))) return `${name}: the entry ran`;
+    if (logs.includes(ran)) return `${name}: the entry ran`;
     if (!logs.includes('[Sandbox] the guest entry failed to start')) return `${name}: not "the guest entry failed to start" (${JSON.stringify(logs)})`;
     return named ? null : `${name}: the refusal does not name it (${JSON.stringify(logs)})`;
 }
@@ -129,7 +136,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode: an entry that escape
         test.setTimeout(120_000);
         const problems: string[] = [];
         for (const name of await chainNames(sandbox)) {
-            const problem = await refusal(sandbox, mode, escaping(`var ${name};`), name);
+            const problem = await refusal(sandbox, mode, `var ${name};`, name);
             if (problem) problems.push(problem);
         }
         expect(problems).toEqual([]);
@@ -139,11 +146,11 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode: an entry that escape
         test.setTimeout(120_000);
         const problems: string[] = [];
         for (const name of new Set([...await chainNames(sandbox), ...OWN_SAMPLE, ...REPORTER_NEEDS])) {
-            const problem = await refusal(sandbox, mode, escaping(`function ${name}() {}`), name);
+            const problem = await refusal(sandbox, mode, `function ${name}() {}`, name);
             if (problem) problems.push(problem);
         }
         for (const name of ['navigator', 'setTimeout', 'indexedDB']) {
-            const problem = await refusal(sandbox, mode, escaping(`{ function ${name}() {} }`), name);
+            const problem = await refusal(sandbox, mode, `{ function ${name}() {} }`, name);
             if (problem) problems.push(`{ function ${problem} }`);
         }
         expect(problems).toEqual([]);
