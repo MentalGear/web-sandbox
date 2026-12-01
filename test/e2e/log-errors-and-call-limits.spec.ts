@@ -7,7 +7,8 @@ test.use({ build: 'network' });
  * Findings of R3 where the browser decides, on Chromium, Firefox and WebKit: what structured clone makes
  * of an error nested in a logged value (R3:C-3), when a custom element's lifecycle callbacks run during a move (R3:L-1), and
  * when structured clone runs an argument's getter (R3:L-2). The library's own logic is
- * unit-tested in test/unit/rpc-bounds-and-call-limits.test.ts.
+ * unit-tested in test/unit/rpc-bounds-and-call-limits.test.ts. The guest's code is given before the mount
+ * (sandbox.guest()): through execute() in the network modes, as the entry in sealed mode, which has no execute().
  */
 
 const MODES: Record<string, MountConfig> = {
@@ -22,14 +23,16 @@ test.describe('C-3: an error nested in a logged value crosses as { name, message
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: in an object, an array and Promise.allSettled results; no line says "byte budget"`, async ({ sandbox, page }) => {
-            expect(await sandbox.mount(config)).toBe('ready');
+            const guest = sandbox.guest();
+            const logNested = guest.later(`Promise.allSettled([Promise.reject(new TypeError('t'))]).then(settled => console.log('NESTED', { error: new Error('boom') }, [new RangeError('r')], settled))`);
+            expect(await guest.mount(config)).toBe('ready');
             await page.evaluate(() => {
                 (window as any).details = [];
                 document.querySelector('web-sandbox')!.addEventListener('sandbox-log', (event: any) => {
                     if (event.detail.args[0] === 'NESTED') (window as any).details.push(event.detail.args);
                 });
             });
-            await sandbox.run(`Promise.allSettled([Promise.reject(new TypeError('t'))]).then(settled => console.log('NESTED', { error: new Error('boom') }, [new RangeError('r')], settled))`);
+            await logNested();
             const args = await page.waitForFunction(() => (window as any).details[0]).then(handle => handle.jsonValue());
             expect(args).toEqual([
                 'NESTED',
@@ -96,12 +99,14 @@ test.describe('M-2: callLimits, a lower budget than the default', () => {
         test(`${mode} mode: maxPerSecond 10: the guest's 11th call in one second is refused BUSY before it is sent; the host method ran 10 times`, async ({ sandbox, page }) => {
             await page.evaluate(() => { (window as any).hostRuns = 0; });
             await sandbox.exposeHost('count', '() => ++window.hostRuns');
-            expect(await sandbox.mount({ ...config, callLimits: { maxPerSecond: 10 } })).toBe('ready');
-            const outcomes = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 const calls = [];
                 for (let i = 0; i < 11; i++) calls.push(bridge.call('count').then(() => 'ok', (error) => error.code));
                 return Promise.all(calls);
             `);
+            expect(await guest.mount({ ...config, callLimits: { maxPerSecond: 10 } })).toBe('ready');
+            const outcomes = await read();
             expect(outcomes).toEqual([...Array(10).fill('ok'), 'BUSY']);
             expect(await page.evaluate(() => (window as any).hostRuns)).toBe(10);
         });
