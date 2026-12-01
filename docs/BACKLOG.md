@@ -520,8 +520,16 @@ with no focus: not clean ([report](archive/reviews/BOARD-PASS-10-2026-11-30.md))
 escaping entry, in BD9:CHL-1's scope check), BD10:EGRESS-1 (`autoResize` moved host content under the pointer),
 BD10:EMBEDDER-1 and BD10:EMBEDDER-2 (a middle-click paste and a host drag reached the guest). All are fixed (#99). The
 owner rates a permission's state and the user's own drop low (2026-11-30). Research 22's evaluation rule triggered in
-both forms. The board stands at **0 of 2 consecutive clean passes**; no pass is scheduled, and the next runs when the
-owner asks for it.
+both forms. **Pass 11 (2026-12-01, `6cccabd`)**, at the owner's request, six fresh reviewers (one on an open brief, one
+added for live probes of the host realm's protocol) and the coordinator on the code pass 10's fixes added: not clean
+([report](BOARD-PASS-11-2026-12-01.md)). Sealed mode's isolation held (no request, no read of the host page, no port, no
+forged frame); three findings count, all effects on the host page's layout and scroll position: BD11:EMBEDDER-1 (medium,
+at the default configuration: the guest's focus scrolls the host page under the resting pointer, and the user's click
+lands on a control of the host page's), BD11:OPEN-1 (medium, `autoResize`, WebKit: a wheel scroll defeats pass 10's
+pointer hold) and BD11:EGRESS-2 (low, `autoResize`: the height is a channel to another site's frame on the page, which the
+owner is asked to rule on). The owner's scope for the pass left out yes/no signals about the user's data and what the
+user moves into the sandbox by their own act. **None is fixed yet: the findings are for the owner first.** BD11:CHANNEL2-1
+(availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
@@ -1041,6 +1049,24 @@ entry. The cost is linear and bounded by the 8 MiB quota.
 **Measure, then document.** An 8 MiB entry of NULs, and of `<`, on the three engines: the join, the Blob and the worker's
 start. State the figure in (d)'s row for the entry; if it is past the row's bound, hand the scan the entry's bytes once and
 let the prelude read them from the source's own text instead of a second literal.
+
+### <a id="s108"></a>S108 · The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget — ⏳ **open** (P2 · S · medium, availability only)
+
+*S74 board [BD11:CHANNEL2-1](BOARD-PASS-11-2026-12-01.md#bd11-channel2-1), with [BD11:CHANNEL2-2](BOARD-PASS-11-2026-12-01.md#bd11-channel2-2); reproduced on three engines.*
+Class L (a budget that fails open, with an availability effect alone). The guest's `bridge` has the broker's own keys,
+`handleMessage` among them (`publish('bridge', bridge)`, `src/lib/in-sandbox-script.ts`), so
+`bridge.handleMessage({ type: 'RPC_REQ', id, method, args })` with a method the guest exposed makes its broker post an
+`RPC_RES` the host never asked for. That path asks no budget (`admitOutbound` runs for requests alone), and the host reads
+each frame on its own thread before it drops it. Measured over 3 s (2026-12-01, the report's table): 1.6 to 5.9 GiB of
+32 MiB answers reached the host page where `bridge.call` admitted 5 requests, and about 970 small answers a second where
+it admitted about 240; the host page's longest gap between ticks stayed at 37 to 50 ms, and `terminate()` ended it.
+docs/API.md's budgets table says of these answers "one a call the host made", and its `bridge` table lists three of the
+seven members; `exposeReserved` registers the `sandbox:` names the `expose` row says are ignored (no host path calls one).
+
+**By construction.** The guest's `bridge` is a facade of `expose`, `call` and `callWithTimeout` over a broker the
+bootstrap keeps in its closure, so no guest code can feed the broker a frame. Behind it, the host counts or refuses an
+`RPC_RES` that answers none of its pending calls, before it reads the frame's value. **Test:** the guest's `bridge` has
+exactly the documented keys on three engines, and a guest that tries each removed name posts nothing to the host's port.
 
 ---
 
