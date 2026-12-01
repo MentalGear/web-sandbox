@@ -227,6 +227,25 @@ describe("the host realm, the table's third side: every pass of the host realm a
     });
 });
 
+describe("scrollPosition: every surface of the view is classified on its own (BD11:EMBEDDER-1)", () => {
+    it("each surface of the view's side, and the view's API, has a cell of its own in the column, so a surface added later must be classified", () => {
+        const viewSurfaces = surfaceIds.filter(id => SURFACES[id].side === 'view');
+        expect(viewSurfaces.length).toBeGreaterThan(10);
+        const cells = column('scrollPosition').cells;
+        const unclassified = [...viewSurfaces, 'viewApi'].filter(id => !Object.hasOwn(cells, id));
+        expect(unclassified, "classify each against the host page's scroll position in SEALED_REACH.scrollPosition").toEqual([]);
+    });
+
+    it("a label, its `for` and the view's API are neutralised by the view's focus function, and a form and every value constraint by `novalidate`", () => {
+        for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction'] });
+        expect(reachCell('sandboxView', 'scrollPosition')).toMatchObject({ relation: 'neutralised', by: ['viewFocusFunction'] });
+        for (const name of ['html:form', 'html:button', 'html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
+            const found = reachCell(name, 'scrollPosition')!;
+            expect(found.relation === 'neutralised' && found.by.includes('forcedNoValidate'), name).toBe(true);
+        }
+    });
+});
+
 describe('the table, materialised', () => {
     it('every name has a cell for every row, and the counts add up', () => {
         const counts: Record<string, number> = { none: 0, neutralised: 0, remains: 0 };

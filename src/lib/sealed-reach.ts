@@ -211,6 +211,21 @@ export const CHOKEPOINTS = {
         file: 'src/lib/in-sandbox-view.ts',
         token: "if (!call(hasFocus, document, [])) throw new RangeError('VIEW_FOCUS');",
     },
+    viewFocusFunction: {
+        what: "the view's one focus (focusInView, BD11:EMBEDDER-1): focus moves to an element that is not under the user's pointer only through it, the platform's `focus()` with `preventScroll` and then the view's own reveal, which assigns scroll offsets inside the view; the bootstrap calls no `scrollIntoView` and no other focus, so nothing the view does scrolls an ancestor frame",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const focusInView = (target: Element) => {',
+    },
+    labelActivation: {
+        what: "a label's activation is the view's: the user's trusted click on an HTML `<label>`, off its control, is cancelled in capture, and the view focuses the control through its one focus function and clicks it, which the value model and the forwarder take as the user's",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const activateLabel = (event: Event) => {',
+    },
+    forcedNoValidate: {
+        what: "the renderer gives every `form` `novalidate`, and keeps no `novalidate` or `formnovalidate` of the guest's: the browser's interactive validation, which focuses an invalid control and scrolls it into view, never runs; the guest still gets its `submit`",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: "['form', 'novalidate', ''],",
+    },
     trustedTypesPolicy: {
         what: "the view parses the guest's markup through the library's own Trusted Types policy, never a string to a sink",
         file: 'src/lib/trusted-types.ts',
@@ -553,7 +568,7 @@ export const SURFACES = {
             html:ol@reversed html:ol@start html:ol@type html:li@value html:td@colspan html:td@rowspan html:td@headers
             html:th@colspan html:th@rowspan html:th@headers html:th@scope html:th@abbr html:col@span html:colgroup@span
             html:time@datetime html:data@value html:del@datetime html:ins@datetime html:form@name
-            html:form@novalidate html:label@for html:input@type html:input@name html:input@value html:input@checked
+            html:label@for html:input@type html:input@name html:input@value html:input@checked
             html:input@disabled html:input@readonly html:input@required html:input@placeholder html:input@min html:input@max
             html:input@step html:input@minlength html:input@maxlength html:input@pattern html:input@size html:input@multiple
             html:input@accept html:input@list html:input@form html:input@dirname html:input@alt
@@ -639,6 +654,18 @@ const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps 
 // page's policy; and none of them starts, loads or reads anything the other rows govern.
 const HOST_PURE = neutralised(['hostPassRule'], "it hands nothing of the guest's to a parser, a loader or a sink of the host realm, so the browser checks none of it against the host page's policy (BD7:LIM-1)");
 const HOST_NOTHING = none("it reads and builds strings and bytes in the host page's realm, and starts, loads and reads nothing this row governs");
+/**
+ * The attributes of the renderer's controls that constrain a value (`html:input@required` and the rest): only the browser's
+ * interactive validation acts on them, by focusing the invalid control, and it never runs in the view (forcedNoValidate).
+ */
+const VALUE_CONSTRAINTS = ['type', 'required', 'pattern', 'min', 'max', 'step', 'minlength', 'maxlength'];
+function constraintNames(): string[] {
+    const names: string[] = [];
+    for (const element of ['input', 'select', 'textarea']) {
+        for (const attribute of RENDER_ATTRIBUTES.htmlElements[element] ?? []) if (VALUE_CONSTRAINTS.includes(attribute)) names.push(`html:${element}@${attribute}`);
+    }
+    return names;
+}
 // Every name that would make a request or load by URL, if the library let it: the rows a request reaches share these.
 const REQUEST_MAKERS = { requests: REQUESTS_ABSENT, fetchBridge: NO_FETCH_BRIDGE, importScripts: NO_IMPORT_SCRIPTS, dynamicImport: IMPORT_REFUSED } as const;
 
@@ -948,6 +975,35 @@ export const SEALED_REACH = {
             form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes, and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
             viewApi: remains(['userPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel)"),
             'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
+        },
+    },
+    scrollPosition: {
+        rest: "focuses nothing and scrolls no frame: the worker has no document, and the host realm's passes show nothing",
+        // Every surface of the view, and the view's API, has a cell of its own here (test/unit/sealed-reach.test.ts), so a
+        // surface added later is classified against this row before it ships.
+        cells: {
+            host: HOST_NOTHING,
+            viewApi: neutralised(['viewFocusFunction'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only; `set({ scroll })` assigns its element's own offset, never an ancestor's"),
+            form: neutralised(['forcedNoValidate', 'viewFocusFunction'], "a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (`novalidate` on every form); a press on a control focuses that control, under the pointer, and scrolls nothing"),
+            'html:label': neutralised(['labelActivation', 'viewFocusFunction'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it"),
+            'html:label@for': neutralised(['labelActivation', 'viewFocusFunction'], "the control it names is focused by a click on its label only through the view's focus function"),
+            ...Object.fromEntries(constraintNames().map(name => [name, neutralised(['forcedNoValidate'], "a constraint only the browser's interactive validation acts on, by focusing the invalid control: it never runs in the view; `:invalid` still matches")])),
+            hyperlink: neutralised(['inertHref', 'navigationCancel'], "a press focuses the link under the pointer; no navigation to a fragment scrolls to an element, since every href is `about:blank#` and every click on a link is cancelled"),
+            linkHref: neutralised(['inertHref', 'navigationCancel'], "a fragment would scroll its target into view: every href is `about:blank#`, and every click on a link is cancelled"),
+            focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it, under the pointer, and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
+            markup: none("text, structure and widgets that only show a value: a press on one focuses nothing that is not under the pointer (a label's activation is its own cell)"),
+            disclosure: none("a summary is focused by a press on it, under the pointer; a dialog's `open` attribute runs no focusing steps, and `showModal()` is a script's, which the view runs none of"),
+            loader: none('an element that loads: it takes no focus but a press on it, under the pointer'),
+            mediaControls: none("the browser's media controls are the user's, pressed under the pointer; fullscreen is delegated to no frame"),
+            styleElement: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
+            styleAttribute: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
+            urlAttribute: none('a URL the view loads: it moves no focus'),
+            referrerPolicyAttribute: none("a load's referrer policy: it moves no focus"),
+            linkRelation: none("a `<link>`'s relation: it moves no focus"),
+            autoplay: none('media that starts: it moves no focus'),
+            svgReference: none('a paint, clip or mask reference: it moves no focus'),
+            presentation: none('how an element renders, what it means or how a control behaves: it moves no focus (a label\'s `for` and a control\'s constraints have cells of their own)'),
+            loadKind: none('a load of a registered file: it moves no focus'),
         },
     },
     eventDispatch: {

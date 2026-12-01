@@ -625,9 +625,9 @@ export const RENDER_ATTRIBUTES = {
         data: ['value'],
         del: ['datetime'],
         ins: ['datetime'],
-        // a control's `name` is read, and replaced by the view's own (RENDER_NAMED_CONTROLS); `autocomplete` is the view's
-        // (RENDER_FORCED_ATTRIBUTES), on no allowlist
-        form: ['name', 'novalidate'],
+        // a control's `name` is read, and replaced by the view's own (RENDER_NAMED_CONTROLS); a form's `autocomplete` and
+        // `novalidate` are the view's (RENDER_FORCED_ATTRIBUTES), on no allowlist
+        form: ['name'],
         label: ['for'],
         input: ['type', 'name', 'value', 'checked', 'disabled', 'readonly', 'required', 'placeholder', 'min', 'max', 'step', 'minlength', 'maxlength', 'pattern', 'size', 'multiple', 'accept', 'list', 'form', 'dirname', 'alt'],
         button: ['type', 'name', 'value', 'disabled', 'form'],
@@ -702,6 +702,14 @@ export const RENDER_URL_ATTRIBUTES = [
  * honour it for the history of what the user typed (and Chromium for the login form's email); Chromium ignores it for
  * saved addresses and cards, which the view's value model stops (inSandboxView). The guest's own `autocomplete` is on no
  * allowlist, so a token it writes (`one-time-code`, `new-password`) has no effect.
+ *
+ * `novalidate` on every `form` (INHERITED_CONTEXT.scrollPosition, BD11:EMBEDDER-1): the browser's interactive validation
+ * never runs in the view. It focuses a form's first invalid control and scrolls it into view through every scrolling
+ * ancestor, the host page's included, so a submit whose `required` control is off-screen would move the host page under
+ * the user's pointer. The form's no-validate state is the form's `novalidate` or its submitter's `formnovalidate`, and
+ * either one alone turns validation off: the guest's `formnovalidate` is on no allowlist and could only add to it, and a
+ * control associated by its `form` attribute is validated by the form it names, which the renderer made too. The guest
+ * still gets its `submit` (the view cancels the submission and forwards the event), and `:invalid` still matches.
  */
 export const RENDER_FORCED_ATTRIBUTES = [
     ['img', 'crossorigin', 'anonymous'],
@@ -712,6 +720,7 @@ export const RENDER_FORCED_ATTRIBUTES = [
     ['video', 'disableremoteplayback', ''],
     ['audio', 'disableremoteplayback', ''],
     ['form', 'autocomplete', 'off'],
+    ['form', 'novalidate', ''],
     ['input', 'autocomplete', 'off'],
     ['select', 'autocomplete', 'off'],
     ['textarea', 'autocomplete', 'off'],
@@ -1145,7 +1154,8 @@ export const RENDER_RULES: RenderRules = {
  *      rules.anchorRelations (A1);
  *   8. every kept HTML element gets the attributes rules.forced names for it, the guest's own value replaced, so that
  *      it is never connected without them: crossorigin="anonymous" (S74: none of its loads carries credentials), and on
- *      media no picture-in-picture or remote playback (BD7:ISO-3) (RENDER_FORCED_ATTRIBUTES);
+ *      media no picture-in-picture or remote playback (BD7:ISO-3), on a form and its controls no autofill, and on a form
+ *      no interactive validation (BD11:EMBEDDER-1) (RENDER_FORCED_ATTRIBUTES);
  *   9. per `switches` (RenderSwitches): autoplay goes; a style attribute's declaration loses its animations and
  *      transitions; <style> and stylesheet links go.
  * The insertions the encoding made (context.markup) are taken out of every text and attribute value before anything
@@ -2336,7 +2346,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     }, true);
 
     // Events for the worker's sandboxView.on() handlers: only the types it subscribed to (VIEW_LISTEN), only
-    // trusted ones (no guest code runs here, but the rule is stated, not assumed), capture-delegated on the
+    // trusted ones (no guest code runs here, but the rule is stated, not assumed) and the click of the view's own
+    // activation of a label, which stands for the browser's (`relaying`), capture-delegated on the
     // window. The detail describes the target and its ancestors' ids, the key, the form's fields — never a
     // URL: no href, src or action is read. Every string is clamped, and all the strings of one frame together share
     // one budget (BR:ST3): a detail cut anywhere carries `truncated: true`. Link and submit defaults are
@@ -2372,9 +2383,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     //     deleting, cutting, pasting, undoing and redoing, IME composition and a drop of text, which has focused the field
     //     by its `input`; every field Chromium fills besides the one the user chose from is neither); a chosen control
     //     when it is the user's control by a pointer, or focused (a range's `input` comes before its focus, and Safari
-    //     focuses no select on a click); a checkbox or radio by the trusted click on it (`clicking`: WebKit and Safari
-    //     do not focus one on a click, and a script's click(), whose own event is untrusted, raises trusted `input` and
-    //     `change` events on every engine); a fixed one never.
+    //     focuses no select on a click); a checkbox or radio by the trusted click on it, or by the view's relay of the
+    //     user's trusted click on its label (`clicking`, `relaying`: WebKit and Safari do not focus one on a click, and a
+    //     script's click(), whose own event is untrusted, raises trusted `input` and `change` events on every engine); a
+    //     fixed one never.
     // A file input's value is set only by the user's choice (script can only clear it): it is not modelled. Anything
     // else that differs from the accepted state (a field filled while not focused, a value set by script with or without
     // its own events, a fill that raised no event) is undone where it is seen: in the `input` or `change` event it
@@ -2585,9 +2597,16 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // own task, after its dispatch). A checkbox or radio is checked or unchecked before its click is dispatched, and back
     // again if the click is cancelled: so a trusted click that is not cancelled (the view cancels one inside a link,
     // before this listener) is where the user's checking is accepted, before the click is forwarded and read.
+    // The view's own activation of a label (activateLabel, below) clicks the label's control with the platform's click(),
+    // whose click event is untrusted, being a script's: it is the user's all the same, the browser's label activation done
+    // by the view. `relaying` is that control for the one synchronous click() call, set and cleared by the view alone, and
+    // a click on it while it is set is that relay and nothing else: the view runs no guest code, so nothing but the
+    // browser's own dispatch of that call runs in between (BD11:EMBEDDER-1).
+    let relaying: Element | null = null;
+    const relayed = (event: Event) => !event.isTrusted && relaying !== null && event.type === 'click' && event.target === relaying;
     let clicking: unknown = null;
     addEventListener('click', (event: Event) => {
-        clicking = event.isTrusted ? event.target : null;
+        clicking = event.isTrusted || relayed(event) ? event.target : null;
         if (clicking === null) return;
         setTimeout(() => { clicking = null; }, 0);
         if (kindOf(clicking) === VALUE_CHECKED && !event.defaultPrevented) accept(clicking as Element, VALUE_CHECKED);
@@ -2989,7 +3008,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         requestInput();
     };
     const forward = (event: any) => {
-        if (!event.isTrusted || notTheUsers.has(event)) return; // only the user's (the value model, above)
+        if (!(event.isTrusted || relayed(event)) || notTheUsers.has(event)) return; // only the user's (the value model, above; a label's relayed click)
         const started = performance.now();
         const type = event.type;
         // the presses that began here, whether or not anyone listens (the rule for moves outside the box, above)
@@ -3771,6 +3790,111 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     };
     const setScrollLeft = setter(Element.prototype, 'scrollLeft');
     const hasFocus = D.hasFocus;
+
+    // The view's one focus (INHERITED_CONTEXT.scrollPosition, BD11:EMBEDDER-1). A browser scrolls an element it focuses
+    // into view through every scrolling ancestor, across frames, the host page's viewport included: a guest whose box is
+    // partly outside the window could move the host page under the user's resting pointer, and their next click would
+    // land on a control of the host page. So focus moves to an element that is not under the user's pointer only through
+    // focusInView (set({ focus }), a label's activation): the platform's focus with `preventScroll`, then the view's own
+    // reveal, which brings the target into view within the view's document only, by assigning the scroll offsets of its
+    // scrolling ancestors in the view and of the view's own scrolling element, each the least movement that shows it
+    // ("nearest"). An assignment to a scroll offset never scrolls an ancestor frame. Nothing else of the bootstrap
+    // focuses or scrolls into view (test/unit/view-focus-scroll.test.ts); the browser's interactive validation, the other
+    // focus of the browser's own, never runs (`novalidate`, RENDER_FORCED_ATTRIBUTES).
+    // How far a scroller whose client box spans [start, start + size) moves to show [from, to): none when it shows it,
+    // else the least that does, its start first when it is the larger.
+    const nearest = (from: number, to: number, start: number, size: number) => {
+        if (from < start) return from - start;
+        if (to > start + size) return Math.min(to - (start + size), from - start);
+        return 0;
+    };
+    const revealIn = (scroller: any, box: { left: number; top: number; width: number; height: number }, target: Element) => {
+        const rect = call(getRect, target, []);
+        const dy = nearest(rect.top, rect.bottom, box.top, box.height);
+        const dx = nearest(rect.left, rect.right, box.left, box.width);
+        if (dy !== 0) call(setScrollTop, scroller, [scroller.scrollTop + dy]);
+        if (dx !== 0) call(setScrollLeft, scroller, [scroller.scrollLeft + dx]);
+    };
+    // The target's scrolling ancestors in the view, innermost first, then the view's own scrolling element against its
+    // viewport (the root's client box).
+    const reveal = (target: Element) => {
+        const root = call(rootOf, document, []);
+        const page = scrollingElementOf ? call(scrollingElementOf, document, []) : root;
+        for (let n: any = call(parentOf, target, []); n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
+            if (n === page || (n.scrollHeight <= n.clientHeight && n.scrollWidth <= n.clientWidth)) continue;
+            const rect = call(getRect, n, []);
+            revealIn(n, { left: rect.left + n.clientLeft, top: rect.top + n.clientTop, width: n.clientWidth, height: n.clientHeight }, target);
+        }
+        if (page && root) revealIn(page, { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight }, target);
+    };
+    const focusInView = (target: Element) => {
+        const before = call(activeElementOf, document, []);
+        call(focusElement, target, [{ preventScroll: true }]);
+        if (before !== target && call(activeElementOf, document, []) === target) reveal(target);
+    };
+
+    // A label's activation is the view's (BD11:EMBEDDER-1). The browser's own, on a click on an HTML <label> that is not
+    // on or inside its labeled control and not on other interactive content inside the label, focuses the control (and
+    // so scrolls it into view through the host page) and clicks it. So for the user's trusted click there the view
+    // cancels the default in capture (after the link rule: a click it cancelled already is left alone), and does what the
+    // browser would have once the click's dispatch has run its course (a listener of the window's bubble phase, the last
+    // to hear it, so the guest hears the label's click first, as before): it focuses the control through focusInView and
+    // clicks it with the platform's click(), whose events the value model and the forwarder take as the user's
+    // (`relaying`). A disabled control takes neither, as with the browser's; a file input opens its picker, the call being
+    // inside the user's activation. Where the walk finds interactive content first, the browser activates nothing, and
+    // the view leaves the click alone.
+    const clickElement = HTMLElement.prototype.click;
+    const ALWAYS_INTERACTIVE = ['button', 'details', 'label', 'select', 'textarea', 'embed', 'iframe'];
+    // Whether an HTML element is interactive content, as the browser's label activation reads it.
+    const interactive = (element: Element, name: string): boolean => {
+        if (ALWAYS_INTERACTIVE.indexOf(name) >= 0) return true;
+        if (name === 'input') return call(inputType, element, []) !== 'hidden';
+        if (name === 'a') return call(E.hasAttribute, element, ['href']);
+        if (name === 'img') return call(E.hasAttribute, element, ['usemap']);
+        if (name === 'audio' || name === 'video') return call(E.hasAttribute, element, ['controls']);
+        return false;
+    };
+    // The control a click on `target` activates through a label, or null: the nearest HTML label up from it, before any
+    // interactive content, whose labeled control is not `target` nor holds it.
+    const labelledControl = (target: unknown): Element | null => {
+        for (let n: any = target; n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
+            if (call(namespaceOfElement, n, []) !== HTML_NS) continue;
+            const name = call(localNameOf, n, []);
+            if (name === 'label') {
+                const control = call(labelControl, n, []);
+                return control && !call(containsNode, control, [target]) ? control : null;
+            }
+            if (interactive(n, name)) return null;
+        }
+        return null;
+    };
+    let labelClick: { event: Event; control: Element } | null = null;
+    addEventListener('click', (event: Event) => {
+        if (!event.isTrusted || event.defaultPrevented) return;
+        let control: Element | null = null;
+        try {
+            control = labelledControl(event.target);
+        } catch {
+            event.preventDefault(); // anything unexpected: no activation of the browser's, fail closed
+            return;
+        }
+        if (control === null) return;
+        event.preventDefault();
+        labelClick = { event, control };
+    }, true);
+    const activateLabel = (event: Event) => {
+        if (labelClick === null || labelClick.event !== event) return;
+        const control = labelClick.control;
+        labelClick = null;
+        focusInView(control);
+        relaying = control;
+        try {
+            call(clickElement, control, []);
+        } finally {
+            relaying = null;
+        }
+    };
+    addEventListener('click', activateLabel);
     // How many characters `text` is as an element's content, serialized (escaped, as in every element the renderer
     // keeps but <style>, where it is raw text and so shorter: the count is an upper bound there).
     const textLength = (text: string) => {
@@ -3822,8 +3946,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // value: an input's (shown, and its value attribute, so the characters it holds are in the serialization and the
     // budget), a textarea's (shown, and its text), a select's (which option), an output's (its text); any other element,
     // or a file input, is left as it is. checked: an input's. focus: only while this document has the user's focus, so
-    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused); a value or
-    // checked state in the same set still applies.
+    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused), and through
+    // focusInView, which reveals the target within the view only and never scrolls the host page; a value or checked
+    // state in the same set still applies.
     const applySet = (id: string, fields: SetFields) => {
         const target = elementInBody(id);
         if (!target) return;
@@ -3869,7 +3994,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (scroll && scroll.left !== undefined) call(setScrollLeft, target, [scroll.left]);
         if (fields.focus !== true || !html) return;
         if (!call(hasFocus, document, [])) throw new RangeError('VIEW_FOCUS');
-        call(focusElement, target, []);
+        focusInView(target); // revealed within the view only: never an ancestor frame's scroll (BD11:EMBEDDER-1)
     };
 
     // At most one flush per animation frame (a timer stands in where frames are throttled), the latest render or text
