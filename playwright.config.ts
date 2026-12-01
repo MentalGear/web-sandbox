@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test"
-import { join } from "node:path"
+import { join, sep } from "node:path"
 import { E2E_ORIGIN, E2E_PORT, E2E_PROBE, E2E_ROOT } from "./test/e2e/server"
 import { NETWORK_MODES_FLAG } from "./src/lib/build-flag"
 
@@ -14,11 +14,32 @@ import { NETWORK_MODES_FLAG } from "./src/lib/build-flag"
 const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")
 const NESTED = new RegExp(`^${escapeRegExp(join(E2E_ROOT, ".claude"))}[\\\\/]`)
 
+// A run lists a spec only if it can run here, so that its skipped count says something. These research specs are not in
+// the main run's list; each keeps its own skip as a second guard for a run by path:
+// - the design probes that have their own config and server (research 15, run by `bun run test:probes`, CI's own step;
+//   research 19, `-c docs/research/19_relay_worker`);
+// - the on-demand measurements, listed only with WEB_SANDBOX_MEASURE set;
+// - research 21, which needs a line in /etc/hosts, listed only when a path argument names its folder (its documented
+//   way of running: `bunx playwright test docs/research/21_crossorigin_loads --project=chromium`).
+// Anchored at this checkout's root, as NESTED is.
+const researchPattern = (relative: string) => new RegExp(`^${escapeRegExp(join(E2E_ROOT, "docs", "research", relative))}`)
+const OWN_CONFIG_PROBES = ["15_strict_mode", "19_relay_worker"].map((folder) => researchPattern(`${folder}${sep}`))
+const MEASUREMENTS = ["16_view_isolation", "23_view_input", "24_sealed_mode", "25_cssom_styles"].map((folder) =>
+    researchPattern(join(folder, "measure.spec.ts")),
+)
+const CROSSORIGIN_LOADS = researchPattern(`21_crossorigin_loads${sep}`)
+const researchIgnored = (): RegExp[] => {
+    const ignored = [...OWN_CONFIG_PROBES]
+    if (!process.env.WEB_SANDBOX_MEASURE) ignored.push(...MEASUREMENTS)
+    if (!process.argv.some((argument) => argument.includes("21_crossorigin_loads"))) ignored.push(CROSSORIGIN_LOADS)
+    return ignored
+}
+
 export default defineConfig({
     // e2e specs and the research reproductions both run against test/e2e/harness.html
     testDir: ".",
     testMatch: ["test/e2e/**/*.spec.ts", "docs/research/**/*.spec.ts"],
-    testIgnore: ["**/node_modules/**", NESTED],
+    testIgnore: ["**/node_modules/**", NESTED, ...researchIgnored()],
     timeout: 30000,
     // in CI a suite that has not finished in 40 minutes stops and names the tests still running (a whole run takes ~25)
     globalTimeout: process.env.CI ? 40 * 60_000 : 0,

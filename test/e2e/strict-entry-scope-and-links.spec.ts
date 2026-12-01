@@ -22,10 +22,11 @@ test.use({ build: 'network' });
  *   C5  a rendered link stays a link with one inert href (backlog S24, option B): the user agent's own actions on
  *       it (copy, open in a new tab, drag) carry nothing of the guest's, and clicks are still cancelled and delivered.
  * Evidence (T5): the view's state read from outside (strict-view.ts), the host's events, and the guest's own view
- * through execute(); a positive control beside each negative.
+ * through its code (sandbox.guest(): execute() in strict mode, the entry in sealed mode); a positive control beside each
+ * negative.
  *
  * Each test runs in strict and in sealed mode (VIEW_MODES, view-modes.ts): sealed mode is strict mode's view and worker
- * with no network.
+ * with no network, and no execute(): its guest's code is all the entry's.
  */
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="5"></svg>';
@@ -33,8 +34,9 @@ const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8B
 /** A config of `mode` (strict or sealed: VIEW_MODES), applied over the fixture's baseline. */
 const inMode = (mode: ViewMode, config: Omit<MountConfig, 'mode'> = {}): MountConfig => ({ ...config, mode });
 
+/** Renders from the worker (a program that renders(): execute() in strict mode, a method of the entry in sealed mode). */
 async function render(sandbox: SandboxDriver, browserName: string, html: string, doneId = 'done') {
-    await sandbox.run(`sandboxView.render(${JSON.stringify(html + `<p id="${doneId}">done</p>`)})`);
+    await sandbox.renderFromGuest(html + `<p id="${doneId}">done</p>`);
     await waitInView(sandbox.page, browserName, `!!document.getElementById(${JSON.stringify(doneId)})`, 8000);
 }
 
@@ -43,10 +45,12 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.describe('C1: the view renders no blob: content but registered files', () => {
         test("the worker's own source URL is revoked once the worker has run its script: the view can no longer fetch it, and referenced from <style> text and a CSS-escaped style attribute it is dropped (keepsUrl: no URL the view did not mint) and applies no rule", async ({ sandbox, page, browserName }) => {
             // the entry carries a CSS rule inside a JS comment: lenient CSS parsing of the worker source would apply it
-            await sandbox.registerFiles({ 'main.js': '/*\n}#c1 { width: 66px }\n*/ void 0;', 'img/logo.svg': SVG, 'a.css': 'p {}' });
+            await sandbox.registerFiles({ 'img/logo.svg': SVG, 'a.css': 'p {}' });
+            const guest = sandbox.guest().renders().withEntry('/*\n}#c1 { width: 66px }\n*/ void 0;');
+            const readUrl = guest.value('return location.href');
             // allowAnimations: true keeps the style attribute with the escape; by default the renderer removes it whole (it holds a backslash)
-            expect(await sandbox.mount(inMode(mode, { entry: 'main.js', allowAnimations: true }))).toBe('ready');
-            const workerUrl: string = await sandbox.inGuest('return location.href');
+            expect(await guest.mount(inMode(mode, { allowAnimations: true }))).toBe('ready');
+            const workerUrl: string = await readUrl();
             expect(workerUrl).toMatch(/^blob:/);
             const escaped = 'bl\\6f b:' + workerUrl.slice(5); // "blob:" with a CSS escape: the same URL to CSS
             await render(sandbox, browserName, `<style>@import url("${workerUrl}");</style><i id="c1" style="display:block"></i><i id="bg" style="display:block;width:3px;height:5px;background-image:url(${escaped})"></i>`);
@@ -66,8 +70,10 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
 
         test("a worker's copies of registered files resolve in the view, and the view keeps none: the worker mints none for a JavaScript file (review round 1, R2-4: only the view's types), a copy of an image decodes in the view (positive control) but a <style> that names it keeps no URL (keepsUrl), and a copy of a stylesheet a <style> imports applies nothing", async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'rule.js': '#viaJs { width: 77px }', 'rule.css': '#viaCss { width: 55px }', 'dot.png': { base64: PNG_1X1 } });
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
-            const urls = await sandbox.inGuest(`let js; try { js = sandboxFiles.url('rule.js'); } catch (error) { js = error.code; } return { js, css: sandboxFiles.url('rule.css'), png: sandboxFiles.url('dot.png') }`);
+            const guest = sandbox.guest().renders();
+            const readUrls = guest.value(`let js; try { js = sandboxFiles.url('rule.js'); } catch (error) { js = error.code; } return { js, css: sandboxFiles.url('rule.css'), png: sandboxFiles.url('dot.png') }`);
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            const urls = await readUrls();
             expect(urls.js).toBe('NOT_FOUND');
             await render(sandbox, browserName, `<style>@import url("${urls.css}"); #viaImage { background-image: url("${urls.png}") }</style><i id="viaJs" style="display:block"></i><i id="viaCss" style="display:block"></i><i id="viaImage" style="display:block;width:1px;height:1px"></i>`);
             // the URL resolves in the view's origin (read from outside: the control), and is why the view keeps none of the worker's
@@ -81,31 +87,39 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             // lateThrow is code of the revoked script: in WebKit its uncaught errors read "Script error." inside the
             // worker after the revocation, so the view logs them with the text it still has (in-sandbox-view.ts)
             // files of the view's types (R1:R2-4: the worker mints URLs only for those)
-            await sandbox.registerFiles({ 'main.js': 'globalThis.entryRan = true; globalThis.lateThrow = () => setTimeout(() => { throw new Error("entry-late"); }, 0);', 'note.css': 'héllo', 'data.png': { base64: bytes } });
-            expect(await sandbox.mount(inMode(mode, { entry: 'main.js' }))).toBe('ready');
-            const workerUrl: string = await sandbox.inGuest('return location.href');
-            // the evidence that the revocation happened: the view, read from outside, can fetch nothing from the source
-            await waitInView(page, browserName, `fetch(${JSON.stringify(workerUrl)}).then(() => false, () => true)`, 8000);
-            const r = await sandbox.inGuest(`
+            await sandbox.registerFiles({ 'note.css': 'héllo', 'data.png': { base64: bytes } });
+            // Sealed mode has no execute(): there each later step is code of the entry, so its errors are the entry's code's
+            // after the revocation, the case WebKit mutes inside the worker.
+            const guest = sandbox.guest().withEntry('globalThis.entryRan = true; globalThis.lateThrow = () => setTimeout(() => { throw new Error("entry-late"); }, 0);');
+            const readUrl = guest.value('return location.href');
+            const readAfter = guest.laterValue(`
                 const url = sandboxFiles.url('note.css');
                 return {
                     entryRan: globalThis.entryRan === true,
-                    viaUrl: await fetch(url).then((response) => response.text(), (e) => 'refused: ' + e.name),
+                    viaUrl: await Promise.resolve().then(() => fetch(url)).then((response) => response.text(), (e) => 'refused: ' + e.name),
                     text: await sandboxFiles.text('note.css'),
                     read: Array.from(await sandboxFiles.read('data.png')),
                     blob: await new Blob(['abc']).text(),
-                    again: await fetch(sandboxFiles.url('data.png')).then((response) => response.arrayBuffer()).then(b => b.byteLength, (e) => 'refused: ' + e.name),
+                    again: await Promise.resolve().then(() => fetch(sandboxFiles.url('data.png'))).then((response) => response.arrayBuffer()).then(b => b.byteLength, (e) => 'refused: ' + e.name),
                 };
             `);
+            const throwSync = guest.later('throw new Error("after-revoke-sync")');
+            const throwLate = guest.later('lateThrow()');
+            const throwExecutedLate = guest.later('setTimeout(() => { throw new Error("after-revoke-late"); }, 0)');
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            const workerUrl: string = await readUrl();
+            // the evidence that the revocation happened: the view, read from outside, can fetch nothing from the source
+            await waitInView(page, browserName, `fetch(${JSON.stringify(workerUrl)}).then(() => false, () => true)`, 8000);
+            const r = await readAfter();
             // sealed mode has no network, not even for its own files': its worker has no fetch (a ReferenceError), and reads its
             // files with sandboxFiles.read() and text(), which make no request
             const fetched = mode === 'sealed' ? { viaUrl: 'refused: ReferenceError', again: 'refused: ReferenceError' } : { viaUrl: 'héllo', again: 5 };
             expect(r).toEqual({ entryRan: true, text: 'héllo', read: [0, 1, 2, 250, 255], blob: 'abc', ...fetched });
-            await sandbox.run('throw new Error("after-revoke-sync")');
+            await throwSync();
             expect(await sandbox.waitForLog('after-revoke-sync')).toContain('after-revoke-sync');
-            await sandbox.run('lateThrow()');
+            await throwLate();
             expect(await sandbox.waitForLog(/Uncaught.*entry-late/)).toMatch(/Error: entry-late/);
-            await sandbox.run('setTimeout(() => { throw new Error("after-revoke-late"); }, 0)');
+            await throwExecutedLate();
             expect(await sandbox.waitForLog(/Uncaught.*after-revoke-late/)).toMatch(/Error: after-revoke-late/);
             expect((await sandbox.logs()).filter(line => line.includes('Script error.'))).toEqual([]);
             expect(await sandbox.state()).toBe('ready');
@@ -136,9 +150,12 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         });
 
         test('an entry declared in its own scope cannot replace a global for later code either: after the first entry, typeof Worker is still "undefined" for guest code', async ({ sandbox }) => {
-            await sandbox.registerFiles({ 'main.js': 'function Worker() {} var x = 1;' });
-            expect(await sandbox.mount(inMode(mode, { entry: 'main.js' }))).toBe('ready');
-            expect(await sandbox.inGuest('return [typeof Worker, typeof SharedWorker, typeof x]')).toEqual(['undefined', 'undefined', 'undefined']);
+            // Strict mode's later code is execute()'s, at the global scope. Sealed mode's is the entry's own, in the entry's
+            // scope, where its declarations are its own: there the globals are read through the global object.
+            const guest = sandbox.guest().withEntry('function Worker() {} var x = 1;');
+            const read = guest.value(mode === 'sealed' ? 'return [typeof globalThis.Worker, typeof globalThis.SharedWorker, typeof globalThis.x]' : 'return [typeof Worker, typeof SharedWorker, typeof x]');
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            expect(await read()).toEqual(['undefined', 'undefined', 'undefined']);
         });
 
         test('an entry that closes its scope early and declares at the top level of the script does not start: terminated with "the guest entry failed to start", naming the declaration', async ({ sandbox }) => {
@@ -211,8 +228,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     });
 
     test('C3: guest code watching every array write (a Proxy in Array.prototype\'s chain) sees none of the prelude\'s lists, and renders and events still flow, one at a time', async ({ sandbox, page, browserName }) => {
-        expect(await sandbox.mount(inMode(mode))).toBe('ready');
-        await sandbox.run(`
+        const guest = sandbox.guest().run(`
             globalThis.__writes = 0;
             Object.setPrototypeOf(Array.prototype, new Proxy(Object.create(Object.prototype), {
                 set(target, key, value, receiver) { globalThis.__writes++; return Reflect.defineProperty(receiver, key, { value, writable: true, enumerable: true, configurable: true }); },
@@ -225,14 +241,16 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             for (let i = 0; i < 5; i++) sandboxView.render('<p id="t' + i + '">' + i + '</p><div id="slot' + i + '"></div>', i === 0 ? null : 'slot' + (i - 1));
             globalThis.__afterCalls = globalThis.__writes;
         `);
+        const read = guest.laterValue('return { control: __control, afterCalls: __afterCalls, total: __writes }');
+        expect(await guest.mount(inMode(mode))).toBe('ready');
         await waitInView(page, browserName, `!!document.getElementById('t4')`, 8000);
-        expect(await sandbox.inGuest('return { control: __control, afterCalls: __afterCalls, total: __writes }')).toEqual({ control: 1, afterCalls: 0, total: 0 });
+        expect(await read()).toEqual({ control: 1, afterCalls: 0, total: 0 });
     });
 
     test('C4: the view counts violations per directive: 150 refused images in rendered markup use up the img-src count (100 reported), and a later refused load of another kind is still reported (media-src)', async ({ sandbox, page, browserName }) => {
         const warnings: string[] = [];
         page.on('console', m => { if (m.type() === 'warning' && m.text().includes('CSP violations')) warnings.push(m.text()); });
-        expect(await sandbox.mount(inMode(mode))).toBe('ready');
+        expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
         let markup = '';
         for (let i = 0; i < 150; i++) markup += `<img src="https://attacker.test/flood-${i}.svg">`;
         await render(sandbox, browserName, markup);
@@ -256,7 +274,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             + `<map name="m"><area id="ar" href="https://attacker.test/area?m=${MARK}" shape="rect" coords="0,0,10,10"></map>`;
 
         test("the view, read from outside: every link's href is the constant, the guest's URL is nowhere in the document; the link matches :link and :any-link, is focusable and has the role link; a drag carries only the constant", async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             await render(sandbox, browserName, LINKS);
             // Chromium 159 ignores a frame's focus() without a user's gesture, so the link takes it with one
             // ledger: focus-and-clipboard

@@ -11,7 +11,7 @@ import { CANARY_PORT, payload, wrapperDocument, type Opts } from './harness';
  * library runtime code: harness.ts builds the strict topology with the library's own document builders and policy, and
  * spawns the guest either from the view (today) or from a relay worker the view spawns (proposed).
  *
- * Run: bunx playwright test -c docs/research/19_relay_worker (its own config and server). Skipped under the root config.
+ * Run: bunx playwright test -c docs/research/19_relay_worker (its own config and server). Not listed by the root config.
  * Every measured value is printed as a `MEASURED <project> <name> <json>` line; the README's tables are made from them.
  */
 

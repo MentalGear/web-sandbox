@@ -3,7 +3,7 @@
  * fast-check is not a dependency, so the random source is mulberry32 and shrinking is delta debugging (ddmin) over the
  * command list, then over the listener plans.
  */
-import { AGENT_PATH, AGENT_TEXT, ENTRY_TEXTS, type Cmd, type ConfigDesc, type GuestSpec, type Mode, type Plan, type PlanEvent, type Raw, type Sequence } from './lifecycle-model';
+import { AGENT_PATH, AGENT_TEXT, ENTRY_TEXTS, strictView, type Cmd, type ConfigDesc, type GuestSpec, type Mode, type Plan, type PlanEvent, type Raw, type Sequence } from './lifecycle-model';
 
 /** mulberry32: a 32-bit seeded PRNG; the same seed gives the same sequence on every engine. */
 export function mulberry32(seed: number): () => number {
@@ -33,7 +33,12 @@ export class Rng {
     }
 }
 
-const MODES: Mode[] = ['strict', 'cooperative', 'worker'];
+// The network build's modes, one per seed (`seed % 3`). Sealed mode, the default build's, is asked for by name
+// (generate(seed, 'sealed')), so every seed still gives the network modes the sequence it gave before sealed mode joined.
+const NETWORK_MODES: Mode[] = ['strict', 'cooperative', 'worker'];
+const UNUSABLE: Extract<ConfigDesc, { kind: 'unusable' }>['why'][] = ['function', 'notObject', 'origins', 'originsList'];
+// sealed mode's, besides: the grants of a network mode, which the default build refuses (`networkModesOff`)
+const SEALED_UNUSABLE: Extract<ConfigDesc, { kind: 'unusable' }>['why'][] = [...UNUSABLE, 'networkMode'];
 const TIMEOUT_VALUES: Raw[] = [0, -1, 'NaN', 'Infinity', 2 ** 31 + 5, 2 ** 32, 1e12, 5, 20, 60, 150, 400];
 // The watchdog of an ordinary config, in a calm segment: off in every spelling, or on with a budget no responsive guest
 // misses (S65). The model allows the watchdog's termination only once a guest step blocked the event loop (`busy`,
@@ -56,27 +61,38 @@ const USABLE_WATCHDOG = WATCHDOG_VALUES.filter(value => value === undefined || v
 const USABLE_EXEC = EXEC_VALUES.filter(value => value === undefined || typeof value === 'number');
 const USABLE_SWITCHES = SWITCHES.filter(value => typeof value === 'boolean');
 
+/**
+ * `scriptUnsafe` of a config of `mode`: worker mode installs its agent with execute(), so on, mostly; sealed mode refuses
+ * `true` (BD6:ISO-1), so off, mostly; else any switch. Each mode draws as many numbers as it did before sealed mode.
+ */
+function genScriptUnsafe(rng: Rng, mode: Mode, switches: readonly Raw[]): Raw {
+    if (mode === 'worker') return rng.chance(0.9) ? true : rng.pick(switches);
+    if (mode === 'sealed') return rng.chance(0.9) ? false : rng.pick(switches);
+    return rng.pick(switches);
+}
+
 /** A config of the sequence's mode: mostly one start() takes; else one of unusable values, kinds or entries. */
 export function genConfig(rng: Rng, mode: Mode, variant: number): ConfigDesc {
     const roll = rng.next();
     if (roll < 0.04) return { kind: 'unknownMode', mode: rng.pick(['iframe', 'Strict', 7]) };
-    if (roll < 0.08) return { kind: 'unusable', why: rng.pick(['function', 'notObject', 'origins', 'originsList'] as const) };
+    if (roll < 0.08) return { kind: 'unusable', why: rng.pick(mode === 'sealed' ? SEALED_UNUSABLE : UNUSABLE) };
     const usable = roll < 0.88;
     const switches = usable ? USABLE_SWITCHES : SWITCHES;
     const desc: ConfigDesc = {
         kind: 'valid',
         mode,
-        // worker mode installs its agent with execute(): scriptUnsafe on, mostly
-        scriptUnsafe: mode === 'worker' ? (rng.chance(0.9) ? true : rng.pick(switches)) : rng.pick(switches),
+        scriptUnsafe: genScriptUnsafe(rng, mode, switches),
         guestWrites: rng.chance(0.6) ? true : rng.pick(switches),
         watchdog: rng.pick(usable ? USABLE_WATCHDOG : WATCHDOG_VALUES),
-        execTimeout: rng.pick(usable ? USABLE_EXEC : EXEC_VALUES),
+        // sealed mode reads no workerExecutionTimeout: every value, the ones the other modes refuse among them
+        execTimeout: rng.pick(usable && mode !== 'sealed' ? USABLE_EXEC : EXEC_VALUES),
         html: rng.chance(0.8) ? 'agent' : rng.pick(['plain', 'none'] as const),
-        fetch: rng.chance(0.4),
+        // the fetch bridge opens the network, which the default build refuses: in sealed mode, rarely
+        fetch: rng.chance(mode === 'sealed' ? 0.04 : 0.4),
         limits: rng.chance(0.75) ? 'none' : rng.pick(usable ? (['tinyBytes', 'fewCalls'] as const) : (['tinyBytes', 'fewCalls', 'bogus'] as const)),
         variant,
     };
-    if (mode === 'strict') {
+    if (strictView(mode)) {
         const entry = rng.chance(0.85) ? 'agent.js' : rng.pick(usable ? (['bad.js', 'import.js', undefined] as const) : (['bad.js', 'import.js', 'missing.js', undefined] as const));
         if (entry) desc.entry = entry;
     }
@@ -87,12 +103,20 @@ export function genConfig(rng: Rng, mode: Mode, variant: number): ConfigDesc {
 /**
  * An app that ends itself once its guest is busy (`which`): the watchdog at 150 ms, workerExecutionTimeout at 150 ms, or
  * in strict mode an entry that throws. The model allows the watchdog's termination only once a guest step blocked the
- * event loop (lifecycle-model.ts, autonomousAllowed), so the sequence makes it busy right after its prologue.
+ * event loop (lifecycle-model.ts, autonomousAllowed), so the sequence makes it busy right after its prologue. Sealed mode
+ * takes no `scriptUnsafe` and reads no workerExecutionTimeout: its app with one at 150 ms and a busy guest does not end
+ * itself.
  */
 function endingConfig(mode: Mode, which: number, variant: number): ConfigDesc {
-    const desc: ConfigDesc = { kind: 'valid', mode, scriptUnsafe: true, guestWrites: false, watchdog: which === 0 ? 150 : undefined, execTimeout: which === 1 ? 150 : undefined, html: 'agent', fetch: false, limits: 'none', variant };
-    if (mode === 'strict') desc.entry = which === 2 ? 'bad.js' : 'agent.js';
+    const desc: ConfigDesc = { kind: 'valid', mode, scriptUnsafe: mode !== 'sealed', guestWrites: false, watchdog: which === 0 ? 150 : undefined, execTimeout: which === 1 ? 150 : undefined, html: 'agent', fetch: false, limits: 'none', variant };
+    if (strictView(mode)) desc.entry = which === 2 ? 'bad.js' : 'agent.js';
     return desc;
+}
+
+/** What makes the guest of an app that ends itself busy: an execute() for workerExecutionTimeout, where the build has one; else a guest step. */
+function busyStep(mode: Mode, which: number): Cmd {
+    if (which === 1 && mode !== 'sealed') return { op: 'execute', code: 'busy' };
+    return { op: 'call', method: 'act', spec: { k: 'busy', ms: 900 } };
 }
 
 /** A guest write at `path`: over the entry, one of the entry texts (ENTRY_TEXTS); anywhere else, a plain one. */
@@ -194,11 +218,11 @@ function entryRewritten(rng: Rng, mode: Mode): Cmd[] {
  * then 3–6 segments: churn (3–7 operations with no gaps), calm (settle, then guest steps and calls with waits) or a
  * scenario (a call with an argument getter, many calls while loading, the moves of R4:L-1, a second start(), guest
  * writes, the entry rewritten by the guest and committed). One sequence in five starts an app that ends itself (the watchdog, workerExecutionTimeout or a failing entry),
- * and its first segment makes the guest busy.
+ * and its first segment makes the guest busy. The mode is the network build's of the seed (`seed % 3`), unless `mode` names
+ * one: sealed mode's sequences, which run on the default build, are generate(seed, 'sealed').
  */
-export function generate(seed: number): Sequence {
+export function generate(seed: number, mode: Mode = NETWORK_MODES[seed % 3]!): Sequence {
     const rng = new Rng(seed);
-    const mode = MODES[seed % 3]!;
     let counter = 0;
     const variant = () => counter++;
     const plans: Plan[] = [];
@@ -214,7 +238,7 @@ export function generate(seed: number): Sequence {
     if (mode === 'worker') cmds.push({ op: 'execute', code: 'agent' });
     cmds.push({ op: 'settle' });
     if (ending !== null) {
-        cmds.push(ending === 1 ? { op: 'execute', code: 'busy' } : { op: 'call', method: 'act', spec: { k: 'busy', ms: 900 } }, { op: 'wait', ms: 1500 }, { op: 'settle' });
+        cmds.push(busyStep(mode, ending), { op: 'wait', ms: 1500 }, { op: 'settle' });
     }
     const segments = rng.int(3, 6);
     for (let s = 0; s < segments; s++) {

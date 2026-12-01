@@ -59,11 +59,14 @@ test.describe("N-2 (class G): the strict prelude's error listener reads no gette
         test.use({ build: buildOfMode(mode) });
         for (const [name, error, message] of [['throwing', THROW, THROW], ['spoofed as muted', '() => null', `() => 'Script error.'`]] as const) {
             test(`ErrorEvent.prototype's error and message ${name}: a later error is cancelled and logged, and the sandbox stays ready`, async ({ sandbox }) => {
-                await mountEntry(sandbox, `
+                // the later call: execute() in strict mode, a method of the entry in sealed mode, which has no execute()
+                const guest = sandbox.guest().withEntry(`
                     Object.defineProperty(ErrorEvent.prototype, 'error', { configurable: true, get: ${error} });
                     Object.defineProperty(ErrorEvent.prototype, 'message', { configurable: true, get: ${message} });
-                    globalThis.later = () => setTimeout(() => { throw new Error('later'); }, 0);`, { mode });
-                await sandbox.run('later()');
+                    globalThis.later = () => setTimeout(() => { throw new Error('later'); }, 0);`);
+                const callLater = guest.later('later()');
+                expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
+                await callLater();
                 // not throwing: it would end the sandbox in Firefox with "the guest entry failed to start"
                 await sandbox.waitForLog(/^Uncaught .*later/);
                 await new Promise(resolve => setTimeout(resolve, 500));

@@ -1,6 +1,5 @@
 import { test, expect, buildOfMode } from './fixture';
 import { fromPreset } from './presets';
-import { VIEW_MODES } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
 test.use({ build: 'network' });
@@ -27,7 +26,9 @@ async function watch(page: import('@playwright/test').Page) {
     });
 }
 
-for (const mode of ['worker', ...VIEW_MODES] as const) {
+// The budget is execute()'s (docs/API.md, workerExecutionTimeout): sealed mode has no execute() and ignores the option, so
+// it has no executed code to time out, and these cases are worker and strict mode's alone.
+for (const mode of ['worker', 'strict'] as const) {
     test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test.describe(`${mode} mode`, () => {

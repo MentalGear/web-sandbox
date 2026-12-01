@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { test, expect, type MountConfig, type SandboxDriver, SEALED_HAS_NO_EXECUTE, buildOfMode } from './fixture';
+import { test, expect, type GuestProgram, type MountConfig, type SandboxDriver, buildOfMode } from './fixture';
 import { useRecorder } from './recorder';
 import { waitInView, inView } from './strict-view';
 import { MAX_FILES, MAX_TOTAL_BYTES } from '@src/lib/files';
@@ -12,8 +12,8 @@ import { VIEW_MODES } from './view-modes';
 test.use({ build: 'network' });
 
 /**
- * Guest writes (backlog C5, src/lib/guest-writes.ts, ADR-004 amendment "guest writes"), in cooperative, worker and
- * strict mode. Each test names the guarantee it proves:
+ * Guest writes (backlog C5, src/lib/guest-writes.ts, ADR-004 amendment "guest writes"), in cooperative, worker, strict
+ * and sealed mode. Each test names the guarantee it proves:
  *   1. off (the default), a write is refused by both routes (sandboxFiles and a forged bridge call), and no raw
  *      frame records anything; the store, the overlay and the events stay empty (positive control: on)
  *   2. a write is refused with the file store's own codes (start()'s for an app's files), by both routes, and a refused write changes nothing
@@ -42,6 +42,12 @@ const OUTCOME = `const outcome = (run) => Promise.resolve().then(run).then(
     (value) => ({ ok: true, value: value === undefined ? null : value }),
     (e) => ({ code: e && e.code, isError: e instanceof Error, keys: e && typeof e === 'object' ? Object.keys(e) : null }));`;
 const inGuest = <T = any>(sandbox: SandboxDriver, body: string, timeout?: number) => sandbox.inGuest<T>(`${OUTCOME}\n${body}`, timeout);
+// The same body as a guest program's (sandbox.guest()), run once the guest is up, or when the test calls the step.
+const valueOf = <T = any>(guest: GuestProgram, body: string, timeout?: number) => guest.value<T>(`${OUTCOME}\n${body}`, timeout);
+const laterValueOf = <T = any>(guest: GuestProgram, body: string, timeout?: number) => guest.laterValue<T>(`${OUTCOME}\n${body}`, timeout);
+// The app's files, sorted, with the program's own entry, which a sealed app holds (`main.js`): a guest program runs
+// through execute() in the other modes, and adds no file there.
+const withOwn = (mode: Mode, paths: string[]): string[] => [...(mode === 'sealed' ? ['main.js'] : []), ...paths].sort();
 
 // a config every mode can take: origins without scripts (strict mode has none)
 const writesOn = (mode: Mode, config: SandboxConfigOptions & { origins?: StrictSandboxOrigins } = {}): MountConfig => ({ mode, guestWrites: true, ...config });
@@ -114,37 +120,41 @@ for (const mode of MODES) {
     test.describe(`${mode} mode`, () => {
         test('1. off: both routes refused with FILES_NOT_ALLOWED and nothing recorded; on, the same calls are recorded (positive control)', async ({ sandbox }) => {
             await sandbox.registerFiles({ 'kept.txt': 'kept' });
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            const off = await inGuest(sandbox, `return {
+            const offGuest = sandbox.guest();
+            const off = valueOf(offGuest, `return {
                 write: await outcome(() => sandboxFiles.write('a.txt', 'x')),
                 remove: await outcome(() => sandboxFiles.remove('kept.txt')),
                 forgedWrite: await outcome(() => bridge.call('sandbox:write', { change: 'write', path: 'a.txt', entry: 'x' })),
                 forgedRemove: await outcome(() => bridge.callWithTimeout(5000, 'sandbox:write', { change: 'remove', path: 'kept.txt' })),
                 list: sandboxFiles.list(),
             }`);
+            expect(await offGuest.mount({ mode })).toBe('ready');
+            const kept = withOwn(mode, ['kept.txt']);
             const refused = { code: 'FILES_NOT_ALLOWED', isError: true, keys: ['code'] };
-            expect(off).toEqual({ write: refused, remove: refused, forgedWrite: refused, forgedRemove: refused, list: ['kept.txt'] });
-            expect(await hostView(sandbox)).toEqual({ files: ['kept.txt'], writes: [], events: [] });
+            expect(await off()).toEqual({ write: refused, remove: refused, forgedWrite: refused, forgedRemove: refused, list: kept });
+            expect(await hostView(sandbox)).toEqual({ files: kept, writes: [], events: [] });
 
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const on = await inGuest(sandbox, `return {
+            const onGuest = sandbox.guest();
+            const onRead = valueOf(onGuest, `return {
                 write: await outcome(() => sandboxFiles.write('a.txt', 'x')),
                 forged: await outcome(() => bridge.call('sandbox:write', { change: 'write', path: 'b.txt', entry: new Uint8Array([1]) })),
                 remove: await outcome(() => sandboxFiles.remove('kept.txt')),
             }`);
+            expect(await onGuest.mount(writesOn(mode))).toBe('ready');
+            const on = await onRead();
             expect(on.write).toEqual({ ok: true, value: null });
             expect(on.forged).toEqual({ ok: true, value: { path: 'b.txt', change: 'write', type: 'text/plain', size: 1 } });
             expect(on.remove).toEqual({ ok: true, value: null });
             expect(await hostView(sandbox)).toEqual({
-                files: ['kept.txt'],
+                files: kept,
                 writes: [{ path: 'a.txt', change: 'write', type: 'text/plain', size: 1 }, { path: 'b.txt', change: 'write', type: 'text/plain', size: 1 }, { path: 'kept.txt', change: 'remove' }],
                 events: [['a.txt'], ['b.txt'], ['kept.txt']],
             });
         });
 
         test('1b. no raw route: frames the guest can post itself (to its parents, its own global, an RPC_REQ, an FS_WRITE) record nothing, while a write through sandboxFiles does (positive control)', async ({ sandbox }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const posted = valueOf(guest, `
                 const frames = [
                     { type: 'RPC_REQ', id: 1, method: 'sandbox:write', args: [{ change: 'write', path: 'raw.txt', entry: 'x' }] },
                     { type: 'FS_WRITE', path: 'raw.txt', content: 'x' },
@@ -156,16 +166,19 @@ for (const mode of MODES) {
                 }
                 bridge.expose('sandbox:write', () => 'guest');
                 return true;`);
+            const real = laterValueOf(guest, `return outcome(() => sandboxFiles.write('real.txt', 'y'))`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            await posted();
             await sandbox.page.waitForTimeout(300);
-            expect(await hostView(sandbox)).toEqual({ files: [], writes: [], events: [] });
-            expect(await inGuest(sandbox, `return outcome(() => sandboxFiles.write('real.txt', 'y'))`)).toEqual({ ok: true, value: null });
-            expect(await hostView(sandbox)).toEqual({ files: [], writes: [{ path: 'real.txt', change: 'write', type: 'text/plain', size: 1 }], events: [['real.txt']] });
+            expect(await hostView(sandbox)).toEqual({ files: withOwn(mode, []), writes: [], events: [] });
+            expect(await real()).toEqual({ ok: true, value: null });
+            expect(await hostView(sandbox)).toEqual({ files: withOwn(mode, []), writes: [{ path: 'real.txt', change: 'write', type: 'text/plain', size: 1 }], events: [['real.txt']] });
         });
 
         test("2. every refusal carries the file store's own code, by both routes, and changes nothing on either side", async ({ sandbox }) => {
             await sandbox.registerFiles({ 'kept.txt': 'kept' });
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const result = await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const read = valueOf(guest, `
                 const paths = ['../x', '%2e%2e/x', '/x', 'a//b', 'a\\\\b', 'a/./b', '', 'x'.repeat(257), 'ü.txt', 7, null, {}, ['a.txt']];
                 const entries = [5, null, true, { content: 'x' }, { content: 'x', type: 'not a type' }, { content: 5, type: 'text/plain' }, { a: 1 }];
                 const both = (request, viaFiles) => Promise.all([outcome(viaFiles), outcome(() => bridge.call('sandbox:write', request))]);
@@ -180,66 +193,75 @@ for (const mode of MODES) {
                 }
                 r.list = sandboxFiles.list();
                 return r;`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            const result = await read();
             const code = (c: string) => ({ code: c, isError: true, keys: ['code'] });
             for (const [i, pair] of result.paths.entries()) expect(pair, `write path #${i}`).toEqual([code('INVALID_PATH'), code('INVALID_PATH')]);
             for (const [i, pair] of result.removes.entries()) expect(pair, `remove path #${i}`).toEqual([code('INVALID_PATH'), code('INVALID_PATH')]);
             for (const [i, pair] of result.entries.entries()) expect(pair, `entry #${i}`).toEqual([code('INVALID_FILE'), code('INVALID_FILE')]);
             expect(result.requests).toEqual(new Array(6).fill(code('INVALID_FILE')));
-            expect(result.list).toEqual(['kept.txt']);
-            expect(await hostView(sandbox)).toEqual({ files: ['kept.txt'], writes: [], events: [] });
+            expect(result.list).toEqual(withOwn(mode, ['kept.txt']));
+            expect(await hostView(sandbox)).toEqual({ files: withOwn(mode, ['kept.txt']), writes: [], events: [] });
         });
 
         test('3. the cap is the store\'s: at the cap a write passes, one byte past it is FILES_QUOTA_EXCEEDED, a removal frees the space; the file count likewise', async ({ sandbox, page }) => {
             const PAD = 1000;
-            expect(await page.evaluate(({ size }) => sandboxCollectFiles({ 'fill.bin': new Uint8Array(size) }), { size: MAX_TOTAL_BYTES - PAD })).toBe('ok');
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const bytes = await inGuest(sandbox, `return {
+            const guest = sandbox.guest();
+            const bytesRead = valueOf(guest, `return {
                 under: await outcome(() => sandboxFiles.write('a.bin', new Uint8Array(${PAD - 1}))),
                 atCap: await outcome(() => sandboxFiles.write('b.bin', new Uint8Array(1))),
                 past: await outcome(() => sandboxFiles.write('c.bin', new Uint8Array(1))),
                 replaceGrowing: await outcome(() => sandboxFiles.write('a.bin', new Uint8Array(${PAD}))),
                 list: sandboxFiles.list(),
             }`);
-            expect(bytes).toEqual({
-                under: { ok: true, value: null }, atCap: { ok: true, value: null },
-                past: { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] },
-                replaceGrowing: { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] },
-                list: ['a.bin', 'b.bin', 'fill.bin'],
-            });
-            expect((await hostView(sandbox)).writes.map((w: any) => [w.path, w.size])).toEqual([['a.bin', PAD - 1], ['b.bin', 1]]);
             // removing a stored file frees its whole size for the guest's next write
-            const freed = await inGuest(sandbox, `return {
+            const freedRead = laterValueOf(guest, `return {
                 remove: await outcome(() => sandboxFiles.remove('fill.bin')),
                 big: await outcome(() => sandboxFiles.write('c.bin', new Uint8Array(${PAD}))),
                 list: sandboxFiles.list(),
             }`);
-            expect(freed).toEqual({ remove: { ok: true, value: null }, big: { ok: true, value: null }, list: ['a.bin', 'b.bin', 'c.bin'] });
-            expect((await hostView(sandbox)).files).toEqual(['fill.bin']); // the store itself is untouched
+            // the program's entry, in sealed mode, is one of the store's files
+            const fill = MAX_TOTAL_BYTES - PAD - (mode === 'sealed' ? Buffer.byteLength(guest.entry()) : 0);
+            expect(await page.evaluate(({ size }) => sandboxCollectFiles({ 'fill.bin': new Uint8Array(size) }), { size: fill })).toBe('ok');
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            expect(await bytesRead()).toEqual({
+                under: { ok: true, value: null }, atCap: { ok: true, value: null },
+                past: { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] },
+                replaceGrowing: { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] },
+                list: withOwn(mode, ['a.bin', 'b.bin', 'fill.bin']),
+            });
+            expect((await hostView(sandbox)).writes.map((w: any) => [w.path, w.size])).toEqual([['a.bin', PAD - 1], ['b.bin', 1]]);
+            expect(await freedRead()).toEqual({ remove: { ok: true, value: null }, big: { ok: true, value: null }, list: withOwn(mode, ['a.bin', 'b.bin', 'c.bin']) });
+            expect((await hostView(sandbox)).files).toEqual(withOwn(mode, ['fill.bin'])); // the store itself is untouched
 
             // the count, on a second element: the store holds MAX_FILES - 1, the guest may add one file, not two; replacing one is fine
             await sandbox.forgetFiles();
+            const countGuest = sandbox.guest();
+            const countRead = valueOf(countGuest, `return [
+                await outcome(() => sandboxFiles.write('one.txt', '')),
+                await outcome(() => sandboxFiles.write('two.txt', '')),
+                await outcome(() => sandboxFiles.write('f/0.txt', 'replaced')),
+            ]`);
             expect(await page.evaluate((n) => {
                 const files: Record<string, string> = {};
                 for (let i = 0; i < n; i++) files[`f/${i}.txt`] = '';
                 return sandboxCollectFiles(files);
-            }, MAX_FILES - 1)).toBe('ok');
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            expect(await inGuest(sandbox, `return [
-                await outcome(() => sandboxFiles.write('one.txt', '')),
-                await outcome(() => sandboxFiles.write('two.txt', '')),
-                await outcome(() => sandboxFiles.write('f/0.txt', 'replaced')),
-            ]`)).toEqual([{ ok: true, value: null }, { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] }, { ok: true, value: null }]);
+            }, MAX_FILES - 1 - withOwn(mode, []).length)).toBe('ok');
+            expect(await countGuest.mount(writesOn(mode))).toBe('ready');
+            expect(await countRead()).toEqual([{ ok: true, value: null }, { code: 'FILES_QUOTA_EXCEEDED', isError: true, keys: ['code'] }, { ok: true, value: null }]);
         });
 
         test('3b. the byte rate: at most GUEST_WRITE_BYTES_PER_SECOND recorded per second, refused with FILES_BUSY (a replaced file does not grow the store, so only the rate refuses it)', async ({ sandbox }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
             const third = Math.floor(GUEST_WRITE_BYTES_PER_SECOND / 3) + 1;
-            const r = await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const read = valueOf(guest, `
                 const started = performance.now();
                 const results = [];
                 // different bytes each time: writing the same bytes again changes nothing listed, and is not announced
                 for (let i = 0; i < 3; i++) results.push(await outcome(() => sandboxFiles.write('big.bin', new Uint8Array(${third}).fill(i + 1))));
                 return { results, elapsed: performance.now() - started };`, 30000);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            const r = await read();
             if (r.elapsed < 900) {
                 expect(r.results).toEqual([{ ok: true, value: null }, { ok: true, value: null }, { code: 'FILES_BUSY', isError: true, keys: ['code'] }]);
                 expect((await hostView(sandbox)).events).toEqual([['big.bin'], ['big.bin']]);
@@ -251,8 +273,8 @@ for (const mode of MODES) {
 
         test('4. the guest reads its own acknowledged writes byte-exact, typed by the store (extension or override); url() of a written path is NOT_FOUND; content is copied when write() is called', async ({ sandbox }) => {
             await sandbox.registerFiles({ 'note.txt': 'registered' });
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const r = await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const read = valueOf(guest, `
                 const all = Uint8Array.from({ length: 256 }, (_, i) => i);
                 const mutable = all.slice();
                 const pending = sandboxFiles.write('bytes.bin', mutable);
@@ -281,9 +303,20 @@ for (const mode of MODES) {
                     // a write carries a path and bytes, never a type (I8): one that claims a type is refused
                     claimed: await outcome(() => sandboxFiles.write('claimed.png', { content: 'x', type: 'image/png' })),
                 };`);
+            // removing: a written path, a registered one, and one in neither (NOT_FOUND, nothing recorded)
+            const removedRead = laterValueOf(guest, `return {
+                written: await outcome(() => sandboxFiles.remove('raw')),
+                registered: await outcome(() => sandboxFiles.remove('note.txt')),
+                again: await outcome(() => sandboxFiles.remove('note.txt')),
+                missing: await outcome(() => sandboxFiles.remove('never.txt')),
+                list: sandboxFiles.list(),
+                read: await outcome(() => sandboxFiles.read('note.txt')),
+            }`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            const r = await read();
             const ALL = Array.from({ length: 256 }, (_, i) => i);
             expect(r.results).toEqual([null, null, null, null, null, null]);
-            expect(r.list).toEqual(['buffer.bin', 'bytes.bin', 'data.json', 'note.txt', 'raw', 'view.bin']);
+            expect(r.list).toEqual(withOwn(mode, ['buffer.bin', 'bytes.bin', 'data.json', 'note.txt', 'raw', 'view.bin']));
             expect(r.bytes).toEqual(ALL);
             expect(r.note).toBe('héllo ✓');
             expect(r.json).toBe('{"a":1}');
@@ -304,51 +337,49 @@ for (const mode of MODES) {
             ]);
             expect(await contentOf(sandbox, 'bytes.bin')).toEqual(ALL);
             expect(await contentOf(sandbox, 'note.txt')).toEqual(Array.from(Buffer.from('héllo ✓')));
-            expect((await hostView(sandbox)).files).toEqual(['note.txt']);
-            // removing: a written path, a registered one, and one in neither (NOT_FOUND, nothing recorded)
-            const removed = await inGuest(sandbox, `return {
-                written: await outcome(() => sandboxFiles.remove('raw')),
-                registered: await outcome(() => sandboxFiles.remove('note.txt')),
-                again: await outcome(() => sandboxFiles.remove('note.txt')),
-                missing: await outcome(() => sandboxFiles.remove('never.txt')),
-                list: sandboxFiles.list(),
-                read: await outcome(() => sandboxFiles.read('note.txt')),
-            }`);
+            expect((await hostView(sandbox)).files).toEqual(withOwn(mode, ['note.txt']));
+            const removed = await removedRead();
             const notFound = { code: 'NOT_FOUND', isError: true, keys: ['code'] };
-            expect(removed).toEqual({ written: { ok: true, value: null }, registered: { ok: true, value: null }, again: notFound, missing: notFound, list: ['buffer.bin', 'bytes.bin', 'data.json', 'view.bin'], read: notFound });
+            expect(removed).toEqual({ written: { ok: true, value: null }, registered: { ok: true, value: null }, again: notFound, missing: notFound, list: withOwn(mode, ['buffer.bin', 'bytes.bin', 'data.json', 'view.bin']), read: notFound });
             const after = await hostView(sandbox);
             expect(after.writes.map((w: any) => [w.path, w.change])).toEqual([['buffer.bin', 'write'], ['bytes.bin', 'write'], ['data.json', 'write'], ['note.txt', 'remove'], ['view.bin', 'write']]);
             expect(after.events.slice(-2)).toEqual([['raw'], ['note.txt']]); // the NOT_FOUND removals dispatched nothing
         });
 
         test('5. reset() discards the overlay; terminate() keeps it, a commit after it fires fileschanged, and the next build sees the committed file', async ({ sandbox, page }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `await sandboxFiles.write('gone.txt', 'x'); return true;`);
-            expect((await hostView(sandbox)).writes).toHaveLength(1);
-            expect(await sandbox.reset()).toBe('ready');
-            expect(await hostView(sandbox)).toMatchObject({ files: [], writes: [] });
-            expect(await inGuest(sandbox, 'return sandboxFiles.list()')).toEqual([]);
-
-            await inGuest(sandbox, `await sandboxFiles.write('pic.png', new Uint8Array(${JSON.stringify(PNG_3x5)})); await sandboxFiles.write('note.txt', 'kept'); return true;`);
-            await page.evaluate(() => (document.querySelector('web-sandbox') as any).terminate());
-            expect(await sandbox.state()).toBe('terminated');
-            expect((await hostView(sandbox)).writes.map((w: any) => w.path)).toEqual(['note.txt', 'pic.png']);
-            expect(await commit(sandbox, ['pic.png', 'note.txt'])).toEqual({ ok: true, changed: [['note.txt', 'pic.png']] });
-            expect(await hostView(sandbox)).toMatchObject({ files: ['note.txt', 'pic.png'], writes: [] });
-            expect(await sandbox.reset()).toBe('ready');
-            const r = await inGuest(sandbox, `return {
+            // every step is a later one: a sealed entry runs again at each build, and writes nothing itself
+            const guest = sandbox.guest();
+            const writeGone = laterValueOf(guest, `await sandboxFiles.write('gone.txt', 'x'); return true;`);
+            const list = laterValueOf(guest, 'return sandboxFiles.list()');
+            const writeKept = laterValueOf(guest, `await sandboxFiles.write('pic.png', new Uint8Array(${JSON.stringify(PNG_3x5)})); await sandboxFiles.write('note.txt', 'kept'); return true;`);
+            const readCommitted = laterValueOf(guest, `return {
                 list: sandboxFiles.list(),
                 text: await sandboxFiles.text('note.txt'),
                 png: Array.from(await sandboxFiles.read('pic.png')).length,
                 url: (() => { try { return sandboxFiles.url('pic.png').slice(0, 5); } catch (e) { return e.code; } })(),
                 image: typeof Image === 'function' ? await new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i.naturalWidth + 'x' + i.naturalHeight); i.onerror = () => resolve('error'); i.src = sandboxFiles.url('pic.png'); }) : 'no Image here',
             }`);
-            expect(r).toEqual({ list: ['note.txt', 'pic.png'], text: 'kept', png: PNG_3x5.length, url: 'blob:', image: mode === 'cooperative' ? '3x5' : 'no Image here' });
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            await writeGone();
+            expect((await hostView(sandbox)).writes).toHaveLength(1);
+            expect(await sandbox.reset()).toBe('ready');
+            expect(await hostView(sandbox)).toMatchObject({ files: withOwn(mode, []), writes: [] });
+            expect(await list()).toEqual(withOwn(mode, []));
+
+            await writeKept();
+            await page.evaluate(() => (document.querySelector('web-sandbox') as any).terminate());
+            expect(await sandbox.state()).toBe('terminated');
+            expect((await hostView(sandbox)).writes.map((w: any) => w.path)).toEqual(['note.txt', 'pic.png']);
+            expect(await commit(sandbox, ['pic.png', 'note.txt'])).toEqual({ ok: true, changed: [['note.txt', 'pic.png']] });
+            expect(await hostView(sandbox)).toMatchObject({ files: withOwn(mode, ['note.txt', 'pic.png']), writes: [] });
+            expect(await sandbox.reset()).toBe('ready');
+            const r = await readCommitted();
+            expect(r).toEqual({ list: withOwn(mode, ['note.txt', 'pic.png']), text: 'kept', png: PNG_3x5.length, url: 'blob:', image: mode === 'cooperative' ? '3x5' : 'no Image here' });
         });
 
         test('6. a commit of a non-inert type needs { code: true }: JavaScript, HTML, SVG, XML, wasm, unknown; the type is the path\'s last extension, so a renamed file does not pass', async ({ sandbox }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const written = valueOf(guest, `
                 await sandboxFiles.write('app.js', 'void 0');
                 await sandboxFiles.write('page.html', '<p>x</p>');
                 await sandboxFiles.write('icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -360,27 +391,32 @@ for (const mode of MODES) {
                 await sandboxFiles.write('script.txt.js', 'void 0');
                 await sandboxFiles.write('ok.txt', 'inert');
                 return true;`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            await written();
             const nonInert = ['app.js', 'page.html', 'icon.svg', 'feed.xml', 'mod.wasm', 'blob.unknown', 'noext', 'fake.png.svg', 'script.txt.js'];
             for (const path of nonInert) {
                 expect(await commit(sandbox, [path]), path).toEqual({ code: 'FILES_NOT_ALLOWED', changed: [] });
                 expect(await commit(sandbox, ['ok.txt', path], { code: 'yes' }), path).toEqual({ code: 'FILES_NOT_ALLOWED', changed: [] });
             }
             const before = await hostView(sandbox);
-            expect(before.files).toEqual([]);
+            expect(before.files).toEqual(withOwn(mode, []));
             expect(before.writes).toHaveLength(nonInert.length + 1);
             expect(await commit(sandbox, ['ok.txt'])).toEqual({ ok: true, changed: [['ok.txt']] });
             expect(await commit(sandbox, nonInert, { code: true })).toEqual({ ok: true, changed: [[...nonInert].sort()] });
-            expect(await hostView(sandbox)).toMatchObject({ files: [...nonInert, 'ok.txt'].sort(), writes: [] });
+            expect(await hostView(sandbox)).toMatchObject({ files: withOwn(mode, [...nonInert, 'ok.txt']), writes: [] });
             // a path with no pending change names no value: an empty list commits nothing
             expect(await commit(sandbox, ['nothing.txt'])).toEqual({ ok: true, changed: [] });
         });
 
         test('6b. a commit takes the listed values, all or none (I4): once the guest wrote one of them again, the listed pair commits nothing and answers false; anything but a listed value is a TypeError', async ({ sandbox }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `await sandboxFiles.write('a.txt', 'a'); await sandboxFiles.write('b.txt', 'b'); return true;`);
+            const guest = sandbox.guest();
+            const written = valueOf(guest, `await sandboxFiles.write('a.txt', 'a'); await sandboxFiles.write('b.txt', 'b'); return true;`);
+            const writtenAgain = laterValueOf(guest, `await sandboxFiles.write('b.txt', 'b, again'); return true;`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            await written();
             await sandbox.page.evaluate(() => { (window as any).listed = (document.querySelector('web-sandbox') as any).listGuestWrites(); });
-            await inGuest(sandbox, `await sandboxFiles.write('b.txt', 'b, again'); return true;`);
-            const r = await sandbox.page.evaluate(() => {
+            await writtenAgain();
+            const r = await sandbox.page.evaluate((own) => {
                 const el = document.querySelector('web-sandbox') as any;
                 const listed = (window as any).listed;
                 const refusal = (run: () => unknown) => {
@@ -389,21 +425,24 @@ for (const mode of MODES) {
                 // a write's content has methods, so a structured clone is of its data: the value with its content's bytes
                 const cloned = structuredClone({ ...listed[0], content: listed[0].content.bytes() });
                 const refusals = [undefined, ['b.txt'], [{ ...listed[0] }], [cloned]].map(writes => refusal(() => el.commitGuestWrites(writes)));
-                const files = () => el.listFiles().map((f: any) => [f.path, f.size]);
+                // the program's own entry, in sealed mode, is a file of the app's, and no commit's
+                const files = () => el.listFiles().filter((f: any) => !own.includes(f.path)).map((f: any) => [f.path, f.size]);
                 const stale = el.commitGuestWrites(listed);
                 const afterStale = files();
                 const current = el.commitGuestWrites(el.listGuestWrites());
                 return { frozen: Object.isFrozen(listed[0]), refusals, stale, afterStale, current, files: files() };
-            });
+            }, withOwn(mode, []));
             expect(r).toEqual({ frozen: true, refusals: ['TypeError', 'TypeError', 'TypeError', 'TypeError'], stale: false, afterStale: [], current: true, files: [['a.txt', 1], ['b.txt', 8]] });
         });
 
         test('7. a flood is refused with FILES_BUSY past GUEST_WRITES_PER_SECOND, and fileswritten stays bounded: one event per recorded write', async ({ sandbox }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const r = await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const read = valueOf(guest, `
                 const started = performance.now();
                 const results = await Promise.all(Array.from({ length: 250 }, (_, i) => outcome(() => sandboxFiles.write('f/' + i + '.txt', 'x'))));
                 return { ok: results.filter((x) => x.ok).length, busy: results.filter((x) => x.code === 'FILES_BUSY').length, elapsed: performance.now() - started };`, 30000);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            const r = await read();
             expect(r.ok + r.busy).toBe(250);
             expect(r.busy).toBeGreaterThan(0);
             if (r.elapsed < 900) expect(r.ok).toBe(GUEST_WRITES_PER_SECOND); // every request arrived inside one window
@@ -413,8 +452,11 @@ for (const mode of MODES) {
         });
 
         test("7b. a listener that resets the sandbox in 'fileswritten' mid-flood is never undone: the next environment records nothing from the old one (Firefox delivers frames queued on a closed port)", async ({ sandbox, page }) => {
-            test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
+            const guest = sandbox.guest();
+            const flood = guest.later(`for (let i = 0; i < 200; i++) sandboxFiles.write('flood/' + i + '.txt', 'x').catch(() => {});`);
+            // positive control: the new environment records its own writes
+            const after = laterValueOf(guest, `return outcome(() => sandboxFiles.write('after.txt', 'y'))`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
             await page.evaluate(() => {
                 const el = document.querySelector('web-sandbox') as any;
                 let seen = 0;
@@ -427,21 +469,22 @@ for (const mode of MODES) {
                 el.addEventListener('fileswritten', listener);
             });
             const ready = page.evaluate(() => new Promise((resolve) => (document.querySelector('web-sandbox') as any).addEventListener('ready', () => resolve('ready'), { once: true })));
-            await sandbox.run(`for (let i = 0; i < 200; i++) sandboxFiles.write('flood/' + i + '.txt', 'x').catch(() => {});`);
+            await flood();
             expect(await ready).toBe('ready');
             await page.waitForTimeout(500); // anything still queued on the old port has arrived by now
             const host = await hostView(sandbox);
             expect(host.events).toHaveLength(10);
             expect(host.writes).toEqual([]);
-            // positive control: the new environment records its own writes
-            expect(await inGuest(sandbox, `return outcome(() => sandboxFiles.write('after.txt', 'y'))`)).toEqual({ ok: true, value: null });
+            expect(await after()).toEqual({ ok: true, value: null });
             expect((await hostView(sandbox)).writes.map((w: any) => w.path)).toEqual(['after.txt']);
         });
 
         test('9b. two sandboxes keep their writes apart: each overlay, list and event belongs to its own element', async ({ sandbox, page }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
+            const guest = sandbox.guest();
+            const write = laterValueOf(guest, `await sandboxFiles.write('main.txt', 'm'); return true;`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
             expect(await sandbox.mountSecond(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `await sandboxFiles.write('main.txt', 'm'); return true;`);
+            await write();
             const second = await page.evaluate(() => ({
                 writes: (document.getElementById('second') as any).listGuestWrites(),
                 events: (window as any).sandboxWrites.map((e: any) => e.sandbox),
@@ -458,16 +501,18 @@ test.describe('the view and the overlay', () => {
         test.use({ build: buildOfMode(mode) });
         test('8. C1, as the owner widened it (R4-4): the view renders no blob: content but registered files and raster-image guest writes, decoded only. The worker mints no URL for a written file; the view shows a written PNG from its own URL and never a written SVG; a registered file renders (positive control)', async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'registered.png': { base64: Buffer.from(PNG_3x5).toString('base64') } });
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            const r = await inGuest(sandbox, `
+            const guest = sandbox.guest();
+            const read = valueOf(guest, `
                 await sandboxFiles.write('written.png', new Uint8Array(${JSON.stringify(PNG_3x5)}));
                 await sandboxFiles.write('written.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="5"></svg>');
                 return {
                     urls: await Promise.all(['written.png', 'written.svg'].map((p) => outcome(() => sandboxFiles.url(p)))),
                     mint: typeof URL.createObjectURL,
                 };`);
-            expect(r).toEqual({ urls: new Array(2).fill({ code: 'NOT_FOUND', isError: true, keys: ['code'] }), mint: 'undefined' });
-            await sandbox.run(`sandboxView.render('<img id="w" src="written.png"><img id="s" src="written.svg"><img id="r" src="registered.png"><p id="done">done</p>')`);
+            const render = guest.later(`sandboxView.render('<img id="w" src="written.png"><img id="s" src="written.svg"><img id="r" src="registered.png"><p id="done">done</p>')`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            expect(await read()).toEqual({ urls: new Array(2).fill({ code: 'NOT_FOUND', isError: true, keys: ['code'] }), mint: 'undefined' });
+            await render();
             await waitInView(page, browserName, `!!document.getElementById('done') && document.getElementById('r').complete && document.getElementById('r').naturalWidth === 3 && document.getElementById('w').naturalWidth === 3`, 8000);
             const view = await inView<any>(page, browserName, `({
                 written: document.getElementById('w').getAttribute('src').slice(0, 5) + ' ' + document.getElementById('w').naturalWidth,
@@ -478,11 +523,15 @@ test.describe('the view and the overlay', () => {
         });
 
         test('5b. a committed image is a registered file at the next build: the view renders it from its own URL', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(writesOn(mode))).toBe('ready');
-            await inGuest(sandbox, `await sandboxFiles.write('img/pic.png', new Uint8Array(${JSON.stringify(PNG_3x5)})); return true;`);
+            // later steps: a sealed entry runs again at the next build
+            const guest = sandbox.guest();
+            const write = laterValueOf(guest, `await sandboxFiles.write('img/pic.png', new Uint8Array(${JSON.stringify(PNG_3x5)})); return true;`);
+            const render = guest.later(`sandboxView.render('<img id="pic" src="img/pic.png"><p id="done">done</p>')`);
+            expect(await guest.mount(writesOn(mode))).toBe('ready');
+            await write();
             expect(await commit(sandbox, ['img/pic.png'])).toEqual({ ok: true, changed: [['img/pic.png']] });
             expect(await sandbox.reset()).toBe('ready');
-            await sandbox.run(`sandboxView.render('<img id="pic" src="img/pic.png"><p id="done">done</p>')`);
+            await render();
             expect(await waitInView(page, browserName, `document.getElementById('pic') && document.getElementById('pic').complete && document.getElementById('pic').naturalWidth + 'x' + document.getElementById('pic').naturalHeight`, 8000)).toBe('3x5');
         });
     });

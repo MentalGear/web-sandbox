@@ -174,24 +174,35 @@ test.describe('5. strict and sealed mode', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('view reports are labelled view, the request gate\'s logic (the same on every engine); a flood on the logic port is logic and uses up only the logic cap', async ({ sandbox, page }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
+            // Sealed mode's worker has no network API, so no request gate and nothing of it to report (docs/API.md,
+            // `source`), and its entry may not call import() (it does not start): its guest has no load to flood the
+            // logic port with, so there the view's report is labelled view and no report is logic. The guest's code is
+            // its program's (sandbox.guest()): execute() in strict mode, the entry in sealed mode, which has no execute().
+            const sealed = mode === 'sealed';
+            const guest = sandbox.guest().renders();
             // the worker's own refusal, by the request gate; the strict worker has no importScripts
-            const outcome = await sandbox.inGuest(`
+            const refusal = guest.value(sealed ? 'return { fetch: typeof fetch, importScripts: typeof importScripts };' : `
                 const fetched = await fetch('${ATTACKER}/worker-fetch').then(() => 'reached', () => 'refused');
                 return { fetched, importScripts: typeof importScripts };
             `);
-            expect(outcome).toEqual({ fetched: 'refused', importScripts: 'undefined' });
+            const floodWorker = guest.later(sealed ? `console.log('flooded')` : `for (let i = 0; i < 150; i++) fetch('${ATTACKER}/flood-' + i).catch(() => {}); console.log('flooded')`);
+            expect(await guest.mount({ mode })).toBe('ready');
+            expect(await refusal()).toEqual(sealed ? { fetch: 'undefined', importScripts: 'undefined' } : { fetched: 'refused', importScripts: 'undefined' });
             await page.waitForTimeout(800);
             // then a flood of refusals in the worker, past the cap (guest code cannot post on the port itself, AR:B2: the
             // flood is the gate's reports of what it refused)
-            await sandbox.run(`for (let i = 0; i < 150; i++) fetch('${ATTACKER}/flood-' + i).catch(() => {}); console.log('flooded')`);
+            await floodWorker();
             await sandbox.waitForLog('flooded');
             await page.waitForTimeout(800);
             // the view's own refusal still arrives, labelled view
-            await sandbox.run(`sandboxView.render('<img src="${ATTACKER}/view.svg">')`);
+            await sandbox.renderFromGuest(`<img src="${ATTACKER}/view.svg">`);
             expect((await sandbox.waitForViolation('img-src', `${ATTACKER}/view.svg`)).source).toBe('view');
 
             const all = await sandbox.violations();
+            if (sealed) {
+                expect(all.map(v => `${v.source} ${v.directive} ${v.blockedURI}`)).toEqual([`view img-src ${ATTACKER}/view.svg`]);
+                return;
+            }
             const worker = all.filter(v => v.blockedURI.startsWith(`${ATTACKER}/worker`)).map(v => `${v.source} ${v.directive} ${v.sourceFile}`);
             expect(worker).toEqual([`logic connect-src ${GATE_SOURCE_FILE}`]);
             // the logic port's cap: its first report, then the flood up to 100, every one labelled logic; the view's

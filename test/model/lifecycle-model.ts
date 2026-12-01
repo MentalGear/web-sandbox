@@ -33,9 +33,19 @@
  *   (`startupFinding`: the view's announcement states another version, or a gate of the view's or the worker's failed):
  *   such a build is never `ready`, and ends with that finding while `loading`; terminate(), reset() and removal before
  *   it act as on any `loading` build.
+ * - sealed mode (ADR-008), the default build's one mode (ADR-009), as docs/API.md and the config schema state it:
+ *   strict mode's view with no network, so its view is the served file (`servedFile`, checked as above) and its guest
+ *   agent is its entry. `start()` throws for `scriptUnsafe: true` (`sealedScriptUnsafe`, BD6:ISO-1), and on the default
+ *   build for `origins`, `fetchBridge` and a network mode (`networkModesOff`); `workerExecutionTimeout` is not read, any
+ *   value of it; the default build's element has no `execute()`; `sandboxFetch()` refuses in the guest with
+ *   `FETCH_NOT_ALLOWED`, and no `fetch` record is made. An entry that calls import() is not refused up front, as strict
+ *   mode's host page refuses it: its worker's prelude finds it (BUILD_FINDINGS.entryImport), so such a build is never
+ *   `ready` and ends with that reason while `loading`, from a task.
  */
 
-export type Mode = 'strict' | 'cooperative' | 'worker';
+export type Mode = 'strict' | 'cooperative' | 'worker' | 'sealed';
+/** The modes whose view is strict mode's, with the guest in the worker the view starts: strict, and sealed. */
+export const strictView = (mode: Mode): boolean => mode === 'strict' || mode === 'sealed';
 export type Where = 'none' | 'own' | 'foreign';
 export type State = 'idle' | 'loading' | 'ready' | 'terminated';
 
@@ -63,7 +73,7 @@ export type ConfigDesc =
           variant: number; // distinguishes otherwise equal configs
       }
     | { kind: 'unknownMode'; mode: string | number }
-    | { kind: 'unusable'; why: 'function' | 'notObject' | 'origins' | 'originsList' };
+    | { kind: 'unusable'; why: 'function' | 'notObject' | 'origins' | 'originsList' | 'networkMode' };
 
 /** A guest step, run by the agent's `act(spec)`; `env` and `id` are filled in by the runner. */
 export type GuestSpec =
@@ -179,15 +189,19 @@ const isDelay = (raw: Raw | undefined) => raw === undefined || rawValue(raw) ===
  * the wrong type or shape is refused before anything is stored, and so is a mode the build does not know, an `entry`
  * that names no file of the app's, and an argument that is not an object or cannot be copied. Written out here, not
  * imported, so the model stays an oracle independent of src/. What needs a parse of guest text (an entry that calls
- * import()) is not start()'s to decide: the build refuses it.
+ * import()) is not start()'s to decide: the build refuses it (strict mode), or its worker finds it (sealed mode).
+ * Sealed mode's own: `scriptUnsafe: true` (BD6:ISO-1) and the fetch bridge are refused, and `workerExecutionTimeout` is
+ * not read. Every descriptor that is not `valid` is refused in every mode: an argument no build takes, or on the default
+ * build a mode or an option it does not have.
  */
 export function startRefused(desc: ConfigDesc): boolean {
     if (desc.kind !== 'valid') return true;
     if (!isSwitch(desc.scriptUnsafe) || !isSwitch(desc.guestWrites)) return true;
     if (!isDelay(desc.watchdog)) return true;
-    if (desc.mode !== 'cooperative' && !isDelay(desc.execTimeout)) return true; // cooperative mode ignores it
+    if (desc.mode !== 'cooperative' && desc.mode !== 'sealed' && !isDelay(desc.execTimeout)) return true; // cooperative and sealed mode ignore it
     if (desc.limits === 'bogus') return true;
-    return desc.mode === 'strict' && desc.entry === 'missing.js';
+    if (desc.mode === 'sealed' && (desc.scriptUnsafe === true || desc.fetch)) return true;
+    return strictView(desc.mode) && desc.entry === 'missing.js';
 }
 
 // ---- the model -------------------------------------------------------------------------------------------------
@@ -211,6 +225,7 @@ export interface Env {
     built: Record<string, string>; // the guest's own view less its pending changes: the files this build delivered, with its committed changes
     checking: boolean; // a served build that waits for the check of its file (the registration had no answer when it started)
     answersAtStart: number; // how many times the check had answered when it started
+    importEntry: boolean; // sealed mode: its entry calls import(), which its worker's prelude finds
 }
 
 /** The served file a run has, where the strict view is sealed mode's (the runner's `servedFile`): its check's finding, or null. */
@@ -332,26 +347,32 @@ export class LifecycleModel {
         return !!cfg && cfg.kind === 'valid' && cfg.scriptUnsafe === true;
     }
 
-    // The text of the strict entry as the files hold it now (a commit can replace or remove it), or undefined.
+    /** The default build (ADR-009), whose one mode is sealed mode: a sealed sequence runs there, the others on the network build. */
+    get defaultBuild(): boolean {
+        return this.mode === 'sealed';
+    }
+
+    // The text of the strict or sealed entry as the files hold it now (a commit can replace or remove it), or undefined.
     private get entryText(): string | undefined {
         const cfg = this.cfg;
-        if (!cfg || cfg.kind !== 'valid' || cfg.mode !== 'strict' || !cfg.entry) return undefined;
+        if (!cfg || cfg.kind !== 'valid' || !strictView(cfg.mode) || !cfg.entry) return undefined;
         return this.files[cfg.entry];
     }
 
     // The refusals of a build the element decides from the app as it stands (API.md, `entry`): an entry the files do not
-    // hold (a committed removal), and an entry whose text calls import() (a committed write can make it one).
+    // hold (a committed removal), and in strict mode an entry whose text calls import() (a committed write can make it
+    // one); sealed mode's worker finds that one instead (newEnv, `importEntry`).
     private buildRefusal(): string | null {
         const cfg = this.cfg;
-        if (!cfg || cfg.kind !== 'valid' || cfg.mode !== 'strict') return null;
-        return this.entryRefusal(cfg.entry) ?? this.keptFinding();
+        if (!cfg || cfg.kind !== 'valid' || !strictView(cfg.mode)) return null;
+        return this.entryRefusal(cfg.entry, cfg.mode) ?? this.keptFinding();
     }
 
-    private entryRefusal(entry: string | undefined): string | null {
+    private entryRefusal(entry: string | undefined, mode: Mode): string | null {
         if (!entry) return null;
         const text = this.entryText;
         if (text === undefined || !entry.endsWith('.js')) return ENTRY_NOT_REGISTERED_REASON;
-        if (text === IMPORT_ENTRY_TEXT) return ENTRY_IMPORT_REASON;
+        if (text === IMPORT_ENTRY_TEXT && mode === 'strict') return ENTRY_IMPORT_REASON;
         return null;
     }
 
@@ -376,7 +397,7 @@ export class LifecycleModel {
         return {
             id: this.nextEnv++,
             mode,
-            agent: mode === 'strict' ? entry === AGENT_TEXT : mode === 'cooperative' ? html === 'agent' && !valid?.noScripts : false,
+            agent: strictView(mode) ? entry === AGENT_TEXT : mode === 'cooperative' ? html === 'agent' && !valid?.noScripts : false,
             bootstrap: !(mode === 'cooperative' && valid?.noScripts),
             ready: false,
             startedAt: now,
@@ -388,10 +409,11 @@ export class LifecycleModel {
             fewCalls: !!valid && valid.limits === 'fewCalls',
             fetch: !!valid && valid.fetch,
             watchdog: valid ? positiveTimeout(valid.watchdog) : 0,
-            execTimeout: valid && mode !== 'cooperative' ? positiveTimeout(valid.execTimeout) : 0,
+            execTimeout: valid && (mode === 'strict' || mode === 'worker') ? positiveTimeout(valid.execTimeout) : 0,
             built: { ...this.files },
-            checking: this.servedFile !== null && mode === 'strict' && !this.fileKept,
+            checking: this.servedFile !== null && strictView(mode) && !this.fileKept,
             answersAtStart: this.fileAnswers,
+            importEntry: mode === 'sealed' && entry === IMPORT_ENTRY_TEXT,
         };
     }
 
@@ -528,6 +550,13 @@ export class LifecycleModel {
                 this.beginCall(cmd, frame, now);
                 break;
             case 'execute': {
+                // the default build's element has no execute() (network-host.ts installs it): the call is a TypeError,
+                // and nothing runs
+                if (this.defaultBuild) {
+                    frame.executed = { accepted: false, id: this.nextCall++ };
+                    frame.expectThrow = 'TypeError';
+                    break;
+                }
                 const accepted = cmd.code !== 'nonstring' && this.scriptUnsafe && (this.state === 'loading' || this.state === 'ready');
                 frame.executed = { accepted, id: this.nextCall++ };
                 frame.expectWarn = !accepted;
@@ -676,7 +705,8 @@ export class LifecycleModel {
                 if (this.state !== 'loading' || !this.env || this.env.ready) this.fail(`ready while the model is ${this.state}${this.env?.ready ? ' (already ready)' : ''}`);
                 if (ev.state !== 'ready') this.fail(`state is ${ev.state} at ready`);
                 if (this.env.checking && this.fileAnswers === this.env.answersAtStart) this.fail('ready before the check of the served file answered');
-                if (this.startupFinding !== null && this.env.mode === 'strict') this.fail(`ready though the start-up gave a finding: ${this.startupFinding}`);
+                if (this.startupFinding !== null && strictView(this.env.mode)) this.fail(`ready though the start-up gave a finding: ${this.startupFinding}`);
+                if (this.env.importEntry) this.fail('ready though the sealed entry calls import(), which its worker finds before the build is ready');
                 this.env.ready = true;
                 this.state = 'ready';
                 this.coverage.add(`event:ready|${this.mode}`);
@@ -730,6 +760,7 @@ export class LifecycleModel {
                 // after the call that tore it down; any other outcome belongs to the current environment. LM-1 (an `ok`
                 // record of an environment a `fetch` listener has torn down) diverges here: fetch-bridge.ts's one record()
                 // makes every record after abortAll() `aborted`.
+                if (this.defaultBuild) this.fail(`a fetch record in sealed mode, which has no network: ${url} (${ev.detail?.outcome})`);
                 if (ev.detail?.outcome === 'aborted') return;
                 if (!this.env || !match || Number(match[1]) !== this.env.id) this.fail(`fetch record ${url} (${ev.detail?.outcome}) does not belong to the current environment ${this.env?.id}`);
                 this.coverage.add(`event:fetch|${this.mode}`);
@@ -749,12 +780,16 @@ export class LifecycleModel {
         if (reason === WATCHDOG_REASON) return env.watchdog > 0 && env.busy;
         if (reason === EXECUTION_TIMEOUT_REASON) return env.execTimeout > 0 && env.execBusy;
         if (reason === ENTRY_FAILED_REASON) return env.entryBad;
-        if (this.startupFinding !== null && reason === this.startupFinding && env.mode === 'strict') {
+        if (reason === ENTRY_IMPORT_REASON && env.importEntry) {
+            if (this.state === 'loading') this.coverage.add('event:terminated-entry-import|sealed');
+            return this.state === 'loading';
+        }
+        if (this.startupFinding !== null && reason === this.startupFinding && strictView(env.mode)) {
             if (this.state === 'loading') this.coverage.add('event:terminated-startup');
             return this.state === 'loading';
         }
         if (LOAD_TIMEOUT_REASONS.includes(reason)) return this.state === 'loading' && now - env.startedAt >= LOAD_TIMEOUT_MS - 100;
-        if (this.servedFile !== null && env.mode === 'strict') return this.servedAllowed(reason, env, now);
+        if (this.servedFile !== null && strictView(env.mode)) return this.servedAllowed(reason, env, now);
         return false;
     }
 
@@ -779,9 +814,9 @@ export class LifecycleModel {
             if (text === 'Execution Timeout' && env && env.execTimeout > 0 && env.execBusy) return;
             if (text.startsWith('[Sandbox] the guest entry failed to start') && env?.entryBad) return;
             // The view's first overrun (backlog S72): wall time, so a loaded machine can reach it with the generator's
-            // small views; it changes no state, and is allowed in any standing strict environment. The second, which
-            // ends the sandbox, stays a divergence (autonomousAllowed).
-            if (/^\[Sandbox\] the view spent more than \d+ ms on one operation; a second such operation within \d+ minutes ends the sandbox\.$/.test(text) && env && this.mode === 'strict' && (this.state === 'loading' || this.state === 'ready')) return;
+            // small views; it changes no state, and is allowed in any standing strict or sealed environment. The second,
+            // which ends the sandbox, stays a divergence (autonomousAllowed).
+            if (/^\[Sandbox\] the view spent more than \d+ ms on one operation; a second such operation within \d+ minutes ends the sandbox\.$/.test(text) && env && strictView(this.mode) && (this.state === 'loading' || this.state === 'ready')) return;
             this.fail(`host line not allowed here: ${text.slice(0, 200)}`);
         }
         if (!this.env || (this.state !== 'loading' && this.state !== 'ready')) this.fail(`guest line with no standing environment: ${text.slice(0, 200)}`);
@@ -848,6 +883,8 @@ export class LifecycleModel {
         const spec = record.spec;
         if (spec.k === 'mark' && value !== record.id) this.fail(`${where}: answered ${JSON.stringify(value)}`);
         if (!env) return;
+        // sealed mode has no network: sandboxFetch() refuses in the guest, with the code the host would give
+        if (spec.k === 'fetch' && env.mode === 'sealed' && value !== 'code:FETCH_NOT_ALLOWED') this.fail(`${where}: sandboxFetch() in sealed mode answered ${String(value)}, expected FETCH_NOT_ALLOWED`);
         if (spec.k === 'callHost') {
             const allowed = env.tinyBytes
                 ? ['code:ARGS_NOT_TRANSFERABLE']

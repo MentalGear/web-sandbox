@@ -189,9 +189,12 @@ test.describe('N-4 (D): the view shows what the guest sees', () => {
         test.use({ build: buildOfMode(mode) });
         test('a registered image removed by the guest names nothing in the view; another registered image still shows (positive control)', async ({ sandbox, page, browserName }) => {
             expect(await sandbox.registerFiles({ 'pic.png': { base64: png(3, 5) }, 'kept.png': { base64: png(7, 4) } })).toBe('ok');
-            expect(await sandbox.mount({ mode, guestWrites: true, scriptUnsafe: true })).toBe('ready');
-            const removed = await sandbox.inGuest(`await sandboxFiles.remove('pic.png'); sandboxView.render('<img id="pic" src="pic.png"><img id="kept" src="kept.png"><p id="done">done</p>'); return sandboxFiles.list();`);
-            expect(removed).toEqual(['kept.png']);
+            // the guest's code: through execute() in strict mode, as the entry in sealed mode (sandbox.guest()), one of its files
+            const guest = sandbox.guest();
+            const readRemoved = guest.value(`await sandboxFiles.remove('pic.png'); sandboxView.render('<img id="pic" src="pic.png"><img id="kept" src="kept.png"><p id="done">done</p>'); return sandboxFiles.list();`);
+            expect(await guest.mount({ mode, guestWrites: true, scriptUnsafe: true })).toBe('ready');
+            const removed = await readRemoved();
+            expect(removed).toEqual(mode === 'sealed' ? ['kept.png', 'main.js'] : ['kept.png']);
             await waitInView(page, browserName, `!!document.getElementById('done')`, 8000);
             expect((await waitInView<{ size: string }>(page, browserName, image('kept'), 8000)).size).toBe('7x4');
             expect(await waitInView(page, browserName, image('pic'), 8000)).toEqual({ size: '0x0', src: null }); // a path that names nothing is dropped (the URL rule)

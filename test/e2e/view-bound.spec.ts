@@ -231,8 +231,8 @@ test.describe('(b) the single-operation bound: the repeated-overrun rule (class 
 // (d), measured and not asserted (WEB_SANDBOX_SOAK=1): the browser work after an operation that the view's meter does
 // not see, because it happens after the frame the meter measured. The doc gives these numbers as the magnitude of the
 // items outside the bound.
-test.describe('(d) outside the bound, measured only', () => {
-    test.skip(!SOAK, 'a measurement, run on demand (WEB_SANDBOX_SOAK=1)');
+// Registered only when its switch is set: a measurement, run on demand, which a run without it does not list.
+if (SOAK) test.describe('(d) outside the bound, measured only', () => {
     // any TrueType font of the machine's (a Linux one here)
     const font = () => readFileSync(process.env.WEB_SANDBOX_SOAK_FONT || '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf');
     // 15 000 paragraphs in one render: within VIEW_RENDER_MAX_LENGTH (17 characters each)

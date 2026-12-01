@@ -1,4 +1,4 @@
-import { test, expect, type CallOutcome, SEALED_HAS_NO_EXECUTE, buildOfMode } from './fixture';
+import { test, expect, type CallOutcome, buildOfMode } from './fixture';
 import { VIEW_MODES } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
@@ -9,6 +9,9 @@ test.use({ build: 'network' });
  * with the 'ready' and 'terminated' events when they fire; terminate() fires 'terminated' exactly once;
  * reset() builds a fresh environment from any state; removing the element tears it down without a
  * termination, and re-inserting it brings it back. Every pending call settles: never a hang.
+ *
+ * The guest's code is given before the mount (sandbox.guest()): through execute() in cooperative, worker and strict mode,
+ * as the entry in sealed mode, which runs it again at each build. So what a case asks of the next build is a later step.
  */
 
 const MODES = ['cooperative', 'worker', ...VIEW_MODES] as const;
@@ -45,8 +48,8 @@ for (const mode of MODES) {
         });
 
         test('terminate() fires terminated exactly once with its reason, settles pending calls and refuses later ones', async ({ sandbox, page }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            await sandbox.exposeGuest('hang', '() => new Promise(() => {})'); // never settles on its own
+            const guest = sandbox.guest().expose('hang', '() => new Promise(() => {})'); // never settles on its own
+            expect(await guest.mount({ mode })).toBe('ready');
             const report = await page.evaluate(async () => {
                 const s = document.querySelector('web-sandbox') as any;
                 const events: { reason: unknown; state: string }[] = [];
@@ -104,9 +107,14 @@ for (const mode of MODES) {
 
         test('reset() from ready gives a fresh document: guest globals and guest methods are gone, host methods persist, pending calls are refused', async ({ sandbox, page }) => {
             await sandbox.exposeHost('hostEcho', '(x) => "host:" + x');
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            await sandbox.exposeGuest('hang', '() => new Promise(() => {})');
-            await sandbox.run('globalThis.lifecycleMarker = "old"; console.log("MARKER " + typeof globalThis.lifecycleMarker)');
+            const guest = sandbox.guest();
+            const exposeHang = guest.later(`bridge.expose('hang', () => new Promise(() => {}))`);
+            const setMarker = guest.later('globalThis.lifecycleMarker = "old"; console.log("MARKER " + typeof globalThis.lifecycleMarker)');
+            const readMarker = guest.later('console.log("MARKER " + typeof globalThis.lifecycleMarker)');
+            const callHost = guest.later(`bridge.call('hostEcho', 'after-reset').then(v => console.log('HOST_REPLY ' + v))`);
+            expect(await guest.mount({ mode })).toBe('ready');
+            await exposeHang();
+            await setMarker();
             expect(await sandbox.waitForLog('MARKER ')).toBe('MARKER string');
             const pending = await page.evaluate(() => {
                 const s = document.querySelector('web-sandbox') as any;
@@ -127,27 +135,30 @@ for (const mode of MODES) {
             expect(frames).toEqual({ count: 1, generation: null }); // a new frame element, not the old one reloaded
 
             await sandbox.clearLogs();
-            await sandbox.run('console.log("MARKER " + typeof globalThis.lifecycleMarker)');
+            await readMarker();
             expect(await sandbox.waitForLog('MARKER ')).toBe('MARKER undefined');
             expect(await sandbox.callOutcome('hang')).toEqual({ status: 'rejected', isError: true, code: 'UNKNOWN_METHOD', keys: ['code'], message: 'unknown method: hang' });
-            await sandbox.run(`bridge.call('hostEcho', 'after-reset').then(v => console.log('HOST_REPLY ' + v))`);
+            await callHost();
             expect(await sandbox.waitForLog('HOST_REPLY')).toBe('HOST_REPLY host:after-reset');
         });
 
         test('reset() from terminated builds a working sandbox again', async ({ sandbox, page }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
+            const guest = sandbox.guest();
+            const exposeSum = guest.later(`bridge.expose('sum', (a, b) => a + b)`);
+            expect(await guest.mount({ mode })).toBe('ready');
             await page.evaluate(() => (document.querySelector('web-sandbox') as any).terminate('before reset'));
             expect(await sandbox.state()).toBe('terminated');
 
             expect(await sandbox.reset()).toBe('ready');
             expect(await sandbox.state()).toBe('ready');
-            await sandbox.exposeGuest('sum', '(a, b) => a + b');
+            await exposeSum();
             expect(await sandbox.call('sum', 2, 3)).toBe(5);
         });
 
         test('removing the element refuses pending calls with TERMINATED and leaves it idle without a terminated event; re-inserting brings it back', async ({ sandbox, page }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            await sandbox.exposeGuest('hang', '() => new Promise(() => {})');
+            const guest = sandbox.guest().expose('hang', '() => new Promise(() => {})');
+            const exposeSum = guest.later(`bridge.expose('sum', (a, b) => a + b)`);
+            expect(await guest.mount({ mode })).toBe('ready');
             const report = await page.evaluate(async () => {
                 const s = document.querySelector('web-sandbox') as any;
                 let terminatedEvents = 0;
@@ -169,7 +180,7 @@ for (const mode of MODES) {
             });
 
             // The config survived: the re-inserted sandbox runs guest code and answers calls.
-            await sandbox.exposeGuest('sum', '(a, b) => a + b');
+            await exposeSum();
             expect(await sandbox.call('sum', 4, 5)).toBe(9);
         });
     });

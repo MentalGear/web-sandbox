@@ -1,4 +1,4 @@
-import { test, expect, type SandboxDriver, SEALED_HAS_NO_EXECUTE, buildOfMode } from './fixture';
+import { test, expect, type SandboxDriver, buildOfMode } from './fixture';
 import type { MountConfig } from './fixture';
 import { useRecorder } from './recorder';
 import { busyShare, describeShare, MARGIN } from './host-share';
@@ -12,7 +12,8 @@ const recorder = useRecorder();
 /**
  * Findings of R1 where the browser decides, on
  * Chromium, Firefox and WebKit. Evidence: what the host page's sandbox-log listener
- * receives (the harness), and host-page timing measured in the host page.
+ * receives (the harness), and host-page timing measured in the host page. The guest's code is given before the mount
+ * (sandbox.guest()): through execute() in the network modes, as the entry in sealed mode, which has no execute().
  */
 
 const MODES: Record<string, MountConfig> = {
@@ -32,11 +33,13 @@ test.describe('R4-1: the console relay never throws', () => {
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: a line of values clone refuses arrives with each named by its kind, and the guest's console call does not throw`, async ({ sandbox }) => {
-            expect(await sandbox.mount(config)).toBe('ready');
-            const outcome = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 const values = ${UNCLONABLE};
                 ${mode === 'cooperative' ? 'values.push(document.body);' : ''}
                 try { console.log('R41', ...values); return 'logged'; } catch (error) { return 'threw ' + error.name; }`);
+            expect(await guest.mount(config)).toBe('ready');
+            const outcome = await read();
             expect(outcome).toBe('logged');
             const line = await sandbox.waitForLog(/^R41 /);
             expect(line).toBe(`R41 ${UNCLONABLE_TEXT}${mode === 'cooperative' ? ' [object HTMLBodyElement]' : ''}`);
@@ -87,8 +90,10 @@ test.describe('R4-2, R4-6, R4-7: uncaught errors and unhandled rejections reach 
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: a later uncaught error and an unhandled rejection are one line each, "Uncaught" once (WebKit's worker mode: muted)`, async ({ sandbox, browserName }) => {
-            expect(await sandbox.mount(MODES[mode]!)).toBe('ready');
-            await sandbox.run(`setTimeout(() => { throw new Error('later') }); Promise.reject(new TypeError('promised'));`);
+            const guest = sandbox.guest();
+            const fail = guest.later(`setTimeout(() => { throw new Error('later') }); Promise.reject(new TypeError('promised'));`);
+            expect(await guest.mount(MODES[mode]!)).toBe('ready');
+            await fail();
             await sandbox.waitForLog('Uncaught (in promise) TypeError: promised');
             // strict mode: the view's Worker object still has the text WebKit mutes in the worker (in-sandbox-view.ts)
             // ledger: webkit-muted-errors
@@ -105,8 +110,9 @@ test.describe('R4-2, R4-6, R4-7: uncaught errors and unhandled rejections reach 
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('an Error argument arrives as { name, message, stack }', async ({ sandbox, page }) => {
-            test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
-            expect(await sandbox.mount({ mode, scriptUnsafe: true })).toBe('ready');
+            const guest = sandbox.guest();
+            const log = guest.later(`console.error('R47', new RangeError('out'))`);
+            expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
             // a plain object with its own name, message and stack (a cloned Error has no own enumerable fields)
             const detail = page.evaluate(() => new Promise(resolve => {
                 document.querySelector('web-sandbox')!.addEventListener('sandbox-log', (event: any) => {
@@ -114,7 +120,7 @@ test.describe('R4-2, R4-6, R4-7: uncaught errors and unhandled rejections reach 
                     if (event.detail.args[0] === 'R47') resolve({ plain: Object.getPrototypeOf(arg) === Object.prototype, keys: Object.keys(arg).sort(), name: arg.name, message: arg.message, stack: typeof arg.stack });
                 });
             }));
-            await sandbox.run(`console.error('R47', new RangeError('out'))`);
+            await log();
             expect(await detail).toEqual({ plain: true, keys: ['message', 'name', 'stack'], name: 'RangeError', message: 'out', stack: 'string' });
         });
     });
@@ -125,23 +131,28 @@ test.describe('R3-3: byte budgets on log lines and RPC messages', () => {
         test.use({ build: buildOfMode(mode) });
         test('a 64 MiB typed array logged by the guest crosses as a few bytes; an RPC call past the budget is refused in the guest', async ({ sandbox }) => {
             await sandbox.exposeHost('sink', '(...args) => args.length');
-            expect(await sandbox.mount({ mode, scriptUnsafe: true })).toBe('ready');
-            const outcome = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 console.log('R33', new Uint8Array(64 * 1024 * 1024));
                 try { await bridge.call('sink', new Uint8Array(34 * 1024 * 1024)); return 'sent'; } catch (error) { return error.code; }`);
+            // a positive control: a call within the budget is answered
+            const withinBudget = guest.laterValue(`return bridge.call('sink', new Uint8Array(1024 * 1024), 2)`);
+            expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
+            const outcome = await read();
             expect(outcome).toBe('ARGS_NOT_TRANSFERABLE');
             expect(await sandbox.waitForLog(/^R33 /)).toMatch(/^R33 \[Uint8Array: past the log line's byte budget/);
-            // a positive control: a call within the budget is answered
-            expect(await sandbox.inGuest(`return bridge.call('sink', new Uint8Array(1024 * 1024), 2)`)).toBe(2);
+            expect(await withinBudget()).toBe(2);
         });
 
         test('a 3 s flood of maximal log lines (64 strings of 64 Ki characters each) leaves the host page responsive', async ({ sandbox, page, browserName }) => {
             test.setTimeout(30000);
-            expect(await sandbox.mount({ mode, scriptUnsafe: true })).toBe('ready');
-            // the control: the same page with the guest idle; then the 3 s flood, measured within it (./host-share.ts)
-            const share = await busyShare(page, () => sandbox.run(`const s = 'x'.repeat(65536); const args = new Array(64).fill(s); const end = Date.now() + 3000;
+            const guest = sandbox.guest();
+            const flood = guest.later(`const s = 'x'.repeat(65536); const args = new Array(64).fill(s); const end = Date.now() + 3000;
                 while (Date.now() < end) console.log(...args);
-                setTimeout(() => console.log('R33 flood done'), 1100); // the budget refills: a line right after a flood is dropped`), { windows: 2, ms: 1250 }, 300);
+                setTimeout(() => console.log('R33 flood done'), 1100); // the budget refills: a line right after a flood is dropped`);
+            expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
+            // the control: the same page with the guest idle; then the 3 s flood, measured within it (./host-share.ts)
+            const share = await busyShare(page, () => flood(), { windows: 2, ms: 1250 }, 300);
             await sandbox.waitForLog('R33 flood done', 10000);
             console.log(`MEASURED ${browserName} R3-3 during a log flood: ${describeShare(share)}`);
             // docs/API.md: "a flood never reaches the host page's thread", so nothing past the measure's own margin
@@ -155,8 +166,10 @@ test.describe('R4-8, R2-4: the guest globals say what the docs say', () => {
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: sandboxFetch exists without the fetch bridge and rejects with FETCH_NOT_ALLOWED`, async ({ sandbox }) => {
-            expect(await sandbox.mount(config)).toBe('ready');
-            expect(await sandbox.inGuest(`try { await sandboxFetch('https://api.example/'); return 'resolved'; } catch (error) { return error.code; }`)).toBe('FETCH_NOT_ALLOWED');
+            const guest = sandbox.guest();
+            const read = guest.value(`try { await sandboxFetch('https://api.example/'); return 'resolved'; } catch (error) { return error.code; }`);
+            expect(await guest.mount(config)).toBe('ready');
+            expect(await read()).toBe('FETCH_NOT_ALLOWED');
         });
         });
     }
@@ -165,11 +178,13 @@ test.describe('R4-8, R2-4: the guest globals say what the docs say', () => {
         test.use({ build: buildOfMode(mode) });
         test('the worker mints no URL for a type the view would not show (SVG): NOT_FOUND; its bytes stay readable; a PNG gets one', async ({ sandbox }) => {
             await sandbox.registerFiles({ 'i.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>', 'p.png': { base64: 'iVBORw0KGgo=' } });
-            expect(await sandbox.mount({ mode, scriptUnsafe: true })).toBe('ready');
-            expect(await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 let svg;
                 try { svg = sandboxFiles.url('i.svg'); } catch (error) { svg = error.code; }
-                return [svg, (await sandboxFiles.text('i.svg')).length > 0, sandboxFiles.url('p.png').startsWith('blob:')];`)).toEqual(['NOT_FOUND', true, true]);
+                return [svg, (await sandboxFiles.text('i.svg')).length > 0, sandboxFiles.url('p.png').startsWith('blob:')];`);
+            expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
+            expect(await read()).toEqual(['NOT_FOUND', true, true]);
         });
     });
 });

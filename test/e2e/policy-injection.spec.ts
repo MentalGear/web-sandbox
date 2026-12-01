@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, buildOfMode } from './fixture';
 import { useRecorder } from './recorder';
-import { inView, waitInView } from './strict-view';
+import { inView, viewPolicy, waitInView } from './strict-view';
+import { servedFilePolicy } from './served-file';
 import { VIEW_MODES } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
@@ -107,11 +108,21 @@ test.describe('A3 class: registered files load under the directive of their kind
         test.use({ build: buildOfMode(mode) });
         test("a registered stylesheet applies in the view, with blob: in the view's style-src and no -elem directive", async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'app.css': '#probe { width: 123px; }' });
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            await sandbox.run(`sandboxView.render('<div id="probe"></div><link rel="stylesheet" href="app.css"><p id="done">done</p>')`);
+            // the render: through execute() in strict mode, a method of the entry in sealed mode (sandbox.guest())
+            expect(await sandbox.guest().renders().mount({ mode })).toBe('ready');
+            await sandbox.renderFromGuest('<div id="probe"></div><link rel="stylesheet" href="app.css"><p id="done">done</p>');
             await waitInView(page, browserName, `getComputedStyle(document.getElementById('probe')).width === '123px'`, 8000);
-            const policy = await policyOf(page, browserName);
-            expect([policy['style-src'], policy['style-src-elem']]).toEqual(["'unsafe-inline' blob:", undefined]);
+            if (mode === 'strict') {
+                const policy = await policyOf(page, browserName);
+                expect([policy['style-src'], policy['style-src-elem']]).toEqual(["'unsafe-inline' blob:", undefined]);
+                return;
+            }
+            // sealed mode's view holds no policy of its own: it inherits the served file's, a constant whose style-src is
+            // its own styles' hashes and blob: (viewPolicy, docs/API.md)
+            const served = await viewPolicy(page, browserName);
+            expect(served).toBe(servedFilePolicy());
+            const policy = directivesOf(served);
+            expect([policy['style-src']?.endsWith(' blob:'), policy['style-src-elem']]).toEqual([true, undefined]);
         });
     });
 });

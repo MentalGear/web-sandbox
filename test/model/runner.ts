@@ -7,9 +7,9 @@
  * plans, then by a closing listener; operations run by a plan or by an argument getter are nested operation frames, so
  * the model knows what ran synchronously inside what.
  */
-import { AGENT_TEXT, BAD_ENTRY_TEXT, FEW_CALLS_BUDGET, IMPORT_ENTRY_TEXT, LifecycleModel, START_FILES, TINY_BYTES_BUDGET, rawValue, type Cmd, type ConfigDesc, type GuestSpec, type Sequence } from './lifecycle-model';
+import { AGENT_PATH, AGENT_TEXT, BAD_ENTRY_TEXT, FEW_CALLS_BUDGET, IMPORT_ENTRY_TEXT, LifecycleModel, START_FILES, TINY_BYTES_BUDGET, rawValue, strictView, type Cmd, type ConfigDesc, type GuestSpec, type Sequence } from './lifecycle-model';
 
-/** The guest agent: one method, `act(spec)`, that runs a guest step. Installed as the strict entry, as cooperative markup, or by execute(). */
+/** The guest agent: one method, `act(spec)`, that runs a guest step. Installed as the strict or sealed entry, as cooperative markup, or by execute(). */
 export const AGENT_SOURCE = `(() => {
     const busy = (ms) => { const end = Date.now() + ms; while (Date.now() < end) {} };
     const code = (e) => 'code:' + (e && e.code);
@@ -78,16 +78,19 @@ function configOf(desc: ConfigDesc, origin: string): unknown {
             case 'notObject': return 7;
             case 'origins': return { mode: 'cooperative', origins: 'https://example.com' };
             case 'originsList': return { mode: 'cooperative', origins: { images: 'https://example.com' } };
+            case 'networkMode': return { mode: 'strict', entry: AGENT_PATH }; // a strict app the network build takes
         }
     }
-    const config: Record<string, unknown> = { mode: desc.mode, scriptUnsafe: rawValue(desc.scriptUnsafe), guestWrites: rawValue(desc.guestWrites) };
+    // sealed mode is the default: every other variant of a sealed config names no mode
+    const named = desc.mode !== 'sealed' || desc.variant % 2 === 0;
+    const config: Record<string, unknown> = { ...(named ? { mode: desc.mode } : {}), scriptUnsafe: rawValue(desc.scriptUnsafe), guestWrites: rawValue(desc.guestWrites) };
     if (desc.watchdog !== undefined) config.watchdogTimeout = rawValue(desc.watchdog);
     if (desc.execTimeout !== undefined) config.workerExecutionTimeout = rawValue(desc.execTimeout);
     if (desc.mode === 'cooperative') {
         config.capabilities = desc.noScripts ? [] : ['allow-scripts'];
         if (desc.html !== 'none') config.html = desc.html === 'agent' ? COOPERATIVE_AGENT_HTML : '<p>plain</p>';
     }
-    if (desc.mode === 'strict') {
+    if (strictView(desc.mode)) {
         if (desc.entry) config.entry = desc.entry;
         if (desc.html !== 'none') config.html = `<p>${desc.html}</p>`;
     }
@@ -146,6 +149,25 @@ export function guestStep(spec: GuestSpec): GuestSpec {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/**
+ * How many times the page has requested sealed mode's served file with fetch(): the check of the file (document-check.ts),
+ * which the element makes once per registration, with the platform's fetch, before the first sealed frame, and whose
+ * answer the registration keeps. The page's resource timing records each request once its response has ended, so a
+ * count above 0 is an answered check. The harness page fetches nothing else at that path, and the frames' navigations
+ * are recorded as `iframe`, not `fetch`.
+ */
+function servedFileChecks(): number {
+    const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    let count = 0;
+    for (const entry of entries) {
+        if (entry.initiatorType === 'fetch' && new URL(entry.name).pathname.endsWith('/sealed-document.html')) count++;
+    }
+    return count;
+}
+
+// a resource timing buffer large enough that the check's entry is never dropped from it
+const RESOURCE_TIMING_BUFFER = 1_000_000;
+
 export interface RunResult {
     ok: boolean;
     divergence?: string;
@@ -161,6 +183,19 @@ const EVENTS = ['ready', 'terminated', 'sandbox-log', 'fileswritten', 'fetch', '
 export async function runSequence(sequence: Sequence, origin = location.origin): Promise<RunResult> {
     const started = performance.now();
     const model = new LifecycleModel(sequence.mode);
+    // Sealed mode's view is the library's own sealed-document.html, as the e2e server serves it: its check finds nothing,
+    // and the model hears the check's answer when the page's timeline holds it (heardFileCheck), before any observation.
+    let fileCheckHeard = false;
+    const heardFileCheck = () => {
+        if (!model.defaultBuild || fileCheckHeard || servedFileChecks() === 0) return;
+        fileCheckHeard = true;
+        model.fileAnswered(true);
+    };
+    if (model.defaultBuild) {
+        performance.setResourceTimingBufferSize(RESOURCE_TIMING_BUFFER);
+        model.servedFile = { finding: null };
+        heardFileCheck();
+    }
     for (const old of document.querySelectorAll('web-sandbox')) old.remove();
     const el = document.createElement('web-sandbox') as any;
     el.style.height = '120px';
@@ -209,6 +244,7 @@ export async function runSequence(sequence: Sequence, origin = location.origin):
         el.addEventListener(type, (event: CustomEvent) => guard(() => {
             events[type] = (events[type] ?? 0) + 1;
             trace.push(`  ${'  '.repeat(depth)}event ${type} ${JSON.stringify(event.detail ?? null)?.slice(0, 140)}`);
+            heardFileCheck();
             model.event({
                 type,
                 detail: event.detail,
@@ -278,6 +314,7 @@ export async function runSequence(sequence: Sequence, origin = location.origin):
                 return;
             }
             case 'execute': {
+                // the default build's element has no execute(): the call throws, as the model expects there
                 const env = model.env?.id ?? 0;
                 const id = frame.executed!.id;
                 if (cmd.code === 'nonstring') el.execute(42);
@@ -297,6 +334,7 @@ export async function runSequence(sequence: Sequence, origin = location.origin):
         if (failure !== null) return;
         let frame: ReturnType<LifecycleModel['begin']>;
         try {
+            heardFileCheck();
             // a commit is predicted from the pending list; a path interleaved guest requests left undecided is read first
             frame = model.begin(cmd, performance.now(), cmd.op === 'commit' ? { listed: listingOf(el.listGuestWrites()) } : undefined);
         } catch (error) {

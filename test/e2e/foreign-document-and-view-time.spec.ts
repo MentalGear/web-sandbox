@@ -62,11 +62,12 @@ test.describe('C-3: what a call answers is measured as it is posted, by an allow
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: a guest method answering a large Error or ImageData is refused RESULT_NOT_TRANSFERABLE (each measured ~16 bytes before); a small answer resolves`, async ({ sandbox }) => {
-            expect(await sandbox.mount(config)).toBe('ready');
-            await sandbox.exposeGuest('bigError', `() => new Error('x'.repeat(${PAST_BUDGET}))`);
-            await sandbox.exposeGuest('bigImage', `() => new ImageData(3000, 3000)`); // 36 MB of pixels
-            await sandbox.exposeGuest('twoFaced', `() => { let reads = 0; return { get x() { return ++reads === 1 ? 'small' : 'x'.repeat(${PAST_BUDGET}); } }; }`);
-            await sandbox.exposeGuest('small', `() => ({ list: [1, 'two', 3n], when: new Date(0), re: /a/g })`);
+            const guest = sandbox.guest()
+                .expose('bigError', `() => new Error('x'.repeat(${PAST_BUDGET}))`)
+                .expose('bigImage', `() => new ImageData(3000, 3000)`) // 36 MB of pixels
+                .expose('twoFaced', `() => { let reads = 0; return { get x() { return ++reads === 1 ? 'small' : 'x'.repeat(${PAST_BUDGET}); } }; }`)
+                .expose('small', `() => ({ list: [1, 'two', 3n], when: new Date(0), re: /a/g })`);
+            expect(await guest.mount(config)).toBe('ready');
             const outcomes = await sandbox.page.evaluate(async (names) => {
                 const el = document.querySelector('web-sandbox') as any;
                 const results: Record<string, unknown> = {};

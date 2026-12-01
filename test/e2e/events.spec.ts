@@ -1,4 +1,4 @@
-import { test, expect, SEALED_HAS_NO_EXECUTE, buildOfMode } from './fixture';
+import { test, expect, buildOfMode } from './fixture';
 import { VIEW_MODES } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
@@ -17,11 +17,15 @@ for (const mode of MODES) {
     test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test(`each sandbox element receives only its own logs; a bubbling window listener receives none, a capture one both, targeted at their element (${mode})`, async ({ sandbox, page }) => {
-        test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
-        expect(await sandbox.mount({ mode })).toBe('ready');
-        expect(await sandbox.mountSecond({ mode })).toBe('ready');
+        // each guest logs through execute(), or in sealed mode, which has no execute(), from a method its entry exposes
+        const sealed = mode === 'sealed';
+        const say = (line: string) => `bridge.expose('say', () => { console.log(${JSON.stringify(line)}); });`;
+        const guest = sandbox.guest();
+        if (sealed) guest.run(say('FROM_FIRST'));
+        expect(await guest.mount({ mode })).toBe('ready');
+        expect(await sandbox.mountSecond(sealed ? { mode, entry: 'main.js' } : { mode }, sealed ? { 'main.js': say('FROM_SECOND') } : {})).toBe('ready');
 
-        await page.evaluate(() => {
+        await page.evaluate((sealed) => {
             const first = document.querySelector('web-sandbox') as any;
             const second = document.getElementById('second') as any;
             const text = (e: Event) => ((e as CustomEvent).detail?.args || []).map(String).join(' ');
@@ -35,9 +39,14 @@ for (const mode of MODES) {
                 const target = e.target === first ? 'first' : e.target === second ? 'second' : 'other';
                 seen.window.push({ target, text: text(e) });
             }, true);
+            if (sealed) {
+                first.call('say');
+                second.call('say');
+                return;
+            }
             first.execute('console.log("FROM_FIRST")');
             second.execute('console.log("FROM_SECOND")');
-        });
+        }, sealed);
         await sandbox.waitForLog('FROM_FIRST');
         await sandbox.waitForLog('FROM_SECOND');
 

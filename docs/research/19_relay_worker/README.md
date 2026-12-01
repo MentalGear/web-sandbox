@@ -350,7 +350,7 @@ S64's N-2 and N-6 slices stay as they are.
 - [`playwright.config.ts`](playwright.config.ts): four projects (the headless shell, the full Chromium build,
   Firefox, WebKit), one worker.
 
-Run from the repository root. The root config lists these tests and skips them; they have their own config and server:
+Run from the repository root. The root config does not list these tests; they have their own config and server:
 
 ```
 bunx playwright test -c docs/research/19_relay_worker                        # everything, about 45 min

@@ -151,16 +151,25 @@ to 19, missed its pings with nothing busy (WebKit seed 225 at 500 sequences, bef
 | `test/model/lifecycle-model.ts` | The model, pure TypeScript: its state, one transition per operation (preconditions, the state it leads to, the events it must dispatch synchronously) and the checks on what is observed afterwards. |
 | `test/model/generator.ts` | The seeded generator (mulberry32) and the shrinker (delta debugging over the commands, then the listener plans). |
 | `test/model/runner.ts` | Runs one sequence against the real element in the e2e harness page and feeds every observation to the model. |
-| `test/e2e/lifecycle-model.spec.ts` | N sequences per engine, plus round 4's L-1 as a property. |
-| `test/unit/lifecycle-model.test.ts` | The model itself, on hand-written traces of round 4's L-1 and L-3, round 5's L-1, L-2 and L-3, and S107. |
+| `test/e2e/lifecycle-model.spec.ts` | N sequences per engine of the network build's three modes, N/3 of sealed mode on the default build, plus round 4's L-1 as a property in each of the four modes. |
+| `test/unit/lifecycle-model.test.ts` | The model itself, on hand-written traces of round 4's L-1 and L-3, round 5's L-1, L-2 and L-3, S107, and sealed mode's own rules. |
+| `test/unit/lifecycle-sealed.test.ts` | The reducer against the model in sealed mode, on the default build, for each answer of the check of the served file. |
 
 **The rules it holds the element to.**
 - One app per element (design 01, I1): a `start()` that succeeds binds the app and its grants for the element's life; a
   second `start()`, and one whose arguments are unusable, throw and change nothing. An element with no app builds
   nothing: inserted, reset or terminated, it stays `idle` and dispatches nothing.
-- A build is refused for what the app's files hold when it starts: a strict entry they do not hold, or one whose text
-  calls `import()`. A committed guest write can make either, so a `reset()` of a bound app is then refused, with its
-  `terminated`, and so is every build after it until a commit puts the entry back.
+- A build is refused for what the app's files hold when it starts: a strict or sealed entry they do not hold, or a
+  strict entry whose text calls `import()`. A committed guest write can make either, so a `reset()` of a bound app is
+  then refused, with its `terminated`, and so is every build after it until a commit puts the entry back. Sealed mode's
+  entry that calls `import()` is not refused up front: its worker's prelude finds it, so the build is never `ready` and
+  ends with that reason while `loading`, from a task.
+- Sealed mode (the default build's one mode, ADR-009) as docs/API.md states it: its view is the served file, whose check
+  a build that starts before the registration has an answer waits for; `start()` throws for `scriptUnsafe: true`
+  (BD6:ISO-1), for `origins` and `fetchBridge` and for a network mode's grants (`networkModesOff`), and reads no
+  `workerExecutionTimeout`; the element has no `execute()`; `sandboxFetch()` refuses in the guest with
+  `FETCH_NOT_ALLOWED`, and a `fetch` record is a divergence. The e2e runner hears the check's answer from the page's
+  resource timing (the check is the page's one `fetch()` of `sealed-document.html`).
 - A termination holds until `reset()` ([S107](../../archive/backlog/BACKLOG-done.md#s107)): removed, moved, adopted or
   inserted, a terminated element stays `terminated` and builds nothing, and a failed build's `terminated` still comes from
   its task.
@@ -174,15 +183,17 @@ to 19, missed its pings with nothing busy (WebKit seed 225 at 500 sequences, bef
   the same bytes again, nor for a removal of a file the host unregistered since the build; a withdrawn write is announced
   with nothing listed.
 - A termination the element starts is accepted only when the environment allows it: the watchdog (a timeout and a busy
-  guest), `workerExecutionTimeout` (a timeout and a busy `execute()`), the strict entry's failure (a throwing entry), the
-  load deadline (`LOAD_TIMEOUT_MS` of loading). The uncaught budget, `VIEW_MAX_OPERATION_MS` and
+  guest), `workerExecutionTimeout` (a timeout and a busy `execute()`, not in sealed mode), the strict or sealed entry's
+  failure (a throwing entry), sealed mode's entry that calls `import()`, the load deadline (`LOAD_TIMEOUT_MS` of loading). The uncaught budget, `VIEW_MAX_OPERATION_MS` and
   `VIEW_MAX_DISTINCT_URLS` are not approached by the generator, so their terminations are divergences here; their edges
   have their own specs (`error-cost-and-queued-calls.spec.ts`, `strict-view-budget.spec.ts`). The view's first overrun (backlog S72) is
-  a host line the model allows in any standing strict environment: the meter measures wall time, which a loaded
+  a host line the model allows in any standing strict or sealed environment: the meter measures wall time, which a loaded
   machine can push past `VIEW_MAX_OPERATION_MS` with the generator's small views, and the line changes no state; the
   second overrun's termination stays a divergence.
 
-**What it generates.** One mode per sequence (by seed), 0–3 re-entrant listener plans on `ready`, `terminated`,
+**What it generates.** One mode per sequence: the network build's by seed (`seed % 3`), or sealed mode where the spec
+asks for it by name (`generate(seed, 'sealed')`, so every seed gives the network modes the sequence it gave before
+sealed mode joined), 0–3 re-entrant listener plans on `ready`, `terminated`,
 `sandbox-log`, `fileswritten` and `fetch`, a prologue (the app started, mostly before the insertion), then 3–6 segments
 of churn, calm guest steps, or a scenario (an argument getter that runs an action, calls with timeouts around the
 check-in, a move 12–30 ms into a rebuild, a second `start()`, guest writes listed and committed, the entry rewritten by
@@ -193,21 +204,24 @@ the guest and committed, then rebuilt). One sequence in five starts an app that 
 `act(spec)` (logs, a throw, an uncaught error, busy loops, writes and removals, fetches, calls to the host, a late
 expose). The app's files are the agent (`agent.js`, the strict entry), an entry that throws, one that calls `import()`,
 and a data file; the guest writes and removes `agent.js` among its paths, and what it writes there is one of the three
-entry texts, so a committed write leaves the next build an entry the model can predict.
+entry texts, so a committed write leaves the next build an entry the model can predict. Sealed mode's configs have
+`scriptUnsafe` off and the fetch bridge off, mostly, and its unusable arguments include a network mode's grants; its
+app that sets `workerExecutionTimeout` at 150 ms with a busy guest does not end itself.
 
 **Coverage.** The spec prints the (operation, state, mode) combinations each chunk reached (`MEASURED …`) and the keys
-(`COVERAGE …`), of the model's 12 operations (`OPS`) in 4 states and 3 modes. The other keys count what the
-checks saw: a refusal's `terminated` from a task, terminations the element started (strict and worker mode; cooperative
+(`COVERAGE …`), of the model's 12 operations (`OPS`) in 4 states and the modes the chunk ran (the network build's 3, or
+sealed mode). The other keys count what the
+checks saw: a refusal's `terminated` from a task, terminations the element started (strict, sealed and worker mode; cooperative
 mode's watchdog fires only where the frame has its own process), `fileswritten` announced and not, guest calls answered
 `ARGS_NOT_TRANSFERABLE` and `BUSY`, `fetch` records.
 
 **Running it.**
-- CI: `bun run test:e2e test/e2e/lifecycle-model.spec.ts` runs 40 sequences per engine (in chunks of 10, which the
-  workers share) and the L-1 property (120 moves and removals per mode).
-- Nightly: `WEB_SANDBOX_MODEL_RUNS=2000 bun run test:e2e test/e2e/lifecycle-model.spec.ts`; `WEB_SANDBOX_MODEL_SEED`
-  moves the first seed, so successive nights cover new sequences.
+- CI: `bun run test:e2e test/e2e/lifecycle-model.spec.ts` runs 40 sequences per engine of the network modes and 14 of
+  sealed mode (in chunks of 10, which the workers share) and the L-1 property (120 moves and removals per mode).
+- Nightly: `WEB_SANDBOX_MODEL_RUNS=2000 bun run test:e2e test/e2e/lifecycle-model.spec.ts` (and a third as many of
+  sealed mode); `WEB_SANDBOX_MODEL_SEED` moves the first seed, so successive nights cover new sequences.
 - A divergence is shrunk and printed with its seed, the minimal sequence as JSON and its trace;
-  `WEB_SANDBOX_MODEL_REPRO='<json>'` runs that sequence again.
+  `WEB_SANDBOX_MODEL_REPRO='<json>'` runs that sequence again, on the build of its mode.
 - The model itself: `bun x vitest run test/unit/lifecycle-model.test.ts`.
 
 **Checked against mutants.** Each rule above was checked to bite: with the detail freeze removed from `fileschanged`,

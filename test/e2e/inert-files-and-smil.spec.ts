@@ -85,13 +85,15 @@ test.describe('W1: a committed inert file is never a script of the next build', 
         test('an entry the guest rewrites is JavaScript by its path: its commit needs { code: true }, a write that claims another type is refused, and the committed entry starts (positive control)', async ({ sandbox }) => {
             await exposeMark(sandbox);
             // the app's entry is a JavaScript file it was started with; the guest writes its own over it, and the next
-            // build (reset()) starts what was committed
-            expect(await sandbox.registerFiles({ 'app.js': 'void 0' })).toBe('ok');
-            expect(await sandbox.mount({ mode, guestWrites: true, entry: 'app.js' })).toBe('ready');
-            expect(await sandbox.inGuest(`
+            // build (reset()) starts what was committed. The guest's code: execute() in strict mode, the entry's own in
+            // sealed mode, which has no execute() (sandbox.guest())
+            const guest = sandbox.guest().withEntry('void 0', 'app.js');
+            const rewrite = guest.value(`
                 const claimed = await sandboxFiles.write('app.js', { content: "bridge.call('mark', 'claimed')", type: 'text/plain' }).then(() => 'written', (e) => e.code);
                 await sandboxFiles.write('app.js', "bridge.call('mark', 'app')");
-                return claimed;`)).toBe('INVALID_FILE');
+                return claimed;`);
+            expect(await guest.mount({ mode, guestWrites: true })).toBe('ready');
+            expect(await rewrite()).toBe('INVALID_FILE');
             expect(await commit(sandbox, ['app.js'])).toBe('FILES_NOT_ALLOWED');
             expect(await commit(sandbox, ['app.js'], { code: true })).toBe('ok');
             expect(await sandbox.reset()).toBe('ready');
@@ -140,14 +142,14 @@ test.describe('F1: rendered markup cannot re-animate an attribute the renderer c
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test("a link's href animated by <set>, <animate> and on xlink:href: getAttribute, baseVal and animVal all stay the inert constant, no animation element is left, and Chromium's accessibility tree exposes no guest URL", async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
+            expect(await sandbox.guest().renders().mount({ mode })).toBe('ready');
             const html = `<svg xmlns:xlink="${XLINK}" width="300" height="80">`
                 + '<a id="l1" href="https://guest.example/static"><set attributeName="href" to="https://guest.example/set" begin="0s" fill="freeze"/><text y="15">set</text></a>'
                 + '<a id="l2" href="https://guest.example/static"><animate attributeName="href" values="https://guest.example/animate" begin="0s" dur="60s" fill="freeze"/><text y="35">animate</text></a>'
                 + '<a id="l3" xlink:href="https://guest.example/static"><set attributeName="xlink:href" to="https://guest.example/xlink" begin="0s" fill="freeze"/><text y="55">xlink</text></a>'
                 + '<a id="l4" href="https://guest.example/static"><animateMotion dur="1s"/><animateTransform attributeName="transform" type="scale" to="2" dur="1s"/><discard begin="0s"/><text y="75">control</text></a>'
                 + '</svg><p id="done">done</p>';
-            await sandbox.run(`sandboxView.render(${JSON.stringify(html)})`);
+            await sandbox.renderFromGuest(html);
             await waitInView(page, browserName, `!!document.getElementById('done')`, 8000);
             await page.waitForTimeout(300); // SMIL applies on the next animation frames
             const read = await inView<any>(page, browserName, `(() => {
@@ -209,7 +211,9 @@ test.describe('F2: workerExecutionTimeout cannot be evaded: at the deadline the 
     });
     const terminations = (sandbox: SandboxDriver) => sandbox.page.evaluate(() => (window as any).terminations as { reason: string; at: number }[]);
 
-    for (const mode of ['worker', ...VIEW_MODES] as const) {
+    // The budget is execute()'s (docs/API.md, workerExecutionTimeout): sealed mode has no execute() and ignores the option,
+    // so it has no executed code to time out, and these cases are worker and strict mode's alone.
+    for (const mode of ['worker', 'strict'] as const) {
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test.describe(`${mode} mode`, () => {

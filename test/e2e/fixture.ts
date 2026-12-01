@@ -38,13 +38,26 @@ export const BASELINE_CONFIG: SandboxConfig = {
  */
 export type MountConfig = SandboxConfigOptions & { mode?: 'strict' | 'sealed' | 'cooperative' | 'worker'; origins?: SandboxOrigins; fetchBridge?: FetchBridgeConfig; unsafeCapabilities?: UnsafeCapability[] };
 
-/** Why a test that drives its guest with execute() does not run in sealed mode. */
-export const SEALED_HAS_NO_EXECUTE = 'execute() runs nothing in sealed mode, which refuses scriptUnsafe: this test drives its guest with execute(), so it runs in strict mode only and says nothing of sealed mode (T11)';
+/** Why SandboxDriver.run() fails a test in sealed mode and on the default build, and what the test does instead (T11). */
+export const SEALED_RUN_REFUSED = "[e2e] execute() runs nothing in sealed mode (it refuses scriptUnsafe, BD6:ISO-1), and the default build has sealed mode alone: give the guest its code before the mount, as its entry. sandbox.guest() collects it and runs it through execute() in the other modes and as the entry in sealed mode; inEntry() runs one body as the entry. A test whose subject is execute() itself is not generated for sealed mode (T11).";
+
+/**
+ * The guest code that runs `body` (an async function body) and logs what it returns, through JSON, after the tag
+ * `tagExpression` evaluates to (a string literal, or a name the code is run with); a throw is logged as `{ thrown }`.
+ */
+export const resultCode = (tagExpression: string, body: string): string => `(async () => { ${body} })().then(
+            v => console.log(${tagExpression} + JSON.stringify(v)),
+            e => console.log(${tagExpression} + JSON.stringify({ thrown: String(e && e.stack || e) })))`;
+
+/** The guest code that evaluates `expression` (a bridge call) and logs how it settled, a CallOutcome, after the tag. */
+export const outcomeCode = (tagExpression: string, expression: string): string => `Promise.resolve().then(() => ${expression}).then(
+            value => console.log(${tagExpression} + JSON.stringify({ status: 'resolved', value })),
+            e => console.log(${tagExpression} + JSON.stringify({ status: 'rejected', isError: e instanceof Error, message: e && e.message, code: e && e.code, keys: e && typeof e === 'object' ? Object.keys(e) : null })))`;
 
 /**
  * The config mount() applies: BASELINE_CONFIG merged with `config`, without `scriptUnsafe` where the mode is sealed, which
- * refuses it (BD6:ISO-1), whether the baseline or the spec gave it: a spec mounts a sealed sandbox to run its guest, and
- * its execute() then skips the test (run()). A spec that asserts the refusal starts its element itself (startFresh()).
+ * refuses it (BD6:ISO-1), whether the baseline or the spec gave it: a spec mounts a sealed sandbox with its guest's code
+ * as the entry (guest(), inEntry()). A spec that asserts the refusal starts its element itself (startFresh()).
  */
 export function mounted(config: MountConfig): Record<string, unknown> {
     const merged: Record<string, unknown> = { ...BASELINE_CONFIG, ...config };
@@ -210,17 +223,33 @@ export class SandboxDriver {
         await this.page.evaluate(() => { (window as any).sandboxNext.files = {}; });
     }
 
+    /**
+     * Runs `code` in the guest with the element's execute(). Sealed mode refuses scriptUnsafe (BD6:ISO-1), so execute()
+     * runs nothing there, and the default build has sealed mode alone: on either, run() (and inGuest(), guestOutcome(),
+     * exposeGuest() and runUntilDone(), which go through it) fails the test with SEALED_RUN_REFUSED, never skips it. So
+     * a test that names sealed mode runs in sealed mode, with its guest's code given before the mount (guest(),
+     * inEntry()), or is not generated for sealed mode (T11).
+     */
     async run(code: string) {
-        // Sealed mode refuses scriptUnsafe (BD6:ISO-1), so execute() runs nothing there: a test that drives its guest with
-        // execute() is skipped in sealed mode, with this reason, and runs in strict mode alone. That run does not stand for
-        // sealed mode: the two share the renderer and the bootstrap, but sealed mode has its own frame (the served file),
-        // its own start of the worker in the view, its own worker allowlist and gates, and the default build's bundle
-        // (T11). A test that holds a property for sealed mode gives its guest the entry (inEntry()). The default build has
-        // sealed mode alone, so execute() is called only on the build with the network modes.
         await this.live();
         const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
-        test.info().skip(buildOfPage(this.page) === 'default' || mode === 'sealed', SEALED_HAS_NO_EXECUTE);
+        if (buildOfPage(this.page) === 'default' || mode === 'sealed') throw new Error(SEALED_RUN_REFUSED);
         await this.page.evaluate((source) => (document.querySelector('web-sandbox') as any).execute(source), code);
+    }
+
+    /**
+     * Renders `html` from the guest's worker, into the element `into` names when it is given: through execute(), as
+     * `sandboxView.render(html[, into])`, or in sealed mode through the guest method its program exposed for it
+     * (GuestProgram.renders()), which makes the same call.
+     */
+    async renderFromGuest(html: string, into?: string | null) {
+        await this.live();
+        const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
+        if (mode === 'sealed') {
+            await this.call(GUEST_RENDERER, html, into);
+            return;
+        }
+        await this.run(`sandboxView.render(${JSON.stringify(html)}${into === undefined ? '' : `, ${JSON.stringify(into)}`})`);
     }
 
     /**
@@ -228,12 +257,29 @@ export class SandboxDriver {
      * through JSON. A throw comes back as `{ thrown }`. Needs scriptUnsafe (the baseline config has it).
      */
     async inGuest<T = any>(body: string, timeout = 15000): Promise<T> {
-        const tag = `GUEST_RESULT_${++this.guestRunCount} `;
-        await this.run(`(async () => { ${body} })().then(
-            v => console.log(${JSON.stringify(tag)} + JSON.stringify(v)),
-            e => console.log(${JSON.stringify(tag)} + JSON.stringify({ thrown: String(e && e.stack || e) })))`);
+        const tag = this.nextTag('GUEST_RESULT');
+        await this.run(resultCode(JSON.stringify(tag), body));
+        return this.readResult<T>(tag, timeout);
+    }
+
+    /** A tag of this driver's no other result line has: `${kind}_${n} `. */
+    nextTag(kind: string): string {
+        return `${kind}_${++this.guestRunCount} `;
+    }
+
+    /** The JSON value the guest logged after `tag` (resultCode(), outcomeCode()). */
+    async readResult<T>(tag: string, timeout: number): Promise<T> {
         const line = await this.waitForLog(tag, timeout);
         return JSON.parse(line.slice(tag.length));
+    }
+
+    /**
+     * A guest whose code is given before the mount, so that one test body runs in every mode (T11): what a program
+     * collects runs through execute() after the mount in strict, cooperative and worker mode, exactly as run(),
+     * exposeGuest(), inGuest() and guestOutcome() run it, and is the app's entry in sealed mode, which has no execute().
+     */
+    guest(): GuestProgram {
+        return new GuestProgram(this);
     }
 
     /**
@@ -242,14 +288,10 @@ export class SandboxDriver {
      * are registered beside the entry. A throw comes back as `{ thrown }`.
      */
     async inEntry<T = any>(config: MountConfig, body: string, files: Record<string, FileSpec> = {}, timeout = 15000): Promise<T> {
-        const tag = `GUEST_RESULT_${++this.guestRunCount} `;
-        const entry = `(async () => { ${body} })().then(
-            v => console.log(${JSON.stringify(tag)} + JSON.stringify(v)),
-            e => console.log(${JSON.stringify(tag)} + JSON.stringify({ thrown: String(e && e.stack || e) })));`;
-        expect(await this.registerFiles({ ...files, 'main.js': entry })).toBe('ok');
+        const tag = this.nextTag('GUEST_RESULT');
+        expect(await this.registerFiles({ ...files, 'main.js': `${resultCode(JSON.stringify(tag), body)};` })).toBe('ok');
         expect(await this.mount({ ...config, entry: 'main.js' })).toBe('ready');
-        const line = await this.waitForLog(tag, timeout);
-        return JSON.parse(line.slice(tag.length));
+        return this.readResult<T>(tag, timeout);
     }
 
     private guestRunCount = 0;
@@ -296,15 +338,10 @@ export class SandboxDriver {
      * seen by the guest — so a guest-to-host refusal is asserted from the refused side. Needs scriptUnsafe.
      */
     async guestOutcome(expression: string, timeout = 8000): Promise<CallOutcome> {
-        const tag = `GUEST_OUTCOME_${++this.outcomeCount} `;
-        await this.run(`Promise.resolve().then(() => ${expression}).then(
-            value => console.log(${JSON.stringify(tag)} + JSON.stringify({ status: 'resolved', value })),
-            e => console.log(${JSON.stringify(tag)} + JSON.stringify({ status: 'rejected', isError: e instanceof Error, message: e && e.message, code: e && e.code, keys: e && typeof e === 'object' ? Object.keys(e) : null })))`);
-        const line = await this.waitForLog(tag, timeout);
-        return JSON.parse(line.slice(tag.length));
+        const tag = this.nextTag('GUEST_OUTCOME');
+        await this.run(outcomeCode(JSON.stringify(tag), expression));
+        return this.readResult<CallOutcome>(tag, timeout);
     }
-
-    private outcomeCount = 0;
 
     /**
      * Collects a host method for the next mount, from a function-source string (built in the host page, which is not
@@ -396,6 +433,151 @@ export class SandboxDriver {
             return logs.find(line => isRegExp ? new RegExp(source).test(line) : line.includes(source));
         }, { source, isRegExp }, { timeout });
         return handle.jsonValue() as Promise<string>;
+    }
+}
+
+/** The guest method a sealed guest program renders through for the test (GuestProgram.renders(), renderFromGuest()). */
+const GUEST_RENDERER = 'e2eRender';
+
+/** What a GuestProgram runs once the guest is up: code, or a guest method to expose. */
+type StartPiece = { readonly code: string } | { readonly name: string; readonly fnSource: string };
+
+/**
+ * A guest's code, collected before the mount (SandboxDriver.guest()), so that one test body runs in every mode (T11):
+ *
+ * - in strict, cooperative and worker mode, mount() mounts the config and then runs what was collected for the start
+ *   through execute(), in order, exactly as run(), exposeGuest(), inGuest() and guestOutcome() run it; a later step runs
+ *   through execute() when the test calls it;
+ * - in sealed mode, which has no execute(), the same code is the app's entry (`main.js`), in the same order, and a later
+ *   step is a guest method the entry exposes (`e2eStep<n>`), whose call runs the step's code on a timer of the guest's,
+ *   so that a throw of it is uncaught as one of execute()'s code is. The entry runs again at every build (reset()), where
+ *   execute()'s code ran once; a test that resets says what its guest does at the next build.
+ *
+ * What reads a value (value(), outcome() and their later forms) reads it from the guest's log line, as inGuest() does.
+ */
+export class GuestProgram {
+    private readonly atStart: StartPiece[] = [];
+    private readonly steps: string[] = [];
+    private sealed = false;
+    private ownEntry: string | null = null;
+    private entryPath = 'main.js';
+    private renderer = false;
+
+    constructor(private readonly driver: SandboxDriver) {}
+
+    /**
+     * The app's own entry, registered at `path`: the entry in every mode, and in sealed mode followed by the program, in
+     * the same scope; in the others the program runs through execute() once the mount is ready, as without it.
+     */
+    withEntry(source: string, path = 'main.js'): this {
+        this.ownEntry = source;
+        this.entryPath = path;
+        return this;
+    }
+
+    /** Lets the test render through SandboxDriver.renderFromGuest(): in sealed mode, a guest method the entry exposes. */
+    renders(): this {
+        this.renderer = true;
+        return this;
+    }
+
+    /** Runs `code` once the guest is up. */
+    run(code: string): this {
+        this.atStart.push({ code });
+        return this;
+    }
+
+    /** Exposes a guest method from a function-source string (exposeGuest()). */
+    expose(name: string, fnSource: string): this {
+        this.atStart.push({ name, fnSource });
+        return this;
+    }
+
+    /** Runs `body` (an async function body) once the guest is up; the reader resolves with what it returned (inGuest()). */
+    value<T = any>(body: string, timeout = 15000): () => Promise<T> {
+        const tag = this.driver.nextTag('GUEST_RESULT');
+        this.run(resultCode(JSON.stringify(tag), body));
+        return () => this.driver.readResult<T>(tag, timeout);
+    }
+
+    /** Evaluates `expression` (a bridge call) once the guest is up; the reader resolves with how it settled (guestOutcome()). */
+    outcome(expression: string, timeout = 8000): () => Promise<CallOutcome> {
+        const tag = this.driver.nextTag('GUEST_OUTCOME');
+        this.run(outcomeCode(JSON.stringify(tag), expression));
+        return () => this.driver.readResult<CallOutcome>(tag, timeout);
+    }
+
+    /** A step that runs `code` each time the test calls it (run()). */
+    later(code: string): () => Promise<void> {
+        const step = this.step(code);
+        return async () => {
+            if (this.sealed) await this.driver.call(step);
+            else await this.driver.run(code);
+        };
+    }
+
+    /** A step that runs `body` each time the test calls it and resolves with what it returned (inGuest()). */
+    laterValue<T = any>(body: string, timeout = 15000): () => Promise<T> {
+        const step = this.step(resultCode('e2eTag', body));
+        return async () => {
+            const tag = this.driver.nextTag('GUEST_RESULT');
+            if (this.sealed) await this.driver.call(step, tag);
+            else await this.driver.run(resultCode(JSON.stringify(tag), body));
+            return this.driver.readResult<T>(tag, timeout);
+        };
+    }
+
+    /** A step that evaluates `expression` each time the test calls it and resolves with how it settled (guestOutcome()). */
+    laterOutcome(expression: string, timeout = 8000): () => Promise<CallOutcome> {
+        const step = this.step(outcomeCode('e2eTag', expression));
+        return async () => {
+            const tag = this.driver.nextTag('GUEST_OUTCOME');
+            if (this.sealed) await this.driver.call(step, tag);
+            else await this.driver.run(outcomeCode(JSON.stringify(tag), expression));
+            return this.driver.readResult<CallOutcome>(tag, timeout);
+        };
+    }
+
+    /**
+     * Mounts `config` with the program: in sealed mode as its entry (registered as `main.js`, or withEntry()'s path,
+     * beside what the test registered), otherwise through execute() once the mount is ready. Settles as mount() does.
+     */
+    async mount(config: MountConfig): Promise<MountResult> {
+        if (config.entry !== undefined) throw new Error("[e2e] a guest program names its app's entry: give the app's own with withEntry()");
+        this.sealed = config.mode === 'sealed';
+        if (!this.sealed) return this.mountThenRun(config);
+        expect(await this.driver.registerFiles({ [this.entryPath]: this.entry() })).toBe('ok');
+        return this.driver.mount({ ...config, entry: this.entryPath });
+    }
+
+    /** The program as one app's entry, the way sealed mode runs it: for a spec that starts the element itself. */
+    entry(): string {
+        const lines: string[] = this.ownEntry === null ? [] : [`${this.ownEntry}\n;`];
+        if (this.renderer) lines.push(`bridge.expose('${GUEST_RENDERER}', (html, into) => { sandboxView.render(html, ...(into === undefined ? [] : [into])); });`);
+        // the later steps' methods first, so that a start piece that throws leaves them callable
+        for (const [index, code] of this.steps.entries()) {
+            lines.push(`bridge.expose('e2eStep${index + 1}', (e2eTag) => { setTimeout(() => { ${code}\n}, 0); });`);
+        }
+        for (const piece of this.atStart) {
+            lines.push('code' in piece ? `${piece.code}\n;` : `bridge.expose(${JSON.stringify(piece.name)}, ${piece.fnSource});`);
+        }
+        return lines.join('\n');
+    }
+
+    private async mountThenRun(config: MountConfig): Promise<MountResult> {
+        if (this.ownEntry !== null) expect(await this.driver.registerFiles({ [this.entryPath]: this.ownEntry })).toBe('ok');
+        const result = await this.driver.mount(this.ownEntry === null ? config : { ...config, entry: this.entryPath });
+        if (result !== 'ready') return result;
+        for (const piece of this.atStart) {
+            if ('code' in piece) await this.driver.run(piece.code);
+            else await this.driver.exposeGuest(piece.name, piece.fnSource);
+        }
+        return result;
+    }
+
+    private step(code: string): string {
+        this.steps.push(code);
+        return `e2eStep${this.steps.length}`;
     }
 }
 

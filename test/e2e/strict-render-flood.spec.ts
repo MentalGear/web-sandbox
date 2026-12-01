@@ -26,7 +26,8 @@ test.use({ build: 'network' });
  * the library); host lag from a 10 ms interval in the host page; round trips through call().
  *
  * Each test runs in strict and in sealed mode (VIEW_MODES, view-modes.ts): sealed mode is strict mode's view and worker
- * with no network.
+ * with no network. The guest's renders are a later step of its program (sandbox.guest()): execute() in strict mode, a
+ * method of the entry in sealed mode, which has no execute().
  */
 
 const COUNT_APPLIES = `(() => { globalThis.__applies = 0; new MutationObserver((records) => { globalThis.__applies += records.length; }).observe(document.body, { childList: true }); return true; })()`;
@@ -34,19 +35,23 @@ const COUNT_APPLIES = `(() => { globalThis.__applies = 0; new MutationObserver((
 for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test('10 000 synchronous render() calls reach the view as exactly two applies, the first and the last', async ({ sandbox, page, browserName }) => {
-        expect(await sandbox.mount({ mode })).toBe('ready');
+        const guest = sandbox.guest();
+        const flood = guest.later(`for (let i = 0; i < 10000; i++) sandboxView.render('<p id="n' + i + '">' + i + '</p>');`);
+        expect(await guest.mount({ mode })).toBe('ready');
         expect(await inView(page, browserName, COUNT_APPLIES)).toBe(true);
-        await sandbox.run(`for (let i = 0; i < 10000; i++) sandboxView.render('<p id="n' + i + '">' + i + '</p>');`);
+        await flood();
         await waitInView(page, browserName, `!!document.getElementById('n9999')`);
         await page.waitForTimeout(500); // anything else in flight would have been applied by now
         expect(await inView(page, browserName, '[globalThis.__applies, document.body.innerHTML]')).toEqual([2, '<p id="n9999">9999</p>']);
     });
 
     test('per target: the latest html for each element id, one render in flight across targets', async ({ sandbox, page, browserName }) => {
-        expect(await sandbox.mount({ mode, html: '<div id="a"></div><div id="b"></div>' })).toBe('ready');
+        const guest = sandbox.guest();
+        const flood = guest.later(`for (let i = 0; i < 1000; i++) { sandboxView.render('<i>a' + i + '</i>', 'a'); sandboxView.render('<i>b' + i + '</i>', 'b'); }`);
+        expect(await guest.mount({ mode, html: '<div id="a"></div><div id="b"></div>' })).toBe('ready');
         await waitInView(page, browserName, `!!document.getElementById('b')`);
         expect(await inView(page, browserName, COUNT_APPLIES.replace('{ childList: true }', '{ childList: true, subtree: true }'))).toBe(true);
-        await sandbox.run(`for (let i = 0; i < 1000; i++) { sandboxView.render('<i>a' + i + '</i>', 'a'); sandboxView.render('<i>b' + i + '</i>', 'b'); }`);
+        await flood();
         await waitInView(page, browserName, `document.getElementById('a').textContent === 'a999' && document.getElementById('b').textContent === 'b999'`);
         await page.waitForTimeout(500);
         // a0 went out at once; then a999 and b999 (coalesced while a0 was in flight), one after the other

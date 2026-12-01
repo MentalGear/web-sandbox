@@ -260,7 +260,7 @@ not new.
 
 ## Rerun
 
-On demand only: the spec skips without `WEB_SANDBOX_MEASURE`, because the M4 cases take about 20 s each and read the CPU of
+On demand only: the root config lists the spec only with `WEB_SANDBOX_MEASURE` set (and the spec skips without it), because the M4 cases take about 20 s each and read the CPU of
 the browser's process tree.
 
 ```sh

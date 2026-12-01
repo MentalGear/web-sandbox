@@ -442,7 +442,8 @@ bunx playwright test docs/research/21_crossorigin_loads --project=webkit
 bun docs/research/21_crossorigin_loads/summarize.ts all       # the tables above
 ```
 
-Without the hosts line the specs skip. A machine with `HTTPS_PROXY` set sends the `.test` names to the proxy; the specs
+The root config lists these two specs only when a path argument names this folder, as above, so a plain `bunx playwright
+test` does not list them. Without the hosts line the specs skip. A machine with `HTTPS_PROXY` set sends the `.test` names to the proxy; the specs
 add `.test` to `NO_PROXY` for the browsers they launch.
 
 Files: `server.ts` (listener, jar), `cases.ts` (the cases, the page that runs them), `probe.spec.ts` (matrix, blob:,

@@ -1,4 +1,4 @@
-import { test, expect, SEALED_HAS_NO_EXECUTE, buildOfMode } from './fixture';
+import { test, expect, buildOfMode } from './fixture';
 import { lag, oneApplyStall, quietStall, startLag } from './host-share';
 import { VIEW_MODES } from './view-modes';
 
@@ -204,11 +204,13 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         expect(await sandbox.call('sum', 1, 2)).toBe(3);
     });
 
-    test('an endless loop through execute() is terminated within the budget on every engine, and reset() recovers', async ({ sandbox, page }) => {
-        test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
-        expect(await sandbox.mount({ mode, watchdogTimeout: BUDGET })).toBe('ready');
-        await expectWatchdogStopsLoop(sandbox, page);
-    });
+    // Its subject is code execute() runs: sealed mode has no execute(), and its loop is the entry's, the test above.
+    if (mode !== 'sealed') {
+        test('an endless loop through execute() is terminated within the budget on every engine, and reset() recovers', async ({ sandbox, page }) => {
+            expect(await sandbox.mount({ mode, watchdogTimeout: BUDGET })).toBe('ready');
+            await expectWatchdogStopsLoop(sandbox, page);
+        });
+    }
 });
 
 // The render of the test below, as the view receives it.
@@ -217,10 +219,12 @@ const RENDER_THEN_LOOP_HTML = '<p>' + 'x'.repeat(262144 - 8) + '</p>';
 for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test('a worker that renders 256 Ki characters and then loops is terminated within the budget plus the measured stall of that one render; host round trips stay within one render\'s apply time', async ({ sandbox, page, browserName }) => {
-        test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
         // what one apply of this render costs here, now (./host-share.ts): the stall bound below is relative to it
         const before = await oneApplyStall(page, RENDER_THEN_LOOP_HTML);
-        expect(await sandbox.mount({ mode, watchdogTimeout: BUDGET })).toBe('ready');
+        // the render and the loop: through execute() in strict mode, a method of the entry in sealed mode (sandbox.guest())
+        const guest = sandbox.guest();
+        const renderThenLoop = guest.later(`sandboxView.render('<p>' + 'x'.repeat(${262144 - 8}) + '</p>'); while (true) {}`);
+        expect(await guest.mount({ mode, watchdogTimeout: BUDGET })).toBe('ready');
         await startLag(page);
         await page.evaluate(() => {
             const s = document.querySelector('web-sandbox') as any;
@@ -229,8 +233,8 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             s.addEventListener('terminated', (e: CustomEvent) => {
                 (window as any).termination = { reason: e.detail.reason, elapsed: performance.now() - startedAt };
             }, { once: true });
-            s.execute(`sandboxView.render('<p>' + 'x'.repeat(${262144 - 8}) + '</p>'); while (true) {}`);
         });
+        await renderThenLoop();
         const roundTrips: number[] = [];
         while (await page.evaluate(() => (window as any).termination === null)) {
             const t = Date.now();

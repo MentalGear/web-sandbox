@@ -79,12 +79,15 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     });
 
     test('set({ css }) names only VIEW_STYLE_PROPERTIES and takes strings: anything else is a TypeError in the guest', async ({ sandbox, browserName }) => {
-        await mountInput(mode, sandbox, browserName, '', DRAG);
-        const r = await sandbox.inGuest(`
+        // later guest code: execute() in strict mode, a method of the entry in sealed mode (sandbox.guest())
+        const guest = sandbox.guest();
+        const attempts = guest.laterValue(`
             const attempt = (css) => { try { sandboxView.set('thumb', { css }); return 'ok'; } catch (e) { return e.name; } };
             return [attempt({ 'background-image': 'url(https://example.com/x.png)' }), attempt({ animation: 'spin 1s infinite' }), attempt({ position: 'fixed' }),
                 attempt({ opacity: 1 }), attempt({ '--x': 'y'.repeat(1025) }), attempt({ opacity: '0.5', '--x': '1', cursor: 'grab' })];
         `);
+        await mountInput(mode, sandbox, browserName, '', DRAG, guest);
+        const r = await attempts();
         expect(r).toEqual(['TypeError', 'TypeError', 'TypeError', 'TypeError', 'RangeError', 'ok']);
         await waitInView(sandbox.page, browserName, `document.getElementById('thumb').style.opacity === '0.5'`);
     });
