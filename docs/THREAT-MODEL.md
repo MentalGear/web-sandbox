@@ -508,6 +508,13 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   near the element land on another control by chance, and in cooperative mode a touch press is not held where the host
   page sees no touch on the guest's frame (Chromium, WebKit). The embedder keeps the controls that act away from
   directly below an auto-sized sandbox, or gives it a fixed height or a `min-height`.
+- **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
+  [BD11:EGRESS-2](BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
+  frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after
+  the element reads its own displacement (an `IntersectionObserver`) and can send it to its own server: a guest that
+  encodes data as heights reaches that frame's site without a request of its own (measured on Chromium, Firefox and
+  WebKit, at the rate the auto-size limits allow). Timing is a second such channel, with or without `autoResize`. So a
+  page that hands a sealed app data that must not leave shows no frame of a site it does not trust.
 - **Denial of service by the embedder's own configuration**: a host method of the grants that does heavy work per call, a
   generous `callLimits` or `fetchBridge`.
 

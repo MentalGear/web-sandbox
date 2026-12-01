@@ -43,7 +43,7 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
 | BD8, board pass 8 | 2026-11-28 | `e9bc1d6` | 6 + 2 verifiers | 1 | 5 | 20 | 1 | 4 | 21 | 1 (sealed) |
 | BD9, board pass 9 | 2026-11-29 | `f6cbe59` | 6 (3 findings verified by a test) | 4 | 3 | 17 | 3 | 4 | 17 | 3 (sealed) |
 | BD10, board pass 10 | 2026-11-30 | `567ef28` | 4 (one on an open brief; every finding reproduced) | 1 | 2 | 6 | 4 | 0 | 5 | 4 (sealed) |
-| BD11, board pass 11 | 2026-12-01 | `6cccabd` | 6 (one on an open brief; every finding reproduced) | 0 | 3 | 3 | 3 | 1 | 2 | 3 (sealed) |
+| BD11, board pass 11 | 2026-12-01 | `6cccabd` | 6 (one on an open brief; every finding reproduced) | 0 | 3 | 3 | 2 | 1 | 3 | 2 (sealed) |
 
 There was no critical finding in any round.
 
@@ -93,10 +93,11 @@ the engines the report names: OPEN-1, EMBEDDER-1 and EMBEDDER-2 leak, and EGRESS
 EGRESS-2, a suspicion) are not counted. The pass has four reviewers, not six: no docs, test or newcomer reviewer, so its
 low count is not comparable with BD5 to BD9's. The BD10 row is on the report's summary.
 
-*Reaching the scope* for BD11 counts three confirmed findings that reach sealed mode, each reproduced by the coordinator:
+*Reaching the scope* for BD11 counts two confirmed findings that reach sealed mode, each reproduced by the coordinator:
 EMBEDDER-1 (at the default configuration) and OPEN-1 (with the opt-in `autoResize`, WebKit) manipulate the user's act on
-the host page, and EGRESS-2 (with `autoResize`, and another site's frame on the page) leaks. CHANNEL2-1 is availability;
-CHANNEL2-2 and REALM-1 have no data effect. The owner's scope for the pass left out yes/no signals about the user's data
+the host page. EGRESS-2 (with `autoResize`, a channel to another site's frame on the page) is outside the threat model by
+the owner's ruling of 2026-12-01 and is counted with the docs findings. CHANNEL2-1 is availability; CHANNEL2-2 and REALM-1
+have no data effect. The owner's scope for the pass left out yes/no signals about the user's data
 and what the user moves into the sandbox by their own act. BD8 to BD10 counted findings of those kinds (BD8:ISO-1,
 BD9:ISO-1 and ISO-2, BD10:OPEN-1, BD10:EMBEDDER-2), so the BD11 bar is on a narrower basis than theirs.
 
@@ -105,7 +106,7 @@ xychart-beta
     title "Data findings reaching the board's scope, per round (strict up to BD4, sealed from BD5)"
     x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9, BD10, BD11]
     y-axis "findings" 0 --> 11
-    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4, 3]
+    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4, 2]
 ```
 
 ## What the curve says
@@ -345,12 +346,13 @@ construction in the lifecycle's reducer.
 **Pass 11: isolation held; the findings are what the guest moves of the host page.** Six fresh reviewers (OPEN on an open
 brief; REALM, EGRESS, EMBEDDER and CHANNEL on a broad focus each; CHANNEL2 added for live probes of the host realm's
 protocol, since CHANNEL's review rested on reading) and the coordinator on the code pass 10's fixes added. No request, no
-read of the host page, no port and no forged frame, on any engine. The three findings that count are effects on the
-host page's geometry: [BD11:EMBEDDER-1](../../BOARD-PASS-11-2026-12-01.md#bd11-embedder-1) (the guest's focus scrolls the
+read of the host page, no port and no forged frame, on any engine. The two findings that count, and a third the owner
+ruled outside the model, are effects on the host page's geometry: [BD11:EMBEDDER-1](../../BOARD-PASS-11-2026-12-01.md#bd11-embedder-1) (the guest's focus scrolls the
 host page under the resting pointer; found three times independently, by EMBEDDER, EGRESS and the coordinator),
 [BD11:OPEN-1](../../BOARD-PASS-11-2026-12-01.md#bd11-open-1) (a wheel scroll defeats the pointer hold on WebKit; found by
 the open-brief reviewer, as pass 10's most severe finding was) and
-[BD11:EGRESS-2](../../BOARD-PASS-11-2026-12-01.md#bd11-egress-2) (the height as a channel to another site's frame). The
+[BD11:EGRESS-2](../../BOARD-PASS-11-2026-12-01.md#bd11-egress-2) (the height as a channel to another site's frame: a
+frame that cooperates with the guest is outside the threat model, by the owner's ruling). The
 rule triggered in its second form: pass 10 fixed the height's timing, one route of the harm, and both manipulation
 findings are that harm again, one through the fix's own assumption and one beside it.
 
@@ -399,4 +401,4 @@ patching it.
 | BD8 (2026-11-28) | 1 reaches sealed (down from 3 on the same basis: it fell, a third time); verified | neither form: the count fell, and BD8:ISO-1 is not in code that pass 7's fixes added. The pass's subject grew by 6.5k lines of `src/` (the served document, design 05 steps 1 to 4: features, not fixes). The drift check was not written | By construction: every guest rule and registered stylesheet admitted against allowlists of pseudo-classes and pseudo-elements, and each control the browser filled and the model undid renewed; `:placeholder-shown` and `field-sizing` stay admitted by default (owner, 2026-11-29: `allowFieldContentStyles`, a documented limit). BD8:LIM-1 (the file install's Blob, high under exception 1) fixed. Pass 9 reviews the fixes. |
 | BD9 (2026-11-29) | 3 reach sealed (up from 1: it rose); all 3 verified by a test | both: the count rose, and BD9:ISO-1, BD9:ISO-2 and the three high availability findings (BD9:LIM-1 to BD9:LIM-3) sit in code that BD8:ISO-1's fix added; LIM-1's fix rewrote the admission a second time within the pass. BD9:CHL-1 is older code: a registry exemption (`RUNS_FIRST`) whose prose reason was false and which no test enforced | The root: the library let the browser parse the guest's CSS text and tried to make it safe, and each pass found another way the judged text and the parsed text differ (BD8:TST-1, BD9:ISO-1, BD9:LIM-1 to BD9:LIM-3), all to protect one channel, whose only content is whether a field of the saved profile holds a value. **Owner, 2026-11-29: further rounds stopped; that presence (a boolean per field) is not a leak, values and lengths still are.** The defences built only for it are removed by construction (the selector allowlists, the stylesheet admission, the renewal, `allowFieldContentStyles`); the CSS depth cap, the BOM on the view's stylesheets, the `@import` of nothing cut whole and the value model stay. Not taken: a library-owned CSS grammar (about 1.5k to 2.5k lines, not needed now) and `type=search` with an unknown `autocomplete` token (costs the guest's input types). BD9:CHL-1 is fixed (the scope check names no global); open: audit `src/lib/realms.ts`'s prose exemptions, each enforced by a test or removed, and brief the next pass's isolation reviewer broadly. |
 | BD10 (2026-11-30) | 4 reach sealed (up from 3: it rose, a second time in a row); all 4 reproduced | both: the count rose, and BD10:OPEN-1 (low by the owner's rating, high by the board's) sits in the scope check that BD9:CHL-1's fix added, which covered one kind of declaration. The other three are not in fix-added code | By construction, to the domain: every own writable non-configurable property refused, the prelude's steps fail closed, every name of the worker global's chain enumerated by a spec; the view admits an insertion only by the user's own act (class A, row `insertion`); `autoResize` holds a height change while the pointer is over the element. S107 (a terminated app that a DOM move rebuilt) done by the owner's decision: a termination holds until `reset()`. |
-| BD11 (2026-12-01) | 3 reach sealed (4 before, on a wider basis: the owner's scope for the pass left out two kinds BD8 to BD10 counted); all 3 reproduced | the second form: BD11:OPEN-1 sits in the pointer hold that BD10:EGRESS-1's fix added, which asks the host page where the pointer is and not what the guest can know of it; and BD11:EMBEDDER-1 is BD10:EGRESS-1's harm by a route that fix did not cover (the host page's scroll position instead of the element's height). The fix closed an instance, not its class. The first form is not decided on this basis | For the owner: nothing is fixed yet. The coordinator's proposal is one class, what the guest moves of the host page while it can know where the pointer is, with the view as its chokepoint: no focus of the view's scrolls an ancestor (`preventScroll`, and the browser's own focus by a label or a form's validation never runs), and the view holds its height reports after any event it forwarded that carries a pointer's position. BD11:EGRESS-2 needs a ruling: whether a frame of another site on the host page that cooperates with the guest is in the model |
+| BD11 (2026-12-01) | 2 reach sealed (4 before, on a wider basis: the owner's scope for the pass left out two kinds BD8 to BD10 counted, and the owner ruled a cooperating frame of another site out of the model); both reproduced | the second form: BD11:OPEN-1 sits in the pointer hold that BD10:EGRESS-1's fix added, which asks the host page where the pointer is and not what the guest can know of it; and BD11:EMBEDDER-1 is BD10:EGRESS-1's harm by a route that fix did not cover (the host page's scroll position instead of the element's height). The fix closed an instance, not its class. The first form is not decided on this basis | For the owner: nothing is fixed yet. The coordinator's proposal is one class, what the guest moves of the host page while it can know where the pointer is, with the view as its chokepoint: no focus of the view's scrolls an ancestor (`preventScroll`, and the browser's own focus by a label or a form's validation never runs), and the view holds its height reports after any event it forwarded that carries a pointer's position. BD11:EGRESS-2 is ruled outside the model (owner, 2026-12-01) and stated in THREAT-MODEL |

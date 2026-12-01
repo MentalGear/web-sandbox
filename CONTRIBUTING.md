@@ -204,6 +204,9 @@ Some leaks are low severity by their nature (owner, 2026-11-30): the state of a 
 origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture
 on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or
 documented, as the board's rule says.
+A frame of another site on the host page that cooperates with the guest is outside the threat model (owner, 2026-12-01):
+a channel that needs one (the height of `autoResize` read by such a frame, timing) is stated in THREAT-MODEL and does not
+count.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.

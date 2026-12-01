@@ -523,13 +523,13 @@ owner rates a permission's state and the user's own drop low (2026-11-30). Resea
 both forms. **Pass 11 (2026-12-01, `6cccabd`)**, at the owner's request, six fresh reviewers (one on an open brief, one
 added for live probes of the host realm's protocol) and the coordinator on the code pass 10's fixes added: not clean
 ([report](BOARD-PASS-11-2026-12-01.md)). Sealed mode's isolation held (no request, no read of the host page, no port, no
-forged frame); three findings count, all effects on the host page's layout and scroll position: BD11:EMBEDDER-1 (medium,
+forged frame); two findings count, both effects on the host page's layout and scroll position: BD11:EMBEDDER-1 (medium,
 at the default configuration: the guest's focus scrolls the host page under the resting pointer, and the user's click
-lands on a control of the host page's), BD11:OPEN-1 (medium, `autoResize`, WebKit: a wheel scroll defeats pass 10's
-pointer hold) and BD11:EGRESS-2 (low, `autoResize`: the height is a channel to another site's frame on the page, which the
-owner is asked to rule on). The owner's scope for the pass left out yes/no signals about the user's data and what the
-user moves into the sandbox by their own act. **None is fixed yet: the findings are for the owner first.** BD11:CHANNEL2-1
-(availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
+lands on a control of the host page's) and BD11:OPEN-1 (medium, `autoResize`, WebKit: a wheel scroll defeats pass 10's
+pointer hold). BD11:EGRESS-2 (low, `autoResize`: the height is a channel to another site's frame on the page) is outside
+the threat model by the owner's ruling of 2026-12-01 (a frame of another site that cooperates with the guest), and
+THREAT-MODEL states it. The owner's scope for the pass left out yes/no signals about the user's data and what the user
+moves into the sandbox by their own act. BD11:CHANNEL2-1 (availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
