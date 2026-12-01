@@ -113,6 +113,15 @@ WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
   (`test/e2e/startup-canaries.ts`), and no others. A spec that asks whether something reached the network records what
   the browser routes (`context.route`), not Playwright's `request` events: Chromium reports a load its policy refused as a
   request.
+- **A guest's code in every mode.** Sealed mode has no `execute()` (it refuses `scriptUnsafe`), so
+  `SandboxDriver.run()` and what goes through it (`inGuest()`, `guestOutcome()`, `exposeGuest()`, `runUntilDone()`) fail
+  a test in sealed mode and on the default build, and never skip it. A test that runs in several modes gives its guest's
+  code before the mount, with `sandbox.guest()` (`GuestProgram`, `test/e2e/fixture.ts`): the code runs through
+  `execute()` after the mount in strict, cooperative and worker mode, and is the app's entry in sealed mode, where a
+  later step is a method the entry exposes; `inEntry()` runs one body as the entry. The entry is one of a sealed app's
+  files and runs again at every `reset()`, which the test's expectations state. A test whose subject is `execute()`
+  itself is not generated for sealed mode, and no spec skips a test for its mode being sealed or its build the default
+  one: `test/unit/sealed-variants.test.ts` fails on one ([T11](docs/BACKLOG.md#t11)).
 - **Discovery.** Specs are found under the checkout's own `test/e2e/` and `docs/research/`, and the main run lists a
   spec only if it can run there (`playwright.config.ts`). Not listed: the research probes with their own config and
   server (15, run by `bun run test:probes`, which CI runs as its own step; 19, `-c docs/research/19_relay_worker`); the
