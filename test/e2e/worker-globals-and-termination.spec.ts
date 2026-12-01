@@ -1,6 +1,6 @@
 import { test, expect, ORIGIN, type SandboxDriver, buildOfMode } from './fixture';
 import { useRecorder, wss } from './recorder';
-import { SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
+import { SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS, workerGlobalsFor } from '@src/lib/worker-globals';
 import { LIBRARY_GUEST_GLOBALS } from '@src/lib/sealed-reach';
 import { isViewMode, VIEW_MODES } from './view-modes';
 
@@ -21,7 +21,8 @@ test.use({ build: 'network' });
  *   L2  an announcement a frame the guest creates posts to top is never accepted;
  *   PD7 the playground acts only on messages from its own window;
  *   H1  the guest's fragment navigations add entries to the tab's session history (residual, measured).
- * Evidence (T5): the recorder's listeners outside the browser, with a positive control beside each negative.
+ * Evidence (T5): the recorder's listeners outside the browser, with a positive control beside each negative. A guest's
+ * code in sealed mode, which has no execute(), is its entry (sandbox.guest()).
  */
 
 const recorder = useRecorder();
@@ -116,15 +117,19 @@ test.describe('V1: a guest worker keeps only the allowlisted globals; every requ
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: the allowlisted globals and navigator members an engine does not have are exactly the ones the ledger states (worker-global-set); nothing outside the allowlist is present`, async ({ sandbox, browserName }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            const seen = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 const names = new Set(Object.getOwnPropertyNames(globalThis));
                 for (let p = Object.getPrototypeOf(globalThis); p && p !== EventTarget.prototype; p = Object.getPrototypeOf(p)) Object.getOwnPropertyNames(p).forEach((n) => names.add(n));
                 return { names: [...names], navigatorMembers: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)) };
             `);
+            expect(await guest.mount({ mode })).toBe('ready');
+            const seen = await read();
             const have = new Set<string>(seen.names);
-            // the mode's own lists: strict mode keeps neither importScripts nor a secure-context-only name, on any engine; sealed mode, no network name either
-            const globals = mode === 'sealed' ? SEALED_WORKER_GLOBALS : isViewMode(mode) ? STRICT_WORKER_GLOBALS : WORKER_GLOBALS;
+            // the mode's own lists: strict mode keeps neither importScripts nor a secure-context-only name, on any engine; sealed
+            // mode, no network name either, and no WebAssembly, which the worker keeps with scriptUnsafe alone (workerGlobalsFor),
+            // which sealed mode refuses (the others' baseline config has it)
+            const globals = mode === 'sealed' ? workerGlobalsFor(SEALED_WORKER_GLOBALS, false) : isViewMode(mode) ? STRICT_WORKER_GLOBALS : WORKER_GLOBALS;
             const navigatorMembers = isViewMode(mode) ? STRICT_WORKER_NAVIGATOR_MEMBERS : WORKER_NAVIGATOR_MEMBERS;
             // ledger: worker-global-set
             const expectedAbsentGlobals = [...ABSENT_GLOBALS[browserName]!, 'SharedArrayBuffer'].filter(name => globals.includes(name)).sort();
@@ -143,9 +148,9 @@ test.describe('V1: a guest worker keeps only the allowlisted globals; every requ
         test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: indexedDB is kept, and open() is denied with a SecurityError on every engine, so the sandbox stores nothing in it`, async ({ sandbox }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
             expect(WORKER_GLOBALS).toContain('indexedDB');
-            const outcome = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 return await new Promise((resolve) => {
                     const done = (error) => resolve({ kind: typeof indexedDB, error });
                     try {
@@ -154,6 +159,8 @@ test.describe('V1: a guest worker keeps only the allowlisted globals; every requ
                         request.onsuccess = () => done(null);
                     } catch (e) { done(e && e.name); }
                 });`);
+            expect(await guest.mount({ mode })).toBe('ready');
+            const outcome = await read();
             expect(outcome).toEqual({ kind: 'object', error: 'SecurityError' });
         });
         });
@@ -194,8 +201,14 @@ test.describe('V4: a guest\'s BroadcastChannel reaches only its own opaque origi
         test.use({ build: buildOfMode(mode) });
         test(`${mode} mode: messages cross neither from the host page nor from a second sandbox into the guest, nor from the guest out; each party's own channels hear each other (positive controls)`, async ({ sandbox, page }) => {
             const name = `v4-${mode}-${Date.now()}`;
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            expect(await sandbox.mountSecond({ mode })).toBe('ready');
+            const guest = sandbox.guest().run(BC_GUEST('main', name));
+            const send = guest.later(`globalThis.__bcTx.postMessage('from-main-guest');`);
+            expect(await guest.mount({ mode })).toBe('ready');
+            // the second sandbox's guest: through execute() below, or its entry in sealed mode, which has no execute()
+            const SECOND_SEND = `globalThis.__bcTx.postMessage('from-second-guest');`;
+            const sealed = mode === 'sealed';
+            const secondApp: Record<string, string> = sealed ? { 'main.js': `${BC_GUEST('second', name)} bridge.expose('send', () => { ${SECOND_SEND} return true; });` } : {};
+            expect(await sandbox.mountSecond(sealed ? { mode, entry: 'main.js' } : { mode }, secondApp)).toBe('ready');
 
             // listeners and senders everywhere first, then every party sends once
             await page.evaluate((name) => {
@@ -206,12 +219,14 @@ test.describe('V4: a guest\'s BroadcastChannel reaches only its own opaque origi
                 w.bcHostRxChannel = rx;
                 w.bcHostTx = new BroadcastChannel(name);
             }, name);
-            await sandbox.run(BC_GUEST('main', name));
-            await page.evaluate((code) => (document.getElementById('second') as any).execute(code), BC_GUEST('second', name));
+            if (!sealed) await page.evaluate((code) => (document.getElementById('second') as any).execute(code), BC_GUEST('second', name));
 
             await page.evaluate(() => (window as any).bcHostTx.postMessage('from-host'));
-            await sandbox.run(`globalThis.__bcTx.postMessage('from-main-guest');`);
-            await page.evaluate(() => (document.getElementById('second') as any).execute(`globalThis.__bcTx.postMessage('from-second-guest');`));
+            await send();
+            await page.evaluate(({ sealed, code }) => {
+                const second = document.getElementById('second') as any;
+                return sealed ? second.call('send') : second.execute(code);
+            }, { sealed, code: SECOND_SEND });
 
             // positive controls: each party heard its own sender
             await sandbox.waitForLog('BC-RX main from-main-guest');
@@ -317,8 +332,8 @@ test.describe('V3: the user\'s modifier clicks and Enter on a guest link (cooper
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('every rendered link is inert (about:blank#): no action opens a tab or reaches the guest\'s URL, on any engine', async ({ sandbox }) => {
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            await sandbox.run(`sandboxView.render(${JSON.stringify(LINKS(recorder.blocked))})`);
+            expect(await sandbox.guest().renders().mount({ mode })).toBe('ready');
+            await sandbox.renderFromGuest(LINKS(recorder.blocked));
             await sandbox.page.waitForTimeout(500);
             const page = sandbox.page;
             const box = (await page.locator('web-sandbox').boundingBox())!;
