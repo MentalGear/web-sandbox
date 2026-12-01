@@ -3,7 +3,7 @@ import { inView, waitInView } from './strict-view';
 import { busyShare, describeShare, floodControl, IDLE_MS, IDLE_WINDOWS, interleavedShare, LOAD_SHARE, pausableFlood, ticks, TIME_SHARE, WARMUP_MS } from './host-share';
 import type { Page } from '@playwright/test';
 import { STILL_PROPERTIES, STILL_PROPERTY_PATTERN, VIEW_MAX_URLS, VIEW_STILL_PSEUDO_ELEMENTS, VIEW_URLS_PER_SECOND } from '@src/lib/in-sandbox-view';
-import { VIEW_MODES } from './view-modes';
+import { VIEW_MODES, type ViewMode } from './view-modes';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
 test.use({ build: 'network' });
@@ -23,6 +23,13 @@ async function mountEntry(sandbox: SandboxDriver, source: string, config: Record
     await sandbox.registerFiles({ 'main.js': source });
     expect(await sandbox.mount({ mode: 'strict', entry: 'main.js', scriptUnsafe: true, ...config })).toBe('ready');
 }
+
+/**
+ * A guest with `source` as its app's entry, whose later code is a program's (sandbox.guest()): execute() in strict mode,
+ * the entry's own methods in sealed mode, which has no execute(). Mounted by the caller, as mountEntry() mounts.
+ */
+const entryGuest = (sandbox: SandboxDriver, source: string) => sandbox.guest().withEntry(source);
+const entryConfig = (mode: ViewMode) => ({ mode, scriptUnsafe: true });
 
 // Every way guest code could find the worker's own channel to its parent: the global, `self`, `globalThis`, `in`,
 // Reflect, every prototype of the global, the scope interfaces' prototypes, and MessagePort's postMessage borrowed.
@@ -58,9 +65,11 @@ test.describe("M-1: the guest worker's own postMessage is gone; the library's po
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test("none, from the entry's top level on (before the worker has its port) and after", async ({ sandbox }) => {
-            await mountEntry(sandbox, `console.log('AT ENTRY ' + typeof postMessage + ' ' + typeof self.postMessage + ' ' + ('onmessage' in self));`, { mode });
+            const guest = entryGuest(sandbox, `console.log('AT ENTRY ' + typeof postMessage + ' ' + typeof self.postMessage + ' ' + ('onmessage' in self));`);
+            const findAfter = guest.laterValue(FIND_POST);
+            expect(await guest.mount(entryConfig(mode))).toBe('ready');
             await sandbox.waitForLog('AT ENTRY undefined undefined false');
-            expect(await sandbox.inGuest(FIND_POST)).toEqual([]);
+            expect(await findAfter()).toEqual([]);
         });
     });
 
@@ -370,33 +379,40 @@ test.describe('M-2: what the browser does with the URLs a render holds is bounde
         test.use({ build: buildOfMode(mode) });
         test(`the view holds at most VIEW_MAX_URLS (${VIEW_MAX_URLS}) URL-bearing attributes: a render past it is refused whole, and said`, async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'x.png': { base64: PNG.toString('base64') } }); // a URL the view mints, so it is kept and counted
-            await mountEntry(sandbox, `
+            const guest = entryGuest(sandbox, `
                 sandboxView.render('<div id="a"></div><div id="b"></div>');
-                globalThis.fill = (n, into) => sandboxView.render('<img src="x.png">'.repeat(n), into);`, { mode });
+                globalThis.fill = (n, into) => sandboxView.render('<img src="x.png">'.repeat(n), into);`);
+            const fillToTheCap = guest.later(`fill(${VIEW_MAX_URLS - 1}, 'a'); fill(1, 'b')`);
+            const fillTwoIntoB = guest.later(`fill(2, 'b')`);
+            const fillOneIntoA = guest.later(`fill(1, 'a')`);
+            expect(await guest.mount(entryConfig(mode))).toBe('ready');
             await waitInView(page, browserName, `!!document.getElementById('b')`);
-            await sandbox.run(`fill(${VIEW_MAX_URLS - 1}, 'a'); fill(1, 'b')`);
+            await fillToTheCap();
             await waitInView(page, browserName, `document.querySelectorAll('img').length === ${VIEW_MAX_URLS}`, 15000);
-            await sandbox.run(`fill(2, 'b')`); // one past: refused, and #b keeps its one
+            await fillTwoIntoB(); // one past: refused, and #b keeps its one
             await sandbox.waitForLog(`[Sandbox] sandboxView.render: the view refused a render: the view would hold more than ${VIEW_MAX_URLS} URLs (src, srcset, poster, href); nothing of it was applied.`, 15000);
             expect(await inView(page, browserName, `document.querySelectorAll('#b img').length + ' ' + document.querySelectorAll('img').length`)).toBe(`1 ${VIEW_MAX_URLS}`);
-            await sandbox.run(`fill(1, 'a')`); // replacing #a frees its URLs: room again
+            await fillOneIntoA(); // replacing #a frees its URLs: room again
             await waitInView(page, browserName, `document.querySelectorAll('#a img').length === 1`, 15000);
-            await sandbox.run(`fill(2, 'b')`);
+            await fillTwoIntoB();
             await waitInView(page, browserName, `document.querySelectorAll('#b img').length === 2`, 15000);
         });
 
         test(`the view takes at most VIEW_URLS_PER_SECOND (${VIEW_URLS_PER_SECOND}) URL-bearing attributes per second: the operation after a render past it waits`, async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'x.png': { base64: PNG.toString('base64') } }); // a URL the view mints, so it is kept and counted
-            await mountEntry(sandbox, `
+            const guest = entryGuest(sandbox, `
                 sandboxView.render('<div id="a"></div><p id="b">0</p>');
-                globalThis.burst = (n) => { sandboxView.render('<img src="x.png">'.repeat(n), 'a'); sandboxView.text('b', String(n)); };`, { mode });
+                globalThis.burst = (n) => { sandboxView.render('<img src="x.png">'.repeat(n), 'a'); sandboxView.text('b', String(n)); };`);
+            const sizes = [1, 2 * VIEW_URLS_PER_SECOND];
+            const bursts = sizes.map(n => guest.later(`burst(${n})`));
+            expect(await guest.mount(entryConfig(mode))).toBe('ready');
             await waitInView(page, browserName, `!!document.getElementById('b')`);
             const delays: number[] = [];
             // within the budget: the text after the render applies at once; twice the budget: it waits about a second
-            for (const n of [1, 2 * VIEW_URLS_PER_SECOND]) {
+            for (const [index, n] of sizes.entries()) {
                 await page.waitForTimeout(2500); // the budget refills
                 const started = Date.now();
-                await sandbox.run(`burst(${n})`);
+                await bursts[index]!();
                 await waitInView(page, browserName, `document.getElementById('b').textContent === '${n}'`, 15000);
                 delays.push(Date.now() - started);
             }
