@@ -85,8 +85,8 @@ test.describe('R4-4: the strict view shows the raster images the guest writes, f
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('a chart the guest draws on an OffscreenCanvas and writes as PNG shows in an <img> named by its path, without a rebuild; the worker gets no URL for it', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount({ ...WRITES, mode })).toBe('ready');
-            const url = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const readUrl = guest.value(`
                 const canvas = new OffscreenCanvas(7, 4);
                 const context = canvas.getContext('2d');
                 context.fillStyle = '#c00';
@@ -94,6 +94,8 @@ test.describe('R4-4: the strict view shows the raster images the guest writes, f
                 await sandboxFiles.write('gen/chart.png', await canvas.convertToBlob({ type: 'image/png' }));
                 sandboxView.render('<figure><img id="chart" src="gen/chart.png" alt="chart"></figure>');
                 try { return sandboxFiles.url('gen/chart.png'); } catch (error) { return error.code; }`);
+            expect(await guest.mount({ ...WRITES, mode })).toBe('ready');
+            const url = await readUrl();
             expect(url).toBe('NOT_FOUND');
             const shown = await waitInView<{ size: string; src: string }>(page, browserName, image('chart'), 8000);
             expect(shown.size).toBe('7x4');
@@ -102,31 +104,39 @@ test.describe('R4-4: the strict view shows the raster images the guest writes, f
         });
 
         test('a later write to the path shows the new image from a new URL and revokes the old one; a removal revokes it and the path names nothing', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount({ ...WRITES, mode })).toBe('ready');
+            // each write or removal and its render is a step the guest program holds (sandbox.guest()), given before the mount
+            const guest = sandbox.guest().renders();
             let renders = 0;
-            const show = async (bytes: number[] | null) => {
+            const step = (bytes: number[] | null) => {
                 const token = `render${++renders}`;
-                await sandbox.inGuest(`
+                const run = guest.laterValue(`
                     ${bytes ? `await sandboxFiles.write('gen/chart.png', new Uint8Array(${JSON.stringify(bytes)}));` : `await sandboxFiles.remove('gen/chart.png');`}
                     sandboxView.render('<img id="chart" src="gen/chart.png"><p id="${token}">${token}</p>');
                     return true;`);
-                return waitInView<{ size: string; src: string }>(page, browserName, `document.getElementById('${token}') && ${image('chart')}`, 8000);
+                return async () => {
+                    await run();
+                    return waitInView<{ size: string; src: string }>(page, browserName, `document.getElementById('${token}') && ${image('chart')}`, 8000);
+                };
             };
-            const first = await show(png(3, 5));
+            const showFirst = step(png(3, 5));
+            const showSecond = step(png(7, 4));
+            const showRemoved = step(null);
+            expect(await guest.mount({ ...WRITES, mode })).toBe('ready');
+            const first = await showFirst();
             expect(first.size).toBe('3x5');
-            const second = await show(png(7, 4));
+            const second = await showSecond();
             expect(second.size).toBe('7x4');
             expect(second.src).toMatch(/^blob:/);
             expect(second.src).not.toBe(first.src);
             // A revoked URL is not the view's: markup that names it keeps no src (AR:A8); the live one stays (the control).
             // (Whether a revoked URL still loads is the engine's image cache: Firefox serves what it already decoded.)
             const named = async (urls: string[]) => {
-                await sandbox.run(`sandboxView.render(${JSON.stringify(urls.map((url, i) => `<img id="u${i}" src="${url}">`).join('') + '<p id="named">n</p>')}, null)`);
+                await sandbox.renderFromGuest(urls.map((url, i) => `<img id="u${i}" src="${url}">`).join('') + '<p id="named">n</p>', null);
                 await waitInView(page, browserName, `!!document.getElementById('named')`, 8000);
                 return inView<(string | null)[]>(page, browserName, `${JSON.stringify(urls.map((_, i) => `u${i}`))}.map((id) => document.getElementById(id).getAttribute('src'))`);
             };
             expect(await named([first.src, second.src])).toEqual([null, second.src]);
-            const removed = await show(null);
+            const removed = await showRemoved();
             expect(removed).toEqual({ size: '0x0', src: null }); // a path that names nothing is dropped (the URL rule)
             expect(await named([second.src])).toEqual([null]);
         });
@@ -160,8 +170,9 @@ test.describe('R4-4: the strict view shows the raster images the guest writes, f
 
 test.describe('R4-5: sandboxView.text() and sandboxView.set()', () => {
     const STRICT: MountConfig = { mode: 'strict', scriptUnsafe: true };
+    // through execute() in strict mode, a method of the entry in sealed mode (a program that renders(): sandbox.guest())
     const render = async (sandbox: SandboxDriver, html: string, done: string) => {
-        await sandbox.run(`sandboxView.render(${JSON.stringify(html + `<p id="${done}">${done}</p>`)})`);
+        await sandbox.renderFromGuest(html + `<p id="${done}">${done}</p>`);
         await waitInView(sandbox.page, test.info().project.name, `!!document.getElementById('${done}')`, 8000);
     };
 
@@ -182,15 +193,17 @@ test.describe('R4-5: sandboxView.text() and sandboxView.set()', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('set(): the values of an input, a textarea and a select, the checked state of a checkbox, read from outside; the guest\'s TypeError for an unknown key', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount({ ...STRICT, mode })).toBe('ready');
-            await render(sandbox, '<input id="name"><textarea id="notes"></textarea><select id="size"><option value="s">s</option><option value="l">l</option></select><input id="ok" type="checkbox">', 'r1');
-            const thrown = await sandbox.inGuest(`
+            const guest = sandbox.guest().renders();
+            const set = guest.laterValue(`
                 sandboxView.set('name', { value: 'Ada' });
                 sandboxView.set('notes', { value: 'two\\nlines' });
                 sandboxView.set('size', { value: 'l' });
                 sandboxView.set('ok', { checked: true });
                 sandboxView.text('r1', 'set');
                 try { sandboxView.set('name', { colour: 'red' }); return 'no throw'; } catch (error) { return error.name + ': ' + error.message; }`);
+            expect(await guest.mount({ ...STRICT, mode })).toBe('ready');
+            await render(sandbox, '<input id="name"><textarea id="notes"></textarea><select id="size"><option value="s">s</option><option value="l">l</option></select><input id="ok" type="checkbox">', 'r1');
+            const thrown = await set();
             expect(thrown).toBe('TypeError: sandboxView.set: unknown key "colour"; the keys are value, checked, focus, scroll and css');
             await waitInView(page, browserName, `document.getElementById('r1').textContent === 'set'`, 8000);
             expect(await inView(page, browserName, `[document.getElementById('name').value, document.getElementById('notes').value, document.getElementById('size').value, document.getElementById('ok').checked]`)).toEqual(['Ada', 'two\nlines', 'l', true]);
@@ -198,11 +211,14 @@ test.describe('R4-5: sandboxView.text() and sandboxView.set()', () => {
 
         test('set({ focus }): refused while the host page has the user\'s focus (the host keeps it and its keystrokes, on every engine); after the user clicks into the sandbox, focus moves within it (the positive control)', async ({ sandbox, page, browserName }) => {
             await page.evaluate(() => { const input = document.createElement('input'); input.id = 'host-input'; document.body.prepend(input); });
-            expect(await sandbox.mount({ ...STRICT, mode })).toBe('ready');
+            const guest = sandbox.guest().renders();
+            const listen = guest.later(`sandboxView.on('click', 'b', () => sandboxView.set('name', { focus: true }));`);
+            const askFocus = guest.later(`sandboxView.set('name', { focus: true }); sandboxView.text('r1', 'asked');`);
+            expect(await guest.mount({ ...STRICT, mode })).toBe('ready');
             await render(sandbox, '<button id="b" style="position:absolute;left:0;top:0;width:120px;height:40px">b</button><input id="name" style="position:absolute;left:0;top:60px">', 'r1');
-            await sandbox.run(`sandboxView.on('click', 'b', () => sandboxView.set('name', { focus: true }));`);
+            await listen();
             await page.focus('#host-input');
-            await sandbox.run(`sandboxView.set('name', { focus: true }); sandboxView.text('r1', 'asked');`);
+            await askFocus();
             await waitInView(page, browserName, `document.getElementById('r1').textContent === 'asked'`, 8000);
             await page.waitForTimeout(300);
             await page.keyboard.type('abc');
