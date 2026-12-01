@@ -53,8 +53,11 @@ for (const { name, mode, prefix, run } of CASES) {
     test.describe(name, () => {
     test.use({ build: buildOfMode(mode) });
     test(`${name}: the report crosses cut at ${MAX} characters, and the event says the same`, async ({ sandbox, page, browserName }) => {
-        expect(await sandbox.mount({ mode })).toBe('ready');
-        await sandbox.run(run);
+        // the guest's code: through execute() in the network modes, a method of the entry in sealed mode (sandbox.guest())
+        const guest = sandbox.guest();
+        const send = guest.later(run);
+        expect(await guest.mount({ mode })).toBe('ready');
+        await send();
         await sandbox.waitForLog('sent');
         await page.waitForTimeout(1500);
         const raw: Raw[] = await page.evaluate(() => [...(window as any).rawViolations]);
