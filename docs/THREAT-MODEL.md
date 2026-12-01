@@ -507,7 +507,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   network option could detect installed extensions; with the library this is not yet measured ([S90](BACKLOG.md#s90)).
 - **UI spoofing inside the element's box**, and what the user chooses to do with what the view shows.
 - **The user's own keys scrolling the host page** (the `scrollPosition` row's residual `userKeys`;
-  [BD11:EMBEDDER-1](BOARD-PASS-11-2026-12-01.md#bd11-embedder-1)). Nothing the guest asks for and no default action of
+  [BD11:EMBEDDER-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-embedder-1)). Nothing the guest asks for and no default action of
   the browser's in the view scrolls the host page: in strict and sealed mode focus moves to an element that is not under
   the user's pointer only through the view's focus function, which reveals its target inside the view, and the browser's
   form validation never runs ([view-focus-scroll.spec.ts](../test/e2e/view-focus-scroll.spec.ts)). The user's Tab to a
@@ -516,7 +516,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   browser has acted on it. Cooperative mode's guest document is the guest's own, and its script's `focus()` scrolls the
   host page as any frame's does.
 - **A blind shift of the host page's content by `autoResize`** ([BD10:EGRESS-1](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-egress-1),
-  [BD11:OPEN-1](BOARD-PASS-11-2026-12-01.md#bd11-open-1)). Moving the host page's content outside the box is not
+  [BD11:OPEN-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-open-1)). Moving the host page's content outside the box is not
   spoofing inside it. With `autoResize` the height never decreases within one environment: after the first size, a
   report lower than the height written is not a change ([auto-resize.ts](../src/lib/auto-resize.ts),
   [auto-resize.spec.ts](../test/e2e/auto-resize.spec.ts)). So the guest cannot shrink to move the host page's content
@@ -533,7 +533,7 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   container). The embedder keeps the controls that act away from directly below or beside an auto-sized sandbox, or
   gives it a fixed height or a `min-height`.
 - **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
-  [BD11:EGRESS-2](BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
+  [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after
   the element reads its own displacement (an `IntersectionObserver`) and can send it to its own server: a guest that
   encodes data as heights reaches that frame's site without a request of its own (measured on Chromium, Firefox and

@@ -522,14 +522,20 @@ BD10:EMBEDDER-1 and BD10:EMBEDDER-2 (a middle-click paste and a host drag reache
 owner rates a permission's state and the user's own drop low (2026-11-30). Research 22's evaluation rule triggered in
 both forms. **Pass 11 (2026-12-01, `6cccabd`)**, at the owner's request, six fresh reviewers (one on an open brief, one
 added for live probes of the host realm's protocol) and the coordinator on the code pass 10's fixes added: not clean
-([report](BOARD-PASS-11-2026-12-01.md)). Sealed mode's isolation held (no request, no read of the host page, no port, no
+([report](archive/reviews/BOARD-PASS-11-2026-12-01.md)). Sealed mode's isolation held (no request, no read of the host page, no port, no
 forged frame); two findings count, both effects on the host page's layout and scroll position: BD11:EMBEDDER-1 (medium,
 at the default configuration: the guest's focus scrolls the host page under the resting pointer, and the user's click
 lands on a control of the host page's) and BD11:OPEN-1 (medium, `autoResize`, WebKit: a wheel scroll defeats pass 10's
 pointer hold). BD11:EGRESS-2 (low, `autoResize`: the height is a channel to another site's frame on the page) is outside
 the threat model by the owner's ruling of 2026-12-01 (a frame of another site that cooperates with the guest), and
 THREAT-MODEL states it. The owner's scope for the pass left out yes/no signals about the user's data and what the user
-moves into the sandbox by their own act. BD11:CHANNEL2-1 (availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
+moves into the sandbox by their own act. **Both counted findings are fixed**, each by a construction the owner approved
+(2026-12-01): in the view, focus moves to an element that is not under the user's pointer only through one function that
+never scrolls an ancestor (`preventScroll` and the view's own reveal, `novalidate` on every form, a label's activation
+done by the view; the row `INHERITED_CONTEXT.scrollPosition`), and within one environment the auto height never
+decreases, so no report moves the host page's content up under a pointer over the sandbox. The second replaces a check
+that predicted the pointer from the host page's events with a property that needs none; its cost is that shorter content
+leaves empty space until `reset()`. BD11:CHANNEL2-1 (availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
@@ -1052,7 +1058,7 @@ let the prelude read them from the source's own text instead of a second literal
 
 ### <a id="s108"></a>S108 · The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget — ⏳ **open** (P2 · S · medium, availability only)
 
-*S74 board [BD11:CHANNEL2-1](BOARD-PASS-11-2026-12-01.md#bd11-channel2-1), with [BD11:CHANNEL2-2](BOARD-PASS-11-2026-12-01.md#bd11-channel2-2); reproduced on three engines.*
+*S74 board [BD11:CHANNEL2-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-channel2-1), with [BD11:CHANNEL2-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-channel2-2); reproduced on three engines.*
 Class L (a budget that fails open, with an availability effect alone). The guest's `bridge` has the broker's own keys,
 `handleMessage` among them (`publish('bridge', bridge)`, `src/lib/in-sandbox-script.ts`), so
 `bridge.handleMessage({ type: 'RPC_REQ', id, method, args })` with a method the guest exposed makes its broker post an
