@@ -38,9 +38,6 @@ export const BASELINE_CONFIG: SandboxConfig = {
  */
 export type MountConfig = SandboxConfigOptions & { mode?: 'strict' | 'sealed' | 'cooperative' | 'worker'; origins?: SandboxOrigins; fetchBridge?: FetchBridgeConfig; unsafeCapabilities?: UnsafeCapability[] };
 
-/** Why a sealed variant that is still to be given its guest as the entry is skipped (T11): run() skips it. */
-export const SEALED_HAS_NO_EXECUTE = 'execute() runs nothing in sealed mode, which refuses scriptUnsafe: this test drives its guest with execute(), so it runs in strict mode only and says nothing of sealed mode (T11)';
-
 /** Why SandboxDriver.run() fails a test in sealed mode and on the default build, and what the test does instead (T11). */
 export const SEALED_RUN_REFUSED = "[e2e] execute() runs nothing in sealed mode (it refuses scriptUnsafe, BD6:ISO-1), and the default build has sealed mode alone: give the guest its code before the mount, as its entry. sandbox.guest() collects it and runs it through execute() in the other modes and as the entry in sealed mode; inEntry() runs one body as the entry. A test whose subject is execute() itself is not generated for sealed mode (T11).";
 
@@ -236,7 +233,7 @@ export class SandboxDriver {
     async run(code: string) {
         await this.live();
         const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
-        test.info().skip(buildOfPage(this.page) === 'default' || mode === 'sealed', SEALED_HAS_NO_EXECUTE);
+        if (buildOfPage(this.page) === 'default' || mode === 'sealed') throw new Error(SEALED_RUN_REFUSED);
         await this.page.evaluate((source) => (document.querySelector('web-sandbox') as any).execute(source), code);
     }
 
