@@ -1646,7 +1646,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
 | `text` | `(id: string, text: string) => void` | Makes `text` the only content of the element with that id, as text: the view assigns it and parses nothing, so nothing needs escaping. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). Shares its slot with `render`: the latest of the two per target wins. |
-| `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element, sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
+| `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element (and scrolls it into view within the sandbox only: never the host page), sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
 | `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The handler's `detail` is [described below](#the-event-detail). The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
 
 The renderer is an allowlist: what it does not list is gone before insertion.
@@ -1732,7 +1732,8 @@ declaration of a `style` attribute but one of `all` (above).
 
 Not available in strict mode: `use`, markers, SVG filters, SVG `image`, `foreignObject` and animation; `canvas`,
 `slot`, `selectedcontent` (customizable `select`); popovers (`popover`, `popovertarget`) and invoker commands
-(`commandfor`, `command`); `autofocus`, `contenteditable`; form `action`, `formaction`, `method` and `target`;
+(`commandfor`, `command`); `autofocus`, `contenteditable`; form `action`, `formaction`, `method` and `target`; the
+browser's form validation (every form has `novalidate`: [Forms](#forms-and-the-browsers-autofill));
 `target` and `download` on links; SVG gradient and pattern templates (`href`). CSS filters, HTML images and inline
 SVG cover most of it.
 
@@ -1911,11 +1912,24 @@ says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `che
 non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
+A focus never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
+the host page's included, so a guest whose box is partly outside the window could move your page under the user's
+resting pointer, and their next click would land on a control of yours. In the view, focus moves to an element that is
+not under the user's pointer only through one function of the view's, which focuses without scrolling and then brings
+the element into view inside the sandbox only (the sandbox's own scrolled boxes and its document; the least movement
+that shows it): `set({ focus })`, and a click on a `<label>`, whose activation the view runs itself (the control is
+focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
+before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
+So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
+The user's own keys still scroll your page, as in any frame: Tab to a control of the sandbox that is off-screen, and
+typing in a focused field whose caret is off-screen, bring it into the window (the `scrollPosition` row of the
+[threat model](THREAT-MODEL.md#the-host-pages-context)).
+
 ---
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53787028570d -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:537870285454 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -1958,6 +1972,12 @@ see included.
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
+- **The browser's validation does not run.** Every `form` has `novalidate`, and the guest's own `novalidate` and
+  `formnovalidate` are dropped: the browser's interactive validation focuses a form's first invalid control and scrolls
+  it into view through your page, so a submit whose `required` field is off-screen would move your page under the
+  user's pointer (the `scrollPosition` row of the [threat model](THREAT-MODEL.md#the-host-pages-context)). A submit
+  always reaches the guest as its `submit` detail, whatever the fields hold, and `:invalid`, `:valid` and the other
+  states still match, so the guest validates the fields it receives and shows its own messages.
 - **Which fields hold a value is the guest's to style.** The browser keeps states of its own on a field: Chromium marks
   every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
   preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
@@ -1972,9 +1992,10 @@ see included.
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. No middle-click paste of Linux's selection and no drop of what is dragged from outside the
-  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. A
-  hidden field named `_charset_` carries the value the guest gave it, not the document's
-  encoding.
+  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. No
+  browser validation message ("Please fill out this field") and no submit held back by an invalid field: the guest
+  checks what its `submit` carries. A hidden field named `_charset_` carries the value the guest gave it, not the
+  document's encoding.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 
 ## Modes
