@@ -1149,6 +1149,50 @@ must. For that case the time is the machine's cores and CI's three engines side 
 gates, when").
 
 
+### <a id="t11"></a>T11 · 114 sealed variants of the e2e suite never run: they drive their guest with `execute()`, which sealed mode does not have — ⏳ **open** (P1 · L · test gap in the default mode)
+
+*An audit of the 688 skipped runs of a whole run on three engines (2026-12-01, with pull request 101; 4109 passed, 0 failed).*
+341 of the skips are right, with a true reason (research probes that run on demand or in `test:probes`, measurements,
+engine differences with a ledger row, tests whose subject is `execute()` itself). The rest:
+
+- **342 runs, 114 tests on three engines: sealed variants that no engine ever runs.** `SandboxDriver.run()`
+  (`test/e2e/fixture.ts`) skips a test in sealed mode and on the default build, and `inGuest()`, `guestOutcome()` and
+  `exposeGuest()` go through it, as do explicit skips in the broker, events, guest-writes and relay specs. The reason said
+  that strict mode's run stands for sealed mode. It does not: the two share the renderer and the bootstrap, but sealed
+  mode has its own frame (the served file, `_prepareSealedFrame`), its own start of the worker in the view (the `sealed`
+  branches of `src/lib/in-sandbox-view.ts`, `workerSource`, the entry's scan), `SEALED_WORKER_GLOBALS` with the `sealed`
+  worker gates and listeners, and the default build's bundle. For 80 of the 114 the audit found no test that runs in
+  sealed mode for the same property; for 34 another sealed spec covers it, in part for several.
+- **The 80 with no sealed run**, by spec and line: `broker.spec.ts` 90, 106, 117, 143, 163, 179, 185, 195, 208, 246, 260,
+  341, 363, 391, 411; `guest-writes.spec.ts` (cases 1, 1b, 2, 3, 3b, 4, 5b, 6, 6b, 7, 7b; `guestWrites` is an opt-in of
+  sealed mode); `lifecycle.spec.ts` 46, 104, 147; `strict.spec.ts` 140, 164, 187, 197, 364;
+  `strict-entry-scope-and-links.spec.ts` 44, 67, 79, 213, 232; `strict-renderer.spec.ts` 209, 300 (two), 316, 337;
+  `view-budget.spec.ts` 33, 62, 96 (two), 124; `exact-budget.spec.ts` 91, 103, 116; `relay-and-rpc-budgets.spec.ts` 89,
+  107, 126, 138, 166; `worker-globals-and-termination.spec.ts` 145, 195; `worker-port-and-view-cost.spec.ts` 60, 371,
+  388; `allow-forms-and-view-writes.spec.ts` 104, 184; `log-errors-and-call-limits.spec.ts` 24, 96; `strict-events.spec.ts`
+  134, 150; `strict-render-flood.spec.ts` 36, 45; `strict-drag-and-slider.spec.ts` 81; `events.spec.ts` 19;
+  `build-failure-and-console.spec.ts` 27; `error-cost-and-queued-calls.spec.ts` 190;
+  `foreign-document-and-view-time.spec.ts` 64; `inert-files-and-smil.spec.ts` 85, 142; `violation-strings.spec.ts` 55;
+  `violations.spec.ts` 176; `watchdog.spec.ts` 219 (line numbers as of that run).
+- **What the audit ran.** Entry-driven sealed versions of 14 of them, on the default build, passed on Chromium, Firefox and
+  WebKit (42 runs): `BroadcastChannel` isolation between two sandboxes, `indexedDB.open()` refused, reserved names both
+  ways, `TIMEOUT` both ways and an impersonated termination, generation isolation, the render port out of the guest's
+  reach, no worker `postMessage` after the port, guest writes off and on, the depth and element budgets, pending calls
+  settled by `terminate()`, `reset()` and removal, and the revocation of the worker's source URL. So no defect is known;
+  66 are not run in sealed mode at all. The audit's spec is not committed.
+- **The lifecycle model has no sealed mode** (`test/model/lifecycle-model.ts`, `Mode`), so the model suite's sequences
+  run strict, cooperative and worker mode alone.
+- **2 runs: the repeated-overrun rule has no Chromium run on a fast machine.** `view-bound.spec.ts` (188) and
+  `strict-view-budget.spec.ts` (393) run only where the heaviest operation of their family takes 3000 ms; this machine's
+  Chromium took 1786 and 1986 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`, so the family cannot grow. Firefox and
+  WebKit ran both, and the unit tests hold the rule's logic. Whether CI's machines skip them is not known.
+
+**By construction.** A test that names a mode in its title runs in that mode or is not in the list: a sealed variant is
+written with the guest's code as its entry (`inEntry()`), and a spec whose only driver is `execute()` loops over strict
+mode alone. Then a unit test holds it: over a run's list of tests, no test of a `sealed mode` group is skipped for
+`SEALED_HAS_NO_EXECUTE`, and that reason is left to tests whose subject is `execute()` itself. The lifecycle model gets
+sealed mode. The overrun tests' family is sized from the machine's own measure, down as well as up.
+
 ## Parity Reference
 
 Where the items above come from. This table covers the solutions named in the repo's original
