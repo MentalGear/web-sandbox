@@ -1,4 +1,4 @@
-import { test, expect, type SandboxDriver, buildOfMode } from './fixture';
+import { test, expect, type GuestProgram, type SandboxDriver, buildOfMode } from './fixture';
 import { useRecorder } from './recorder';
 import { clickInSandbox, inView, waitInView } from './strict-view';
 import { VIEW_MODES, type ViewMode } from './view-modes';
@@ -40,15 +40,21 @@ const MARKUP = (blocked: string) => [
 ].join('');
 
 /** Mounts `mode` (strict or sealed) with an entry that renders MARKUP and reports every event it subscribes to through the bridge. */
-async function mountWithEvents(mode: ViewMode, sandbox: SandboxDriver, browserName: string, subscriptions: string) {
+// A test with later guest code gives the program that holds it (sandbox.guest()), which the entry is mounted with.
+async function mountWithEvents(mode: ViewMode, sandbox: SandboxDriver, browserName: string, subscriptions: string, guest?: GuestProgram) {
     await sandbox.page.evaluate(() => { (window as any).viewEvents = []; });
     await sandbox.exposeHost('report', '(detail) => { window.viewEvents.push(detail); return true; }');
-    await sandbox.registerFiles({ 'main.js': `
+    const source = `
         const report = (label) => (detail) => bridge.call('report', { label, detail });
         sandboxView.render(${JSON.stringify(MARKUP(recorder.blocked))});
         ${subscriptions}
-    ` });
-    expect(await sandbox.mount({ mode, entry: 'main.js' })).toBe('ready');
+    `;
+    if (guest === undefined) {
+        await sandbox.registerFiles({ 'main.js': source });
+        expect(await sandbox.mount({ mode, entry: 'main.js' })).toBe('ready');
+    } else {
+        expect(await guest.withEntry(source).mount({ mode })).toBe('ready');
+    }
     await waitInView(sandbox.page, browserName, `!!document.getElementById('ready')`);
 }
 const events = (sandbox: SandboxDriver) => sandbox.page.evaluate(() => (window as any).viewEvents as { label: string; detail: any }[]);
@@ -132,9 +138,9 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     });
 
     test('limits: at most 32 ids, innermost first; strings at most 64 Ki characters', async ({ sandbox, page, browserName }) => {
-        await mountWithEvents(mode, sandbox, browserName, `sandboxView.on('click', null, report('click')); sandboxView.on('input', 'deep', report('input'));`);
+        await mountWithEvents(mode, sandbox, browserName, `sandboxView.on('click', null, report('click')); sandboxView.on('input', 'deep', report('input'));`, sandbox.guest().renders());
         const nested = Array.from({ length: 40 }, (_, i) => `<div id="d${i}">`).join('') + `<input id="deep" style="position:absolute;left:0;top:200px;width:100px;height:30px">` + '</div>'.repeat(40);
-        await sandbox.run(`sandboxView.render(${JSON.stringify(nested)})`);
+        await sandbox.renderFromGuest(nested);
         await waitInView(page, browserName, `!!document.getElementById('deep')`);
         await clickInSandbox(page, 50, 215);
         // Type only once the click has moved focus into the view: keyboard input goes to the focused frame, and
@@ -148,10 +154,8 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     });
 
     test('sandboxView.on validates its arguments; handlers registered before the ports exist work (the entry above); a throwing handler is logged and the others still run', async ({ sandbox, page, browserName }) => {
-        await mountWithEvents(mode, sandbox, browserName, `
-            sandboxView.on('click', null, () => { throw new Error('handler broke'); });
-            sandboxView.on('click', null, report('after'));`);
-        const r = await sandbox.inGuest(`
+        const guest = sandbox.guest();
+        const validate = guest.laterValue(`
             const attempt = (f) => { try { f(); return 'ok'; } catch (e) { return e.name; } };
             return {
                 type: attempt(() => sandboxView.on('keyup', null, () => {})),
@@ -161,6 +165,10 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                 off: typeof sandboxView.on('click', null, () => {}),
             };
         `);
+        await mountWithEvents(mode, sandbox, browserName, `
+            sandboxView.on('click', null, () => { throw new Error('handler broke'); });
+            sandboxView.on('click', null, report('after'));`, guest);
+        const r = await validate();
         expect(r).toEqual({ type: 'TypeError', id: 'TypeError', empty: 'TypeError', handler: 'TypeError', off: 'function' });
         await clickInSandbox(page, 30, 15);
         await expect.poll(() => events(sandbox).then(e => e.map(x => x.label))).toEqual(['after']);
