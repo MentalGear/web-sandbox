@@ -100,6 +100,20 @@ async function nestedProbe(sandbox: SandboxDriver, port: number, heard: () => nu
 // the browser sends nothing a listener can hear, packet silence is not evidence, and the run says so (annotation)
 // instead of passing on silence or failing on the environment. Only Firefox is given this allowance; Chromium and
 // WebKit must be heard.
+// The same probe in a frame of the host page's own, which the library has no part in: the control of a test on the
+// default build, which has no cooperative mode for nestedProbe().
+async function hostFrameProbe(sandbox: SandboxDriver, port: number, heard: () => number) {
+    const before = heard();
+    const nested = await sandbox.page.evaluate(({ probe, wait }) => new Promise<{ pc: string; candidates: string[] } | 'timeout'>(res => {
+        addEventListener('message', e => { if (e.data && e.data.ice) res(e.data.ice); });
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<script>(' + probe + ')(r => parent.postMessage({ ice: r }, "*"))<\/script>';
+        document.body.appendChild(frame);
+        setTimeout(() => res('timeout'), wait);
+    }), { probe: iceProbe(port, CONTROL_MS), wait: CONTROL_MS + 5000 }) as { pc: string; candidates: string[] };
+    return { nested, packets: heard() - before };
+}
+
 function packetsMeasurable(browserName: string, controlPackets: number, detail: string): boolean {
     if (controlPackets > 0) return true;
     expect(browserName, `no ICE packet reached the listener (${detail})`).toBe('firefox');
@@ -137,12 +151,15 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         await new Promise<void>(resolve => udp.bind(0, '127.0.0.1', resolve));
         const port = (udp.address() as AddressInfo).port;
         try {
-            expect(await sandbox.mount({ mode })).toBe('ready');
-            expect(await sandbox.inGuest(`return { pc: typeof RTCPeerConnection, names: ${PEER_CONNECTION_NAMES} }`)).toEqual({ pc: 'undefined', names: [] });
+            // the guest's code: through execute() in strict mode, the entry's in sealed mode (sandbox.guest())
+            const guest = sandbox.guest().renders();
+            const peer = guest.value(`return { pc: typeof RTCPeerConnection, names: ${PEER_CONNECTION_NAMES} }`);
+            expect(await guest.mount({ mode })).toBe('ready');
+            expect(await peer()).toEqual({ pc: 'undefined', names: [] });
 
             const probe = `<script>(${iceProbe(port)})(r => (globalThis.__ran = globalThis.__ran || []).push('ice ' + r.candidates.length))</script>`;
             const html = `<iframe srcdoc="${probe.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe><iframe sandbox="allow-scripts" srcdoc="${probe.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>${probe}<p id="done">done</p>`;
-            await sandbox.run(`sandboxView.render(${JSON.stringify(html)})`);
+            await sandbox.renderFromGuest(html);
             await waitInView(page, browserName, `!!document.getElementById('done')`);
             await page.waitForTimeout(4000); // the probe would report after 3 s
 
@@ -152,8 +169,9 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             const strictPackets = packets;
             expect(strictPackets).toBe(0);
 
-            // control: the same probe in a frame a cooperative guest creates, which strict mode is there to close
-            const control = await nestedProbe(sandbox, port, () => packets);
+            // control: the same probe in a frame a cooperative guest creates, which strict mode is there to close; on the
+            // default build, sealed mode's, which has no cooperative mode, in a frame of the host page's own
+            const control = mode === 'sealed' ? await hostFrameProbe(sandbox, port, () => packets) : await nestedProbe(sandbox, port, () => packets);
             expect(control.nested.pc).toBe('function');
             // the listener hears the control's ICE, so the silence above is evidence (where the browser sends any at all)
             packetsMeasurable(browserName, control.packets, `control candidates ${JSON.stringify(control.nested.candidates)}`);
