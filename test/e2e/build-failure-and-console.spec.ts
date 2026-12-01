@@ -25,7 +25,10 @@ for (const mode of ['cooperative', 'worker', ...VIEW_MODES] as const) {
     test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test(`${mode} mode: console.info is relayed as level 'info' with source 'guest', like log, warn and error`, async ({ sandbox, page }) => {
-        expect(await sandbox.mount({ mode })).toBe('ready');
+        // the guest's lines: through execute() in the network modes, a method of the entry in sealed mode (sandbox.guest())
+        const guest = sandbox.guest();
+        const logAll = guest.later(`console.log('relay-log'); console.info('relay-info'); console.warn('relay-warn'); console.error('relay-error');`);
+        expect(await guest.mount({ mode })).toBe('ready');
         await page.evaluate(() => {
             (window as any).levels = [];
             document.querySelector('web-sandbox')!.addEventListener('sandbox-log', (e: Event) => {
@@ -33,7 +36,7 @@ for (const mode of ['cooperative', 'worker', ...VIEW_MODES] as const) {
                 if (String(detail.args[0]).startsWith('relay-')) (window as any).levels.push([detail.level, detail.source, detail.args[0]]);
             });
         });
-        await sandbox.run(`console.log('relay-log'); console.info('relay-info'); console.warn('relay-warn'); console.error('relay-error');`);
+        await logAll();
         await sandbox.waitForLog('relay-error');
         expect(await page.evaluate(() => (window as any).levels)).toEqual([
             ['log', 'guest', 'relay-log'], ['info', 'guest', 'relay-info'], ['warn', 'guest', 'relay-warn'], ['error', 'guest', 'relay-error'],
