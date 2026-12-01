@@ -167,6 +167,49 @@ test.describe('sealed mode: the domain', () => {
         }
         expect(await hostClicks(page), "the host page's control").toEqual([]);
     });
+
+    // The same domain inside a label whose control is off-screen. Where the user's click is on interactive content of the
+    // label's, the browser activates nothing and the view leaves the click to it (labelledControl); everywhere else the
+    // activation is the view's. So what the view takes for interactive content must be nothing the engine activates the
+    // label for: a click on each element the renderer keeps, inside such a label, scrolls nothing of the host page.
+    test('a trusted click on every HTML element the renderer keeps, inside a label whose control is off-screen, leaves the host page where it was', async ({ sandbox, page, browserName }) => {
+        await hostLayout(page);
+        const box = await mountGuest(sandbox, 'sealed', browserName, app(''), `
+            bridge.expose('show', (markup) => { sandboxView.render(markup); return true; });
+        `);
+        const INSIDE: Record<string, [string, string]> = {
+            caption: ['<table>', '</table>'], colgroup: ['<table>', '</table>'], col: ['<table><colgroup>', '</colgroup></table>'],
+            tbody: ['<table>', '</table>'], thead: ['<table>', '</table>'], tfoot: ['<table>', '</table>'], tr: ['<table><tbody>', '</tbody></table>'],
+            td: ['<table><tbody><tr>', '</tr></tbody></table>'], th: ['<table><tbody><tr>', '</tr></tbody></table>'],
+            summary: ['<details style="display:block">', '</details>'], legend: ['<fieldset style="border:0;padding:0;margin:0">', '</fieldset>'],
+            option: ['<select size="4" style="display:block;width:300px;height:100px">', '</select>'],
+            optgroup: ['<select size="4" style="display:block;width:300px;height:100px">', '</select>'],
+            source: ['<picture>', '</picture>'], track: ['<video controls>', '</video>'], area: ['<map name="m">', '</map>'],
+        };
+        const VOID = new Set(['br', 'hr', 'img', 'source', 'track', 'area', 'col', 'input', 'link', 'meta']);
+        const fill = 'display:block;width:300px;height:100px;margin:0;padding:0;border:0;box-sizing:border-box';
+        const results: { element: string; hit: boolean; scrollY: number }[] = [];
+        for (const element of RENDER_ELEMENTS.html) {
+            const [open, close] = INSIDE[element] ?? ['', ''];
+            const target = `<${element} id="t" href="#far" open controls style="${fill}">${VOID.has(element) ? '' : `${element === 'style' ? '' : element}</${element}>`}`;
+            const markup = app(`<label id="lab" for="far" style="${at(450, 100)};display:block;overflow:visible">${open}${target}${close}</label><input type="checkbox" id="far" style="${at(1370, 24, 50, 24)}">`);
+            await sandbox.call('show', `${markup}<p id="in-${element}" style="position:absolute;top:0;left:0;margin:0">${element}</p>`);
+            await waitInView(page, browserName, `!!document.getElementById('in-${element}')`);
+            const hit = await inView<boolean>(page, browserName, `(() => { const t = document.getElementById('t'); const at = document.elementFromPoint(200, 500); return !!t && !!at && (t === at || t.contains(at)); })()`);
+            await page.mouse.click(box.x + 200, box.y + 500);
+            await page.waitForTimeout(150);
+            await page.keyboard.press('Escape'); // a select's popup closes
+            results.push({ element, hit: hit === true, scrollY: await scrollY(page) });
+            await page.evaluate(() => window.scrollTo(0, 0));
+        }
+        console.log(`[${browserName}] the domain inside a label: ${results.length} elements, ${results.filter(r => r.hit).length} under the click; ${JSON.stringify(results.filter(r => !r.hit).map(r => r.element))} have no box there`);
+        expect(results.filter(r => r.scrollY !== 0), 'the elements whose click, inside a label, scrolled the host page').toEqual([]);
+        // the positive control: plain content of the label's, and each kind of interactive content, were under the click
+        for (const element of ['span', 'div', 'button', 'input', 'select', 'textarea', 'summary', 'a', 'label', 'video']) {
+            expect(results.find(r => r.element === element)?.hit, `${element} was under the click`).toBe(true);
+        }
+        expect(await hostClicks(page), "the host page's control").toEqual([]);
+    });
 });
 
 test.describe('sealed mode: what still works', () => {
@@ -198,8 +241,34 @@ test.describe('sealed mode: what still works', () => {
         expect(await scrollY(page), "the host page's scroll position").toBe(0);
     });
 
+    // A form's controls shadow its own properties by their ids (`form.scrollTop` is the control with that id), so the
+    // reveal reads a scroller's offsets and sizes through the platform's accessors, never as properties of the element.
+    test("set({ focus }) reveals its target inside a form that scrolls, whatever the ids of the form's controls", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 300);
+        const shadows = ['scrollTop', 'scrollLeft', 'scrollHeight', 'scrollWidth', 'clientHeight', 'clientWidth', 'clientTop', 'clientLeft'];
+        const hidden = shadows.map(id => `<input type="hidden" id="${id}">`).join('');
+        await mountGuest(sandbox, 'sealed', browserName, app(`<input id="first" style="${at(20, 24)}"><form id="box" style="${at(60, 100)};overflow:auto">${hidden}<div style="height:600px"></div><input id="inner" style="width:100px"></form>`));
+        const box = (await page.locator('web-sandbox').boundingBox())!;
+        await page.mouse.click(box.x + 200, box.y + 32);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        expect(await sandbox.call('focus', 'inner')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'inner'`);
+        const inner = await inView<{ shadowed: boolean; top: number; visible: boolean }>(page, browserName, `(() => {
+            const read = (name) => Object.getOwnPropertyDescriptor(Element.prototype, name).get;
+            const form = document.getElementById('box'), r = document.getElementById('inner').getBoundingClientRect();
+            const top = form.getBoundingClientRect().top + read('clientTop').call(form);
+            return { shadowed: typeof form.scrollTop !== 'number', top: read('scrollTop').call(form), visible: r.top >= top && r.bottom <= top + read('clientHeight').call(form) };
+        })()`);
+        expect(inner, 'the form scrolled the least that shows its field').toMatchObject({ shadowed: true, visible: true });
+        expect((inner as { top: number }).top).toBeGreaterThan(0);
+        expect(await scrollY(page), "the host page's scroll position").toBe(0);
+    });
+
     test('a label toggles its checkbox and radio and focuses its text field, and the guest hears the same events as before', async ({ sandbox, page, browserName }) => {
         await hostLayout(page);
+        // the page's file choosers, heard from here on: the listener is in place long before the click that opens one
+        const choosers: unknown[] = [];
+        page.on('filechooser', (chooser) => choosers.push(chooser));
         const box = await mountGuest(sandbox, 'sealed', browserName, app([
             `<label id="lc" for="c" style="${at(60, 30)}">check</label><input type="checkbox" id="c" style="${at(1300, 20, 50, 20)}">`,
             `<label id="lr" for="r" style="${at(100, 30)}">radio</label><input type="radio" name="g" id="r" style="${at(1330, 20, 50, 20)}">`,
@@ -247,9 +316,11 @@ test.describe('sealed mode: what still works', () => {
         await clickAt(315);
         heard = await drain(sandbox);
         expect(withoutFocus(heard), 'a submit button by its label: its click and its form\'s submit').toEqual([['click', 'lb', false, ''], ['click', 'b', false, ''], ['submit', 'f', false, '']]);
-        const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+        // the view's click() on the file input runs inside the user's activation, which its picker needs
+        expect(await inView(page, browserName, `(() => { window.__active = []; document.getElementById('fl').addEventListener('click', () => window.__active.push(navigator.userActivation ? navigator.userActivation.isActive : true)); return true; })()`)).toBe(true);
         await clickAt(355);
-        expect(await chooser.then(() => true, () => false), "a file input by its label opens its picker: the view's click() is within the user's activation").toBe(true);
+        expect(await inView(page, browserName, 'window.__active'), "the relayed click on the file input, inside the user's activation").toEqual([true]);
+        await expect.poll(() => choosers.length, { message: 'a file input by its label opens its picker', timeout: 5000 }).toBe(1);
         heard = await drain(sandbox);
         expect(withoutFocus(heard), 'a file input by its label: its click').toEqual([['click', 'lf', false, ''], ['click', 'fl', false, '']]);
         const inner = await inView<{ x: number; y: number }>(page, browserName, `(() => { const r = document.getElementById('bi').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

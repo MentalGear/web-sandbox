@@ -3808,24 +3808,33 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (to > start + size) return Math.min(to - (start + size), from - start);
         return 0;
     };
-    const revealIn = (scroller: any, box: { left: number; top: number; width: number; height: number }, target: Element) => {
+    // A scroller's offsets and sizes, read through the platform's accessors and never as properties of the element: a
+    // form's controls shadow the form's own properties by their ids and names (`form.scrollTop` is the control with that
+    // id), and the ids are the guest's.
+    const scrollTopOf = getter(Element.prototype, 'scrollTop'), scrollLeftOf = getter(Element.prototype, 'scrollLeft');
+    const scrollHeightOf = getter(Element.prototype, 'scrollHeight'), scrollWidthOf = getter(Element.prototype, 'scrollWidth');
+    const clientHeightOf = getter(Element.prototype, 'clientHeight'), clientWidthOf = getter(Element.prototype, 'clientWidth');
+    const clientTopOf = getter(Element.prototype, 'clientTop'), clientLeftOf = getter(Element.prototype, 'clientLeft');
+    const measure = (read: () => unknown, element: Element) => call(read, element, []) as number;
+    const revealIn = (scroller: Element, box: { left: number; top: number; width: number; height: number }, target: Element) => {
         const rect = call(getRect, target, []);
         const dy = nearest(rect.top, rect.bottom, box.top, box.height);
         const dx = nearest(rect.left, rect.right, box.left, box.width);
-        if (dy !== 0) call(setScrollTop, scroller, [scroller.scrollTop + dy]);
-        if (dx !== 0) call(setScrollLeft, scroller, [scroller.scrollLeft + dx]);
+        if (dy !== 0) call(setScrollTop, scroller, [measure(scrollTopOf, scroller) + dy]);
+        if (dx !== 0) call(setScrollLeft, scroller, [measure(scrollLeftOf, scroller) + dx]);
     };
+    const scrolls = (element: Element) => measure(scrollHeightOf, element) > measure(clientHeightOf, element) || measure(scrollWidthOf, element) > measure(clientWidthOf, element);
     // The target's scrolling ancestors in the view, innermost first, then the view's own scrolling element against its
     // viewport (the root's client box).
     const reveal = (target: Element) => {
         const root = call(rootOf, document, []);
         const page = scrollingElementOf ? call(scrollingElementOf, document, []) : root;
         for (let n: any = call(parentOf, target, []); n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
-            if (n === page || (n.scrollHeight <= n.clientHeight && n.scrollWidth <= n.clientWidth)) continue;
+            if (n === page || !scrolls(n)) continue;
             const rect = call(getRect, n, []);
-            revealIn(n, { left: rect.left + n.clientLeft, top: rect.top + n.clientTop, width: n.clientWidth, height: n.clientHeight }, target);
+            revealIn(n, { left: rect.left + measure(clientLeftOf, n), top: rect.top + measure(clientTopOf, n), width: measure(clientWidthOf, n), height: measure(clientHeightOf, n) }, target);
         }
-        if (page && root) revealIn(page, { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight }, target);
+        if (page && root) revealIn(page, { left: 0, top: 0, width: measure(clientWidthOf, root), height: measure(clientHeightOf, root) }, target);
     };
     const focusInView = (target: Element) => {
         const before = call(activeElementOf, document, []);
