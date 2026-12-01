@@ -241,6 +241,21 @@ export class SandboxDriver {
     }
 
     /**
+     * Renders `html` from the guest's worker, into the element `into` names when it is given: through execute(), as
+     * `sandboxView.render(html[, into])`, or in sealed mode through the guest method its program exposed for it
+     * (GuestProgram.renders()), which makes the same call.
+     */
+    async renderFromGuest(html: string, into?: string | null) {
+        await this.live();
+        const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
+        if (mode === 'sealed') {
+            await this.call(GUEST_RENDERER, html, into);
+            return;
+        }
+        await this.run(`sandboxView.render(${JSON.stringify(html)}${into === undefined ? '' : `, ${JSON.stringify(into)}`})`);
+    }
+
+    /**
      * Runs `body` (an async function body) inside the guest via execute() and returns what it returns,
      * through JSON. A throw comes back as `{ thrown }`. Needs scriptUnsafe (the baseline config has it).
      */
@@ -424,6 +439,9 @@ export class SandboxDriver {
     }
 }
 
+/** The guest method a sealed guest program renders through for the test (GuestProgram.renders(), renderFromGuest()). */
+const GUEST_RENDERER = 'e2eRender';
+
 /** What a GuestProgram runs once the guest is up: code, or a guest method to expose. */
 type StartPiece = { readonly code: string } | { readonly name: string; readonly fnSource: string };
 
@@ -444,8 +462,25 @@ export class GuestProgram {
     private readonly atStart: StartPiece[] = [];
     private readonly steps: string[] = [];
     private sealed = false;
+    private ownEntry: string | null = null;
+    private renderer = false;
 
     constructor(private readonly driver: SandboxDriver) {}
+
+    /**
+     * The app's own entry, `main.js`: the entry in every mode, and in sealed mode followed by the program, in the same
+     * scope; in the others the program runs through execute() once the mount is ready, as without it.
+     */
+    withEntry(source: string): this {
+        this.ownEntry = source;
+        return this;
+    }
+
+    /** Lets the test render through SandboxDriver.renderFromGuest(): in sealed mode, a guest method the entry exposes. */
+    renders(): this {
+        this.renderer = true;
+        return this;
+    }
 
     /** Runs `code` once the guest is up. */
     run(code: string): this {
@@ -509,16 +544,17 @@ export class GuestProgram {
      * registered), otherwise through execute() once the mount is ready. Settles as mount() does.
      */
     async mount(config: MountConfig): Promise<MountResult> {
+        if (config.entry !== undefined) throw new Error("[e2e] a guest program names its app's entry: give the app's own with withEntry()");
         this.sealed = config.mode === 'sealed';
         if (!this.sealed) return this.mountThenRun(config);
-        if (config.entry !== undefined) throw new Error('[e2e] a guest program is the entry of its sealed app: mount it without one of its own');
         expect(await this.driver.registerFiles({ 'main.js': this.entry() })).toBe('ok');
         return this.driver.mount({ ...config, entry: 'main.js' });
     }
 
     /** The program as one app's entry, the way sealed mode runs it: for a spec that starts the element itself. */
     entry(): string {
-        const lines: string[] = [];
+        const lines: string[] = this.ownEntry === null ? [] : [`${this.ownEntry}\n;`];
+        if (this.renderer) lines.push(`bridge.expose('${GUEST_RENDERER}', (html, into) => { sandboxView.render(html, ...(into === undefined ? [] : [into])); });`);
         // the later steps' methods first, so that a start piece that throws leaves them callable
         for (const [index, code] of this.steps.entries()) {
             lines.push(`bridge.expose('e2eStep${index + 1}', (e2eTag) => { setTimeout(() => { ${code}\n}, 0); });`);
@@ -530,7 +566,8 @@ export class GuestProgram {
     }
 
     private async mountThenRun(config: MountConfig): Promise<MountResult> {
-        const result = await this.driver.mount(config);
+        if (this.ownEntry !== null) expect(await this.driver.registerFiles({ 'main.js': this.ownEntry })).toBe('ok');
+        const result = await this.driver.mount(this.ownEntry === null ? config : { ...config, entry: 'main.js' });
         if (result !== 'ready') return result;
         for (const piece of this.atStart) {
             if ('code' in piece) await this.driver.run(piece.code);
