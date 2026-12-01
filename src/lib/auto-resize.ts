@@ -11,23 +11,36 @@
  * report beyond its shape, nor its timing, and this module is the one place a report can become a height:
  *   - validation: a finite, non-negative number, rounded up to whole pixels and clamped to
  *     AUTO_RESIZE_MAX_HEIGHT; anything else is not a report and is dropped;
- *   - coalescing: reports only record the newest height; it is written at the next animation frame, so
+ *   - never lower (BD11:OPEN-1, BD10:EGRESS-1): within one environment the height written never decreases. A report no
+ *     taller than the height written, or than the report already waiting, is not a change; the tallest report wins. The
+ *     guest sees the pointer while it is over its box, pressed there, or from a `wheel` event the moment a scroll brings
+ *     its box under a resting pointer, which WebKit tells the host page 110 to 214 ms later (BD11:OPEN-1). A shrink at
+ *     that moment would move the host page's content after the element up under the pointer, and the user's click would
+ *     land on a control of the host page's they did not aim at. No rule that asks where the pointer is can hold that,
+ *     since the browser says so only through events it may deliver late; a height that never decreases cannot move
+ *     that content up at all, whatever the guest knows of the pointer. So a pointer over the element stays over it in
+ *     a layout where a taller element covers its former box. Content that gets shorter leaves empty space below it until
+ *     the next environment (`reset()`, `start()`);
+ *   - the first size: the environment's first report is written as it is, lower or higher than the element's height
+ *     (which the last environment may have set), and wherever the pointer is. It is the content's height at the frame's
+ *     first rendering update, before which the user has seen nothing in the box to aim at, and a new environment
+ *     starts when the embedder calls `reset()` or `start()`, at the embedder's time, not the guest's;
+ *   - coalescing: reports only record the tallest height; it is written at the next animation frame, so
  *     the host writes at most once per frame however many reports arrive;
- *   - rate cap: two writes are at least AUTO_RESIZE_MIN_INTERVAL_MS apart, so a guest whose height
- *     oscillates (or that floods the port) costs the host page at most AUTO_RESIZE_MAX_UPDATES_PER_SECOND
- *     relayouts per second. A report is never lost to the cap: the newest one is written once the
- *     interval has passed, so the element always ends at the guest's last reported height;
- *   - the pointer hold (BD10:EGRESS-1): a change is not written while the user's pointer is over the element, nor until
- *     AUTO_RESIZE_POINTER_QUIET_MS after it left (PointerPresence, below). The guest sees the pointer only while it is
- *     over its box (or pressed there), so without the hold it could change its height the moment the pointer rests on
- *     a control of its own, and the host page's content after the element would move under the pointer: the user's
- *     click would land on a control of the host page's they did not aim at. Held, a change lands only once the guest
- *     cannot see the pointer; what is left is a blind shift, timed by a guess (docs/THREAT-MODEL.md, out of
- *     scope). A touch has no hover, and on Chromium and WebKit the host page sees no event of a touch on the view: in
- *     sealed and strict mode the view holds its reports itself while a press that began in it lasts, and for the same
- *     quiet period after (in-sandbox-view.ts, startAutoResize). The first report of an environment is not held: it is
- *     the content's height at the frame's first rendering update, before which the user has seen nothing in the box to
- *     aim at, so the first size applies at once wherever the pointer is.
+ *   - rate cap: two writes are at least AUTO_RESIZE_MIN_INTERVAL_MS apart, so a guest that grows every frame (or that
+ *     floods the port) costs the host page at most AUTO_RESIZE_MAX_UPDATES_PER_SECOND relayouts per second. A report is
+ *     never lost to the cap: the tallest one is written once the interval has passed, so the element always ends at
+ *     the guest's tallest reported height;
+ *   - the pointer hold, for growth (BD10:EGRESS-1): a growth is not written while the user's pointer is over the element,
+ *     nor until AUTO_RESIZE_POINTER_QUIET_MS after it left (PointerPresence, below). A growth moves the host page's
+ *     content after the element down, where a pointer that just left may be heading, and in a layout where a taller
+ *     element does not cover its former box (a multi-column or wrapping container) it can move the element itself.
+ *     Held, a growth lands once the host page knows the pointer is elsewhere. What is left is a growth the host page
+ *     does not hold because it heard of the pointer late (WebKit's wheel scroll, above), which matters only in such a
+ *     layout, and a blind shift timed by a guess (docs/THREAT-MODEL.md, out of scope). A touch has no hover, and on
+ *     Chromium and WebKit the host page sees no event of a touch on the view: in sealed and strict mode the view holds
+ *     its reports itself while a press that began in it lasts, and for the same quiet period after (in-sandbox-view.ts,
+ *     startAutoResize).
  * What the cap does not bound is the cost of receiving the messages themselves (backlog S6's open note).
  *
  * Host-side only, never stringified into the guest, so it may use module scope freely.
@@ -42,10 +55,10 @@ export const AUTO_RESIZE_MAX_UPDATES_PER_SECOND = 30;
 const AUTO_RESIZE_MIN_INTERVAL_MS = 1000 / AUTO_RESIZE_MAX_UPDATES_PER_SECOND;
 
 /**
- * How long, in ms, a height change stays held after the user's pointer left the element (in the view: after a press that
- * began there ended). Longer than a user takes to leave the element for a control next to it and click that (the
- * redirect probes clicked 250 ms after the pointer came to rest), so that click lands before a held change does; short
- * enough that content which changed while the user was in the box follows within half a second of their leaving it.
+ * How long, in ms, a growth stays held after the user's pointer left the element (in the view: a height report, after a
+ * press that began there ended). Longer than a user takes to leave the element for a control next to it and click that
+ * (the redirect probes clicked 250 ms after the pointer came to rest), so that click lands before a held growth does;
+ * short enough that content which grew while the user was in the box follows within half a second of their leaving it.
  */
 export const AUTO_RESIZE_POINTER_QUIET_MS = 500;
 
@@ -140,21 +153,21 @@ export function createPointerPresence(scheduler: Pick<ResizeScheduler, 'now'> = 
 export interface AutoResizer {
     /** Feed every inbound RESIZE frame here; it is validated (toResizeHeight) and coalesced. */
     report(frame: unknown): void;
-    /** Writes from now on: the newest report kept so far, then each later one. Idempotent. */
+    /** Writes from now on: the tallest report kept so far, then each later one that is taller. Idempotent. */
     open(): void;
     /** Stops for good: nothing scheduled runs, and later reports are ignored. Idempotent. */
     stop(): void;
 }
 
 /**
- * Starts a resizer for one frame generation, closed: it keeps the newest report and writes nothing until `open()`,
+ * Starts a resizer for one frame generation, closed: it keeps the tallest report and writes nothing until `open()`,
  * so a report that arrives while the environment is still being built is not lost. `apply` receives each height to
- * write, already validated and clamped, never the same height twice in a row, at most once per animation frame, at
- * most AUTO_RESIZE_MAX_UPDATES_PER_SECOND times per second, and never while `presence` holds it (but for the
- * environment's first report).
+ * write, already validated and clamped: first the environment's first report, then only heights taller than the last
+ * one written, at most once per animation frame, at most AUTO_RESIZE_MAX_UPDATES_PER_SECOND times per second, and
+ * never while `presence` holds it (but for the environment's first report).
  */
 export function startAutoResize(apply: (height: number) => void, presence: PointerPresence, scheduler: ResizeScheduler = BROWSER_SCHEDULER): AutoResizer {
-    let pending: number | null = null;     // newest valid report not yet written
+    let pending: number | null = null;     // the tallest valid report not yet written, taller than lastApplied
     let pendingIsFirst = false;            // `pending` is the environment's first report, which is not held
     let reported = false;                  // a valid report arrived
     let lastApplied: number | null = null; // the height last written
@@ -191,19 +204,25 @@ export function startAutoResize(apply: (height: number) => void, presence: Point
         }
         const height = pending;
         pending = null;
-        if (height === lastApplied) return;
+        pendingIsFirst = false;
         lastApplied = height;
         lastAppliedAt = scheduler.now();
         apply(height);
     };
 
+    // A report is a change only if it is taller than what is waiting, or, with nothing waiting, than what was written
+    // (BD11:OPEN-1): so `pending` only rises, and every write is taller than the last.
+    const isTaller = (height: number) => height > (pending ?? lastApplied ?? -Infinity);
+
     const report = (data: unknown) => {
         if (stopped) return;
         const height = toResizeHeight(data);
         if (height === null) return;
-        pending = height; // the newest report wins: one height is kept, however long the hold lasts
-        pendingIsFirst = !reported;
+        const first = !reported; // the first size is written as it is, wherever the pointer is
         reported = true;
+        if (!first && !isTaller(height)) return;
+        pending = height; // the tallest report wins: one height is kept, however long the hold lasts
+        pendingIsFirst = first;
         schedule();
     };
     presence.onFree = schedule;

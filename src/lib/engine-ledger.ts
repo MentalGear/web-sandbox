@@ -482,7 +482,15 @@ export const ENGINE_DIFFERENCES = {
         chromium: "No pointer event of the touch reaches the element; the guest's frame gets the press, and the tap's click is hit-tested at its end, so content moved under the finger during the press takes it (measured 2026-11-30)",
         firefox: '`pointerover` and `pointerenter` (`pointerType` touch) on the element at the touch, and its `pointerleave` only at a later touch elsewhere',
         webkit: 'No pointer event of the touch reaches the element',
-        why: "The engines' routing of a touch to a frame of another origin. Made uniform where it matters: the host page's hold follows no touch, and in sealed and strict mode the view, which forwards every press to the guest, holds its height reports while a press that began in it lasts (auto-resize.ts, in-sandbox-view.ts). Cooperative mode's touch press stays unheld on Chromium and WebKit (documented). The suite holds a touch down through Chromium's DevTools protocol: Playwright has no touch held down on Firefox or WebKit",
+        why: "The engines' routing of a touch to a frame of another origin. Made uniform where it matters: the host page's hold follows no touch, and in sealed and strict mode the view, which forwards every press to the guest, holds its height reports while a press that began in it lasts (auto-resize.ts, in-sandbox-view.ts). Cooperative mode's touch press stays unheld on Chromium and WebKit for a growth (documented); a shrink is no change in any mode, since the height never decreases within one environment (auto-resize.ts, BD11:OPEN-1). The suite holds a touch down through Chromium's DevTools protocol: Playwright has no touch held down on Firefox or WebKit",
+        tests: [`${E2E}auto-resize.spec.ts`],
+    },
+    'wheel-under-resting-pointer': {
+        what: "When the host page hears `pointerenter`, and the guest a `wheel` event, as a wheel scroll brings a sandbox's frame under a pointer that does not move (`autoResize`'s pointer hold reads the first)",
+        chromium: '`pointerenter` during the scroll; the guest gets the next `wheel` event, with the pointer\'s coordinates',
+        firefox: '`pointerenter` 60 to 110 ms after the scroll stopped; the guest gets no `wheel` event of that gesture',
+        webkit: '`pointerenter` 110 to 214 ms after the scroll stopped; the guest gets the next `wheel` event, with the pointer\'s coordinates, before it (BD11:OPEN-1, measured 2026-12-01)',
+        why: "The engines' order of hover updates after a scroll. Made harmless for a shrink: the auto height never decreases within one environment, so no report moves the host page's content up under the pointer, whatever the host page has heard (auto-resize.ts). What stays: a growth WebKit's late `pointerenter` does not hold, which can move the element itself only in a layout where a taller element does not cover its former box",
         tests: [`${E2E}auto-resize.spec.ts`],
     },
     'primary-selection-paste': {

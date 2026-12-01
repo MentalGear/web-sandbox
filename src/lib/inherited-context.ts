@@ -327,6 +327,21 @@ export const INHERITED_CONTEXT = {
             },
         },
     },
+    scrollPosition: {
+        channel: "The host page's scroll position: a framed document that focuses an element has the browser scroll it into view through every scrolling ancestor, across frames, the host page's viewport included. A guest whose box is partly outside the window could so move the host page under the user's resting pointer, and their next click would land on a control of the host page (BD11:EMBEDDER-1): by the guest's `set({ focus })`, by a label's activation on the user's click, and by the browser's interactive validation of a submitted form",
+        inheritedBy: "strict and sealed mode's view, where the guest asks for a focus and the browser focuses on its own; cooperative and worker mode's guest document, whose script focuses and scrolls its own elements",
+        how: "Strict and sealed mode's view moves focus to an element that is not under the user's pointer only through its one focus function (focusInView): the platform's `focus()` with `preventScroll`, then the view's own reveal, which assigns the scroll offsets of the target's scrolling ancestors in the view and of the view's own scrolling element, the least movement that shows it; an assignment to a scroll offset never scrolls an ancestor frame, and the bootstrap calls no `scrollIntoView`, `reportValidity` or other focus (test/unit/view-focus-scroll.test.ts). `set({ focus })` goes through it. A label's activation is the view's: the user's trusted click on a `<label>` is cancelled in capture, and the view focuses the control through it and clicks it, the guest hearing the same events. Every form the renderer keeps has `novalidate` (RENDER_FORCED_ATTRIBUTES), so the browser's validation, which focuses an invalid control, never runs; the guest still gets its `submit`. A press on an element focuses that element, under the pointer, and scrolls nothing (measured on all three engines). The user's own keys scroll the host page as in any frame (the residual `userKeys`). Cooperative mode's guest document is the guest's own: its script's `focus()` and `scrollIntoView()` scroll the host page as any frame's do (documented)",
+        by: ['construct', 'documented'],
+        engines: ALL,
+        tests: ['test/e2e/view-focus-scroll.spec.ts', 'test/unit/view-focus-scroll.test.ts', 'test/e2e/sealed-reach.spec.ts'],
+        sealed: { standing: 'reduced', note: "no act of the guest's, and no default action of the browser's in the view, scrolls the host page: focus moves to what is not under the pointer only through the view's focus function, which reveals its target within the view; the user's own Tab, and their typing in a focused field, scroll the host page as in any frame" },
+        residuals: {
+            userKeys: {
+                what: "the user's own keys move the host page as in any frame: Tab or Shift+Tab to a control of the view that is off-screen, and typing in a focused field whose caret is off-screen, scroll it into view through the host page (measured on all three engines). A keyboard user needs both, and the guest learns of a key only after the browser has acted on it",
+                tests: ['test/e2e/view-focus-scroll.spec.ts'],
+            },
+        },
+    },
     eventDispatch: {
         channel: 'Events the browser dispatches synchronously into the host page when a frame is removed (focus, blur, pagehide)',
         inheritedBy: "the host page's listeners, during the element's teardown",

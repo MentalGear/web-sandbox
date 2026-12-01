@@ -25,12 +25,13 @@ for (const mode of MODES) {
     test.use({ build: buildOfMode(mode) });
     test.describe(`lifecycle (${mode})`, () => {
         test('state goes idle → loading → ready as the element is mounted, and reads ready when the event fires', async ({ sandbox, page }) => {
-            test.skip(mode === 'sealed', SEALED_HAS_NO_EXECUTE); // it calls execute() itself
             void sandbox; // loads the harness; this case builds its own element
             const report = await page.evaluate(async (mode) => {
                 const el = document.createElement('web-sandbox') as any;
                 const seen: string[] = [el.state];
-                el.start({}, { capabilities: ['allow-scripts'], scriptUnsafe: true, mode }); // detached: the app is stored only
+                // detached: the app is stored only. Sealed mode refuses scriptUnsafe, which this case does not need.
+                const grants = mode === 'sealed' ? { capabilities: ['allow-scripts'], mode } : { capabilities: ['allow-scripts'], scriptUnsafe: true, mode };
+                el.start({}, grants);
                 seen.push(el.state);
                 const framesWhileDetached = el.shadowRoot.querySelectorAll('iframe').length;
                 const atReady = new Promise(resolve => el.addEventListener('ready', () => resolve(el.state), { once: true }));

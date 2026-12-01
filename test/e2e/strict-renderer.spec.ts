@@ -103,7 +103,7 @@ test.describe('the renderer is an allowlist', () => {
             // a control's name and a form's autocomplete are the view's (RENDER_NAMED_CONTROLS, RENDER_FORCED_ATTRIBUTES)
             btn: ['id=btn', 'name=(nameless)', 'type=button'],
             pop: ['id=pop'],
-            frm: ['autocomplete=off', 'id=frm', 'name=f'],
+            frm: ['autocomplete=off', 'id=frm', 'name=f', 'novalidate='], // autocomplete and novalidate: the view's (RENDER_FORCED_ATTRIBUTES)
             inp: ['autocomplete=off', 'id=inp', "name=(view's for i)", 'type=image'],
             // crossorigin is the renderer's own, the guest's use-credentials replaced (RENDER_CROSSORIGIN_ELEMENTS, S74)
             // the style attribute is the engine's serialization of the declaration the view gave it (sanitizeRender: no inline style)
@@ -148,8 +148,8 @@ test.describe('the renderer is an allowlist', () => {
                 // a <style> is a noframes in the view, holding its text, which the view applies as a constructed stylesheet
                 'svg', 'defs', 'linearGradient', 'stop', 'g', 'path', 'circle', 'text', 'math', 'mfrac', 'mi', 'mn', 'my-card', 'noframes', 'p']);
             expect(read).toMatchObject({
-                // autocomplete is the view's on every form, input, select and textarea (RENDER_FORCED_ATTRIBUTES)
-                n: 'autocomplete id maxlength name placeholder required type', s: 'autocomplete id name', c: 'autocomplete checked id name type', b: 'id name type value', f: 'autocomplete id name',
+                // autocomplete is the view's on every form, input, select and textarea, and novalidate on every form (RENDER_FORCED_ATTRIBUTES)
+                n: 'autocomplete id maxlength name placeholder required type', s: 'autocomplete id name', c: 'autocomplete checked id name type', b: 'id name type value', f: 'autocomplete id name novalidate',
                 d: 'id open', dl: 'id open', pr: 'id max value', card: 'class data-id id', v: 'controls crossorigin disablepictureinpicture disableremoteplayback id muted width', icon: 'aria-label height id role viewBox width',
                 logo: true, styled: 'rgb(0, 0, 255)',
             });

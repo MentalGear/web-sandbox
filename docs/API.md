@@ -319,7 +319,7 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
 | `entry` | `string` | none | strict, sealed | The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL. |
 | `watchdogTimeout` | `number` (ms) | `0` (off) | all | Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md) |
 | `workerExecutionTimeout` | `number` (ms) | `0` (off) | strict, worker | A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. |
-| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. A change is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left, so the guest cannot move your page's content under the pointer; a guest can still change its height blindly, so keep the controls that act away from directly below an auto-sized sandbox, or give it a fixed height or a `min-height` ([Auto-sizing](../README.md#auto-sizing)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
+| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So the guest cannot shrink the element to move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left; a guest can still grow blindly, so keep the controls that act away from directly below an auto-sized sandbox, or give it a fixed height or a `min-height` ([Auto-sizing](../README.md#auto-sizing)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
 | `fetchBridge` | `FetchBridgeConfig` | off | strict, cooperative, worker | Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md) |
 | `callLimits` | `CallLimits` | 1000 calls and 64 MiB per second | all | The per-second budget of the calls the guest makes, per environment; see [below](#calllimits). |
 | `allowAnimations` | `boolean` | `false` | strict, sealed | Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
@@ -1646,7 +1646,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
 | `text` | `(id: string, text: string) => void` | Makes `text` the only content of the element with that id, as text: the view assigns it and parses nothing, so nothing needs escaping. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). Shares its slot with `render`: the latest of the two per target wins. |
-| `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element, sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
+| `set` | `(id: string, fields: { value?: string, checked?: boolean, focus?: boolean, scroll?: { top?: number, left?: number }, css?: Record<string, string \| null> }) => void` | Sets the value of an `input`, `textarea`, `select` or `output` (not a file input), the checked state of an `input`, focuses the element (and scrolls it into view within the sandbox only: never the host page), sets its own scroll position (CSS px; never an ancestor's, never the host page's), or sets inline style properties of it (`css`; `null` removes one): only those of `VIEW_STYLE_PROPERTIES`, at most `VIEW_SET_STYLE_LIMITS.maxProperties` a call, each value at most `VIEW_SET_STYLE_LIMITS.maxValue` characters. Any other key, property or a field of another type is a `TypeError`; a value past `VIEW_RENDER_MAX_LENGTH` characters, or past the `css` limits, a `RangeError`. |
 | `on` | `(type, id: string \| null, handler: (detail) => void, options?: { pointerCapture?: boolean, rect?: boolean, preventDefault?: boolean }) => () => void` | Subscribes to `click`, `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`, `scroll`, `focusin` or `focusout` on the element with that id (or inside it), or anywhere with `null`. Returns `off`. The handler's `detail` is [described below](#the-event-detail). The options, each `true` or left out: `pointerCapture` (a `pointerdown` handler with an id), `rect` (a handler with an id; its element's rectangle arrives as the detail's `rect`) and `preventDefault` (a `wheel` handler); anything else is a `TypeError`, and more than `VIEW_EVENT_LIMITS.maxIds` elements of one type with options a `RangeError`. |
 
 The renderer is an allowlist: what it does not list is gone before insertion.
@@ -1732,7 +1732,8 @@ declaration of a `style` attribute but one of `all` (above).
 
 Not available in strict mode: `use`, markers, SVG filters, SVG `image`, `foreignObject` and animation; `canvas`,
 `slot`, `selectedcontent` (customizable `select`); popovers (`popover`, `popovertarget`) and invoker commands
-(`commandfor`, `command`); `autofocus`, `contenteditable`; form `action`, `formaction`, `method` and `target`;
+(`commandfor`, `command`); `autofocus`, `contenteditable`; form `action`, `formaction`, `method` and `target`; the
+browser's form validation (every form has `novalidate`: [Forms](#forms-and-the-browsers-autofill));
 `target` and `download` on links; SVG gradient and pattern templates (`href`). CSS filters, HTML images and inline
 SVG cover most of it.
 
@@ -1911,11 +1912,24 @@ says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `che
 non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
+A focus never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
+the host page's included, so a guest whose box is partly outside the window could move your page under the user's
+resting pointer, and their next click would land on a control of yours. In the view, focus moves to an element that is
+not under the user's pointer only through one function of the view's, which focuses without scrolling and then brings
+the element into view inside the sandbox only (the sandbox's own scrolled boxes and its document; the least movement
+that shows it): `set({ focus })`, and a click on a `<label>`, whose activation the view runs itself (the control is
+focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
+before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
+So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
+The user's own keys still scroll your page, as in any frame: Tab to a control of the sandbox that is off-screen, and
+typing in a focused field whose caret is off-screen, bring it into the window (the `scrollPosition` row of the
+[threat model](THREAT-MODEL.md#the-host-pages-context)).
+
 ---
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53787028570d -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:537870285454 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -1958,6 +1972,12 @@ see included.
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
+- **The browser's validation does not run.** Every `form` has `novalidate`, and the guest's own `novalidate` and
+  `formnovalidate` are dropped: the browser's interactive validation focuses a form's first invalid control and scrolls
+  it into view through your page, so a submit whose `required` field is off-screen would move your page under the
+  user's pointer (the `scrollPosition` row of the [threat model](THREAT-MODEL.md#the-host-pages-context)). A submit
+  always reaches the guest as its `submit` detail, whatever the fields hold, and `:invalid`, `:valid` and the other
+  states still match, so the guest validates the fields it receives and shows its own messages.
 - **Which fields hold a value is the guest's to style.** The browser keeps states of its own on a field: Chromium marks
   every field it previews (the user arrows onto a suggestion, even one they then dismiss) or fills as `:autofill`, and a
   preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
@@ -1972,9 +1992,10 @@ see included.
 - **What it costs.** No browser autofill or autocomplete in a guest's form: the user types every value. Text a tool
   inserts into a field the guest focused with `set({ focus })`, before the user pressed a pointer or a key in it (some
   dictation does), is undone. No middle-click paste of Linux's selection and no drop of what is dragged from outside the
-  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. A
-  hidden field named `_charset_` carries the value the guest gave it, not the document's
-  encoding.
+  sandbox (a file, a link, text of your page's) in a guest's form: the user pastes with a key or the context menu. No
+  browser validation message ("Please fill out this field") and no submit held back by an invalid field: the guest
+  checks what its `submit` carries. A hidden field named `_charset_` carries the value the guest gave it, not the
+  document's encoding.
 - **Cooperative mode** is outside it: its guest document reads what the browser fills there.
 
 ## Modes
@@ -2457,7 +2478,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | `violation` events per environment (strict mode: per source, and per directive for the view) | 100 | `VIOLATION_EVENT_LIMIT` |
 | Auto-size: tallest height (px) | 100000 | `AUTO_RESIZE_MAX_HEIGHT` |
 | Auto-size: height changes per second (and at most one per frame) | 30 | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` |
-| Auto-size: a height change is held while the user's pointer is over the element, and this long after it left (ms) | 500 | — |
+| Auto-size: a growth of the height is held while the user's pointer is over the element, and this long after it left (ms) | 500 | — |
 | URLs of `links` | 32 | `MAX_LINKS` |
 | Characters of a URL of `links` | 2048 | — |
 | Tabs one element opens for `links` in any one-second window | 2 | `LINK_TABS_PER_SECOND` |
@@ -2548,7 +2569,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 | Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
 | `sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf | `fetchBridge.maxConcurrent` at once, at most `MAX_MAX_CONCURRENT` (16); and each as a call | `fetchBridge.maxBytes` a response, at most `MAX_MAX_BYTES` (33554432); its status text and headers at most `MAX_RESPONSE_HEAD` (262144) characters together | `fetchBridge.timeoutMs` a request, at most `MAX_TIMEOUT_MS` (120000) ms | none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it | none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built | src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
 | CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so the host page's own policy, which the worker inherits, is never asked and its report endpoint receives nothing the worker caused (INHERITED_CONTEXT.cspReporting). The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: what the host page's policy can still refuse there, and report to its endpoint, is a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
-| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; a change is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left, so the guest cannot time it to where it sees the pointer (only the newest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
+| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; after the first size, only a growth is a change (the height never decreases within one environment, so no change moves the host page's content up under a pointer over the element), and a growth is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left (only the tallest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
 | Liveness answers (PONG, VIEW_PONG), to the host's probes | one a probe of the host's | a number | `VIEW_LIVENESS_TIMEOUT_MS` (5000) ms for the view to answer; `EXECUTION_TIMEOUT_GRACE_MS` (1000) ms past a deadline for the worker (`workerExecutionTimeout`) | none: the library's own | none | src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts |
 | Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log` | `LOG_EVENTS_PER_SECOND` (1000) a second, counted in the view | each cut at `VIEW_OPTIONS.guestText.maxLength` (2048) characters in the view, before it is posted; each uncaught one counted whole against `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, as the worker counts the ones it sees (WebKit mutes those of a revoked script there); past it the sandbox ends | none of its own: one line each | none beyond the count and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (C-4); test/e2e/worker-port-and-view-cost.spec.ts (M-5) |
 | Strict: the view's operations (`sandboxView.render`, `text`, `set`) | one at a time; the body holds at most `VIEW_MAX_ELEMENTS` (50000) elements, `VIEW_MAX_DEPTH` (256) deep; a set names at most `VIEW_SET_STYLE_LIMITS.maxProperties` (16) style properties | `VIEW_RENDER_MAX_LENGTH` (262144) characters an operation, a style value `VIEW_SET_STYLE_LIMITS.maxValue` (1024); `VIEW_RENDER_CHARACTERS_PER_SECOND` (1048576) a second; `VIEW_MAX_CHARACTERS` (1048576) in the body | `VIEW_APPLY_MS_PER_SECOND` (200) ms a second on average, each operation charged in full; the second operation past `VIEW_MAX_OPERATION_MS` (2000) ms within `VIEW_OVERRUN_WINDOW_MS` (300000) ms ends the sandbox | a share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/e2e/view-bound.spec.ts; test/e2e/view-budget.spec.ts; test/unit/view-budget.prop.test.ts; test/unit/view-input.test.ts (set({ css })) |
@@ -2563,7 +2584,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:e750 -->
+<!-- describes: budgets sig:2416 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;
@@ -2578,8 +2599,8 @@ keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 
 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's
 builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns
 (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and
-0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held change
-keeps one height, however many reports arrive.
+0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held growth
+keeps one height, the tallest, however many reports arrive.
 
 ---
 

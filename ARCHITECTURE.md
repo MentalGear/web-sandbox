@@ -122,7 +122,7 @@ it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render pa
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb570d2960 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb54542960 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -177,7 +177,10 @@ with its network options left empty: the sealed path never reaches the code that
   card hold a value, never the values: not a leak, by the owner's decision (2026-11-29)
   ([API.md](docs/API.md#forms-and-the-browsers-autofill)). What enters a control at all is an insertion the user's own
   act in the view admits (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from
-  outside the view are cancelled before the browser applies them.
+  outside the view are cancelled before the browser applies them. Nothing of the view scrolls the host page: focus moves
+  to an element that is not under the user's pointer only through the view's one focus function (`focusInView`, with
+  `preventScroll`, revealing its target inside the view), which `set({ focus })` and a label's activation use, and every
+  form has `novalidate`, so the browser's validation never focuses a field (the `scrollPosition` row).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host

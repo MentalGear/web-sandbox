@@ -204,6 +204,9 @@ Some leaks are low severity by their nature (owner, 2026-11-30): the state of a 
 origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture
 on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or
 documented, as the board's rule says.
+A frame of another site on the host page that cooperates with the guest is outside the threat model (owner, 2026-12-01):
+a channel that needs one (the height of `autoResize` read by such a frame, timing) is stated in THREAT-MODEL and does not
+count.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
@@ -247,6 +250,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | `BD8:` and the finding's own ID | a finding of the S74 review board's pass 8 (ISO, CHL, LIM, DOC, TST, NEW) | `BD8:ISO-1` |
 | `BD9:` and the finding's own ID | a finding of the S74 review board's pass 9 (ISO, CHL, LIM, DOC, TST, NEW) | `BD9:ISO-1` |
 | `BD10:` and the finding's own ID | a finding of the S74 review board's pass 10 | `BD10:OPEN-1` |
+| `BD11:` and the finding's own ID | a finding of the S74 review board's pass 11 | `BD11:EMBEDDER-1` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |

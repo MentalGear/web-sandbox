@@ -424,21 +424,27 @@ export interface SandboxConfigOptions {
      */
     watchdogTimeout?: number;
     /**
-     * Whether the element's height follows the guest's content height, from `ready` on; the height is validated,
-     * clamped to {@link AUTO_RESIZE_MAX_HEIGHT} and changes at most {@link AUTO_RESIZE_MAX_UPDATES_PER_SECOND} times a
-     * second. A value that is not a boolean makes `start()` throw, except in worker mode, where it does nothing (`true`
-     * with one warning). Strict, sealed and cooperative mode.
+     * Whether the element's height follows the guest's content height as it grows, from `ready` on; within one build
+     * it never decreases. The height is validated, clamped to {@link AUTO_RESIZE_MAX_HEIGHT} and changes at most
+     * {@link AUTO_RESIZE_MAX_UPDATES_PER_SECOND} times a second. A value that is not a boolean makes `start()` throw,
+     * except in worker mode, where it does nothing (`true` with one warning). Strict, sealed and cooperative mode.
      *
      * @remarks
-     * A change the guest reports is held while the user's pointer is over the element (a press that began there
-     * included, a touch's too in strict and sealed mode), and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits)
-     * after the pointer left; the newest height applies then. The guest sees the pointer only while it is over its box,
-     * so it cannot time a change of its height to the pointer resting on its own control, which would move your page's
-     * content below the element under the pointer and the user's click onto a control of yours. The first height of a
-     * build applies at once, wherever the pointer is. What remains: a guest can still change its height blindly, without
-     * knowing where the pointer is, as often as the rate above allows, so a click on your content near an auto-sized
-     * sandbox can land on another control by chance. Keep the controls that act (delete, publish, pay) away from directly
-     * below an auto-sized sandbox, or give it a fixed height or a `min-height`.
+     * The first height of a build applies at once, wherever the pointer is, lower or higher than the element's height
+     * before it; after it, a report lower than the height applied is not a change, and the tallest height reported
+     * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`. So the guest
+     * cannot shrink the element under the user's pointer, which would move your page's content below the element up
+     * under the pointer and the user's click onto a control of yours (BD11:OPEN-1): in a layout where a taller element
+     * covers its former box, a pointer over the sandbox stays over it. A growth is held while the user's pointer is over
+     * the element (a press that began there included, a touch's too in strict and sealed mode), and for
+     * `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left, since it moves your content below the
+     * element down, where the pointer may be heading. What remains: the hold knows the pointer from your page's pointer
+     * events, which an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer),
+     * so a growth timed to the pointer can still move the element itself in a layout where a taller element does not
+     * cover its former box (a multi-column or wrapping container); and a guest can grow blindly, without knowing where
+     * the pointer is, as often as the rate above allows, so a click on your content near an auto-sized sandbox can land
+     * on another control by chance. Keep the controls that act (delete, publish, pay) away from directly below an
+     * auto-sized sandbox, or give it a fixed height or a `min-height`.
      *
      * @defaultValue `false`
      */
@@ -1769,9 +1775,10 @@ export class WebSandbox extends ElementBase {
     }
 
     // One resizer per environment (BL:B6, src/lib/auto-resize.ts), made by the build's attach, so that it keeps the
-    // newest report from the build's first one on (the view reports from its INIT, before `ready`), opened at `ready`,
+    // tallest report from the build's first one on (the view reports from its INIT, before `ready`), opened at `ready`,
     // and stopped by _teardown. It is the only path from a RESIZE frame to the element's height, and holds a change
-    // while the element's pointer presence says the guest can see the pointer.
+    // while the element's pointer presence says the guest can see the pointer. Within the environment the height it
+    // writes never decreases (BD11:OPEN-1).
     private _makeResizer(): AutoResizer | null {
         if (!this._autoResizeEnabled()) return null;
         return startAutoResize((height) => {
@@ -1783,7 +1790,7 @@ export class WebSandbox extends ElementBase {
         }, this._pointerPresence);
     }
 
-    // The lifecycle's `startAutoResize` effect, at `ready`: the height follows the content from now on.
+    // The lifecycle's `startAutoResize` effect, at `ready`: the height follows the content as it grows from now on.
     private _startAutoResize() {
         this._resizer?.open();
     }

@@ -78,7 +78,7 @@ The whole picture, on one page, with the realms, channels, frames and lifecycle 
 *   **`src/lib/files.ts`**, **`src/lib/in-sandbox-files.ts`**: Registered files: the host's store, and the guest's `sandboxFiles`.
 *   **`src/lib/markup-references.ts`**: Resolves guest markup references (`<script src="app.js">`) to registered files before the guest is built.
 *   **`src/lib/module-specifiers.ts`**, **`src/lib/import-map.ts`**: The module graph: relative imports in registered modules rewritten to virtual URLs (with the bundled es-module-lexer), and the guest's own import maps merged into the one the bootstrap registers.
-*   **`src/lib/auto-resize.ts`**: Auto-sizing on the host: validates, clamps and rate-limits the guest's height reports.
+*   **`src/lib/auto-resize.ts`**: Auto-sizing on the host: validates, clamps and rate-limits the guest's height reports, and never lowers the height within one environment.
 *   **`src/lib/fetch-bridge.ts`**, **`src/lib/bridge-frame.ts`**, **`src/lib/in-bridge-frame.ts`**: The fetch bridge: on the host, the allowlist, the request discipline and the `fetch` log; the frame with an opaque origin that makes every request.
 *   **`src/lib/in-sandbox-view.ts`**, **`src/lib/csp/script-hash.ts`**: Strict mode: the view's hashed bootstrap and renderer, the worker's prelude (`sandboxView`), and the synchronous SHA-256 that admits the bootstrap.
 *   **`src/lib/presets.ts`**: The scenarios both the Playground and the regression specs run: one definition per attack (payload, rules, research folder).
@@ -367,8 +367,9 @@ Why it is built this way: [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
 ## Auto-sizing
 
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
-content, growing and shrinking with it, a frame or two after the content changes (later while the user's pointer is
-over the element: see below).
+content as it grows, a frame or two after the content changes (later while the user's pointer is over the element: see
+below), and never decreases while the app runs: content that gets shorter leaves empty space below it until `reset()`
+or the next `start()`.
 
 ```js
 sandbox.start({ entry: 'main.js', files }, { autoResize: true });
@@ -379,26 +380,32 @@ sandbox.start({ entry: 'main.js', files }, { autoResize: true });
     the height applies).
 *   **What is measured**: the root element's box, which follows content in normal flow, plus the scroll
     height when content overflows the frame. A guest that pins its root to the viewport
-    (`html { height: 100% }`) still grows the frame but never shrinks it.
+    (`html { height: 100% }`) still grows the frame.
 *   **Reports are untrusted.** Guest code cannot post on the private port, but it can make the bootstrap
     measure any height (it can replace what the bootstrap reads), at most once per rendering update. The
     host accepts only a finite number `>= 0`, rounds it up to whole pixels, clamps it to 100 000 px
     (`AUTO_RESIZE_MAX_HEIGHT`), and writes at most once per animation frame and at most 30 times a second
-    (`AUTO_RESIZE_MAX_UPDATES_PER_SECOND`), always ending at the newest report. So a guest whose height
-    oscillates costs the host page a bounded number of relayouts. Off, nothing a guest does changes the element.
-*   **Not while the user points at it.** The guest sees the pointer while it is over the element (or pressed
-    there), so a change it reported then would move your page's content below the element under a pointer it knows
-    the position of: it could shrink the moment the pointer rests on its own button, so that the user's click lands
-    on your control instead. A change is therefore held while the pointer is over the element, during a press that
-    began there (a touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
-    (`AUTO_RESIZE_POINTER_QUIET_MS`); then the newest height applies. The first height of a build applies at once,
-    wherever the pointer is, and a change while the pointer is elsewhere applies at the next frame.
-*   **What remains**: a guest can still change its height blindly, without knowing where the pointer is, up to 30
-    times a second, so a click on your content near an auto-sized sandbox can land on another control by chance.
-    Keep the controls that act (delete, publish, pay) away from directly below an auto-sized sandbox, or give it a
-    fixed height or a `min-height`. In cooperative mode the host page sees no touch on the guest's frame in Chromium
-    and WebKit, so there a touch press is not held.
-*   **Lifecycle**: the height stays across `reset()` until the new guest reports. Like the bridge, it needs the
+    (`AUTO_RESIZE_MAX_UPDATES_PER_SECOND`), always ending at the tallest report. So a guest that grows every
+    frame costs the host page a bounded number of relayouts. Off, nothing a guest does changes the element.
+*   **Never shorter.** The guest sees the pointer while it is over the element, pressed there, or from a `wheel` event
+    the moment a scroll brings the element under a resting pointer (WebKit tells your page of that pointer 110 to
+    214 ms later). A shrink then would move your page's content below the element up under the pointer, so that the
+    user's click lands on your control instead. So after the first height of a build, a report lower than the height
+    applied is not a change, and the tallest height reported applies: a pointer over the sandbox stays over it,
+    whatever the guest knows of the pointer, in a layout where a taller element covers its former box.
+*   **Growth, not while the user points at it.** A growth moves your content below the element down, where the
+    pointer may be heading. It is held while the pointer is over the element, during a press that began there (a
+    touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
+    (`AUTO_RESIZE_POINTER_QUIET_MS`); then the tallest height applies. The first height of a build applies at once,
+    wherever the pointer is, and a growth while the pointer is elsewhere applies at the next frame.
+*   **What remains**: a guest can still grow blindly, without knowing where the pointer is, up to 30 times a second,
+    so a click on your content near an auto-sized sandbox can land on another control by chance. A growth the hold
+    does not hold, because your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative
+    mode's touch press, Chromium and WebKit), can move the element itself in a layout where a taller element does not
+    cover its former box (a multi-column or wrapping container). Keep the controls that act (delete, publish, pay) away
+    from directly below or beside an auto-sized sandbox, or give it a fixed height or a `min-height`.
+*   **Lifecycle**: the height stays across `reset()` until the new guest reports; its first height then applies as it
+    is, shorter or taller. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
 
 ## Capabilities

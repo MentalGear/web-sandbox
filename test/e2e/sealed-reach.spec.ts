@@ -197,6 +197,45 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
         await host.page.keyboard.press('x'); // the guest returns what it heard before this key
         expect(await host.guestResult<string[]>(30000), covering('insertion', 'the guest receives no input of the paste')).toEqual([]);
     });
+
+    test("the scrollPosition row: on the realistic host, with the element partly below the fold, a label's click, a submit with an off-screen required field and the guest's set({ focus }) leave the host page where it is", async ({ sandbox, browserName }) => {
+        const host = await RealisticHost.open(sandbox, { mode: 'sealed' });
+        const at = (top: number, height: number) => `position:absolute;left:20px;top:${top}px;width:300px;height:${height}px;margin:0`;
+        const markup = `<form id="f"><label id="lab" for="far" style="${at(400, 60)}">name</label><button id="go" style="${at(500, 60)}">go</button><input id="far" required style="${at(1360, 24)}"></form>`;
+        const events = await host.embed('sealed', {
+            guest: `
+                const heard = [];
+                sandboxView.render(${JSON.stringify(markup)});
+                return await new Promise((resolve) => sandboxView.on('click', null, (detail) => {
+                    heard.push(detail.target.id);
+                    if (detail.target.id !== 'go') return;
+                    sandboxView.set('far', { focus: true });
+                    resolve(heard.slice());
+                }));
+            `,
+        });
+        expect(events.at(-1)).toEqual({ type: 'ready', reason: null });
+        // the element as tall as its app, partly below the fold, with the host page's content after it (set through the
+        // CSSOM, which the page's policy does not govern)
+        await host.page.evaluate(() => {
+            (document.querySelector('web-sandbox') as HTMLElement).style.height = '1400px';
+            const after = document.createElement('div');
+            after.style.height = '800px';
+            document.body.appendChild(after);
+        });
+        await waitInView(host.page, browserName, `!!document.getElementById('far')`);
+        const box = (await host.page.locator('web-sandbox').boundingBox())!;
+        expect(box.y + 1360, 'the field is below the fold').toBeGreaterThan(await host.page.evaluate(() => innerHeight));
+        const scrolled = () => host.page.evaluate(() => scrollY);
+        await host.page.mouse.click(box.x + 100, box.y + 430);
+        await waitInView(host.page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
+        expect(await scrolled(), covering('scrollPosition', "the label focused its off-screen field and the host page did not scroll")).toBe(0);
+        await host.page.mouse.click(box.x + 100, box.y + 530);
+        expect(await host.guestResult<string[]>(30000), 'the guest heard the label, its field and the submit button').toEqual(['lab', 'far', 'go']);
+        await host.page.waitForTimeout(300);
+        expect(await scrolled(), covering('scrollPosition', "the submit ran no validation, and the guest's set({ focus }) of the off-screen field scrolled nothing of the host page")).toBe(0);
+        expect(await inView(host.page, browserName, `document.activeElement && document.activeElement.id`), "the guest's set({ focus }) focused the field").toBe('far');
+    });
 });
 
 // ---- the secure context: one bit ------------------------------------------------------------------------------------------

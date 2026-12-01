@@ -39,7 +39,7 @@ export const BASELINE_CONFIG: SandboxConfig = {
 export type MountConfig = SandboxConfigOptions & { mode?: 'strict' | 'sealed' | 'cooperative' | 'worker'; origins?: SandboxOrigins; fetchBridge?: FetchBridgeConfig; unsafeCapabilities?: UnsafeCapability[] };
 
 /** Why a test that drives its guest with execute() does not run in sealed mode. */
-export const SEALED_HAS_NO_EXECUTE = 'execute() runs nothing in sealed mode, which refuses scriptUnsafe: this test runs in strict mode, whose view and worker are sealed mode\'s';
+export const SEALED_HAS_NO_EXECUTE = 'execute() runs nothing in sealed mode, which refuses scriptUnsafe: this test drives its guest with execute(), so it runs in strict mode only and says nothing of sealed mode (T11)';
 
 /**
  * The config mount() applies: BASELINE_CONFIG merged with `config`, without `scriptUnsafe` where the mode is sealed, which
@@ -212,9 +212,11 @@ export class SandboxDriver {
 
     async run(code: string) {
         // Sealed mode refuses scriptUnsafe (BD6:ISO-1), so execute() runs nothing there: a test that drives its guest with
-        // execute() is skipped in sealed mode, with this reason, and runs in strict mode, whose view and worker are sealed
-        // mode's (view-modes.ts). A test of sealed mode's own gives its guest the entry (inEntry()). The default build
-        // has sealed mode alone, so execute() is called only on the build with the network modes.
+        // execute() is skipped in sealed mode, with this reason, and runs in strict mode alone. That run does not stand for
+        // sealed mode: the two share the renderer and the bootstrap, but sealed mode has its own frame (the served file),
+        // its own start of the worker in the view, its own worker allowlist and gates, and the default build's bundle
+        // (T11). A test that holds a property for sealed mode gives its guest the entry (inEntry()). The default build has
+        // sealed mode alone, so execute() is called only on the build with the network modes.
         await this.live();
         const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
         test.info().skip(buildOfPage(this.page) === 'default' || mode === 'sealed', SEALED_HAS_NO_EXECUTE);
