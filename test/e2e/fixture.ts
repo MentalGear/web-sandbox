@@ -463,16 +463,18 @@ export class GuestProgram {
     private readonly steps: string[] = [];
     private sealed = false;
     private ownEntry: string | null = null;
+    private entryPath = 'main.js';
     private renderer = false;
 
     constructor(private readonly driver: SandboxDriver) {}
 
     /**
-     * The app's own entry, `main.js`: the entry in every mode, and in sealed mode followed by the program, in the same
-     * scope; in the others the program runs through execute() once the mount is ready, as without it.
+     * The app's own entry, registered at `path`: the entry in every mode, and in sealed mode followed by the program, in
+     * the same scope; in the others the program runs through execute() once the mount is ready, as without it.
      */
-    withEntry(source: string): this {
+    withEntry(source: string, path = 'main.js'): this {
         this.ownEntry = source;
+        this.entryPath = path;
         return this;
     }
 
@@ -540,15 +542,15 @@ export class GuestProgram {
     }
 
     /**
-     * Mounts `config` with the program: in sealed mode as its entry (registered as `main.js` beside what the test
-     * registered), otherwise through execute() once the mount is ready. Settles as mount() does.
+     * Mounts `config` with the program: in sealed mode as its entry (registered as `main.js`, or withEntry()'s path,
+     * beside what the test registered), otherwise through execute() once the mount is ready. Settles as mount() does.
      */
     async mount(config: MountConfig): Promise<MountResult> {
         if (config.entry !== undefined) throw new Error("[e2e] a guest program names its app's entry: give the app's own with withEntry()");
         this.sealed = config.mode === 'sealed';
         if (!this.sealed) return this.mountThenRun(config);
-        expect(await this.driver.registerFiles({ 'main.js': this.entry() })).toBe('ok');
-        return this.driver.mount({ ...config, entry: 'main.js' });
+        expect(await this.driver.registerFiles({ [this.entryPath]: this.entry() })).toBe('ok');
+        return this.driver.mount({ ...config, entry: this.entryPath });
     }
 
     /** The program as one app's entry, the way sealed mode runs it: for a spec that starts the element itself. */
@@ -566,8 +568,8 @@ export class GuestProgram {
     }
 
     private async mountThenRun(config: MountConfig): Promise<MountResult> {
-        if (this.ownEntry !== null) expect(await this.driver.registerFiles({ 'main.js': this.ownEntry })).toBe('ok');
-        const result = await this.driver.mount(this.ownEntry === null ? config : { ...config, entry: 'main.js' });
+        if (this.ownEntry !== null) expect(await this.driver.registerFiles({ [this.entryPath]: this.ownEntry })).toBe('ok');
+        const result = await this.driver.mount(this.ownEntry === null ? config : { ...config, entry: this.entryPath });
         if (result !== 'ready') return result;
         for (const piece of this.atStart) {
             if ('code' in piece) await this.driver.run(piece.code);
