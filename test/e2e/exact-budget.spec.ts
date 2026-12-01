@@ -12,7 +12,8 @@ useRecorder();
  * S77, S78 (class P): the byte budgets count what is delivered, on Chromium, Firefox and WebKit. The measure is run on
  * the browser's own clones (test/unit/measure-delivered.test.ts runs the same property on built values), and a guest
  * that sends a sparse array of a large `length` meets the budgets that already exist. A `Blob` or a `File` is not of the
- * measure's kinds at all (I7): test/e2e/guest-blob-refused.spec.ts.
+ * measure's kinds at all (I7): test/e2e/guest-blob-refused.spec.ts. The guest's code is given before the mount
+ * (sandbox.guest()): through execute() in the network modes, as the entry in sealed mode, which has no execute().
  */
 
 const MODES: Record<string, MountConfig> = {
@@ -89,12 +90,12 @@ for (const [mode, config] of Object.entries(MODES)) {
     test.use({ build: buildOfMode(mode) });
     test.describe(`S77: ${mode} mode: a sparse array meets the existing budgets`, () => {
         test('a log line: a sparse array past LOG_MAX_BYTES arrives as the budget\'s placeholder, nested too, and the line after it at once', async ({ sandbox }) => {
-            expect(await sandbox.mount(config)).toBe('ready');
-            await sandbox.run(`
+            const guest = sandbox.guest().run(`
                 const sparse = []; sparse.length = 2 ** 18; sparse[5] = 1; // 2 MiB at 8 bytes a slot
                 console.log('S77 sparse', sparse);
                 console.log('S77 nested', { list: [sparse] });
                 console.log('S77 after', 'photo.png');`);
+            expect(await guest.mount(config)).toBe('ready');
             expect(await sandbox.waitForLog(/^S77 sparse /)).toBe("S77 sparse [Array: past the log line's byte budget (1048576)]");
             expect(await sandbox.waitForLog(/^S77 nested /)).toMatch(/^S77 nested \[Object: past the log line's byte budget/);
             expect(await sandbox.waitForLog('S77 after photo.png')).toBe('S77 after photo.png');
@@ -104,20 +105,23 @@ for (const [mode, config] of Object.entries(MODES)) {
             test.setTimeout(60000);
             await sandbox.exposeHost('sink', '(...args) => args.length');
             await sandbox.exposeHost('lengthOf', '(list) => list.length');
-            expect(await sandbox.mount(config)).toBe('ready');
-            const outcome = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 const refused = async (...args) => { try { await bridge.call('sink', ...args); return 'sent'; } catch (error) { return error.code; } };
                 const sparse = []; sparse.length = 2 ** 23; sparse[5] = 1; // 64 MiB at 8 bytes a slot
                 const small = []; small.length = 1000; small[5] = 1;
                 return [await refused(sparse), await refused({ deep: [sparse] }), await bridge.call('lengthOf', small)];`, 30000);
+            expect(await guest.mount(config)).toBe('ready');
+            const outcome = await read();
             expect(outcome).toEqual(['ARGS_NOT_TRANSFERABLE', 'ARGS_NOT_TRANSFERABLE', 1000]);
         });
 
         test('a result of the guest\'s method: a sparse array past the budget is refused as RESULT_NOT_TRANSFERABLE, and a small one is delivered', async ({ sandbox }) => {
             test.setTimeout(60000);
-            expect(await sandbox.mount(config)).toBe('ready');
-            await sandbox.exposeGuest('sparse', `() => { const a = []; a.length = 2 ** 23; a[5] = 1; return a; }`);
-            await sandbox.exposeGuest('small', `() => { const a = []; a.length = 1000; a[5] = 1; return a.length; }`);
+            const guest = sandbox.guest()
+                .expose('sparse', `() => { const a = []; a.length = 2 ** 23; a[5] = 1; return a; }`)
+                .expose('small', `() => { const a = []; a.length = 1000; a[5] = 1; return a.length; }`);
+            expect(await guest.mount(config)).toBe('ready');
             expect(await sandbox.callOutcome('sparse')).toMatchObject({ status: 'rejected', code: 'RESULT_NOT_TRANSFERABLE' });
             expect(await sandbox.callOutcome('small')).toEqual({ status: 'resolved', value: 1000 });
             expect(await sandbox.state()).toBe('ready');
