@@ -19,7 +19,7 @@ import {
  * positive control that observes the same action when it is allowed.
  *
  * Run: bun run test:probes (bunx playwright test -c docs/research/15_strict_mode); CI runs it on every engine.
- * Skipped under the repository's root config, which has no server for them.
+ * Not listed by the repository's root config, which has no server for them.
  */
 
 /** Prints a measured value (the README's findings table is made from these lines). */

@@ -113,7 +113,12 @@ WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
   (`test/e2e/startup-canaries.ts`), and no others. A spec that asks whether something reached the network records what
   the browser routes (`context.route`), not Playwright's `request` events: Chromium reports a load its policy refused as a
   request.
-- **Discovery.** Specs are found under the checkout's own `test/e2e/` and `docs/research/`; anything under the
+- **Discovery.** Specs are found under the checkout's own `test/e2e/` and `docs/research/`, and the main run lists a
+  spec only if it can run there (`playwright.config.ts`). Not listed: the research probes with their own config and
+  server (15, run by `bun run test:probes`, which CI runs as its own step; 19, `-c docs/research/19_relay_worker`); the
+  measurements `docs/research/{16,23,24,25}_*/measure.spec.ts`, listed only with `WEB_SANDBOX_MEASURE=1`; and research
+  21's two specs, which need a line in `/etc/hosts` and are listed only when a path argument names
+  `docs/research/21_crossorigin_loads`. Each of these specs keeps its own skip as a second guard. Anything under the
   checkout's own `.claude/` (nested worktrees, scratch copies) is ignored, by a pattern anchored at the checkout's root,
   so a checkout that itself lives under another one's `.claude/worktrees/` still finds its specs.
 

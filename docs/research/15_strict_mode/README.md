@@ -74,8 +74,8 @@ CDP `Page.getFrameTree` on the out-of-process iframe's target lists the full tre
 `inFrames()` evaluates through a CDP session in each frame's default context. Trusted clicks use
 `page.mouse` at fixed coordinates in all engines.
 
-Run from the repository root (the root config lists these tests but skips them, since it has no server
-on 4466):
+Run from the repository root (the root config does not list these tests: they have their own config and server on
+4466; CI runs them as their own step, `bun run test:probes`):
 
 ```
 PLAYWRIGHT_BROWSERS_PATH=<dir with firefox/webkit> bunx playwright test -c docs/research/15_strict_mode --repeat-each 2
