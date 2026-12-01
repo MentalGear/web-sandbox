@@ -1,12 +1,13 @@
 import { test, expect, startAs, type SandboxDriver, type MountConfig, buildOfMode } from './fixture';
 import { useRecorder } from './recorder';
-import { clickInSandbox, inFrames, inView, waitInView } from './strict-view';
+import { clickInSandbox, inFrames, inView, viewPolicy, waitInView } from './strict-view';
 import type { SandboxConfig } from '@src/host';
 import type { StrictSandboxConfig } from '@src/lib/network-types';
 import { VIEW_MODES, type ViewMode } from './view-modes';
 import { asStrings } from './guest-value';
 import type { Page } from '@playwright/test';
 import { reasonText } from '@src/lib/reasons';
+import { servedFilePolicy } from './served-file';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
 test.use({ build: 'network' });
@@ -29,7 +30,9 @@ test.use({ build: 'network' });
  * positive controls in this file.
  *
  * The tests that use no network run in sealed mode too (VIEW_MODES, view-modes.ts): sealed mode is strict mode's view
- * and worker with no network. A test that needs `origins` or `fetchBridge` stays strict mode's.
+ * and worker with no network. A test that needs `origins` or `fetchBridge` stays strict mode's. Their guest's code is
+ * given before the mount (sandbox.guest()): through execute() in strict mode, as the entry in sealed mode, which has no
+ * execute() and whose view inherits the served file's policy (sealed-document.html), holding none of its own.
  */
 
 const recorder = useRecorder();
@@ -44,9 +47,12 @@ const strict = (config: Omit<StrictSandboxConfig, 'mode'> = {}): StrictSandboxCo
 /** A config of `mode` (strict or sealed: VIEW_MODES), applied over the fixture's baseline. */
 const inMode = (mode: ViewMode, config: Omit<MountConfig, 'mode'> = {}): MountConfig => ({ ...config, mode });
 
-/** Renders from the worker (execute() runs there) and waits until the view shows `doneId`. */
+/**
+ * Renders from the worker (execute() runs there; in sealed mode, the method of the entry a program that renders() exposes)
+ * and waits until the view shows `doneId`.
+ */
 async function render(sandbox: SandboxDriver, browserName: string, html: string, doneId = 'done', into: string | null = null) {
-    await sandbox.run(`sandboxView.render(${JSON.stringify(html + `<p id="${doneId}">done</p>`)}, ${JSON.stringify(into)})`);
+    await sandbox.renderFromGuest(html + `<p id="${doneId}">done</p>`, into);
     // through the prototype: rendered markup may clobber document.getElementById (see the clobbering test)
     await waitInView(sandbox.page, browserName, `!!Document.prototype.getElementById.call(document, ${JSON.stringify(doneId)})`, 8000);
 }
@@ -56,6 +62,9 @@ async function markers(sandbox: SandboxDriver, browserName: string): Promise<str
     const states = await inFrames<string[]>(sandbox.page, browserName, '(globalThis.__ran || [])');
     return states.flatMap(s => (s.value === 'no-context' ? [] : s.value.map(m => `${s.path}:${m}`)));
 }
+
+/** The files of an app, sorted, with a sealed guest program's entry (`main.js`), which is one of them. */
+const withOwn = (mode: ViewMode, paths: string[]): string[] => [...(mode === 'sealed' ? ['main.js'] : []), ...paths].sort();
 
 const REMOVED = ['iframe', 'frame', 'frameset', 'object', 'embed', 'portal', 'fencedframe', 'script', 'meta', 'base', 'noscript', 'template', 'link'];
 
@@ -138,7 +147,7 @@ test.describe('G1 rendered markup', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('DOM clobbering by rendered markup changes nothing the view does: forms and named elements shadowing the methods it uses are still cleaned, links inside them still cancelled, later renders still applied', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             // Document and HTMLFormElement let named elements override built-ins: document.body, form.hasAttribute …
             const shadow = (names: string[]) => names.map(n => `<input name="${n}">`).join('');
             await render(sandbox, browserName, [
@@ -163,7 +172,7 @@ test.describe('G1 rendered markup', () => {
     test.use({ build: buildOfMode(mode) });
     test(`a render's dropped script and its reference to an SVG file each get one warn line, once per render`, async ({ sandbox, page, browserName }) => {
         await sandbox.registerFiles({ 'pic.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>' });
-        expect(await sandbox.mount(inMode(mode))).toBe('ready');
+        expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
         await render(sandbox, browserName, '<script>void 0</script><img src="pic.svg" alt="">', 'one');
         await render(sandbox, browserName, '<p>no drop</p>', 'two');
         await render(sandbox, browserName, '<img src="pic.svg" alt="">', 'three');
@@ -185,18 +194,20 @@ test.describe('G1 rendered markup', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('renders replace the body or the element named by `into`; a target outside the body or missing is ignored; the initial html is the first view', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(inMode(mode, { html: '<main id="app"><p id="initial">initial</p></main>' }))).toBe('ready');
+            const guest = sandbox.guest().renders();
+            const renderMissingThenLast = guest.later(`sandboxView.render('<i>never</i>', 'missing'); sandboxView.render('<p id="last">last</p>')`);
+            expect(await guest.mount(inMode(mode, { html: '<main id="app"><p id="initial">initial</p></main>' }))).toBe('ready');
             await waitInView(page, browserName, `!!document.getElementById('initial')`);
             await render(sandbox, browserName, '<b>first</b>', 'into-app', 'app');
             expect(await inView(page, browserName, `document.body.innerHTML`)).toBe('<main id="app"><b>first</b><p id="into-app">done</p></main>');
-            await sandbox.run(`sandboxView.render('<i>never</i>', 'missing'); sandboxView.render('<p id="last">last</p>')`);
+            await renderMissingThenLast();
             await waitInView(page, browserName, `!!document.getElementById('last')`);
             expect(await inView(page, browserName, `document.body.innerHTML`)).toBe('<p id="last">last</p>');
         });
 
         test('sandboxView.render refuses what the view would not apply: html over 256 Ki characters, a non-string, a bad target', async ({ sandbox }) => {
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
-            const r = await sandbox.inGuest(`
+            const guest = sandbox.guest();
+            const read = guest.value(`
                 const attempt = (f) => { try { f(); return 'ok'; } catch (e) { return e.name; } };
                 return {
                     max: attempt(() => sandboxView.render('x'.repeat(262144))),
@@ -207,6 +218,8 @@ test.describe('G1 rendered markup', () => {
                     frozen: Object.isFrozen(sandboxView),
                 };
             `);
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            const r = await read();
             expect(r).toEqual({ max: 'ok', over: 'RangeError', nonString: 'TypeError', badTarget: 'TypeError', emptyTarget: 'TypeError', frozen: true });
         });
     });
@@ -218,7 +231,7 @@ test.describe('G4 navigation', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('link, area, SVG and MathML links, fragment links and form submits are cancelled: the view stays, nothing reaches the listener', async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             const B = recorder.blocked;
             await render(sandbox, browserName, [
                 `<a href="${B}/link" style="${at(0, 0)}">a</a>`,
@@ -272,8 +285,8 @@ test.describe('G2 the worker', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('guest code runs in a worker with no Worker, SharedWorker, URL.createObjectURL, RTCPeerConnection or document; its location is its own blob: URL', async ({ sandbox }) => {
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
-            const r = await sandbox.inGuest(`return {
+            const guest = sandbox.guest();
+            const read = guest.value(`return {
                 names: ['Worker', 'SharedWorker', 'WebAssembly', 'RTCPeerConnection', 'webkitRTCPeerConnection', 'document', 'window', 'parent'].filter(n => n in globalThis),
                 createObjectURL: typeof URL.createObjectURL,
                 onPrototype: 'Worker' in Object.getPrototypeOf(globalThis),
@@ -282,9 +295,13 @@ test.describe('G2 the worker', () => {
                 sandboxView: typeof sandboxView, bridge: typeof bridge, sandboxFiles: typeof sandboxFiles,
                 stringCode: (() => { try { return eval('1 + 1'); } catch (e) { return e.name; } })(),
             }`);
-            // scriptUnsafe is on in the baseline config, so eval and WebAssembly stay; the next test turns it off
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            const r = await read();
+            // scriptUnsafe is on in strict mode's baseline config, so eval and WebAssembly stay; the next test turns it off.
+            // Sealed mode refuses scriptUnsafe (BD6:ISO-1): neither is there, as in the next test.
             // no importScripts: the strict policy's script-src is the bootstrap's hash, so it could never load anything (S74)
-            expect(r).toEqual({ names: ['WebAssembly'], createObjectURL: 'undefined', onPrototype: false, href: 'blob:null/UUID', importScripts: 'undefined', sandboxView: 'object', bridge: 'object', sandboxFiles: 'object', stringCode: 2 });
+            const stringCode = mode === 'sealed' ? { names: [], stringCode: 'EvalError' } : { names: ['WebAssembly'], stringCode: 2 };
+            expect(r).toEqual({ ...stringCode, createObjectURL: 'undefined', onPrototype: false, href: 'blob:null/UUID', importScripts: 'undefined', sandboxView: 'object', bridge: 'object', sandboxFiles: 'object' });
         });
 
         test('without scriptUnsafe: no eval, Function or WebAssembly in the worker; an entry reports through the bridge', async ({ sandbox, page }) => {
@@ -362,7 +379,7 @@ test.describe('G2 the worker', () => {
     for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
         test('the render port is out of guest reach: patching MessagePort, MessageEvent, EventTarget and Function prototypes, and listening for messages, yields no port that reaches the view', async ({ sandbox, page, browserName }) => {
-            await sandbox.registerFiles({ 'main.js': `
+            const guest = sandbox.guest().renders().withEntry(`
                 const seen = new Set();
                 const keep = (port) => { if (port instanceof MessagePort) seen.add(port); };
                 const original = MessagePort.prototype.postMessage;
@@ -383,10 +400,11 @@ test.describe('G2 the worker', () => {
                     for (const port of seen) reflectApply(original, port, [{ type: 'VIEW_RENDER', html: '<p id="bypass">bypass</p>', into: null }]);
                     return seen.size;
                 };
-            ` });
-            expect(await sandbox.mount(inMode(mode, { entry: 'main.js' }))).toBe('ready');
+            `);
+            const tryAllPorts = guest.laterValue('return tryAllPorts()');
+            expect(await guest.mount(inMode(mode))).toBe('ready');
             await render(sandbox, browserName, '<p>honest</p>', 'honest');
-            const tried = await sandbox.inGuest('return tryAllPorts()');
+            const tried = await tryAllPorts();
             await page.waitForTimeout(800);
             // the guest saw no port at all: the logic port is as far out of reach as the render port (AR:B2)
             expect(tried).toBe(0);
@@ -451,16 +469,16 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         // execute()) from the start, so they reach the view's Worker object with their text. The view reads the end of
         // the entry from the marker error that ends it, in the order of the Worker object's errors, not from VIEW_STARTED on
         // another channel: such an error that reached the view first would be taken for the entry's own, "the guest entry
-        // failed to start", for an entry that had run to its end.
-        for (const [label, source] of [
+        // failed to start", for an entry that had run to its end. Sealed mode compiles no string (it refuses scriptUnsafe:
+        // there `new Function` throws the library's EvalError, test/e2e/sealed-host-policy.spec.ts), so it has no code
+        // compiled from a string to raise such an error, and its run is of the first case alone.
+        const lateErrors = [
             ['a microtask', `queueMicrotask(() => { throw new Error('late one'); });`],
             ['a microtask of code compiled from a string', `queueMicrotask(new Function("throw new Error('late one')"));`],
             ['a timer of code compiled from a string', `setTimeout(new Function("throw new Error('late one')"), 0);`],
-        ] as const) {
+        ] as const;
+        for (const [label, source] of lateErrors.filter(([label]) => mode === 'strict' || !label.includes('compiled from a string'))) {
             test(`an error of ${label} the entry queued, raised once its script ran to its end, is logged once and does not end the sandbox`, async ({ sandbox, page }) => {
-                // sealed mode compiles no string (it refuses scriptUnsafe): there `new Function` throws the library's
-                // EvalError (test/e2e/sealed-host-policy.spec.ts)
-                test.skip(mode === 'sealed' && label.includes('compiled from a string'), 'sealed mode runs no string as code');
                 await sandbox.registerFiles({ 'late.js': `${source} bridge.expose('alive', () => true);` });
                 expect(await sandbox.mount(inMode(mode, { entry: 'late.js', scriptUnsafe: true }))).toBe('ready');
                 await sandbox.waitForLog('late one');
@@ -550,7 +568,12 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                 'lib.js': 'export const x = 1;',
                 'data.json': '{"answer":42}',
             });
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            const guest = sandbox.guest().renders();
+            // the worker reads every file; it mints URLs only for the types the view shows (R1:R2-4)
+            const readInWorker = guest.laterValue(`let js, jsMessage, gone; try { js = sandboxFiles.url('lib.js'); } catch (error) { js = error.code; jsMessage = error.message; }
+                try { sandboxFiles.url('nothing.js'); } catch (error) { gone = error.message; }
+                return { list: sandboxFiles.list(), json: JSON.parse(await sandboxFiles.text('data.json')).answer, js, jsMessage, gone, png: sandboxFiles.url('img/logo.png').slice(0, 10) }`);
+            expect(await guest.mount(inMode(mode))).toBe('ready');
             await render(sandbox, browserName, '<link rel="stylesheet" href="css/site.css"><img id="logo" src="./img/logo.png"><i id="styled"></i><img id="unregistered" src="img/missing.png">');
             await waitInView(page, browserName, `document.getElementById('logo').complete && document.getElementById('logo').naturalWidth === 3`);
             const r = await inView<any>(page, browserName, `({
@@ -563,13 +586,10 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             // the view holds only the files it may show: no JavaScript, no JSON (VIEW_FILE_TYPES, BR:ST1)
             // a path that names no registered file names nothing the view keeps: it goes, and is reported (keepsUrl, BD7:ISO-1)
             expect(r).toEqual({ logo: 'blob:null/', sheet: 'blob:null/', styled: '7px', unregistered: null, viewFiles: ['css/site.css', 'img/logo.png'] });
-            // the worker reads every file; it mints URLs only for the types the view shows (R1:R2-4)
-            const worker = await sandbox.inGuest(`let js, jsMessage, gone; try { js = sandboxFiles.url('lib.js'); } catch (error) { js = error.code; jsMessage = error.message; }
-                try { sandboxFiles.url('nothing.js'); } catch (error) { gone = error.message; }
-                return { list: sandboxFiles.list(), json: JSON.parse(await sandboxFiles.text('data.json')).answer, js, jsMessage, gone, png: sandboxFiles.url('img/logo.png').slice(0, 10) }`);
+            const worker = await readInWorker();
             // a file that is there and has no URL does not say it is missing (BD3:NEW-4)
             expect(worker).toEqual({
-                list: ['css/site.css', 'data.json', 'img/logo.png', 'lib.js'], json: 42, js: 'NOT_FOUND', png: 'blob:null/',
+                list: withOwn(mode, ['css/site.css', 'data.json', 'img/logo.png', 'lib.js']), json: 42, js: 'NOT_FOUND', png: 'blob:null/',
                 jsMessage: '[sandboxFiles] NOT_FOUND: this file has no URL (read() and text() work)', gone: '[sandboxFiles] NOT_FOUND: no such file',
             });
             expect((await sandbox.violations()).filter(v => v.source === 'view').map(v => [v.directive, v.blockedURI])).toEqual([['img-src', 'img/missing.png']]);
@@ -577,18 +597,24 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
 
         test('A8: a blob: URL the view did not mint is removed from rendered markup, wherever it appears; the policy has blob: only where a registered type needs it, never in script-src', async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'img/logo.png': PNG_3X5, 'app.js': 'void 0' });
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
-            const workerUrl = await sandbox.inGuest(`return sandboxFiles.url('img/logo.png')`);
+            const guest = sandbox.guest().renders();
+            const readUrl = guest.value(`return sandboxFiles.url('img/logo.png')`);
+            expect(await guest.mount(inMode(mode))).toBe('ready');
+            const workerUrl = await readUrl();
             await render(sandbox, browserName, `<img id="w" src="${workerUrl}"><img id="t" src=" b\tlob:${workerUrl.slice(5)}"><a id="a" href="${workerUrl}">x</a><img id="ok" src="img/logo.png">`);
             const r = await inView<any>(page, browserName, `({
                 w: document.getElementById('w').hasAttribute('src'), t: document.getElementById('t').hasAttribute('src'),
                 a: document.getElementById('a').getAttribute('href'), ok: document.getElementById('ok').getAttribute('src').startsWith('blob:'),
-                policy: document.querySelector('meta[http-equiv]').content,
             })`);
+            // strict mode's view holds its own policy, built for its app; sealed mode's inherits the served file's (viewPolicy)
+            const policy = mode === 'strict' ? await inView<string>(page, browserName, `document.querySelector('meta[http-equiv]').content`) : await viewPolicy(page, browserName);
             expect(r).toMatchObject({ w: false, t: false, a: 'about:blank#', ok: true }); // a link's href is the inert constant (S24)
-            expect(r.policy).toMatch(/script-src 'sha256-[A-Za-z0-9+/]+=' 'unsafe-eval'; /);
-            expect(r.policy).not.toMatch(/script-src[^;]*blob:/);
-            expect(r.policy).toContain('img-src blob:');
+            // strict mode's view policy is built for its app (scriptUnsafe on in the baseline: 'unsafe-eval'); sealed mode's
+            // is the served file's constant one, whose script-src holds its two scripts' hashes alone
+            if (mode === 'strict') expect(policy).toMatch(/script-src 'sha256-[A-Za-z0-9+/]+=' 'unsafe-eval'; /);
+            else expect(policy).toBe(servedFilePolicy());
+            expect(policy).not.toMatch(/script-src[^;]*blob:/);
+            expect(policy).toContain('img-src blob:');
         });
     });
 });
@@ -630,24 +656,29 @@ test.describe('configuration', () => {
         test.use({ build: buildOfMode(mode) });
         test('autoResize: the view reports its height (B6); the worker cannot post a RESIZE on the logic port', async ({ sandbox, page, browserName }) => {
             await page.addStyleTag({ content: 'web-sandbox { height: 50px }' });
-            expect(await sandbox.mount(inMode(mode, { autoResize: true }))).toBe('ready');
+            const guest = sandbox.guest().renders();
+            const forge = guest.later(`globalThis.__port = null; const o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { globalThis.__port = this; this.postMessage = o; return o.call(this, m, ...r); }; console.log('forge')`);
+            const readPort = guest.laterValue('return globalThis.__port');
+            expect(await guest.mount(inMode(mode, { autoResize: true }))).toBe('ready');
             await render(sandbox, browserName, '<div style="height: 420px"></div>', 'tall');
             await expect.poll(() => page.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).getBoundingClientRect().height), { timeout: 5000 }).toBeGreaterThan(420);
             const before = await page.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).style.height);
             // only the view's reports count; the worker cannot even reach its own (logic) port to post one (AR:B2)
-            await sandbox.run(`globalThis.__port = null; const o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { globalThis.__port = this; this.postMessage = o; return o.call(this, m, ...r); }; console.log('forge')`);
+            await forge();
             await sandbox.waitForLog('forge');
-            expect(await sandbox.inGuest('return globalThis.__port')).toBeNull();
+            expect(await readPort()).toBeNull();
             await page.waitForTimeout(400);
             expect(await page.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).style.height)).toBe(before);
         });
+    });
 
-        test('workerExecutionTimeout terminates the sandbox when executed code is still running in strict mode too; reset() recovers', async ({ sandbox }) => {
-            expect(await sandbox.mount(inMode(mode, { workerExecutionTimeout: 300 }))).toBe('ready');
-            await sandbox.run('while (true) {}');
-            expect(await sandbox.waitForLog('Execution Timeout', 4000)).toBeTruthy();
-            await expect.poll(() => sandbox.state(), { timeout: 4000 }).toBe('terminated');
-            expect(await sandbox.reset()).toBe('ready');
-        });
+    // Its subject is code execute() runs: sealed mode has no execute() and runs no string as code, so it has no such code
+    // to time out (worker-timeout.spec.ts holds the budget's own tests).
+    test('workerExecutionTimeout terminates the sandbox when executed code is still running in strict mode too; reset() recovers', async ({ sandbox }) => {
+        expect(await sandbox.mount(inMode('strict', { workerExecutionTimeout: 300 }))).toBe('ready');
+        await sandbox.run('while (true) {}');
+        expect(await sandbox.waitForLog('Execution Timeout', 4000)).toBeTruthy();
+        await expect.poll(() => sandbox.state(), { timeout: 4000 }).toBe('terminated');
+        expect(await sandbox.reset()).toBe('ready');
     });
 });
