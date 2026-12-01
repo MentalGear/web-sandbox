@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_PATH, Divergence, ENTRY_NOT_REGISTERED_REASON, ENTRY_TEXTS, LifecycleModel, type Cmd, type ConfigDesc, type Observation } from '../model/lifecycle-model';
+import { AGENT_PATH, Divergence, ENTRY_IMPORT_REASON, ENTRY_NOT_REGISTERED_REASON, ENTRY_TEXTS, EXECUTION_TIMEOUT_REASON, LifecycleModel, type Cmd, type ConfigDesc, type Observation } from '../model/lifecycle-model';
 import { generate, mulberry32, shrink } from '../model/generator';
 
 /**
@@ -305,6 +305,21 @@ describe('the generator', () => {
         expect(generate(3).mode).toBe('strict');
         expect(generate(4).mode).toBe('cooperative');
         expect(generate(5).mode).toBe('worker');
+        expect(generate(7, 'sealed')).toEqual(generate(7, 'sealed'));
+        expect(generate(3, 'sealed').mode).toBe('sealed');
+    });
+    it("a sealed sequence's configs are sealed mode's, and mostly ones start() takes: scriptUnsafe off, no fetch bridge", () => {
+        let configs = 0;
+        let usable = 0;
+        for (let seed = 1; seed <= 500; seed++) {
+            for (const cmd of generate(seed, 'sealed').cmds) {
+                if (cmd.op !== 'start') continue;
+                configs++;
+                if (cmd.cfg.kind === 'valid') expect(cmd.cfg.mode).toBe('sealed');
+                if (cmd.cfg.kind === 'valid' && cmd.cfg.scriptUnsafe === false && !cmd.cfg.fetch) usable++;
+            }
+        }
+        expect(usable / configs).toBeGreaterThan(0.6);
     });
     it('shrinking keeps a failing command and drops the rest', async () => {
         const sequence = generate(11);
@@ -325,11 +340,67 @@ describe('the generator', () => {
             collect(cmd.getter);
         };
         for (let seed = 1; seed <= 2000; seed++) {
-            const sequence = generate(seed);
-            for (const cmd of sequence.cmds) collect(cmd);
-            for (const plan of sequence.plans) collect(plan.action);
+            for (const sequence of [generate(seed), generate(seed, 'sealed')]) {
+                for (const cmd of sequence.cmds) collect(cmd);
+                for (const plan of sequence.plans) collect(plan.action);
+            }
         }
         expect(texts.length).toBeGreaterThan(100);
         expect([...new Set(texts)].filter(text => !ENTRY_TEXTS.includes(text))).toEqual([]);
+    });
+});
+
+describe('the lifecycle model in sealed mode, on the default build', () => {
+    const sealed = (extra: Partial<Extract<ConfigDesc, { kind: 'valid' }>> = {}): ConfigDesc => valid('strict', { mode: 'sealed', scriptUnsafe: false, ...extra });
+    // A sealed build, the check of its file answered for the registration before it.
+    function sealedStanding(config: ConfigDesc = sealed()): LifecycleModel {
+        const model = new LifecycleModel('sealed');
+        model.servedFile = { finding: null };
+        model.fileAnswered(true);
+        op(model, { op: 'start', cfg: config, methods: 'echo' });
+        op(model, { op: 'insert' });
+        expect(model.state).toBe('loading');
+        return model;
+    }
+    it('start() is refused for scriptUnsafe, the fetch bridge and a network mode, and takes any workerExecutionTimeout', () => {
+        for (const cfg of [sealed({ scriptUnsafe: true }), sealed({ fetch: true }), { kind: 'unusable', why: 'networkMode' } as const]) {
+            expect(op(new LifecycleModel('sealed'), { op: 'start', cfg, methods: null }).expectThrow, JSON.stringify(cfg)).toBe('TypeError');
+        }
+        for (const execTimeout of ['NaN', -1, 'Infinity', 150] as const) {
+            expect(op(new LifecycleModel('sealed'), { op: 'start', cfg: sealed({ execTimeout }), methods: null }).expectThrow, String(execTimeout)).toBeNull();
+        }
+    });
+    it('execute() is no member of the default build: a TypeError, and nothing runs', () => {
+        const model = sealedStanding();
+        const frame = op(model, { op: 'execute', code: 'busy' });
+        expect([frame.expectThrow, frame.executed?.accepted]).toEqual(['TypeError', false]);
+        expect(model.env?.execBusy).toBe(false);
+    });
+    it('workerExecutionTimeout ends nothing: its termination is a divergence', () => {
+        const model = sealedStanding(sealed({ execTimeout: 150 }));
+        model.event(seen(model, 'ready', null));
+        op(model, { op: 'call', method: 'act', spec: { k: 'busy', ms: 900 } });
+        expect(() => model.event(seen(model, 'terminated', { reason: EXECUTION_TIMEOUT_REASON }))).toThrow(/unexpected terminated/);
+    });
+    it('a fetch record is a divergence: sealed mode has no network', () => {
+        const model = sealedStanding();
+        model.event(seen(model, 'ready', null));
+        expect(() => model.event(seen(model, 'fetch', { url: `https://host.example/x?env=${model.env!.id}`, outcome: 'ok' }))).toThrow(/no network/);
+    });
+    it("an entry that calls import() builds, is never ready, and ends with its worker's finding while loading", () => {
+        const model = sealedStanding(sealed({ entry: 'import.js' }));
+        expect(model.pendingTermination).toBeNull();
+        expect(() => model.event(seen(model, 'ready', null))).toThrow(/calls import\(\)/);
+        const again = sealedStanding(sealed({ entry: 'import.js' }));
+        again.event(seen(again, 'terminated', { reason: ENTRY_IMPORT_REASON }));
+        expect(again.state).toBe('terminated');
+        expect(again.coverage.has('event:terminated-entry-import|sealed')).toBe(true);
+    });
+    it('a build that started before the check of its file answered is not ready before the answer', () => {
+        const model = new LifecycleModel('sealed');
+        model.servedFile = { finding: null };
+        op(model, { op: 'start', cfg: sealed(), methods: 'echo' });
+        op(model, { op: 'insert' });
+        expect(() => model.event(seen(model, 'ready', null))).toThrow(/before the check/);
     });
 });

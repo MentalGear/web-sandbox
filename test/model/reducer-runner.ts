@@ -28,6 +28,9 @@
  *   guest is the agent where the app's entry or markup is the agent, and answers UNKNOWN_METHOD elsewhere; a guest with
  *   no bootstrap answers nothing.
  *
+ * - sealed mode (a sequence of that mode, run where the network modes are not installed: the default build) has its own
+ *   view, the served file, as below (the library's file unless `servedFile` names another answer), and its worker's
+ *   prelude finds an entry's import expression: the build is not refused for it, and the worker's verdicts carry it.
  * - with `servedFile`, the strict view is sealed mode's served file (design 03): a build of a registration with no answer
  *   kept waits for the check of the file, one fake request the builds that wait at once share (document-check.ts), which
  *   answers after a few ms of fake time (one request in 40 hangs past the load deadline): the library's file, a file
@@ -54,7 +57,7 @@ import { dynamicImportAt } from '../../src/lib/entry-imports';
 import { FileStore, isJavaScriptType } from '../../src/lib/files';
 import { createGuestWrites, parseCommitArguments, type GuestWrite, type GuestWrites, type MintedWrites } from '../../src/lib/guest-writes';
 import { reasonText } from '../../src/lib/reasons';
-import { DEFAULT_TERMINATE_REASON, LifecycleModel, RPC_SMALLEST_CALL_BYTES, type Cmd, type ConfigDesc, type GuestSpec, type Sequence, type Settlement } from './lifecycle-model';
+import { DEFAULT_TERMINATE_REASON, LifecycleModel, RPC_SMALLEST_CALL_BYTES, strictView, type Cmd, type ConfigDesc, type GuestSpec, type Mode, type Sequence, type Settlement } from './lifecycle-model';
 import { Rng } from './generator';
 import { AGENT_SOURCE, commitListedAt, guestStep, listingOf, startArgumentsOf } from './runner';
 import { createFileRewrites } from '@src/lib/file-rewrites';
@@ -150,6 +153,7 @@ interface Frame {
     connected: boolean;
     onload: (() => void) | null;
     guest: object; // its guest frame's window, as an identity (host.ts: the wrapper's frames[0])
+    workerFinding: string | null; // sealed mode: what its worker's prelude finds in the entry this build delivers
 }
 
 const errorName = (error: unknown): string => {
@@ -333,6 +337,15 @@ export class FakeElement implements LifecycleHost {
         if (!hasStrictView(this.config.mode) || typeof entry !== 'string' || entry === '') return null;
         const file = this.files.list().find(candidate => candidate.path === entry);
         if (!file || !isJavaScriptType(file.type)) return reasonText('entryNotRegistered');
+        if (this.config.mode === 'sealed') return null; // sealed mode's worker scans its entry (entryFinding)
+        return this.entryFinding();
+    }
+
+    // An import expression in the entry the files hold now: strict mode's host page refuses the build for it, sealed
+    // mode's worker finds it in its prelude and hands it on with its verdicts (BUILD_FINDINGS.entryImport).
+    private entryFinding(): string | null {
+        const entry = this.config.entry;
+        if (typeof entry !== 'string' || entry === '') return null;
         return dynamicImportAt(this.textOf(entry) ?? '') >= 0 ? reasonText('entryImport') : null;
     }
 
@@ -358,7 +371,8 @@ export class FakeElement implements LifecycleHost {
         const silent = !this.lastSilent && this.rng.chance(this.options.silentGuests ?? 1 / 40);
         this.lastSilent = silent;
         const id = ++this.frames;
-        return { id, gen: this.lc.gen, silent, connected: true, onload: null, guest: { guestOf: id } };
+        const workerFinding = this.config.mode === 'sealed' ? this.entryFinding() : null;
+        return { id, gen: this.lc.gen, silent, connected: true, onload: null, guest: { guestOf: id }, workerFinding };
     }
 
     // host.ts, `_attachBuild`: the frame becomes the element's, and its guest starts
@@ -421,11 +435,13 @@ export class FakeElement implements LifecycleHost {
         const frame = this.frame!;
         this.log.push('sendInitView');
         if (frame.silent) return;
-        // the check-in, then (on the same port, in that order) the worker's verdicts
+        // the check-in, then (on the same port, in that order) the worker's verdicts: a failed gate's finding, else what
+        // sealed mode's worker found in its entry (host.ts, WORKER_VERDICTS)
         const verdictsAfter = this.rng.int(1, 10);
+        const finding = this.options.startup === 'worker' ? STARTUP_FINDING : frame.workerFinding;
         this.schedule(this.rng.int(1, 10), () => {
             this.step({ t: 'viewReady', gen: frame.gen, height: 120, stillStyleRefused: false, wrapperStyleRefused: false });
-            this.schedule(verdictsAfter, () => this.step({ t: 'workerVerdicts', gen: frame.gen, finding: this.options.startup === 'worker' ? STARTUP_FINDING : null }));
+            this.schedule(verdictsAfter, () => this.step({ t: 'workerVerdicts', gen: frame.gen, finding }));
         });
     }
 
@@ -602,7 +618,9 @@ export class FakeElement implements LifecycleHost {
 }
 
 /** One sequence against the reducer; every observation goes to a fresh lifecycle model. */
-export function runReducerSequence(sequence: Sequence, options: ReducerRunOptions = {}): ReducerRunResult {
+export function runReducerSequence(sequence: Sequence, given: ReducerRunOptions = {}): ReducerRunResult {
+    // sealed mode's view is always the served file: the library's, unless the run names another answer
+    const options: ReducerRunOptions = sequence.mode === 'sealed' && given.servedFile === undefined ? { ...given, servedFile: 'library' } : given;
     const model = new LifecycleModel(sequence.mode);
     const el = new FakeElement(sequence.seed, options);
     if (options.servedFile !== undefined) {
@@ -763,8 +781,9 @@ export function runReducerSequence(sequence: Sequence, options: ReducerRunOption
 }
 
 /** The descriptor of a valid config, for hand-written traces. */
-export const validConfig = (mode: 'strict' | 'cooperative' | 'worker', extra: Partial<Extract<ConfigDesc, { kind: 'valid' }>> = {}): ConfigDesc => ({
-    kind: 'valid', mode, scriptUnsafe: true, guestWrites: false, watchdog: undefined, execTimeout: undefined, html: 'agent', fetch: false, limits: 'none', variant: 0,
-    ...(mode === 'strict' ? { entry: 'agent.js' as const } : {}),
+export const validConfig = (mode: Mode, extra: Partial<Extract<ConfigDesc, { kind: 'valid' }>> = {}): ConfigDesc => ({
+    // sealed mode refuses scriptUnsafe (BD6:ISO-1)
+    kind: 'valid', mode, scriptUnsafe: mode !== 'sealed', guestWrites: false, watchdog: undefined, execTimeout: undefined, html: 'agent', fetch: false, limits: 'none', variant: 0,
+    ...(strictView(mode) ? { entry: 'agent.js' as const } : {}),
     ...extra,
 });

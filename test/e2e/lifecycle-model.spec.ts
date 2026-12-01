@@ -1,9 +1,10 @@
-import { test, expect, ORIGIN, type SandboxDriver } from './fixture';
+import { test, expect, ORIGIN, buildOfMode, type SandboxDriver } from './fixture';
 import { generate, shrink } from '../model/generator';
-import { OPS, STATES, type Cmd, type Sequence } from '../model/lifecycle-model';
+import { OPS, STATES, type Cmd, type Mode, type Sequence } from '../model/lifecycle-model';
 import type { RunResult } from '../model/runner';
 
-// The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
+// The build with the network modes (ADR-009): this file's tests mount them. Each describe of sealed mode names the
+// default build, sealed mode's (buildOfMode).
 test.use({ build: 'network' });
 
 /**
@@ -11,14 +12,20 @@ test.use({ build: 'network' });
  * listener plans run against the real element, every step checked against the reference model in test/model/ (see
  * docs/research/17_formal_methods/lifecycle-model.md).
  *
- * - CI: MODEL_RUNS_DEFAULT sequences per engine (about a minute).
- * - Nightly: `WEB_SANDBOX_MODEL_RUNS=<n>` sequences per engine; `WEB_SANDBOX_MODEL_SEED=<s>` moves the first seed.
+ * - CI: MODEL_RUNS_DEFAULT sequences per engine (about a minute) of the network build's three modes, a mode per seed,
+ *   and a third as many of sealed mode on the default build, so each mode has about as many.
+ * - Nightly: `WEB_SANDBOX_MODEL_RUNS=<n>` sequences per engine (and n/3 of sealed mode); `WEB_SANDBOX_MODEL_SEED=<s>`
+ *   moves the first seed.
  * - A divergence is shrunk (delta debugging over the commands, then the plans) and printed as a minimal repro with its
- *   seed; `WEB_SANDBOX_MODEL_REPRO='<json>'` runs one printed sequence again.
+ *   seed; `WEB_SANDBOX_MODEL_REPRO='<json>'` runs one printed sequence again, on its mode's build.
+ *
+ * Sealed mode's sequences start apps of the network modes too, whose refusal by the default build (`networkModesOff`) is
+ * theirs to check: their describe lifts the harness's own refusal of such an app (`otherBuildConfigs`).
  */
 
 const MODEL_RUNS_DEFAULT = 40;
 const RUNS = Math.max(1, Number(process.env.WEB_SANDBOX_MODEL_RUNS) || MODEL_RUNS_DEFAULT);
+const SEALED_RUNS = Math.ceil(RUNS / 3);
 const FIRST_SEED = Number(process.env.WEB_SANDBOX_MODEL_SEED) || 1;
 const CHUNK = 10; // sequences per test, so the workers share a long run
 
@@ -61,50 +68,76 @@ function coverageLine(coverage: Set<string>, browserName: string, label: string)
     return `MEASURED ${browserName} lifecycle model ${label}: ${combos.length} of ${total} (operation, state, mode) combinations reached; ${coverage.size} coverage keys`;
 }
 
-test.describe('the lifecycle model', () => {
-    test.describe.configure({ mode: 'parallel' });
+// The build a sequence of `mode` runs on, and whether its harness lets an app of the other build's modes start (sealed
+// mode's sequences check the default build's own refusal of them).
+function useBuildOf(mode: Mode) {
+    test.use({ build: buildOfMode(mode), otherBuildConfigs: mode === 'sealed' });
+}
 
-    const repro = process.env.WEB_SANDBOX_MODEL_REPRO;
-    if (repro) {
-        test('the given repro', async ({ sandbox, browserName }) => {
-            test.setTimeout(120000);
-            const sequence = JSON.parse(repro) as Sequence;
-            const result = await runInPage(sandbox, sequence);
-            expect(result.ok, result.ok ? '' : report(sequence, result, browserName)).toBe(true);
-        });
-        return;
-    }
-
-    for (let start = 0; start < RUNS; start += CHUNK) {
-        const seeds = Array.from({ length: Math.min(CHUNK, RUNS - start) }, (_, i) => FIRST_SEED + start + i);
+// Chunks of CHUNK seeds from FIRST_SEED, `runs` in all; `mode` names sealed mode, else each seed's network mode.
+function sequenceTests(runs: number, mode: 'sealed' | null) {
+    for (let start = 0; start < runs; start += CHUNK) {
+        const seeds = Array.from({ length: Math.min(CHUNK, runs - start) }, (_, i) => FIRST_SEED + start + i);
         test(`sequences ${seeds[0]}–${seeds[seeds.length - 1]}`, async ({ sandbox, browserName }) => {
             test.setTimeout(seeds.length * 20000 + 240000);
             const coverage = new Set<string>();
             const failures: string[] = [];
             const began = Date.now();
             for (const seed of seeds) {
-                const failure = await check(sandbox, generate(seed), browserName, coverage);
+                const sequence = mode === null ? generate(seed) : generate(seed, mode);
+                const failure = await check(sandbox, sequence, browserName, coverage);
                 if (failure) {
                     console.log(failure);
                     failures.push(failure);
                     await sandbox.open();
                 }
             }
-            console.log(`${coverageLine(coverage, browserName, `seeds ${seeds[0]}–${seeds[seeds.length - 1]}`)} in ${Math.round((Date.now() - began) / 1000)} s`);
+            const label = `${mode === null ? '' : `${mode} mode, `}seeds ${seeds[0]}–${seeds[seeds.length - 1]}`;
+            console.log(`${coverageLine(coverage, browserName, label)} in ${Math.round((Date.now() - began) / 1000)} s`);
             console.log(`COVERAGE ${browserName} ${JSON.stringify([...coverage].sort())}`);
             expect(failures, failures.join('\n\n')).toEqual([]);
         });
     }
+}
+
+const repro = process.env.WEB_SANDBOX_MODEL_REPRO;
+const reproSequence = repro ? (JSON.parse(repro) as Sequence) : null;
+
+test.describe('the lifecycle model', () => {
+    test.describe.configure({ mode: 'parallel' });
+
+    if (reproSequence) {
+        useBuildOf(reproSequence.mode);
+        test('the given repro', async ({ sandbox, browserName }) => {
+            test.setTimeout(120000);
+            const result = await runInPage(sandbox, reproSequence);
+            expect(result.ok, result.ok ? '' : report(reproSequence, result, browserName)).toBe(true);
+        });
+        return;
+    }
+
+    sequenceTests(RUNS, null);
+});
+
+// Sealed mode, the default (ADR-008), on the default build (ADR-009): generated like the network modes, with its own
+// refusals, its ignored workerExecutionTimeout and no execute() (test/model/lifecycle-model.ts).
+test.describe('the lifecycle model, sealed mode', () => {
+    test.describe.configure({ mode: 'parallel' });
+    useBuildOf('sealed');
+    if (reproSequence) return;
+    sequenceTests(SEALED_RUNS, 'sealed');
 });
 
 // R4:L-1: a frame's load must not complete a build inside the embedder's own appendChild() or remove(). The property:
 // remove the element, or move it (within its document, or to a foreign one and back), 12–30 ms into a rebuild, at least
 // 100 times per mode, and no `ready` is ever dispatched inside a DOM operation (the model checks every event as usual).
 test.describe("round 4's L-1 as a property: no `ready` inside a DOM operation", () => {
-    for (const mode of ['cooperative', 'strict', 'worker'] as const) {
+    const modes = ['cooperative', 'strict', 'worker', 'sealed'] as const;
+    for (const mode of modes) test.describe(() => {
+        useBuildOf(mode);
         test(`${mode} mode, 120 moves and removals 12–30 ms into a rebuild`, async ({ sandbox, browserName }) => {
             test.setTimeout(180000);
-            let seed = 9000 + ['cooperative', 'strict', 'worker'].indexOf(mode);
+            let seed = 9000 + modes.indexOf(mode);
             const next = () => {
                 seed = (seed * 1103515245 + 12345) % 2147483648;
                 return seed / 2147483648;
@@ -112,7 +145,8 @@ test.describe("round 4's L-1 as a property: no `ready` inside a DOM operation", 
             const cmds: Cmd[] = [
                 {
                     op: 'start',
-                    cfg: { kind: 'valid', mode, scriptUnsafe: true, guestWrites: false, watchdog: undefined, execTimeout: undefined, html: 'plain', fetch: false, limits: 'none', variant: 0, ...(mode === 'cooperative' ? { noScripts: true } : {}), ...(mode === 'strict' ? { entry: 'agent.js' as const } : {}) },
+                    // sealed mode refuses scriptUnsafe (BD6:ISO-1)
+                    cfg: { kind: 'valid', mode, scriptUnsafe: mode !== 'sealed', guestWrites: false, watchdog: undefined, execTimeout: undefined, html: 'plain', fetch: false, limits: 'none', variant: 0, ...(mode === 'cooperative' ? { noScripts: true } : {}), ...(mode === 'strict' || mode === 'sealed' ? { entry: 'agent.js' as const } : {}) },
                     methods: null,
                 },
                 { op: 'insert' },
@@ -129,7 +163,7 @@ test.describe("round 4's L-1 as a property: no `ready` inside a DOM operation", 
             console.log(`MEASURED ${browserName} L-1 property, ${mode} mode: 120 iterations in ${result.ms} ms, ${result.events.ready ?? 0} ready events, none inside a DOM operation${result.ok ? '' : ' (DIVERGED)'}`);
             expect(result.ok, result.ok ? '' : report({ seed, mode, plans: [], cmds }, result, browserName)).toBe(true);
         });
-    }
+    });
 });
 
 // LM-1 (class L; found by the lifecycle model, WebKit seed 73 at 500 sequences; made deterministic here). A `fetch`
