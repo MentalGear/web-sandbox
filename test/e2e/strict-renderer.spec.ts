@@ -27,7 +27,9 @@ test.use({ build: 'network' });
  * negative.
  *
  * The tests that use no network run in sealed mode too (VIEW_MODES, view-modes.ts): sealed mode is strict mode's view
- * and worker with no network. A test that needs `origins` or `fetchBridge` stays strict mode's.
+ * and worker with no network. A test that needs `origins` or `fetchBridge` stays strict mode's. The guest renders
+ * through execute() in strict mode and through a method of its entry in sealed mode, which has no execute()
+ * (sandbox.guest(), renderFromGuest()).
  */
 
 const recorder = useRecorder();
@@ -41,7 +43,7 @@ const strict = (config: Omit<StrictSandboxConfig, 'mode'> = {}): StrictSandboxCo
 const inMode = (mode: ViewMode, config: Omit<MountConfig, 'mode'> = {}): MountConfig => ({ ...config, mode });
 
 async function render(sandbox: SandboxDriver, browserName: string, html: string, doneId = 'done', into: string | null = null, timeout = 8000) {
-    await sandbox.run(`sandboxView.render(${JSON.stringify(html + `<p id="${doneId}">done</p>`)}, ${JSON.stringify(into)})`);
+    await sandbox.renderFromGuest(html + `<p id="${doneId}">done</p>`, into);
     await waitInView(sandbox.page, browserName, `!!Document.prototype.getElementById.call(document, ${JSON.stringify(doneId)})`, timeout);
 }
 
@@ -121,7 +123,7 @@ test.describe('the renderer is an allowlist', () => {
         test.use({ build: buildOfMode(mode) });
         test('positive control: an everyday UI keeps its elements and attributes: forms and controls, tables, lists, details, media, an inline SVG icon with a gradient, a MathML formula, a custom element', async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'logo.png': { base64: PNG_1X1 } });
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             const ui = '<header class="top"><h1 id="t">Title</h1><nav aria-label="main"><ul><li><a id="l" href="#x" rel="noopener">x</a></li></ul></nav></header>'
                 + '<main><form id="f" name="f" autocomplete="off"><fieldset><legend>L</legend><label for="n">Name</label><input id="n" name="n" type="text" placeholder="p" required maxlength="20">'
                 + '<select id="s" name="s"><optgroup label="g"><option value="1" selected>1</option></optgroup></select><textarea id="ta" name="ta" rows="2"></textarea>'
@@ -223,7 +225,7 @@ test.describe('ST1: nothing the strict view shows opens in a new tab as a docume
                 'html.mp3': { base64: doc, type: 'audio/x-st1+html' },
             };
             await sandbox.registerFiles(files);
-            expect(await sandbox.mount(inMode(mode))).toBe('ready');
+            expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             const markup = '<img id="ok" src="ok.png"><img id="svg" src="evil.svg"><img src="x.jpg"><img src="x.gif"><img src="x.webp"><img src="x.ico"><img src="xml.png">'
                 + '<link rel="stylesheet" href="x.css"><link rel="stylesheet" href="fonts.css"><link rel="icon" href="evil.svg"><i id="styled" style="display:block"></i><i id="fonted">f</i>'
                 + '<audio src="x.mp3"></audio><audio src="html.mp3"></audio><video src="x.mp4" poster="evil.svg"><track src="x.vtt"></video><video src="xml.mp4"></video>';
@@ -299,7 +301,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         for (const [name, markup] of [['SVG <use>', USE_FANOUT], ['SVG markers', MARKER_FANOUT]] as const) {
             test(`a ${markup.length}-character render that instances its content 10^5 times (${name}) does nothing: nothing instancing is left, and the host's longest stall stays under 500 ms`, async ({ sandbox, page, browserName }) => {
                 test.setTimeout(120000);
-                expect(await sandbox.mount(inMode(mode))).toBe('ready');
+                expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
                 const quiet = await quietStall(page); // the machine's own stall now (./host-share.ts)
                 await startLag(page);
                 await render(sandbox, browserName, markup, 'done', null, 90000);
@@ -315,7 +317,10 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
 
         test(`the view refuses a render that would hold more than ${MAX_ELEMENTS} elements in all, counted over the resulting document, and still acknowledges it; a large render under the budget applies (positive control); replacing a target counts what it removes`, async ({ sandbox, page, browserName }) => {
             test.setTimeout(90000);
-            expect(await sandbox.mount(inMode(mode, { html: '<div id="a"></div><div id="b"></div><div id="c"></div>' }))).toBe('ready');
+            const guest = sandbox.guest().renders();
+            // 10 001 more into b, then a render into c
+            const renderPastTheBudget = guest.later(`sandboxView.render(${JSON.stringify(repeat('<p>', 10000) + '<p id="b-done">x</p>')}, 'b'); sandboxView.render('<p id="c-done">c</p>', 'c');`);
+            expect(await guest.mount(inMode(mode, { html: '<div id="a"></div><div id="b"></div><div id="c"></div>' }))).toBe('ready');
             await waitInView(page, browserName, `!!document.getElementById('c')`);
             await startLag(page);
             await render(sandbox, browserName, repeat('<p>', 45000), 'a-done', 'a', 30000); // 45 001 elements: applies
@@ -324,7 +329,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             expect(await inView(page, browserName, `document.body.getElementsByTagName('*').length`)).toBe(45004);
             await sandbox.clearLogs();
             // 10 001 more into b: the document would hold 55 005: refused, b unchanged, and the next render still applies
-            await sandbox.run(`sandboxView.render(${JSON.stringify(repeat('<p>', 10000) + '<p id="b-done">x</p>')}, 'b'); sandboxView.render('<p id="c-done">c</p>', 'c');`);
+            await renderPastTheBudget();
             await waitInView(page, browserName, `!!document.getElementById('c-done')`, 15000);
             expect(await inView(page, browserName, `[document.getElementById('b').children.length, document.body.getElementsByTagName('*').length]`)).toEqual([0, 45005]);
             await sandbox.waitForLog(/refused a render/, 5000);
@@ -335,22 +340,26 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         });
 
         test(`the view refuses a render that would nest elements deeper than ${MAX_DEPTH} below the body, counting the target's own depth; one exactly at the limit applies (positive control)`, async ({ sandbox, page, browserName }) => {
-            expect(await sandbox.mount(inMode(mode, { html: '<div id="x"></div><div id="y"></div>' }))).toBe('ready');
-            await waitInView(page, browserName, `!!document.getElementById('y')`);
             const nested = (n: number, id: string) => repeat('<div>', n - 1) + `<div id="${id}">` + repeat('</div>', n);
+            const guest = sandbox.guest().renders();
+            const renderDeeper = guest.later(`sandboxView.render(${JSON.stringify(nested(57, 'deeper'))}, 'deep'); sandboxView.render('<p id="after-1">a</p>', 'y');`);
+            const renderDeepest = guest.later(`sandboxView.render(${JSON.stringify(nested(56, 'deepest'))}, 'deep'); sandboxView.render('<p id="after-2">a</p>', 'y');`);
+            const renderTooDeep = guest.later(`sandboxView.render(${JSON.stringify(nested(300, 'too-deep'))}, 'x'); sandboxView.render('<p id="after-3">a</p>', 'y');`);
+            expect(await guest.mount(inMode(mode, { html: '<div id="x"></div><div id="y"></div>' }))).toBe('ready');
+            await waitInView(page, browserName, `!!document.getElementById('y')`);
             const depthOf = (id: string) => `(() => { let d = 0; for (let n = document.getElementById(${JSON.stringify(id)}); n && n !== document.body; n = n.parentNode) d++; return d; })()`;
             await render(sandbox, browserName, nested(199, 'deep'), 'done-1', 'x'); // #x is at depth 1: #deep at 200
             expect(await inView(page, browserName, depthOf('deep'))).toBe(200);
             // 57 more below #deep: 257, refused; the acknowledgement releases the next render (another target)
-            await sandbox.run(`sandboxView.render(${JSON.stringify(nested(57, 'deeper'))}, 'deep'); sandboxView.render('<p id="after-1">a</p>', 'y');`);
+            await renderDeeper();
             await waitInView(page, browserName, `!!document.getElementById('after-1')`);
             expect(await inView(page, browserName, `[!!document.getElementById('deeper'), document.getElementById('deep').children.length]`)).toEqual([false, 0]);
             // 56 more: exactly 256, applies
-            await sandbox.run(`sandboxView.render(${JSON.stringify(nested(56, 'deepest'))}, 'deep'); sandboxView.render('<p id="after-2">a</p>', 'y');`);
+            await renderDeepest();
             await waitInView(page, browserName, `!!document.getElementById('after-2') && !!document.getElementById('deepest')`);
             expect(await inView(page, browserName, depthOf('deepest'))).toBe(MAX_DEPTH);
             // a fresh 300-deep render into #x: refused as a whole, #x keeps what it had
-            await sandbox.run(`sandboxView.render(${JSON.stringify(nested(300, 'too-deep'))}, 'x'); sandboxView.render('<p id="after-3">a</p>', 'y');`);
+            await renderTooDeep();
             await waitInView(page, browserName, `!!document.getElementById('after-3')`);
             expect(await inView(page, browserName, `[!!document.getElementById('too-deep'), !!document.getElementById('deepest')]`)).toEqual([false, true]);
         });
