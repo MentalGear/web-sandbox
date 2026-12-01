@@ -23,16 +23,22 @@ test.use({ build: 'network' });
  * with no network.
  */
 
-async function mountEntry(mode: ViewMode, sandbox: SandboxDriver, source: string) {
-    await sandbox.registerFiles({ 'main.js': source });
-    expect(await sandbox.mount({ mode, entry: 'main.js', scriptUnsafe: true })).toBe('ready');
+/**
+ * Mounts `source` as the app's entry, with `steps` as the guest's later code (sandbox.guest(): execute() in strict mode,
+ * methods of the entry in sealed mode, which has no execute()); resolves with one function per step, which runs it.
+ */
+async function mountEntry(mode: ViewMode, sandbox: SandboxDriver, source: string, ...steps: string[]): Promise<(() => Promise<void>)[]> {
+    const guest = sandbox.guest().withEntry(source);
+    const later = steps.map(code => guest.later(code));
+    expect(await guest.mount({ mode, scriptUnsafe: true })).toBe('ready');
+    return later;
 }
 
 for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test('R1-1: renders of 261 000 characters of text into 200 targets every 20 ms leave the host page responsive; the view holds at most VIEW_MAX_CHARACTERS', async ({ sandbox, page, browserName }) => {
         test.setTimeout(60000);
-        await mountEntry(mode, sandbox, `
+        const [flood] = await mountEntry(mode, sandbox, `
             let targets = '';
             for (let i = 0; i < 200; i++) targets += '<div id="t' + i + '"></div>';
             sandboxView.render(targets);
@@ -44,10 +50,10 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                     sandboxView.render(text, 't' + (n++ % 200));
                     if (Date.now() > end) { clearInterval(timer); console.log('R11 flood done'); }
                 }, 20);
-            };`);
+            };`, 'flood()');
         await page.waitForTimeout(300);
         // within the 3 s flood: the best of 2 windows of 1.25 s after 300 ms
-        const share = await busyShare(page, () => sandbox.run('flood()'), { windows: 2, ms: 1250 }, 300);
+        const share = await busyShare(page, () => flood!(), { windows: 2, ms: 1250 }, 300);
         await sandbox.waitForLog('R11 flood done', 20000);
         const held = await inView<number>(page, browserName, 'document.body.innerHTML.length');
         console.log(`MEASURED ${browserName} R1-1 during the render flood: ${describeShare(share)}; view characters ${held}`);
@@ -61,13 +67,13 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
 
     test('R1-2: 43 000 <wbr> elements (within the element budget) leave the host page responsive (Firefox stalled about 20 s)', async ({ sandbox, page, browserName }) => {
         test.setTimeout(60000);
-        await mountEntry(mode, sandbox, `globalThis.wbr = () => { sandboxView.render('<p id="w">' + 'x<wbr>'.repeat(43000) + '</p>'); console.log('R12 rendered'); };`);
+        const [wbr] = await mountEntry(mode, sandbox, `globalThis.wbr = () => { sandboxView.render('<p id="w">' + 'x<wbr>'.repeat(43000) + '</p>'); console.log('R12 rendered'); };`, 'wbr()');
         // one operation, so not a share: its stall, against the bound docs/API.md states for one operation, (b)
         // (VIEW_MAX_OPERATION_MS; a second past it within VIEW_OVERRUN_WINDOW_MS ends the sandbox). A share over one window
         // after it measured the machine: 61% on a machine at load average 18, against 1% idle
         await startLag(page);
         const started = Date.now();
-        await sandbox.run('wbr()');
+        await wbr!();
         // from the render to its layout (unbounded, Firefox lays out 43 000 <wbr> in about 23 s)
         await waitInView(page, browserName, `!!document.getElementById('w') && document.getElementById('w').getBoundingClientRect().height > 0`, 40000);
         const shown = Date.now() - started;
@@ -95,19 +101,19 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         for (const [name, hide, show] of HIDINGS) {
             test(name, async ({ sandbox, page, browserName }) => {
                 test.setTimeout(60000);
-                await mountEntry(mode, sandbox, `sandboxView.render('<p id="a">0</p>'); globalThis.show = (n) => sandboxView.text('a', String(n));`);
+                const [showOne, showTwo] = await mountEntry(mode, sandbox, `sandboxView.render('<p id="a">0</p>'); globalThis.show = (n) => sandboxView.text('a', String(n));`, 'show(1)', 'show(2)');
                 await waitInView(page, browserName, `document.getElementById('a') && document.getElementById('a').textContent === '0'`);
                 const style = (code: string) => page.evaluate((source) => new Function('el', source)(document.querySelector('web-sandbox')), code);
                 await style(hide);
                 const hidden = Date.now();
                 await page.waitForTimeout(300);
-                await sandbox.run('show(1)');
+                await showOne!();
                 await waitInView(page, browserName, `document.getElementById('a').textContent === '1'`, 3000); // applied while hidden
                 await page.waitForTimeout(Math.max(0, 5000 - (Date.now() - hidden)));
                 await style(show);
                 await page.waitForTimeout(500); // the frames resume
                 const started = Date.now();
-                await sandbox.run('show(2)');
+                await showTwo!();
                 await waitInView(page, browserName, `document.getElementById('a').textContent === '2'`, 30000);
                 const applied = Date.now() - started;
                 console.log(`MEASURED ${browserName} C-2 ${name}: the render after showing applied in ${applied} ms`);
@@ -123,7 +129,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     // measure's margin, 10 points (a 10 ms interval on a shared machine; docs/API.md).
     test('M-5: under a flood of re-renders the view takes about its budget of the host page, not more', async ({ sandbox, page, browserName }) => {
         test.setTimeout(90000);
-        await mountEntry(mode, sandbox, `
+        const [flood] = await mountEntry(mode, sandbox, `
             sandboxView.render('<div id="a"></div>');
             globalThis.flood = () => {
                 const html = '<i></i>'.repeat(37449);
@@ -132,9 +138,9 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                     sandboxView.render(html, 'a');
                     if (Date.now() > end) { clearInterval(timer); console.log('M5 flood done'); }
                 }, 5);
-            };`);
+            };`, 'flood()');
         await page.waitForTimeout(300);
-        const share = await busyShare(page, () => sandbox.run('flood()'), undefined, 2000);
+        const share = await busyShare(page, () => flood!(), undefined, 2000);
         await sandbox.waitForLog('M5 flood done', 30000);
         console.log(`MEASURED ${browserName} M-5 under the flood: ${describeShare(share)}`);
         expect(share.busy).toBeLessThanOrEqual(viewBound(false));
