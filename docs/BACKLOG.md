@@ -506,11 +506,22 @@ build flag that is off by default. D9 is built ([ADR-009](ADR-009-network-modes-
 sealed mode alone. D8 is being built as the design in [docs/design/](design/README.md) has it, with what an element
 and an app hand over ahead of it: [its build order](design/05-build-order.md) says row by row what is built.
 
-**Pass 8 reviews sealed mode again** (same scope), in the default build, after D8: two of pass 7's three data findings
-came from the host page's policy reaching a `srcdoc` document, which a served document does not inherit
-([research 27](research/27_served_document_headerless/README.md) measured it with no response headers), so a pass
-before D8 would review code D8 removes. The suite runs on Chromium 159, Firefox 159 and WebKit 27.2 ([S88](archive/backlog/BACKLOG-done.md#s88)). The
-two consecutive clean passes that clear the board start there.
+**Pass 8 (2026-11-28, `e9bc1d6`)** reviewed sealed mode again (same scope), in the default build, after D8: two of pass
+7's three data findings came from the host page's policy reaching a `srcdoc` document, which a served document does not
+inherit ([research 27](research/27_served_document_headerless/README.md) measured it with no response headers). The suite
+runs on Chromium 159, Firefox 159 and WebKit 27.2 ([S88](archive/backlog/BACKLOG-done.md#s88)). Not clean: [BD8:ISO-1](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-iso-1)
+(which fields of the user's autofill profile hold a value). **Pass 9 (2026-11-29, `f6cbe59`)** was not clean either:
+[BD9:CHL-1](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-chl-1) (high: an escaping entry's top-level function ran
+before the worker's checks), BD9:ISO-1 and BD9:ISO-2 (BD8:ISO-1's presence again). **The owner's decision of 2026-11-29:**
+whether a field of the user's autofill data holds a value is not a leak (CONTRIBUTING, the board's rule), so the
+defences that guarded presence alone are removed ([research 22](research/22_review_trajectory/README.md) has the analysis
+that found them a local minimum). **Pass 10 (2026-11-30, `567ef28`)**, four fresh reviewers, one of them on an open brief
+with no focus: not clean ([report](archive/reviews/BOARD-PASS-10-2026-11-30.md)): BD10:OPEN-1 (a top-level `var` of an
+escaping entry, in BD9:CHL-1's scope check), BD10:EGRESS-1 (`autoResize` moved host content under the pointer),
+BD10:EMBEDDER-1 and BD10:EMBEDDER-2 (a middle-click paste and a host drag reached the guest). All are fixed (#99). The
+owner rates a permission's state and the user's own drop low (2026-11-30). Research 22's evaluation rule triggered in
+both forms. The board stands at **0 of 2 consecutive clean passes**; no pass is scheduled, and the next runs when the
+owner asks for it.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
