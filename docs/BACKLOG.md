@@ -1149,7 +1149,7 @@ must. For that case the time is the machine's cores and CI's three engines side 
 gates, when").
 
 
-### <a id="t11"></a>T11 · The sealed variants of the e2e suite run in sealed mode; the lifecycle model and one Chromium overrun run do not yet — ⏳ **open** (P1 · M · test gap in the default mode)
+### <a id="t11"></a>T11 · The sealed variants of the e2e suite and the lifecycle model run in sealed mode; one Chromium overrun run does not yet — ⏳ **open** (P1 · M · test gap in the default mode)
 
 *From an audit of the 688 skipped runs of a whole run on three engines (2026-12-01, with pull request 101).* The sealed
 variants of 126 tests (strict mode's view and worker, `VIEW_MODES`) drove their guest with `execute()`, which sealed mode
@@ -1176,13 +1176,18 @@ default build's bundle.
   default one, if `run()` skips instead of throwing, or if the old reason is named again.
 - view-bound.spec.ts's soak measurement, (d), is registered only with `WEB_SANDBOX_SOAK` set, so a run without it does not
   list it.
+- **The lifecycle model has sealed mode** (`test/model/lifecycle-model.ts`, `Mode`), run on the default build in a
+  describe of its own (`lifecycle-model.spec.ts`, a third as many sequences as the network modes have, and the L-1
+  property). The model states sealed mode's refusals (`scriptUnsafe: true`, `origins`, `fetchBridge`, a network mode's
+  grants: `networkModesOff`), its unread `workerExecutionTimeout`, the default build's missing `execute()`, its
+  `sandboxFetch()` refused in the guest with no `fetch` record, the served file's check, and its entry that calls
+  `import()`, which the worker finds while loading. `generate(seed, 'sealed')` leaves the network modes' sequences as
+  they were (seeds 1–3000 compared). The reducer runs it too (`test/unit/lifecycle-sealed.test.ts`). At 400 sequences
+  (and 134 of sealed mode) it passed on all three engines, sealed mode reaching 48 of 48 combinations on each
+  (2026-12-01).
 
 **Left.**
 
-- **The lifecycle model has no sealed mode** (`test/model/lifecycle-model.ts`, `Mode`): its strict agent is already an
-  entry, so the driver needs no `execute()`, but the model must state sealed mode's own refusals (`scriptUnsafe`,
-  `origins`, `fetchBridge`, a network mode's grants on the default build), its ignored `workerExecutionTimeout` and its
-  `execute()` that runs nothing, and the spec a describe of the default build; then 400 sequences or more.
 - **The repeated-overrun rule has no Chromium run on a fast machine.** `view-bound.spec.ts` (b) and
   `strict-view-budget.spec.ts`'s M-2 overrun run only where the heaviest operation of their family takes 3000 ms; this
   machine's Chromium took under 2000 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`. A CPU throttle through
