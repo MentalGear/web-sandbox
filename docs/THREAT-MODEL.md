@@ -536,9 +536,11 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after
   the element reads its own displacement (an `IntersectionObserver`) and can send it to its own server: a guest that
-  encodes data as heights reaches that frame's site without a request of its own (measured on Chromium, Firefox and
-  WebKit, at the rate the auto-size limits allow). Timing is a second such channel, with or without `autoResize`. So a
-  page that hands a sealed app data that must not leave shows no frame of a site it does not trust.
+  encodes data as heights reaches that frame's site without a request of its own. The height never decreases within one
+  environment, so one environment carries what its growth to `AUTO_RESIZE_MAX_HEIGHT` can encode, at the rate the
+  auto-size limits allow (measured on Chromium, Firefox and WebKit on 2026-12-01 with heights that rose and fell, 14
+  bytes in about 8 s; with growth alone it is not measured). Timing is a second such channel, with or without
+  `autoResize`. So a page that hands a sealed app data that must not leave shows no frame of a site it does not trust.
 - **Denial of service by the embedder's own configuration**: a host method of the grants that does heavy work per call, a
   generous `callLimits` or `fetchBridge`.
 
