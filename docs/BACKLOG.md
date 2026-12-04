@@ -535,7 +535,21 @@ never scrolls an ancestor (`preventScroll` and the view's own reveal, `novalidat
 done by the view; the row `INHERITED_CONTEXT.scrollPosition`), and within one environment the auto height never
 decreases, so no report moves the host page's content up under a pointer over the sandbox. The second replaces a check
 that predicted the pointer from the host page's events with a property that needs none; its cost is that shorter content
-leaves empty space until `reset()`. BD11:CHANNEL2-1 (availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
+leaves empty space until `reset()`. BD11:CHANNEL2-1 (availability) is [S108](#s108).
+**Pass 12 (2026-12-04, `8896c25`)**, at the owner's request, with a prior-work researcher: five fresh reviewers (one on
+an open brief) and a member that collected 117 attack vectors from published prior work without reading the repository;
+the coordinator matched the list against the reviewers' ledgers and gave the 18 vectors nobody had probed to the closest
+reviewer for a second round: not clean ([report](archive/reviews/BOARD-PASS-12-2026-12-04.md)). Sealed mode's isolation
+held again (no request, no read of the host page, no port, no forged frame, no string run as code; the served file framed
+by another site runs nothing). Six findings count, all effects on the user's interaction with the host page, each
+reproduced by the coordinator: BD12:EMBEDDER-1 and BD12:EMBEDDER-3 (medium, at the default configuration: the guest moves
+the focused field, by a message or by a `:focus` rule alone, and the user's next key scrolls the host page by what the
+guest chose; BD11:EMBEDDER-1's harm by the browser's reveal of the caret), BD12:EMBEDDER-5 (medium, `autoResize`: a growth
+timed past the pointer hold from the leave the guest observes), BD12:EMBEDDER-6 (medium, Firefox: a registered image as a
+128 × 128 cursor is drawn over the host page), and BD12:EMBEDDER-2 and BD12:EMBEDDER-4 (low: `loading="lazy"` and
+`content-visibility: auto` tell the guest where the host page is scrolled; for the owner to classify, since a plain frame
+learns the same). **None is fixed: the six wait for the owner**, with the five that have no data effect (BD12:REALM-1,
+BD12:OPEN-1 to BD12:OPEN-3, BD12:EGRESS-1). The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 

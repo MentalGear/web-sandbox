@@ -16,8 +16,8 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
   [research 24](../24_sealed_mode/README.md)): the BD5 value counts the data findings that reach sealed mode, with its own
   opt-ins, and a finding that reaches only strict's network opt-ins is not counted. The two populations are not the same
   (sealed has no network and a recipe of its own), so the BD5 value does not continue the strict series.
-- The board passes (BD1 to BD11) had verifiers (BD9: a test that fails against the subject, for each data finding; BD10 and
-  BD11: the coordinator's reproduction of each finding) and
+- The board passes (BD1 to BD12) had verifiers (BD9: a test that fails against the subject, for each data finding; BD10 to
+  BD12: the coordinator's reproduction of each finding) and
   added a docs reviewer, a test reviewer and a newcomer, so their low counts are higher and not comparable with R1 to R5. AR and BR used split ratings; the first-listed half is counted.
 
 ## The rounds
@@ -44,6 +44,7 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
 | BD9, board pass 9 | 2026-11-29 | `f6cbe59` | 6 (3 findings verified by a test) | 4 | 3 | 17 | 3 | 4 | 17 | 3 (sealed) |
 | BD10, board pass 10 | 2026-11-30 | `567ef28` | 4 (one on an open brief; every finding reproduced) | 1 | 2 | 6 | 4 | 0 | 5 | 4 (sealed) |
 | BD11, board pass 11 | 2026-12-01 | `6cccabd` | 6 (one on an open brief; every finding reproduced) | 0 | 3 | 3 | 2 | 1 | 3 | 2 (sealed) |
+| BD12, board pass 12 | 2026-12-04 | `8896c25` | 5 and a prior-work researcher (one on an open brief; every counted finding reproduced) | 0 | 4 | 7 | 6 | 0 | 5 | 6 (sealed) |
 
 There was no critical finding in any round.
 
@@ -101,12 +102,21 @@ have no data effect. The owner's scope for the pass left out yes/no signals abou
 and what the user moves into the sandbox by their own act. BD8 to BD10 counted findings of those kinds (BD8:ISO-1,
 BD9:ISO-1 and ISO-2, BD10:OPEN-1, BD10:EMBEDDER-2), so the BD11 bar is on a narrower basis than theirs.
 
+*Reaching the scope* for BD12 counts six confirmed findings that reach sealed mode, each reproduced by the coordinator:
+EMBEDDER-1, EMBEDDER-3, EMBEDDER-5 (with `autoResize`) and EMBEDDER-6 (Firefox) manipulate the user's act on the host
+page, and EMBEDDER-2 and EMBEDDER-4 tell the guest where the host page is scrolled (low; a plain frame learns the same,
+so they are for the owner to classify: without them the bar is 4). They are three classes: the browser's reveal of the
+focused element, the element's height under `autoResize`, and what the guest's CSS draws or loads by the host page's
+viewport. The five with no data effect (REALM-1, OPEN-1 to OPEN-3, EGRESS-1) are not counted. The pass's basis is wider
+than BD11's in one way: a prior-work list of 117 vectors was checked against the reviewers' ledgers and the 18 nobody had
+probed were tried in a second round, which found three of the six.
+
 ```mermaid
 xychart-beta
     title "Data findings reaching the board's scope, per round (strict up to BD4, sealed from BD5)"
-    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9, BD10, BD11]
+    x-axis [R1, R2, R3, R4, R5, BD1, BD2, BD3, BD4, BD5, BD6, BD7, BD8, BD9, BD10, BD11, BD12]
     y-axis "findings" 0 --> 11
-    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4, 2]
+    bar [0, 0, 0, 0, 0, 2, 3, 4, 5, 10, 5, 3, 1, 3, 4, 2, 6]
 ```
 
 ## What the curve says
@@ -367,6 +377,26 @@ fix found two things its agent's tests did not: the reveal read a scroller's pro
 controls shadow by their ids, and the label rule's judgement of interactive content, which must be nothing an engine
 activates the label for, had no test over the allowlist. Both have one now.
 
+**Pass 12: the same harm a third time, and a method that found half of it.** Five fresh reviewers and a member that
+collected 117 attack vectors from published prior work without reading the repository; the coordinator matched the list
+against the reviewers' ledgers, counting only what a probe ran, and gave the 18 vectors nobody had tried to the closest
+reviewer. Isolation held on every engine, in both rounds: the realm, the network, the renderer under clobbering and a
+mutation corpus, the protocol, the served file framed by another site. All six findings that count are EMBEDDER's, and
+are what the guest does to the user's act on the host page:
+[BD12:EMBEDDER-1](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-1) and
+[BD12:EMBEDDER-3](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-3) (the user's key scrolls the host page
+to reveal a field the guest moved, by a message or by a `:focus` rule alone),
+[BD12:EMBEDDER-5](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-5) (a growth timed past the pointer hold),
+[BD12:EMBEDDER-6](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-6) (a custom cursor drawn over the host
+page on Firefox, a suspicion of pass 11 that a screen grab with the cursor settled), and
+[BD12:EMBEDDER-2](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-2) with
+[BD12:EMBEDDER-4](../../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-4) (the host page's scroll position, read
+through a lazy image and `content-visibility`). Passes 10, 11 and 12 each found the guest moving the host page under the
+user's act by a route the pass before had not closed: the height's shrink, the view's focus, and now the browser's reveal
+of the caret and the height's growth. Pass 11's fix named a class (what the guest moves of the host page under the
+pointer) and closed two of its routes by construction; the class has no enumeration yet, as class A had none before
+pass 6. Round 2's table of acts and levers in the report is the start of one.
+
 ## What capability it has cost
 
 54 capabilities were removed or restricted because of a finding, and one more by the owner's decision D9: the package as
@@ -413,3 +443,4 @@ patching it.
 | BD9 (2026-11-29) | 3 reach sealed (up from 1: it rose); all 3 verified by a test | both: the count rose, and BD9:ISO-1, BD9:ISO-2 and the three high availability findings (BD9:LIM-1 to BD9:LIM-3) sit in code that BD8:ISO-1's fix added; LIM-1's fix rewrote the admission a second time within the pass. BD9:CHL-1 is older code: a registry exemption (`RUNS_FIRST`) whose prose reason was false and which no test enforced | The root: the library let the browser parse the guest's CSS text and tried to make it safe, and each pass found another way the judged text and the parsed text differ (BD8:TST-1, BD9:ISO-1, BD9:LIM-1 to BD9:LIM-3), all to protect one channel, whose only content is whether a field of the saved profile holds a value. **Owner, 2026-11-29: further rounds stopped; that presence (a boolean per field) is not a leak, values and lengths still are.** The defences built only for it are removed by construction (the selector allowlists, the stylesheet admission, the renewal, `allowFieldContentStyles`); the CSS depth cap, the BOM on the view's stylesheets, the `@import` of nothing cut whole and the value model stay. Not taken: a library-owned CSS grammar (about 1.5k to 2.5k lines, not needed now) and `type=search` with an unknown `autocomplete` token (costs the guest's input types). BD9:CHL-1 is fixed (the scope check names no global); open: audit `src/lib/realms.ts`'s prose exemptions, each enforced by a test or removed, and brief the next pass's isolation reviewer broadly. |
 | BD10 (2026-11-30) | 4 reach sealed (up from 3: it rose, a second time in a row); all 4 reproduced | both: the count rose, and BD10:OPEN-1 (low by the owner's rating, high by the board's) sits in the scope check that BD9:CHL-1's fix added, which covered one kind of declaration. The other three are not in fix-added code | By construction, to the domain: every own writable non-configurable property refused, the prelude's steps fail closed, every name of the worker global's chain enumerated by a spec; the view admits an insertion only by the user's own act (class A, row `insertion`); `autoResize` holds a height change while the pointer is over the element. S107 (a terminated app that a DOM move rebuilt) done by the owner's decision: a termination holds until `reset()`. |
 | BD11 (2026-12-01) | 2 reach sealed (4 before, on a wider basis: the owner's scope for the pass left out two kinds BD8 to BD10 counted, and the owner ruled a cooperating frame of another site out of the model); both reproduced | the second form: BD11:OPEN-1 sits in the pointer hold that BD10:EGRESS-1's fix added, which asks the host page where the pointer is and not what the guest can know of it; and BD11:EMBEDDER-1 is BD10:EGRESS-1's harm by a route that fix did not cover (the host page's scroll position instead of the element's height). The fix closed an instance, not its class. The first form is not decided on this basis | Owner, 2026-12-01: both fixed by construction, as one class, what the guest moves of the host page under the user's pointer. The scroll position: in the view, focus moves to an element that is not under the pointer only through one function that never scrolls an ancestor (`preventScroll` and the view's own reveal, `novalidate` forced, a label's activation done by the view), with its row `INHERITED_CONTEXT.scrollPosition`. The height: the coordinator's first proposal, a hold in the view after each event that carries a pointer's position, was itself a check that predicts the pointer (a resting pointer raises no event) and was not built; within one environment the auto height never decreases, which needs to know nothing of the pointer, at the cost of shrinking. BD11:EGRESS-2 is ruled outside the model and stated in THREAT-MODEL |
+| BD12 (2026-12-04) | 6 reach sealed (up from 2: it rose; 4 if the owner rules the two scroll-position reads the frame's own); on a wider basis, a prior-work list checked against the ledgers and a second round on what nobody had tried; all 6 reproduced | the second form, a third pass in a row: BD12:EMBEDDER-1 and BD12:EMBEDDER-3 are BD11:EMBEDDER-1's harm by a route its fix did not cover (the browser's reveal of the caret at the user's key, where the fix took the scrolling out of the view's own focus calls), and BD12:EMBEDDER-5 sits in the pointer hold that pass 11 kept for growth, which still predicts when the user clicks. The first form is not decided: the count fell at BD11 and rose here on a wider basis | Open, for the owner. The coordinator's note: the class (what of the element's geometry, focus and drawing reaches the host page's scroll, layout and pointer) is to be closed by enumeration over the user's acts and the guest's levers, as class A was after pass 6, and not by a rule per route; a rule on the view's messages cannot close it, since a `:focus` rule of the guest's CSS is a lever |

@@ -265,6 +265,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | `BD9:` and the finding's own ID | a finding of the S74 review board's pass 9 (ISO, CHL, LIM, DOC, TST, NEW) | `BD9:ISO-1` |
 | `BD10:` and the finding's own ID | a finding of the S74 review board's pass 10 | `BD10:OPEN-1` |
 | `BD11:` and the finding's own ID | a finding of the S74 review board's pass 11 | `BD11:EMBEDDER-1` |
+| `BD12:` and the finding's own ID | a finding of the S74 review board's pass 12 | `BD12:EMBEDDER-1` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |
