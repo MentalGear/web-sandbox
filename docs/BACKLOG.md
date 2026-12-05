@@ -548,8 +548,15 @@ guest chose; BD11:EMBEDDER-1's harm by the browser's reveal of the caret), BD12:
 timed past the pointer hold from the leave the guest observes), BD12:EMBEDDER-6 (medium, Firefox: a registered image as a
 128 × 128 cursor is drawn over the host page), and BD12:EMBEDDER-2 and BD12:EMBEDDER-4 (low: `loading="lazy"` and
 `content-visibility: auto` tell the guest where the host page is scrolled; for the owner to classify, since a plain frame
-learns the same). **None is fixed: the six wait for the owner**, with the five that have no data effect (BD12:REALM-1,
-BD12:OPEN-1 to BD12:OPEN-3, BD12:EGRESS-1). The board stands at **0 of 2 consecutive clean passes**.
+learns the same). The owner decided each on 2026-12-05 (CONTRIBUTING.md, "The review board's rule"): BD12:EMBEDDER-2 and BD12:EMBEDDER-4
+are the frame's own knowledge; BD12:EMBEDDER-5 is a stated limit of the `autoResize` opt-in, whose docs warn and point
+to an overlay for confirmations; BD12:EMBEDDER-6 is documented with its 128 px bound; and BD12:EMBEDDER-1 with
+BD12:EMBEDDER-3 are closed for a field the guest moved or focused, by one check at the view's keys (the `scrollPosition`
+row), with Tab and the other focus-moving keys the user's own navigation. **Open, for the owner:** that row's residual
+`caretInField` (in a field the user pressed that is not wholly inside the window, a rule of the guest's CSS moves the
+caret inside the unmoved box, and the next key scrolls the host page by at most the part of that box outside the window,
+or to WebKit's centring). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:REALM-1,
+BD12:OPEN-1 and BD12:OPEN-3 are open. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
