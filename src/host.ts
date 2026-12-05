@@ -430,21 +430,24 @@ export interface SandboxConfigOptions {
      * except in worker mode, where it does nothing (`true` with one warning). Strict, sealed and cooperative mode.
      *
      * @remarks
+     * **Warning: the guest decides the element's height, so it moves the content your page lays out after, and beside,
+     * the element (BD12:EMBEDDER-5).** This is a stated limit of the opt-in, which stays off by default; the library has
+     * no control of its own for expanding. Put a confirmation, a permission prompt or any control the user must hit
+     * accurately in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a
+     * fixed-position layer), or give the element a fixed height and leave this option off.
+     *
      * The first height of a build applies at once, wherever the pointer is, lower or higher than the element's height
      * before it; after it, a report lower than the height applied is not a change, and the tallest height reported
-     * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`. So the guest
-     * cannot shrink the element under the user's pointer, which would move your page's content below the element up
-     * under the pointer and the user's click onto a control of yours (BD11:OPEN-1): in a layout where a taller element
-     * covers its former box, a pointer over the sandbox stays over it. A growth is held while the user's pointer is over
-     * the element (a press that began there included, a touch's too in strict and sealed mode), and for
-     * `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left, since it moves your content below the
-     * element down, where the pointer may be heading. What remains: the hold knows the pointer from your page's pointer
-     * events, which an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer),
-     * so a growth timed to the pointer can still move the element itself in a layout where a taller element does not
-     * cover its former box (a multi-column or wrapping container); and a guest can grow blindly, without knowing where
-     * the pointer is, as often as the rate above allows, so a click on your content near an auto-sized sandbox can land
-     * on another control by chance. Keep the controls that act (delete, publish, pay) away from directly below an
-     * auto-sized sandbox, or give it a fixed height or a `min-height`.
+     * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`, so a shrink
+     * cannot move your page's content below the element up under the pointer (BD11:OPEN-1). A growth is held while the
+     * user's pointer is over the element (a press that began there included, a touch's too in strict and sealed mode),
+     * and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left. Both reduce the shift and do
+     * not prevent it: a guest that observes the pointer leave can grow just after the hold, and a user who rests longer
+     * than the hold before clicking is not protected; the hold knows the pointer from your page's pointer events, which
+     * an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer); and a guest
+     * can grow blindly, as often as the rate above allows. A shift can move a control of yours under the pointer, and in
+     * a layout where a taller element does not cover its former box (a multi-column or wrapping container) the element
+     * itself.
      *
      * @defaultValue `false`
      */

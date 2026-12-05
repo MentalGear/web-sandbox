@@ -515,23 +515,29 @@ environments), one guest loop freezes the host page and no watchdog can stop it.
   view through the host page, as in any frame: a keyboard user needs it, and the guest learns of a key only after the
   browser has acted on it. Cooperative mode's guest document is the guest's own, and its script's `focus()` scrolls the
   host page as any frame's does.
-- **A blind shift of the host page's content by `autoResize`** ([BD10:EGRESS-1](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-egress-1),
-  [BD11:OPEN-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-open-1)). Moving the host page's content outside the box is not
-  spoofing inside it. With `autoResize` the height never decreases within one environment: after the first size, a
-  report lower than the height written is not a change ([auto-resize.ts](../src/lib/auto-resize.ts),
-  [auto-resize.spec.ts](../test/e2e/auto-resize.spec.ts)). So the guest cannot shrink to move the host page's content
-  after the element up under the pointer, whatever it knows of the pointer (it learns where the pointer rests from a
-  `wheel` event before WebKit tells the host page of `pointerenter`: [`wheel-under-resting-pointer`](#engine-wheel-under-resting-pointer)),
-  and in a layout where a taller element covers its former box a pointer over the sandbox stays over it. A growth is
-  held while the user's pointer is over the element, during a press that began there (a touch's too in sealed and
-  strict mode, whose view holds it) and for `AUTO_RESIZE_POINTER_QUIET_MS` after the pointer left, since it moves the
-  host page's content after the element down, where the pointer may be heading. What remains is out of scope: a guest
-  that grows blindly, at the rate the auto-size limits allow, can make a click on the host page's content near the
-  element land on another control by chance; a growth the hold does not hold because the host page heard of the pointer
-  late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press, Chromium and WebKit) can move the
-  element itself in a layout where a taller element does not cover its former box (a multi-column or wrapping
-  container). The embedder keeps the controls that act away from directly below or beside an auto-sized sandbox, or
-  gives it a fixed height or a `min-height`.
+- **A shift of the host page's layout by `autoResize`** (a stated limit of that opt-in, owner, 2026-12-05;
+  [BD12:EMBEDDER-5](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-5),
+  [BD11:OPEN-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-open-1),
+  [BD10:EGRESS-1](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-egress-1)). With `autoResize` the guest decides the
+  element's height, so it moves what the host page lays out after and beside the element. Moving the host page's content
+  outside the box is not spoofing inside it, and the option stays off by default; the library offers no control of its
+  own for expanding. Two protections reduce the shift, and neither prevents it. The height never decreases within one
+  environment: after the first size, a report lower than the height written is not a change
+  ([auto-resize.ts](../src/lib/auto-resize.ts), [auto-resize.spec.ts](../test/e2e/auto-resize.spec.ts)), so a shrink
+  cannot move the host page's content after the element up under the pointer, whatever the guest knows of the pointer (it
+  learns where the pointer rests from a `wheel` event before WebKit tells the host page of `pointerenter`:
+  [`wheel-under-resting-pointer`](#engine-wheel-under-resting-pointer)), and in a layout where a taller element covers its
+  former box a pointer over the sandbox stays over it. A growth is held while the user's pointer is over the element,
+  during a press that began there (a touch's too in sealed and strict mode, whose view holds it) and for
+  `AUTO_RESIZE_POINTER_QUIET_MS` after the pointer left. The hold does not stop a growth timed to it: a guest that
+  observes the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is
+  not protected (the guest moves a control beside the element under their click). A growth the hold does not hold
+  because the host page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
+  Chromium and WebKit) can move the element itself in a layout where a taller element does not cover its former box (a
+  multi-column or wrapping container), and a guest that grows blindly, at the rate the auto-size limits allow, can make a
+  click near the element land on another control. The embedder puts confirmations, permission prompts and every control
+  that acts in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a
+  fixed-position layer), or gives the element a fixed height ([docs/API.md](API.md#configuration)).
 - **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
   [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after

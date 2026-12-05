@@ -37,7 +37,8 @@
  *     element does not cover its former box (a multi-column or wrapping container) it can move the element itself.
  *     Held, a growth lands once the host page knows the pointer is elsewhere. What is left is a growth the host page
  *     does not hold because it heard of the pointer late (WebKit's wheel scroll, above), which matters only in such a
- *     layout, and a blind shift timed by a guess (docs/THREAT-MODEL.md, out of scope). A touch has no hover, and on
+ *     layout, a growth a guest times just after the hold, from the leave it observes (BD12:EMBEDDER-5), and a blind one
+ *     (docs/THREAT-MODEL.md, out of scope; docs/API.md says to put controls in an overlay). A touch has no hover, and on
  *     Chromium and WebKit the host page sees no event of a touch on the view: in sealed and strict mode the view holds
  *     its reports itself while a press that began in it lasts, and for the same quiet period after (in-sandbox-view.ts,
  *     startAutoResize).

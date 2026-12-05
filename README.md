@@ -375,6 +375,11 @@ or the next `start()`.
 sandbox.start({ entry: 'main.js', files }, { autoResize: true });
 ```
 
+**Warning.** The guest decides the element's height, so it can shift the layout around and after the element under the
+user's pointer. Put confirmations and permission prompts in an overlay whose position does not depend on the element's
+height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height. The protections
+below reduce the shift; they do not prevent it.
+
 *   **How**: the guest bootstrap watches the guest's root element with a `ResizeObserver` and reports its
     height over the private port; the host sets the element's `style.height` in pixels (the element is a block, so
     the height applies).
@@ -393,17 +398,21 @@ sandbox.start({ entry: 'main.js', files }, { autoResize: true });
     user's click lands on your control instead. So after the first height of a build, a report lower than the height
     applied is not a change, and the tallest height reported applies: a pointer over the sandbox stays over it,
     whatever the guest knows of the pointer, in a layout where a taller element covers its former box.
-*   **Growth, not while the user points at it.** A growth moves your content below the element down, where the
+*   **Growth, held while the user points at it.** A growth moves your content below the element down, where the
     pointer may be heading. It is held while the pointer is over the element, during a press that began there (a
     touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
     (`AUTO_RESIZE_POINTER_QUIET_MS`); then the tallest height applies. The first height of a build applies at once,
     wherever the pointer is, and a growth while the pointer is elsewhere applies at the next frame.
-*   **What remains**: a guest can still grow blindly, without knowing where the pointer is, up to 30 times a second,
-    so a click on your content near an auto-sized sandbox can land on another control by chance. A growth the hold
-    does not hold, because your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative
-    mode's touch press, Chromium and WebKit), can move the element itself in a layout where a taller element does not
-    cover its former box (a multi-column or wrapping container). Keep the controls that act (delete, publish, pay) away
-    from directly below or beside an auto-sized sandbox, or give it a fixed height or a `min-height`.
+*   **A stated limit of this opt-in**: the guest decides the element's height, so it moves what your page lays out
+    after, and beside, the element, and the library offers no control of its own for expanding. The two protections
+    above reduce the shift and do not prevent it: a guest that observes the pointer leave can grow just after the hold,
+    and a user who rests longer than the hold before clicking is not protected; a growth the hold does not hold, because
+    your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
+    Chromium and WebKit), can move the element itself in a layout where a taller element does not cover its former box
+    (a multi-column or wrapping container); and a guest can grow blindly, up to 30 times a second. **Do not put a
+    confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height decides
+    its position.** Put it in an overlay, whose position does not depend on the element's height (a modal `<dialog>`, a
+    popover, a fixed-position layer), or give the element a fixed height and leave `autoResize` off.
 *   **Lifecycle**: the height stays across `reset()` until the new guest reports; its first height then applies as it
     is, shorter or taller. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
