@@ -44,6 +44,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
+| [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -652,9 +653,11 @@ limit or a number of its own: `view-autofill`'s linear submit timed out at load 
 in 2.4 s. Runs of several checkouts go one at a time behind a lock (CONTRIBUTING.md, "One e2e run at a time on a
 machine"), and [T10](#t10)'s first step keeps two specs that measure the host page from running side by side.
 
-The same day, `test/e2e/strict-renderer.spec.ts` on WebKit 27.2, strict mode ("every URL the view mints is of a type that
-is not a document"), failed once among six specs run together, and its error was not kept. Not reproduced: 6 runs alone
-and two more runs of the same six specs.
+**Not of this class: an engine's deadlock.** `test/e2e/strict-renderer.spec.ts` on WebKit 27.2 ("every URL the view mints
+is of a type that is not a document") failed in 4 of 60 runs alone (2026-12-05), in either mode: the whole page stopped
+answering after the render. Its `<audio>` and `<video>` loaded registered files that are not media, which deadlocks
+WebKit's media stack on Linux at any load ([S109](#s109), the ledger's `media-load-deadlock`). The test's media elements
+carry `preload="none"`, so no engine loads them and the view mints their URLs all the same: 100 runs on WebKit pass.
 
 ### <a id="s82"></a>S82 · S74 pass 1: the low findings, one checklist — ⏳ **open** (P3 · M · low)
 
@@ -1094,6 +1097,29 @@ seven members; `exposeReserved` registers the `sandbox:` names the `expose` row 
 bootstrap keeps in its closure, so no guest code can feed the broker a frame. Behind it, the host counts or refuses an
 `RPC_RES` that answers none of its pending calls, before it reads the frame's value. **Test:** the guest's `bridge` has
 exactly the documented keys on three engines, and a guest that tries each removed name posts nothing to the host's port.
+
+### <a id="s109"></a>S109 · WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process — ⏳ **open** (P2 · M · high on WebKit's GStreamer ports, availability only; Safari to measure)
+
+An engine's defect a guest can reach, with no data effect. Measured 2026-12-05 on WebKit 27.2 (WPE, Playwright 1.65.1)
+with GStreamer 1.24.2, on plain pages with no code of the library (the ledger's `media-load-deadlock`): a page that
+holds an `<audio>` and a `<video>` whose `blob:` sources are an HTML document stops answering for good in 27 of 240
+pages with four browsers at once and 1 of 30 with one; none of 140 pages with one such element did, none of 60 with
+`preload="none"` on both, and none of 60 on Chromium or on Firefox. In the stopped process the main thread waits in
+`gst_pad_pause_task` (a pad's deactivation, as the failed load is taken down) for the pad's stream lock, which a
+`typefind` thread holds while it waits for bytes. The view shares the host page's process on WebKit, so the host page
+stops with it and neither `terminate()` nor removing the element can run: exception 1 of the availability rule
+(CONTRIBUTING.md, "Availability findings"), as far as this engine goes.
+
+A sealed app reaches it with two of its own files and one render, and can render again until it happens; strict mode's
+`origins.media` reaches it with any two responses. Out of scope as the browser's own bug (docs/THREAT-MODEL.md, "Out of
+scope"), which the library states and does not mitigate.
+
+**Measure first.** Safari, whose media stack is not GStreamer; WebKitGTK; and whether bytes that begin as a media
+container and continue as noise reach the same state. **Candidate by construction**, for sealed mode, whose media are
+the app's files alone: the view mints a URL for a media element only from bytes that begin as a container of the file's
+type (beside `VIEW_FILE_TYPES`, which already gives a file of a document's type no URL), so bytes that are not media
+reach no media load. It is a new cost on every registered media file, to be measured as such, and it does not cover a remote
+response in strict mode, which stays a stated limit of `origins.media`. Report the deadlock to WebKit and GStreamer.
 
 ---
 

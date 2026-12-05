@@ -228,7 +228,8 @@ test.describe('ST1: nothing the strict view shows opens in a new tab as a docume
             expect(await sandbox.guest().renders().mount(inMode(mode))).toBe('ready');
             const markup = '<img id="ok" src="ok.png"><img id="svg" src="evil.svg"><img src="x.jpg"><img src="x.gif"><img src="x.webp"><img src="x.ico"><img src="xml.png">'
                 + '<link rel="stylesheet" href="x.css"><link rel="stylesheet" href="fonts.css"><link rel="icon" href="evil.svg"><i id="styled" style="display:block"></i><i id="fonted">f</i>'
-                + '<audio src="x.mp3"></audio><audio src="html.mp3"></audio><video src="x.mp4" poster="evil.svg"><track src="x.vtt"></video><video src="xml.mp4"></video>';
+                // ledger: media-load-deadlock (the media files are not media: preload="none" keeps every engine from loading them, and the view mints their URLs all the same)
+                + '<audio preload="none" src="x.mp3"></audio><audio preload="none" src="html.mp3"></audio><video preload="none" src="x.mp4" poster="evil.svg"><track src="x.vtt"></video><video preload="none" src="xml.mp4"></video>';
             await render(sandbox, browserName, markup);
             await waitInView(page, browserName, `getComputedStyle(document.getElementById('styled')).width === '7px'`, 8000);
             // every blob: URL the view holds, in attributes and in its stylesheets' text, read from outside

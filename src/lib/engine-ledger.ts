@@ -497,6 +497,14 @@ export const ENGINE_DIFFERENCES = {
         why: "WebKit 27.2 (WPE): the engine's, not the page's to free. The policy check makes no `<track>` where the preload link of a track is fetched (`track-preload`), so on WebKit a healthy start makes none; a guest's own `<track>` keeps its frame's memory the same way, and each media control in its view keeps its own (S96), which the library does not mitigate",
         tests: [`${E2E}policy-check.spec.ts`],
     },
+    'media-load-deadlock': {
+        what: 'Two media elements of one page that load bytes that are not media at the same time',
+        chromium: 'The page keeps answering: 60 of 60 plain pages (2026-12-05)',
+        firefox: 'As on Chromium: 60 of 60',
+        webkit: "The page's process can stop answering for good, and the host page with it, since the view shares it: 27 of 240 plain pages that held an `<audio>` and a `<video>` whose `blob:` sources were an HTML document (2026-12-05, four browsers at once; 1 of 30 with one browser), none of 140 that held one such element, none of 60 with `preload=\"none\"` on both. The main thread waits in GStreamer's `gst_pad_pause_task` for a pad's stream lock, which a `typefind` thread holds while it waits for bytes; nothing the embedder calls ends it",
+        why: "WebKit 27.2 (WPE) on GStreamer 1.24.2: the engine's media stack, which no code of a page reaches; Safari's is another and is not measured. The library does not mitigate it (S109). A spec whose media elements name bytes that are not media gives them `preload=\"none\"`: the engine then builds no pipeline over them, and the view mints their URLs all the same",
+        tests: [`${E2E}strict-renderer.spec.ts`],
+    },
     'touch-on-the-view': {
         what: "Whether the host page hears a touch on a sandbox's frame, which `autoResize`'s pointer hold reads",
         chromium: "No pointer event of the touch reaches the element; the guest's frame gets the press, and the tap's click is hit-tested at its end, so content moved under the finger during the press takes it (measured 2026-11-30)",
