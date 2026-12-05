@@ -198,12 +198,14 @@ a report-only header no canary's report is ever sent.
   `documentUrl` that is one violation, and one report to the page's endpoint naming `documentUrl`, per build.
 - **What the request carries and inherits** (`INHERITED_CONTEXT`, the rows `hostRealmGlobals`, `serviceWorker` and
   `cspFetch`): `credentials: 'omit'` (the frame, credentialless on Chromium, gets no cookie either), no referrer, the
-  redirects and the HTTP cache as the frame's navigation has them, and one header, a navigation's `Accept: text/html`
+  redirects and the HTTP cache as the frame's navigation has them, and one header of its own, a navigation's `Accept: text/html`
   (CORS-safelisted, so no preflight), so a server that answers by what is accepted answers as it answers the frame. It is
   made with the platform's `fetch` as the library's module found it when it was evaluated: a wrapper the page installs
   afterwards never sees it, one installed before is the page's `fetch` to the library and adds what it adds (measured:
   the Authorization header of such a wrapper reached the server; none from one installed after). That stays a
-  documented limit (docs/API.md, the registration section, says how to avoid it). An `XMLHttpRequest` is no better (the
+  documented limit (docs/API.md, the registration section, says how to avoid it). A `documentUrl` on another origin is a
+  CORS request, which the browser sends with `Origin: <the page's origin>`, never a path or a query, to the file's host,
+  which learns the framing origin from the frame anyway ([BD12:EGRESS-1](../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-egress-1)). An `XMLHttpRequest` is no better (the
   page can wrap it as well), and a `fetch` taken from a fresh realm, a same-origin `about:blank` frame of the host page's,
   would make the library's one frame that is not a sandbox's (`test/unit/frame-isolation.test.ts` holds every frame of
   `src/` to being one), would still be under a Service Worker that controls the page, and would not stop a page that
