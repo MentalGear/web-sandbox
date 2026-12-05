@@ -298,14 +298,16 @@ test.describe('sealed mode: what still works', () => {
         expect(withoutFocus(heard), 'the text field by its label: no input or change').toEqual([['click', 'lt', false, ''], ['click', 'tx', false, '']]);
         expect(await inView(page, browserName, `document.activeElement && document.activeElement.id`), 'the text field has the focus').toBe('tx');
         expect(await scrollY(page), "the host page's scroll position").toBe(0);
+        // the field is outside the window, and the user never pressed it: their key is refused and it loses focus, so
+        // nothing of the view's scrolls the host page (the reveal check, test/e2e/view-reveal-check.spec.ts)
         await page.keyboard.type('hi');
         heard = await drain(sandbox);
-        expect(heard.filter(([type]) => type === 'input').at(-1), 'what the user types into it reaches the guest').toEqual(['input', 'tx', false, 'hi']);
-        await page.evaluate(() => window.scrollTo(0, 0)); // the user's typing in the off-screen field brought it into the window (the residual)
+        expect(heard.filter(([type]) => type === 'input'), 'nothing was typed into the field outside the window').toEqual([]);
+        expect(await inView(page, browserName, `document.activeElement === document.body`), 'the text field lost focus').toBe(true);
+        expect(await scrollY(page), "the host page's scroll position").toBe(0);
         await clickAt(195);
         heard = await drain(sandbox);
-        // the text field's change first: the user's edit, committed as the focus leaves it
-        expect(withoutFocus(heard), 'a checkbox inside its label, by a click on the label').toEqual([['change', 'tx', false, 'hi'], ...expected('lw', 'w', true)]);
+        expect(withoutFocus(heard), 'a checkbox inside its label, by a click on the label').toEqual(expected('lw', 'w', true));
         await clickAt(235);
         heard = await drain(sandbox);
         expect(withoutFocus(heard), 'a disabled checkbox: the label click only').toEqual([['click', 'ld', false, '']]);

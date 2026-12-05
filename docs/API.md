@@ -1921,9 +1921,36 @@ that shows it): `set({ focus })`, and a click on a `<label>`, whose activation t
 focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
 before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
 So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
-The user's own keys still scroll your page, as in any frame: Tab to a control of the sandbox that is off-screen, and
-typing in a focused field whose caret is off-screen, bring it into the window (the `scrollPosition` row of the
-[threat model](THREAT-MODEL.md#the-host-pages-context)).
+
+A key never reveals a field the guest moved. At the user's key, edit or composition the browser reveals the focused
+field, or its caret, through every scrolling ancestor, your page's included. So the view lets such an event reach the
+focused element only while it is where the focus the user's own act gave put it (their press on it, or the landing of
+their Tab), or where the browser has since reported it wholly visible in the window and not otherwise since; otherwise it
+cancels the event and takes focus from the field, before the browser acts (the `scrollPosition` row of the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). What an app author needs to know:
+
+- A field the app moves, by `set({ css })`, a `render()` that shifts it, or a rule on `:focus` or `:has(:focus)`, takes
+  the user's keys again once the browser has seen it wholly visible in the window, a frame or two after the move
+  (measured 2–17 ms). A key in those frames is refused and the field loses focus; so is a key in a field moved out of the
+  window, until the user presses it again where it is.
+- A field the app focuses with `set({ focus })`, or a label focuses, takes no key until the browser has seen it wholly
+  visible: one outside the window takes none, and loses focus at the user's first key.
+- The user's press anchors the focus it gives, not the field: once focus leaves the field, a later `set({ focus })` of
+  it is a focus by the app, and takes keys only once the browser has seen the field wholly visible.
+- An operation of the app's that writes into the field the user is in, or into what holds it (`set({ value })`, a
+  `set({ css })`, a `text()` or a `render()`), ends their anchor: a field wholly visible keeps taking keys (an app that
+  formats what the user types), one that is not takes none until the browser has seen it whole.
+- A field taller than the window's part of it is never seen whole, so it takes keys only where the user pressed it or
+  their Tab landed on it. CSS that puts its caret inside its box where the box reaches outside the window (a large
+  `padding-top` or `font-size`) has the browser reveal the caret there: your page moves by at most the part of the box
+  outside the window on Chromium and Firefox, and by at most the box's far edge less half the window on WebKit.
+- The user's own scroll of your page leaves the field they pressed anchored: their focus and their scroll. A field the
+  browser saw whole is seen again first, once your page's scroll cuts it. Their scroll of one of the app's scrolled
+  boxes moves the field: one still wholly visible takes keys once the browser has seen it there.
+- Tab, Shift+Tab and a radio group's arrow keys stay the browser's: the user's own navigation, whose reveal of the control
+  they land on scrolls your page as in any frame, wherever the app placed it, and the user can type there at once.
+- Not measured: a phone's on-screen keyboard, which can scroll the page to keep the focused field above it, and focus
+  moved by assistive technology.
 
 ---
 
@@ -2773,6 +2800,7 @@ This list is closed: a cost of the view not listed here and not inside (a) or (b
 | The view's start-up passes over the app's files, once a build (`start()`, `reset()`), in one task on the view's thread and charged to no budget: the plan (each stylesheet's references and the cut of every URL the one rule does not keep), the install (the files made as one Blob each, a stylesheet's bytes after a UTF-8 byte order mark) and the join of the worker's source; each linear in the files, so bounded by the files' 8 MiB and 1 000 files. Only where the view shares the host page's thread (Firefox, WebKit, Chromium's headless shell) is it the host page's time, and `terminate()` cannot end it while it runs | Measured 2026-11-28 on Firefox 159, WebKit 27.2 and the Chromium 158 headless shell, at the caps, the host page's longest stall: 1 M cut URLs in 8 MiB, ready, 10.3–15.1 s on Firefox and 10.6–12.2 s on WebKit (Chromium, 32 768 cuts, 139–191 ms: its install was made linear, BD8:LIM-1), and measured 2026-11-29 with the install of one part, the same 8 MiB of cut URLs (about 1 M), ready: Chromium 3.7–4.0 s, Firefox 5.1–6.0 s, WebKit 3.7–4.1 s (BD9:LIM-4); 160 k slots, 4.1–4.6 s and 2.9–4.1 s; slots past the cap, which the plan counts and ends with `viewFilesTooLarge`, 4.7–5.7 s, 2.4–2.8 s and 2.4–3.2 s; an 8 MiB entry (the join), 0.34–0.57 s, 0.34–0.49 s and 0.76–0.81 s; a small app, at most 0.11 s. | [board pass 8](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-2); [design 03](design/03-served-document.md#a-thinner-host) |
 | A registered stylesheet the guest links (`<link rel="stylesheet">` of a file's URL): the browser's parse of its rules, and of the stylesheets its `@import`s load, on the view's thread, after the load the budget counts and outside the operation the meter measures; bounded by the files' 8 MiB and cached by URL, so a later link of the same file costs less. Each `@import` it holds names a registered stylesheet the view made: the cut removes one whose URL names no file whole, since `url("")` loads the importing sheet itself and Chromium's cost for those is the square of their number (32 768: 9.3 s; BD9:LIM-3) | Measured 2026-11-28, two files of 3.5 MiB of rules linked alternately six times, the longest host stall: Chromium 1.8 s, Firefox 1.7 s, WebKit 1.0 s (0.27–0.55 s on the later links of the same file). Measured 2026-11-29 on the Chromium 158 headless shell, Firefox 159 and WebKit 27.2, the host page's longest stall over the start of an app that links a stylesheet of `@import url(b.css);`, b.css registered: 16 384 imports (256 KiB), 0.24, 0.19 and 0.16 s; 131 072 (2 MiB), 1.0, 1.3 and 1.0 s, linear; as many of `url(zz)`, a URL that names no file, each @import of which the view leaves out: 0.16, 0.15 and 0.11 s; 0.83, 1.05 and 0.82 s. | [board pass 8](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-lim-4) |
 | Memory: not bounded | No budget counts it. The caps of (c) bound what the document holds, not what that costs in memory (decoded images, the caches of up to `VIEW_MAX_DISTINCT_URLS` URLs, layout structures); measured only where it ended a run: a flood of large rejections took Firefox's content process to 7 GB before the uncaught budget ended such floods | [review round 5](archive/reviews/REVIEW-ROUND-5-2026-10-19.md), N-1 |
+| The reveal check ([`sandboxView`](#sandboxview-strict-mode), "A key never reveals a field the guest moved"): one read of the focused element's box, and of each ancestor's at the user's press, at each of the user's keys, edits and compositions, and once a frame while an element of the view has focus and the view's document has the user's; an IntersectionObserver on that element. The view's own work, not the guest's; a read lays the view out where an operation left it dirty, the layout the next frame does anyway | Measured 2026-12-05, headless, a shared 4-core VM, on the Chromium 159 headless shell, Firefox 159 and WebKit 27.2, typing 100 keys into a field of the served file's view, with and without 2 000 paragraphs beside it: a key's check (its `keydown` and its `beforeinput`) 0.009–0.010 ms on Chromium, 0.04–0.09 ms on Firefox and 0.07–0.08 ms on WebKit on average, at most 0.2 ms on Chromium and 1 ms (the clock's step) on Firefox and WebKit; a frame's read 0.05, 0.06–0.08 and 0.02–0.04 ms on average, at most 0.3, 1 and 1 ms. | `src/lib/in-sandbox-view.ts` (the reveal check); `test/e2e/view-reveal-check.spec.ts` |
 | `:hover` restyles driven by the user's pointer over many elements | 80–100% busy while the pointer moves (5 000 elements under a `:hover ~` rule) | research 16 |
 | Firefox's cost of the worker's unhandled rejections, which it reports on the view's thread, cancelled or not | Within `UNCAUGHT_PER_SECOND`: 1 000 cancelled a second idle, 1 000 handled a tick later 4–7% busy, 1 Mi characters a second 6%; one rejection of 16 Mi characters about 0.5 s, after which the sandbox ends. A relay worker does not change it. The characters of every object's `name` and `message` count, whatever its `Symbol.toStringTag` says. | `src/lib/egress.ts`; [research 19](research/19_relay_worker/README.md) |
 

@@ -545,6 +545,14 @@ export const ENGINE_DIFFERENCES = {
         why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (owner, 2026-12-05; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
         tests: [`${E2E}sealed-host-window.spec.ts`],
     },
+    'caret-reveal-alignment': {
+        what: "Where the browser brings a caret outside the window when the user's key reveals it, and so how far the host page moves for a caret that the guest's CSS put inside the box of the field the user pressed",
+        chromium: "To the window's nearest edge: the host page moves by at most the part of the field's box outside the window (556 px for a caret 1200 px down a 1300 px field at the top of a 720 px window, measured 2026-12-05)",
+        firefox: 'As Chromium (557 px in the same layout)',
+        webkit: "To the window's centre: the host page moves by at most the box's far edge less half the window (911 px in the same layout)",
+        why: "The engines' own reveal of a caret, which no page reaches. The view's reveal check holds the field's box where the user pressed it; what the guest's CSS puts inside that box is the residual `caretInField` of the `scrollPosition` row of INHERITED_CONTEXT (BD12:EMBEDDER-1), whose bound the spec asserts per engine",
+        tests: [`${E2E}view-reveal-check.spec.ts`],
+    },
 } as const satisfies Record<string, EngineDifference>;
 
 export type EngineDifferenceId = keyof typeof ENGINE_DIFFERENCES;

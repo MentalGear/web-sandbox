@@ -917,6 +917,33 @@ export const VIEW_VALUE_KINDS = {
     unmodelled: ['file'],
 } as const;
 
+/**
+ * The user's events in the view whose default action can make the browser reveal the focused element, or its caret,
+ * through every scrolling ancestor, the host page's viewport included (INHERITED_CONTEXT.scrollPosition; BD12:EMBEDDER-1,
+ * BD12:EMBEDDER-3): a key, every edit's `beforeinput` (typing, deleting, a paste, a drop, a spellchecker's replacement,
+ * undo and redo, whatever menu or gesture raised it), and an input method's `compositionstart`, since Firefox gives the
+ * `beforeinput` of a composition as not cancelable. The view's reveal check (inSandboxView) hears each in capture, before
+ * the browser acts; test/unit/view-focus-scroll.test.ts ties its listeners to this list.
+ */
+export const VIEW_REVEAL_EVENTS = ['keydown', 'beforeinput', 'compositionstart'] as const;
+
+/**
+ * The keys that move focus to another control, which stay with the browser (the owner's decision; INHERITED_CONTEXT
+ * .scrollPosition, residual `userKeys`): Tab and Shift+Tab anywhere (`anywhere`), and an arrow key on a radio button
+ * (`radio`), which checks and focuses the next radio of its group. Each is the user's own navigation: the browser reveals
+ * the control it lands on as in any frame, and that control is then where the user's own act put focus on it.
+ */
+export const VIEW_FOCUS_KEYS = {
+    anywhere: ['Tab'],
+    radio: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+} as const;
+
+/**
+ * How far, in CSS px, a box may differ from the one it is compared with and still be the same place in the view's reveal
+ * check: an IntersectionObserver gives a box in the engine's layout units, rounded otherwise than getBoundingClientRect.
+ */
+export const VIEW_REVEAL_SLACK_PX = 1;
+
 /** The elements the renderer always gives `crossorigin="anonymous"`: the crossorigin rows of RENDER_FORCED_ATTRIBUTES. */
 export const RENDER_CROSSORIGIN_ELEMENTS: readonly string[] = RENDER_FORCED_ATTRIBUTES.filter(([, attribute]) => attribute === 'crossorigin').map(([element]) => element);
 
@@ -1989,6 +2016,8 @@ export interface ViewOptions {
     insertions: { readonly inputTypes: Readonly<Record<string, ViewInsertionKind>>; readonly events: Readonly<Record<string, ViewInsertionKind>> };
     /** VIEW_LINK_CLICK_STOPS: the elements a click inside a marked link is for instead of the link. */
     linkStops: readonly string[];
+    /** VIEW_REVEAL_EVENTS, VIEW_FOCUS_KEYS and VIEW_REVEAL_SLACK_PX: the view's reveal check (INHERITED_CONTEXT.scrollPosition). */
+    reveal: { events: readonly string[]; focusKeys: { readonly anywhere: readonly string[]; readonly radio: readonly string[] }; slack: number };
     /** WRAPPER_STYLE (frame-documents.ts): the wrapper's sizing sheet, whose text the view tries under the policies it inherits. */
     wrapperStyle: string;
     /** VERSION_ATTRIBUTE (document-digest.ts): the attribute of the view document's root element that states its version. */
@@ -3653,6 +3682,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const body = call(bodyOf, document, []);
         const target = into === null ? body : call(D.getElementById, document, [into]);
         if (!target || !body || (target !== body && !call(containsNode, body, [target]))) return;
+        wroteInto(target); // the reveal check
         const template = call(D.createElement, document, ['template']) as HTMLTemplateElement;
         trusted((value) => { template.innerHTML = value as string; }, input.text, 'createHTML');
         const before = counts(body);
@@ -3791,6 +3821,229 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const setScrollLeft = setter(Element.prototype, 'scrollLeft');
     const hasFocus = D.hasFocus;
 
+    // The reveal check (INHERITED_CONTEXT.scrollPosition; BD12:EMBEDDER-1, BD12:EMBEDDER-3). At the user's key, edit or
+    // composition the browser reveals the focused element, or its caret, through every scrolling ancestor, the host page's
+    // viewport included. A guest that moved the focused field into the part of its box outside the window (a style, a
+    // render, a rule on `:focus` or `:has(:focus)`, an animation) would so choose how far the host page scrolls under the
+    // user's pointer. So the default action of each such event (VIEW_REVEAL_EVENTS) reaches the focused element only while
+    // the element is where the user's own act put focus on it (its box at their press or drop on it or on what it holds,
+    // or as focus landed on it by their Tab or a radio's arrow key), or where the browser has since reported it wholly
+    // visible in the window (an IntersectionObserver, whose implicit root is the top-level viewport from any frame);
+    // otherwise the view cancels the event and withdraws focus, before the browser acts. The user's act anchors the focus
+    // it gives, not the element: the anchor is taken as that focus lands (or at a press on the element already focused)
+    // and dropped when focus leaves the element, when the view focuses anything itself (focusInView), and when an
+    // operation of the guest's writes into the element or what holds it (`wroteInto`: a value, a style, a scroll, a
+    // render or a text), which can move the caret inside a box that did not move. A box is the element's border box
+    // in the view's viewport, its scrollers' offsets in: a box with an offset taken out would stay the same while a
+    // guest moved the field by clamping that offset (a scroller's content or size changed). The user's own scroll of the
+    // host page leaves every box as it was; their scroll of a scroller of the view's moves the field, which takes keys
+    // again once the browser has seen it whole. The keys that move focus to another control (VIEW_FOCUS_KEYS) stay with
+    // the browser: its reveal of the control they land on is the user's own navigation (the owner's decision, BD12:EMBEDDER-3).
+    type Box = { left: number; top: number; width: number; height: number };
+    const boxOf = (element: Element): Box => {
+        const rect = call(getRect, element, []);
+        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    };
+    const slack = options.reveal.slack;
+    const sameBox = (a: Box, b: Box) => Math.abs(a.left - b.left) < slack && Math.abs(a.top - b.top) < slack && Math.abs(a.width - b.width) < slack && Math.abs(a.height - b.height) < slack;
+    type Placed = { element: Element; box: Box };
+    // The focused element where the user's own act put focus on it, with its box then; null once that focus has ended.
+    let anchor: Placed | null = null;
+    // The user's latest press or drop, until the focus it gives lands or the act is over: its target and each ancestor,
+    // one of which the press focuses, each with its box then, before that focus applies any rule of the guest's.
+    let pressChain: Placed[] | null = null;
+    const pressedPlace = (element: Element): Placed | null => {
+        for (let i = 0; pressChain !== null && i < pressChain.length; i++) if (pressChain[i]!.element === element) return pressChain[i]!;
+        return null;
+    };
+    const anchorAt = (event: Event) => {
+        if (!event.isTrusted) return;
+        navigating = false;
+        const chain: Placed[] = [];
+        for (let n: any = event.target; n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) chain.push({ element: n, box: boxOf(n) });
+        pressChain = chain;
+        // a press on (or in) the element already focused keeps focus there, and lands no new one
+        const focused = focusedElement();
+        const place = focused === null ? null : pressedPlace(focused);
+        if (place !== null) anchor = place;
+    };
+    // `navigating`: a trusted key of VIEW_FOCUS_KEYS was pressed, until the focus it moves lands (an engine may move it
+    // after the key's own task), its key is released, the user acts otherwise, or the view focuses anything itself
+    // (focusInView); the focus it lands is anchored with its box as it landed.
+    let navigating = false;
+    // An anchor whose focus left with the window's (the user went to another window or to the host page), restored only
+    // when the window's focus returns to that same element, as the browser restores it.
+    let resumable: Placed | null = null;
+    let windowLeft = false;
+    // The focused element where the browser last reported it wholly visible in the window, while the view watches it;
+    // dropped at the first report that it is not (BD12:EMBEDDER-1).
+    let seen: Placed | null = null;
+    const holdsReveal = (element: Element): boolean => {
+        const box = boxOf(element);
+        if (anchor !== null && anchor.element === element && sameBox(anchor.box, box)) return true;
+        return seen !== null && seen.element === element && sameBox(seen.box, box);
+    };
+    // An operation of the guest's wrote into `target`: an anchor on it or inside it does not hold after it, since what was
+    // written can move the caret inside a box that did not move (INHERITED_CONTEXT.scrollPosition, `caretInField`). A
+    // field the browser has seen whole keeps taking keys: its caret is inside a box wholly in the window.
+    const wroteInto = (target: Element) => {
+        if (anchor !== null && (anchor.element === target || call(containsNode, target, [anchor.element]))) anchor = null;
+        if (resumable !== null && (resumable.element === target || call(containsNode, target, [resumable.element]))) resumable = null;
+    };
+    const isRadioInput = (element: Element) => call(namespaceOfElement, element, []) === HTML && call(localNameOf, element, []) === 'input' && call(inputTypeOf, element, []) === 'radio';
+    const movesFocus = (event: any, focused: Element | null): boolean => {
+        if (event.type !== 'keydown') return false;
+        if (options.reveal.focusKeys.anywhere.indexOf(event.key) >= 0) return true;
+        return focused !== null && options.reveal.focusKeys.radio.indexOf(event.key) >= 0 && isRadioInput(focused);
+    };
+    // The focused element of the view's document, or null when none is (the body or the root holds focus).
+    const focusedElement = (): Element | null => {
+        const focused = call(activeElementOf, document, []) as Element | null;
+        if (!focused || focused === call(bodyOf, document, []) || focused === call(rootOf, document, [])) return null;
+        return focused;
+    };
+    // Focus withdrawn: the platform's blur of the element's own interface (an HTML, SVG or MathML element can hold focus).
+    const blurs = [HTMLElement.prototype.blur, g.SVGElement && g.SVGElement.prototype.blur, g.MathMLElement && g.MathMLElement.prototype.blur];
+    const withdrawFocus = (element: Element) => {
+        for (let i = 0; i < blurs.length; i++) {
+            if (!blurs[i]) continue;
+            try {
+                call(blurs[i], element, []);
+                return;
+            } catch {
+                // not an element of that interface
+            }
+        }
+    };
+    const checkReveal = (event: any) => {
+        if (!event.isTrusted) return;
+        const focused = focusedElement();
+        if (movesFocus(event, focused)) {
+            navigating = true;
+            pressChain = null;
+            return;
+        }
+        navigating = false;
+        pressChain = null; // the press's own focus has landed by now, or it gave none
+        // an event on what is not the focused element (the browser's fill of another field) moves no caret it reveals
+        if (focused === null || event.target !== focused) return;
+        let holds = false;
+        try {
+            holds = holdsReveal(focused);
+        } catch {
+            // anything unexpected: the key does not reach the element, fail closed
+        }
+        if (holds) return;
+        event.preventDefault();
+        withdrawFocus(focused);
+    };
+    // The watch: an IntersectionObserver reports only a crossed threshold, so the focused element is observed afresh
+    // whenever its box changed, read once a frame while the view's document has focus. It stops when focus leaves the
+    // element or the document, and what was seen is forgotten then: a box that changed unwatched is seen again first.
+    const Observer = g.IntersectionObserver; // every engine has it; jsdom does not
+    const observeOn = Observer ? Observer.prototype.observe : null;
+    const disconnectAll = Observer ? Observer.prototype.disconnect : null;
+    let seeing: unknown = null;
+    let watched: { element: Element; box: Box } | null = null;
+    let watching = false;
+    const sawWhole = (entries: any[]) => {
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            if (watched === null || entry.target !== watched.element) continue;
+            const bounds = entry.boundingClientRect;
+            const visible = entry.intersectionRect;
+            // not whole now (the user scrolled the host page, or the element's frame moved in the window): what was seen
+            // holds no more. An anchored field still takes keys after the user's own scroll of the host page: its focus
+            // and that scroll are both the user's, and the box they put focus on has not moved.
+            if (!entry.isIntersecting || Math.abs(visible.width - bounds.width) >= slack || Math.abs(visible.height - bounds.height) >= slack) {
+                if (seen !== null && seen.element === entry.target) seen = null;
+                continue;
+            }
+            seen = { element: entry.target, box: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height } };
+        }
+    };
+    const observe = (element: Element) => {
+        if (!Observer) return;
+        if (seeing === null) seeing = new Observer(sawWhole, { threshold: [0, 1] });
+        call(disconnectAll!, seeing, []);
+        call(observeOn!, seeing, [element]);
+    };
+    const stopWatching = () => {
+        watching = false;
+        watched = null;
+        seen = null;
+        if (seeing !== null) call(disconnectAll!, seeing, []);
+    };
+    const watchFrame = () => {
+        const focused = focusedElement();
+        if (focused === null || !call(hasFocus, document, [])) {
+            stopWatching();
+            return;
+        }
+        const box = boxOf(focused);
+        if (watched === null || watched.element !== focused || !sameBox(watched.box, box)) {
+            watched = { element: focused, box };
+            observe(focused);
+        }
+        requestAnimationFrame(watchFrame);
+    };
+    const watchFocused = () => {
+        const focused = focusedElement();
+        if (focused === null) return;
+        if (watched === null || watched.element !== focused) {
+            watched = { element: focused, box: boxOf(focused) };
+            observe(focused);
+        }
+        if (watching) return;
+        watching = true;
+        requestAnimationFrame(watchFrame);
+    };
+    // The focus that lands: anchored when the user's press or drop, or their navigation, gave it, or when the window's
+    // focus returned to the element it left; any other focus is not the user's act, and is not anchored.
+    const anchorLanding = (focused: Element): Placed | null => {
+        const place = pressedPlace(focused);
+        if (place !== null) return place;
+        if (navigating) return { element: focused, box: boxOf(focused) };
+        if (windowLeft && resumable !== null && resumable.element === focused && call(hasFocus, document, [])) return resumable;
+        return null;
+    };
+    const endPress = (event: Event) => {
+        if (event.isTrusted) pressChain = null;
+    };
+    addEventListener('pointerdown', anchorAt, true);
+    addEventListener('drop', anchorAt, true);
+    // the press is over: a click follows the focus it gave, on a touch screen too; a drag or a cancel gives none
+    addEventListener('click', endPress, true);
+    addEventListener('pointercancel', endPress, true);
+    addEventListener('dragstart', endPress, true);
+    addEventListener('keyup', (event: Event) => {
+        if (event.isTrusted) navigating = false;
+    }, true);
+    addEventListener('focusin', (event: Event) => {
+        if (!event.isTrusted) return;
+        const focused = focusedElement();
+        anchor = focused === null ? null : anchorLanding(focused);
+        pressChain = null;
+        navigating = false;
+        resumable = null;
+        windowLeft = false;
+        watchFocused();
+    }, true);
+    addEventListener('focusout', (event: Event) => {
+        if (!event.isTrusted || anchor === null || event.target !== anchor.element) return;
+        resumable = anchor;
+        anchor = null;
+    }, true);
+    addEventListener('focus', (event: Event) => {
+        if (event.isTrusted && event.target === g) watchFocused(); // the window's own focus: the document has it again
+    });
+    addEventListener('blur', (event: Event) => {
+        if (!event.isTrusted || event.target !== g) return;
+        navigating = false; // a Tab out of the view lands nothing here
+        windowLeft = true;
+    });
+    for (let i = 0; i < options.reveal.events.length; i++) addEventListener(options.reveal.events[i]!, checkReveal, true);
+
     // The view's one focus (INHERITED_CONTEXT.scrollPosition, BD11:EMBEDDER-1). A browser scrolls an element it focuses
     // into view through every scrolling ancestor, across frames, the host page's viewport included: a guest whose box is
     // partly outside the window could move the host page under the user's resting pointer, and their next click would
@@ -3837,6 +4090,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (page && root) revealIn(page, { left: 0, top: 0, width: measure(clientWidthOf, root), height: measure(clientHeightOf, root) }, target);
     };
     const focusInView = (target: Element) => {
+        // the view's focus is never the user's act: it ends any anchor, and what it lands is not anchored (the reveal check)
+        navigating = false;
+        pressChain = null;
+        anchor = null;
+        resumable = null;
+        windowLeft = false;
         const before = call(activeElementOf, document, []);
         call(focusElement, target, [{ preventScroll: true }]);
         if (before !== target && call(activeElementOf, document, []) === target) reveal(target);
@@ -3943,6 +4202,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const applyText = (given: string, into: string) => {
         const target = elementInBody(into);
         if (!target) return;
+        wroteInto(target); // the reveal check
         const refused: [string, string][] = [];
         const sheet = inStyle(target);
         const text = sheet ? cssInto(given, refused) : given; // a stylesheet's new text, with only the URLs it may keep
@@ -3961,6 +4221,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const applySet = (id: string, fields: SetFields) => {
         const target = elementInBody(id);
         if (!target) return;
+        wroteInto(target); // the reveal check: a guest's write ends the user's anchor on what it reaches
         const refused: [string, string][] = [];
         // css: each value with only the URLs it may keep, as the renderer's style attributes (keptValues)
         const css = fields.css ? keptValues(fields.css, refused) : null;
@@ -5680,6 +5941,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     insertionKinds: VIEW_INSERTION_KINDS,
     insertions: VIEW_INSERTIONS,
     linkStops: VIEW_LINK_CLICK_STOPS,
+    reveal: { events: VIEW_REVEAL_EVENTS, focusKeys: VIEW_FOCUS_KEYS, slack: VIEW_REVEAL_SLACK_PX },
     wrapperStyle: WRAPPER_STYLE,
     versionAttribute: VERSION_ATTRIBUTE,
     gates: { view: gateNames('view'), worker: [...new Set([...gateNames('worker').sealed, ...gateNames('worker').strict])], violations: gateViolations() },

@@ -216,6 +216,11 @@ export const CHOKEPOINTS = {
         file: 'src/lib/in-sandbox-view.ts',
         token: 'const focusInView = (target: Element) => {',
     },
+    viewRevealCheck: {
+        what: "the view's reveal check (BD12:EMBEDDER-1, BD12:EMBEDDER-3): the default action of the user's trusted key, edit or composition (VIEW_REVEAL_EVENTS) reaches the focused element only while it is where the focus the user's own act gave put it (an anchor that ends when focus leaves the element, when the view focuses anything and when the guest writes into it), or where an IntersectionObserver has since reported it wholly visible in the window and not otherwise since; otherwise the view cancels the event and withdraws focus, so the browser never reveals through the host page a field the guest moved or focused out of the window",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const checkReveal = (event: any) => {',
+    },
     labelActivation: {
         what: "a label's activation is the view's: the user's trusted click on an HTML `<label>`, off its control, is cancelled in capture, and the view focuses the control through its one focus function and clicks it, which the value model and the forwarder take as the user's",
         file: 'src/lib/in-sandbox-view.ts',
@@ -646,6 +651,10 @@ const VIEW_FOCUS_ON_TEARDOWN = neutralised(['teardownDetach'], 'a focused elemen
 const STYLE_ATTRIBUTE_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration'], "the view applies its text as the element's declaration: no inline style, so no check of the host page's `style-src`");
 const STYLE_ELEMENT_CSSOM = neutralised(['styleEncoding', 'adoptedSheets'], 'the view applies its text as an adopted constructed stylesheet: no inline style, so no check of the host page\'s `style-src`');
 const STYLES_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets'], 'what it renders: its style attributes and `<style>`s, each applied through the CSSOM');
+// The guest's CSS against the host page's scroll position: what moves the focused field is neutralised by the reveal
+// check, what puts the caret inside the box of the field the user pressed is the row's residual (BD12:EMBEDDER-1).
+const CSS_CARET = "CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'; a rule that moves the focused field (`:focus`, `:has(:focus)`, an animation) leaves it where the user's key is refused, and focus withdrawn, until the browser has seen it wholly visible (viewRevealCheck); what puts the caret inside the box of the field the user pressed, where the box reaches outside the window, has the browser reveal the caret within that box";
+
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
 const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the page's directive of its kind");
 const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load the page refuses raises its violation in the view, which runs no guest code and relays no policy text");
@@ -984,20 +993,21 @@ export const SEALED_REACH = {
         // surface added later is classified against this row before it ships.
         cells: {
             host: HOST_NOTHING,
-            viewApi: neutralised(['viewFocusFunction'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only; `set({ scroll })` assigns its element's own offset, never an ancestor's"),
-            form: neutralised(['forcedNoValidate', 'viewFocusFunction'], "a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (`novalidate` on every form); a press on a control focuses that control, under the pointer, and scrolls nothing"),
+            viewApi: neutralised(['viewFocusFunction', 'viewRevealCheck'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only, and a field it focused takes no key of the user's until the browser has seen it wholly visible; `set({ scroll })` assigns its element's own offset, never an ancestor's; an operation that writes into the field the user is in or what holds it (`set()`, `text()`, `render()`) ends their anchor, so a caret it moved is revealed only in a field wholly visible; a rule of the guest's that an operation makes apply is its stylesheet's cell"),
+            form: neutralised(['forcedNoValidate', 'viewFocusFunction', 'viewRevealCheck'], "a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (`novalidate` on every form); a press on a control focuses that control, under the pointer, and scrolls nothing; the user's key reaches it only where that press, or the browser's report of it wholly visible, left it"),
             'html:label': neutralised(['labelActivation', 'viewFocusFunction'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it"),
             'html:label@for': neutralised(['labelActivation', 'viewFocusFunction'], "the control it names is focused by a click on its label only through the view's focus function"),
             ...Object.fromEntries(constraintNames().map(name => [name, neutralised(['forcedNoValidate'], "a constraint only the browser's interactive validation acts on, by focusing the invalid control: it never runs in the view; `:invalid` still matches")])),
             hyperlink: neutralised(['inertHref', 'navigationCancel'], "a press focuses the link under the pointer; no navigation to a fragment scrolls to an element, since every href is `about:blank#` and every click on a link is cancelled"),
             linkHref: neutralised(['inertHref', 'navigationCancel'], "a fragment would scroll its target into view: every href is `about:blank#`, and every click on a link is cancelled"),
-            focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it, under the pointer, and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
+            focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it, under the pointer, and by the user's own Tab, whose reveal of it scrolls the host page as in any frame (the user's own navigation); the user's key reaches it only where one of those left it (viewRevealCheck)"),
             markup: none("text, structure and widgets that only show a value: a press on one focuses nothing that is not under the pointer (a label's activation is its own cell)"),
             disclosure: none("a summary is focused by a press on it, under the pointer; a dialog's `open` attribute runs no focusing steps, and `showModal()` is a script's, which the view runs none of"),
             loader: none('an element that loads: it takes no focus but a press on it, under the pointer'),
             mediaControls: none("the browser's media controls are the user's, pressed under the pointer; fullscreen is delegated to no frame"),
-            styleElement: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
-            styleAttribute: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
+            styleElement: remains(['caretInField'], CSS_CARET),
+            styleAttribute: remains(['caretInField'], CSS_CARET),
+            'load:style': remains(['caretInField'], CSS_CARET),
             urlAttribute: none('a URL the view loads: it moves no focus'),
             referrerPolicyAttribute: none("a load's referrer policy: it moves no focus"),
             linkRelation: none("a `<link>`'s relation: it moves no focus"),

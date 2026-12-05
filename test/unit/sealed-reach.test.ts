@@ -236,9 +236,10 @@ describe("scrollPosition: every surface of the view is classified on its own (BD
         expect(unclassified, "classify each against the host page's scroll position in SEALED_REACH.scrollPosition").toEqual([]);
     });
 
-    it("a label, its `for` and the view's API are neutralised by the view's focus function, and a form and every value constraint by `novalidate`", () => {
+    it("a label and its `for` are neutralised by the view's focus function, the view's API by it and the reveal check, a form and every value constraint by `novalidate`, and the guest's CSS leaves the caret it puts inside the pressed field's box", () => {
         for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction'] });
-        expect(reachCell('sandboxView', 'scrollPosition')).toMatchObject({ relation: 'neutralised', by: ['viewFocusFunction'] });
+        expect(reachCell('sandboxView', 'scrollPosition')).toMatchObject({ relation: 'neutralised', by: ['viewFocusFunction', 'viewRevealCheck'] });
+        for (const name of ['html:style', 'svg:style', 'html:*@style', 'load:style']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'remains', residuals: ['caretInField'] });
         for (const name of ['html:form', 'html:button', 'html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
             const found = reachCell(name, 'scrollPosition')!;
             expect(found.relation === 'neutralised' && found.by.includes('forcedNoValidate'), name).toBe(true);
