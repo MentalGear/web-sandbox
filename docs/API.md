@@ -1929,7 +1929,7 @@ typing in a focused field whose caret is off-screen, bring it into the window (t
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:537870285454 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53787028d962 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved

@@ -57,6 +57,26 @@ const focusAndClipboard = (engine: keyof typeof FOCUS_AND_CLIPBOARD_FACTS) => {
     return `${focus}; \`writeText()\` ${write}; \`execCommand('copy')\` ${facts.copyAfterClick ? 'works' : 'is refused'} after a click`;
 };
 
+/**
+ * What each engine defers in the view until the host page scrolls near the element's box (the row
+ * `host-window-lazy-rendering`, whose cells are rendered from these values; test/e2e/sealed-host-window.spec.ts expects
+ * exactly them). `lazyImageLoads`: an `img` with `loading="lazy"` far down the box loads when the host page scrolls near it;
+ * `contentVisibilityLaysOut`: an element with `content-visibility: auto` is laid out then. Values of Chromium 159,
+ * Firefox 159 and WebKit 27.2 (Playwright 1.65.1; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
+ */
+export const HOST_WINDOW_FACTS = {
+    chromium: { lazyImageLoads: false, contentVisibilityLaysOut: true },
+    firefox: { lazyImageLoads: true, contentVisibilityLaysOut: true },
+    webkit: { lazyImageLoads: true, contentVisibilityLaysOut: false },
+} as const;
+
+const hostWindowLazyRendering = (engine: keyof typeof HOST_WINDOW_FACTS) => {
+    const facts = HOST_WINDOW_FACTS[engine];
+    const image = facts.lazyImageLoads ? 'a lazy image loads when the host page scrolls near it' : 'a lazy image did not load in the view';
+    const layout = facts.contentVisibilityLaysOut ? '`content-visibility: auto` lays an element out then' : '`content-visibility: auto` lays an element out at once';
+    return `${image}; ${layout}`;
+};
+
 const E2E = 'test/e2e/';
 
 /** The ledger, by row id. */
@@ -508,6 +528,22 @@ export const ENGINE_DIFFERENCES = {
         webkit: "Playwright's mouse drag reaches no sandboxed frame, and the driver has no external drag: the evidence is the view's cancel of a dispatched `dragover` and `drop`",
         why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and each engine's spec drives the drag its driver has",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'host-window-lazy-rendering': {
+        what: "Which of the guest's lazily rendered content the view loads or lays out when the host page scrolls near the element's box (an `img` with `loading=\"lazy\"`, an element with `content-visibility: auto`), which a guest reads back as layout",
+        chromium: hostWindowLazyRendering('chromium'),
+        firefox: hostWindowLazyRendering('firefox'),
+        webkit: hostWindowLazyRendering('webkit'),
+        why: "The engines' rule for what a frame defers, which any frame knows (an `IntersectionObserver`): which part of its own box the window comes near, with nothing of the host page's content. Documented, not handled (owner, 2026-12-05; the `hostWindow` row of INHERITED_CONTEXT, BD12:EMBEDDER-2, BD12:EMBEDDER-4)",
+        tests: [`${E2E}sealed-host-window.spec.ts`],
+    },
+    'custom-cursor-image': {
+        what: "Whether a guest's custom cursor image is drawn where it crosses the element's edge, over the host page",
+        chromium: "Shown only while the image lies wholly inside the frame; otherwise the next value of `cursor` (0 px outside the element, measured on a headed X server)",
+        firefox: "Drawn across the edge: with the pointer 40 px inside the corner, 14 703 of a 128 × 128 image's 16 384 px were over the host page (measured on a headed X server); 32 and 64 px images cross it too",
+        webkit: 'As Chromium (WebKit GTK); Safari on macOS and the Windows builds are not measured',
+        why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (owner, 2026-12-05; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
+        tests: [`${E2E}sealed-host-window.spec.ts`],
     },
 } as const satisfies Record<string, EngineDifference>;
 

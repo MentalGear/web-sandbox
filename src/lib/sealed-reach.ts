@@ -649,6 +649,7 @@ const STYLES_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedS
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
 const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the page's directive of its kind");
 const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load the page refuses raises its violation in the view, which runs no guest code and relays no policy text");
+const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
 // page's policy; and none of them starts, loads or reads anything the other rows govern.
@@ -1015,6 +1016,28 @@ export const SEALED_REACH = {
             disclosure: VIEW_FOCUS_ON_TEARDOWN,
             focusAttribute: VIEW_FOCUS_ON_TEARDOWN,
             viewApi: VIEW_FOCUS_ON_TEARDOWN,
+        },
+    },
+    hostWindow: {
+        rest: "asks nothing of the window: it has no layout of its own that the browser defers until the host page scrolls near it",
+        cells: {
+            host: HOST_NOTHING,
+            'html:img@loading': remains(['lazyImage'], "`loading=\"lazy\"` defers the image's load until the host page scrolls near it, which the guest reads back as layout"),
+            viewApi: remains(['lazyImage', 'contentVisibility'], "what it renders (an image with `loading`) and sets (`content-visibility`), and the layout it reads back (`rect`, scroll extents)"),
+            styleElement: remains(['contentVisibility'], "its rules may set `content-visibility: auto`, which lays an element out when the host page scrolls near it"),
+            styleAttribute: remains(['contentVisibility'], "a declaration may set `content-visibility: auto`, which lays an element out when the host page scrolls near it"),
+            linkRelation: remains(['contentVisibility'], "a linked stylesheet's rules may set `content-visibility: auto`, as a `<style>`'s may"),
+        },
+    },
+    cursorImage: {
+        rest: "names no cursor: the pointer's image is a property of CSS, which the cells below hold",
+        cells: {
+            host: HOST_NOTHING,
+            viewApi: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            styleElement: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            styleAttribute: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            linkRelation: remains(['imageAcrossEdge'], "a registered stylesheet the guest links may set `cursor: url(<a registered image>)`: the view mints the image's URL for it"),
+            'load:image': remains(['imageAcrossEdge'], "the image a `cursor` names is a load of a registered file of the image kind"),
         },
     },
     thread: {

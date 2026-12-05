@@ -351,6 +351,40 @@ export const INHERITED_CONTEXT = {
         tests: ['test/e2e/teardown-reentry.spec.ts', 'test/unit/teardown-reentry.test.ts', 'test/e2e/realistic-host.spec.ts'],
         sealed: { standing: 'remains' },
     },
+    hostWindow: {
+        channel: "The host window as the sandbox's frame sees it: which part of the frame's own box lies inside the window or near it, which the browser tells every frame (an `IntersectionObserver`, the rendering of what is off-screen). An image with `loading=\"lazy\"` loads, and an element with `content-visibility: auto` is laid out, when the host page scrolls near it, and the guest reads the change back as layout (BD12:EMBEDDER-2, BD12:EMBEDDER-4)",
+        inheritedBy: "strict and sealed mode's view, whose markup and CSS the guest writes and whose layout it reads back (`rect`, the scroll extents of a scroller of its own); cooperative mode's guest document, which reads it directly",
+        how: "Documented, not handled (owner, 2026-12-05): which part of its own box is inside the window is the frame's own knowledge, learned from the browser by any frame, and it carries nothing of the host page's content. It does not count against a board pass (CONTRIBUTING.md, \"The review board's rule\"). What each engine acts on differs (the ledger row `host-window-lazy-rendering`)",
+        by: ['documented'],
+        engines: ALL,
+        tests: ['test/e2e/sealed-host-window.spec.ts'],
+        sealed: { standing: 'remains', note: "the view's markup keeps `loading` and its CSS keeps `content-visibility`, as any frame's does: what the guest reads back is which part of its own box the window shows or comes near, never the host page's content" },
+        residuals: {
+            lazyImage: {
+                what: "an `img` with `loading=\"lazy\"` loads when the host page scrolls near it (Firefox and WebKit; on Chromium the image did not load in the view), and the guest reads the load as a change in its own layout: which part of its own box the window comes near, one fact of the frame's own, with nothing of the host page's content (owner, 2026-12-05; BD12:EMBEDDER-2)",
+                tests: ['test/e2e/sealed-host-window.spec.ts'],
+            },
+            contentVisibility: {
+                what: "an element with `content-visibility: auto` is laid out when the host page scrolls near it (Chromium and Firefox; WebKit lays it out at once), and the guest reads that as a change in its own layout: the same one fact (owner, 2026-12-05; BD12:EMBEDDER-4)",
+                tests: ['test/e2e/sealed-host-window.spec.ts'],
+            },
+        },
+    },
+    cursorImage: {
+        channel: "The browser's pointer over the host page: a `cursor` of the guest's CSS that names a registered image is drawn where the pointer is, and an engine that draws it whole lets its pixels reach past the element's edge, over the host page, while the click lands in the sandbox (BD12:EMBEDDER-6)",
+        inheritedBy: "strict and sealed mode's view, whose CSS keeps `cursor`, and a registered image in it only through a registered stylesheet the guest links (a `<style>`, a style attribute and `set({ css })` keep no URL the view did not mint, and the view mints none for them); cooperative and worker mode's guest document",
+        how: "Documented, not handled (owner, 2026-12-05): the pointer is inside the element and the image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox, never on the host page. Firefox draws the image across the edge; Chromium and WebKit (GTK) show an image cursor only while it lies wholly inside the frame (the ledger row `custom-cursor-image`). The embedder keeps controls that act more than 128 px from an edge of the element where Firefox users matter",
+        by: ['documented'],
+        engines: ['firefox'],
+        tests: ['test/e2e/sealed-host-window.spec.ts'],
+        sealed: { standing: 'remains', note: "the view admits a registered image as `cursor` through a registered stylesheet the guest links; the guest cannot draw it further than 128 px from the pointer, which is inside the element" },
+        residuals: {
+            imageAcrossEdge: {
+                what: "a registered image a linked registered stylesheet of the guest's sets as `cursor` is drawn over the host page, at most 128 px outside the element's box, where the engine draws it across the edge (Firefox; Chromium and WebKit GTK hold; Safari on macOS and the Windows builds are not measured): a false pointer over a control of the host page that is within 128 px of the element, whose click lands in the sandbox (owner, 2026-12-05; BD12:EMBEDDER-6)",
+                tests: ['test/e2e/sealed-host-window.spec.ts'],
+            },
+        },
+    },
     thread: {
         channel: "The host page's thread and process: the strict view and the cooperative frame can share them",
         inheritedBy: 'strict mode on Firefox, WebKit, Android and the headless shell; cooperative mode on WebKit and in some Chromium environments',
