@@ -221,6 +221,16 @@ documented, as the board's rule says.
 A frame of another site on the host page that cooperates with the guest is outside the threat model (owner, 2026-12-01):
 a channel that needs one (the height of `autoResize` read by such a frame, timing) is stated in THREAT-MODEL and does not
 count.
+Which part of the sandbox's own box is inside the host window is the frame's own knowledge, not a leak (owner, 2026-12-05):
+any frame learns it from the browser, it carries nothing of the host page's content (a lazy image that loads, or
+`content-visibility: auto` that lays out, when the host page scrolls near it; BD12:EMBEDDER-2, BD12:EMBEDDER-4), and it
+does not count. A guest's cursor image drawn across the element's edge is documented, not handled (owner, 2026-12-05;
+BD12:EMBEDDER-6): its pixels reach at most 128 px outside the element's box and the click lands in the sandbox. The shift
+of the host page's layout by `autoResize` is a stated limit of that opt-in (owner, 2026-12-05; BD12:EMBEDDER-5,
+BD11:OPEN-1, BD10:EGRESS-1): the library offers no control of its own for expanding, the option's docs say to put
+confirmations in an overlay or to fix the height, and it does not count. Tab and the other keys that move focus to
+another control are the user's own navigation (owner, 2026-12-05): their reveal scrolls the host page as in any frame,
+wherever the guest placed the control, and does not count.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
