@@ -230,7 +230,12 @@ of the host page's layout by `autoResize` is a stated limit of that opt-in (owne
 BD11:OPEN-1, BD10:EGRESS-1): the library offers no control of its own for expanding, the option's docs say to put
 confirmations in an overlay or to fix the height, and it does not count. Tab and the other keys that move focus to
 another control are the user's own navigation (owner, 2026-12-05): their reveal scrolls the host page as in any frame,
-wherever the guest placed the control, and does not count.
+wherever the guest placed the control, and does not count. A user's key in a field of the sandbox scrolls the host page
+to that field's caret, as in any frame (owner, 2026-12-06; BD12:EMBEDDER-1, BD12:EMBEDDER-3): the guest places the field
+and its caret anywhere in its own box, so it chooses the amount, within what brings a point of the element's box into
+the window, and the library does not check a key against where the field is, since a caret's place inside a field
+cannot be read. It is documented with the embedder's measures and does not count. A scroll of the host page with no act
+of the user's is not this, and is fixed.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.

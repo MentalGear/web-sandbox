@@ -15,6 +15,10 @@ import { RENDER_ELEMENTS } from '@src/lib/in-sandbox-view';
  *
  * The layout of the finding's report: the element is 400 × 1400 px in a 1280 × 720 window, with a control of the host
  * page's, 400 × 700 px, right after it; the guest's off-screen element sits at 1370 px.
+ *
+ * What remains is the user's own keys (the residual `userKeys`, a stated limit; BD12:EMBEDDER-1, BD12:EMBEDDER-3): their
+ * Tab reveals the control it lands on, and their key in a focused field reveals its caret, through the host page as in any
+ * frame, wherever in its box the guest placed the field and the caret.
  */
 
 const at = (top: number, height = 40, left = 50, width = 300) => `position:absolute;top:${top}px;left:${left}px;width:${width}px;height:${height}px;margin:0`;
@@ -22,8 +26,8 @@ const STYLE = '<style>html,body{margin:0}#app{position:relative;height:1400px;ba
 const app = (body: string) => `${STYLE}<div id="app">${body}</div>`;
 
 /** The host page: the element partly below the fold, and the host's own control right after it, which records its clicks. */
-async function hostLayout(page: Page, height = 1400) {
-    await page.evaluate((h) => {
+async function hostLayout(page: Page, height = 1400, controlHeight = 700) {
+    await page.evaluate(([h, controlH]) => {
         const w = window as any;
         const style = document.createElement('style');
         style.textContent = `body{margin:0} web-sandbox{display:block;width:400px;height:${h}px}`;
@@ -31,10 +35,10 @@ async function hostLayout(page: Page, height = 1400) {
         w.hostClicks = [];
         const control = document.createElement('button');
         control.textContent = 'Delete everything';
-        control.style.cssText = 'display:block;width:400px;height:700px;margin:0';
+        control.style.cssText = `display:block;width:400px;height:${controlH}px;margin:0`;
         control.addEventListener('click', (e) => w.hostClicks.push(e.isTrusted ? 'trusted' : 'synthetic'));
         document.querySelector('web-sandbox')!.after(control);
-    }, height);
+    }, [height, controlHeight]);
 }
 
 /** Mounts a guest that renders `markup`, keeps what its handlers hear, and runs `entry` after. */
@@ -45,6 +49,8 @@ async function mountGuest(sandbox: SandboxDriver, mode: string, browserName: str
         bridge.expose('take', () => kept.splice(0));
         bridge.expose('focus', (id) => { sandboxView.set(id, { focus: true }); return true; });
         bridge.expose('scroll', (id, top) => { sandboxView.set(id, { scroll: { top } }); return true; });
+        bridge.expose('set', (id, props) => { sandboxView.set(id, props); return true; });
+        bridge.expose('paint', (markup) => { sandboxView.render(markup); return true; });
         sandboxView.render(${JSON.stringify(`${markup}<p id="ready" style="position:absolute;top:0;left:0;margin:0">ready</p>`)});
         ${entry}
     ` });
@@ -298,16 +304,14 @@ test.describe('sealed mode: what still works', () => {
         expect(withoutFocus(heard), 'the text field by its label: no input or change').toEqual([['click', 'lt', false, ''], ['click', 'tx', false, '']]);
         expect(await inView(page, browserName, `document.activeElement && document.activeElement.id`), 'the text field has the focus').toBe('tx');
         expect(await scrollY(page), "the host page's scroll position").toBe(0);
-        // the field is outside the window, and the user never pressed it: their key is refused and it loses focus, so
-        // nothing of the view's scrolls the host page (the reveal check, test/e2e/view-reveal-check.spec.ts)
         await page.keyboard.type('hi');
         heard = await drain(sandbox);
-        expect(heard.filter(([type]) => type === 'input'), 'nothing was typed into the field outside the window').toEqual([]);
-        expect(await inView(page, browserName, `document.activeElement === document.body`), 'the text field lost focus').toBe(true);
-        expect(await scrollY(page), "the host page's scroll position").toBe(0);
+        expect(heard.filter(([type]) => type === 'input').at(-1), 'what the user types into it reaches the guest').toEqual(['input', 'tx', false, 'hi']);
+        await page.evaluate(() => window.scrollTo(0, 0)); // the user's typing in the off-screen field brought it into the window (the residual)
         await clickAt(195);
         heard = await drain(sandbox);
-        expect(withoutFocus(heard), 'a checkbox inside its label, by a click on the label').toEqual(expected('lw', 'w', true));
+        // the text field's change first: the user's edit, committed as the focus leaves it
+        expect(withoutFocus(heard), 'a checkbox inside its label, by a click on the label').toEqual([['change', 'tx', false, 'hi'], ...expected('lw', 'w', true)]);
         await clickAt(235);
         heard = await drain(sandbox);
         expect(withoutFocus(heard), 'a disabled checkbox: the label click only').toEqual([['click', 'ld', false, '']]);
@@ -347,5 +351,73 @@ test.describe('sealed mode: what still works', () => {
         await waitInView(page, browserName, `document.getElementById('far').value === 'x'`);
         await page.waitForTimeout(300);
         expect(await scrollY(page), "the user's typing in the focused field brought it into the window").toBeGreaterThan(0);
+    });
+
+    // The guest's acts alone, with no key of the user's and no press of theirs on the field: set({ focus }) of a field
+    // outside the window, set({ css }) that moves the focused field further, set({ value }) into it, and a render whose
+    // `:focus` rule moves the field it then focuses. The user's only act is a press on a button at the view's top, which
+    // gives the view the window's focus.
+    test("the guest's set({ focus }), set({ css }), set({ value }) and render(), with no key of the user's, leave the host page where it was", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 1400, 3000);
+        const box = await mountGuest(sandbox, 'sealed', browserName, app(`<button id="first" style="${at(60, 40)}">Start</button><input id="far" style="${at(1000, 24)}">`));
+        await page.mouse.click(box.x + 200, box.y + 80);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        const settled = async (what: string) => {
+            await page.waitForTimeout(300);
+            expect(await scrollY(page), `${what}: the host page's scroll position`).toBe(0);
+        };
+        expect(await sandbox.call('focus', 'far')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
+        await settled('set({ focus }) of a field outside the window');
+        expect(await sandbox.call('set', 'far', { css: { top: '1370px' } })).toBe(true);
+        await waitInView(page, browserName, `document.getElementById('far').getBoundingClientRect().top > 1300`);
+        await settled('set({ css }) of the focused field');
+        expect(await sandbox.call('set', 'far', { value: 'a value the guest wrote' })).toBe(true);
+        await waitInView(page, browserName, `document.getElementById('far').value === 'a value the guest wrote'`);
+        await settled('set({ value }) of the focused field');
+        expect(await sandbox.call('paint', app(`<style>#far:focus{top:1370px !important}</style><input id="far" style="${at(60, 24)}"><p id="again">again</p>`))).toBe(true);
+        await waitInView(page, browserName, `!!document.getElementById('again')`);
+        expect(await sandbox.call('focus', 'far')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far' && document.getElementById('far').getBoundingClientRect().top > 1300`);
+        await settled('render() of a :focus rule that moves the field, then set({ focus })');
+        expect(await hostClicks(page), "the host page's control").toEqual([]);
+    });
+});
+
+/**
+ * The residual `userKeys`, a stated limit by the owner's ruling (BD12:EMBEDDER-1, BD12:EMBEDDER-3): the user presses a
+ * field in the window, the guest moves the field or its caret into the part of its box outside the window, and the
+ * user's key has the browser reveal the caret through the host page. The guest chooses the amount; the bound the docs
+ * state is the element's own box, a point of which the reveal brings into the window. The host page is tall enough to
+ * scroll past the element, so the bound is not the page's end.
+ */
+test.describe("sealed mode: the user's key reveals the caret wherever the guest put it (the residual userKeys)", () => {
+    const TALL = 'position:absolute;top:60px;left:50px;width:300px;height:1300px;margin:0;box-sizing:border-box';
+    const ROUTES: { name: string; markup: string; css?: Record<string, string> }[] = [
+        { name: 'set({ css }) moves the focused field', markup: app(`<input id="f" style="${at(60, 24)}">`), css: { top: '1370px' } },
+        { name: 'a static :focus rule moves the field', markup: app(`<style>#f:focus{top:1370px !important}</style><input id="f" style="${at(60, 24)}">`) },
+        { name: 'a :focus rule moves the caret inside the unmoved field', markup: app(`<style>#f:focus{padding-top:1200px !important}</style><textarea id="f" style="${TALL}"></textarea>`) },
+    ];
+
+    for (const route of ROUTES) test(`${route.name}: the user's key scrolls the host page, and the element's box stays in the window`, async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 1400, 3000);
+        const box = await mountGuest(sandbox, 'sealed', browserName, route.markup);
+        await page.mouse.click(box.x + 200, box.y + 72);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'f'`);
+        if (route.css) expect(await sandbox.call('set', 'f', { css: route.css })).toBe(true);
+        await page.waitForTimeout(300);
+        expect(await scrollY(page), 'before the key: the host page has not moved').toBe(0);
+        await page.keyboard.type('x');
+        await waitInView(page, browserName, `document.getElementById('f').value === 'x'`);
+        await page.waitForTimeout(300);
+        const after = await page.evaluate(() => {
+            const r = document.querySelector('web-sandbox')!.getBoundingClientRect();
+            return { scrollX: window.scrollX, scrollY: window.scrollY, top: r.top, bottom: r.bottom, shown: window.innerHeight };
+        });
+        expect(after.scrollY, "the user's key revealed the caret through the host page").toBeGreaterThan(0);
+        expect(after.scrollX, 'no horizontal scroll of the host page').toBe(0);
+        expect(after.bottom > 0 && after.top < after.shown, `the element's box intersects the window: ${JSON.stringify(after)}`).toBe(true);
+        const inputs = (await drain(sandbox)).filter(([type]) => type === 'input');
+        expect(inputs.map(([, id, , value]) => `${id}=${value}`), 'the key reached the guest').toEqual(['f=x']);
     });
 });

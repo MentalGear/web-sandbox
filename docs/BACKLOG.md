@@ -551,12 +551,12 @@ timed past the pointer hold from the leave the guest observes), BD12:EMBEDDER-6 
 `content-visibility: auto` tell the guest where the host page is scrolled; for the owner to classify, since a plain frame
 learns the same). The owner decided each on 2026-12-05 (CONTRIBUTING.md, "The review board's rule"): BD12:EMBEDDER-2 and BD12:EMBEDDER-4
 are the frame's own knowledge; BD12:EMBEDDER-5 is a stated limit of the `autoResize` opt-in, whose docs warn and point
-to an overlay for confirmations; BD12:EMBEDDER-6 is documented with its 128 px bound; and BD12:EMBEDDER-1 with
-BD12:EMBEDDER-3 are closed for a field the guest moved or focused, by one check at the view's keys (the `scrollPosition`
-row), with Tab and the other focus-moving keys the user's own navigation. **Open, for the owner:** that row's residual
-`caretInField` (in a field the user pressed that is not wholly inside the window, a rule of the guest's CSS moves the
-caret inside the unmoved box, and the next key scrolls the host page by at most the part of that box outside the window,
-or to WebKit's centring). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:REALM-1,
+to an overlay for confirmations; and BD12:EMBEDDER-6 is documented with its 128 px bound. BD12:EMBEDDER-1 with
+BD12:EMBEDDER-3 are a stated limit by the owner's ruling of 2026-12-06: a user's key in a field of the sandbox scrolls the
+host page to that field's caret, as in any frame, by an amount the guest chooses within the element's box (the
+`scrollPosition` row's residual `userKeys`), documented with the embedder's measures; the reveal check at the view's keys
+was removed, since a guest builds its residual (a rule that moves the caret inside an unmoved field) with one extra rule.
+A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:REALM-1,
 BD12:OPEN-1 and BD12:OPEN-3 are open. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
