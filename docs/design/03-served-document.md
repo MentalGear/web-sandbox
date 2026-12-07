@@ -467,6 +467,14 @@ Where it cannot, each is closed by a rule of the renderer, which is why I18 is t
 Step 3.6 brings the test of those rules: a guest font, media, frame, object and form under each of the five headers,
 enforced and report-only, and no report that carries guest text.
 
+**A fourth kind, on WebKit: code from strings.** A header that refuses code from strings alone (a `script-src` without
+`'unsafe-eval'` that admits everything else the view loads) is seen by Chromium and Firefox, which hear its refusal of the
+`stringCode` gate's `new Function('')` in the view and end the build. WebKit files that refusal under the file's document,
+so the view hears no event of the header's policy and the start is ready. What a guest could do under it is nothing the
+rules above need: the file's own `<meta>` refuses code from strings as well, so no string of the guest's is compiled, and
+the endpoint receives the gate's own report, one a start, with no guest text (the ledger's `string-code-header`;
+`test/e2e/policy-check.spec.ts`, part 1c, runs a guest that reaches for every compiler of a string).
+
 <a id="policy-check-as-built"></a>**As built (step 3.6).** `src/lib/policy-check.ts` holds the file's policy (POLICY_DIRECTIVES, which the generator reads),
 the canaries derived from it (POLICY_CANARIES, rendered below) and what the check finds (POLICY_FINDINGS); the view runs
 the check (`inSandboxView`: its violation listener and `runPolicyCheck`), the host reads it (`policyFinding`,
@@ -585,12 +593,12 @@ response. What the text above left open:
   an outcome that is not the check's); with no late VIEW_POLICY, both of part 3; with the URL rule keeping network URLs,
   the four font and media cases of part 2, each with a report that carried the guest's URL.
 
-<!-- describes: policy-canaries, policy-findings sig:3961720b -->
+<!-- describes: policy-canaries, policy-findings sig:16c6720b -->
 <!-- generated:begin policy-canaries -->
 | Directive | The `<meta>`'s sources | Admitted canary | Refused canary | Why one is missing | What the check does not see, and what stands behind it |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `default-src` | `'none'` | none | none | it governs no load of the view's: the file names every fetch directive a load of the view's is checked against. A header's `default-src` is seen through the canaries of the directives it stands for |  |
-| `script-src` | the hash of the guard text, the hash of the view text | the view's own bootstrap | `script`: `http://script-http.canary.invalid/web-sandbox-canary` and `https://script-https.canary.invalid/web-sandbox-canary` | the admitted load is the view's own bootstrap: a policy that refuses it stops the view before it runs (`documentSilent`), and one that only reports it raises its event in the view. Code from strings is the `stringCode` gate's canary, whose events are read as every other |  |
+| `script-src` | the hash of the guard text, the hash of the view text | the view's own bootstrap | `script`: `http://script-http.canary.invalid/web-sandbox-canary` and `https://script-https.canary.invalid/web-sandbox-canary` | the admitted load is the view's own bootstrap: a policy that refuses it stops the view before it runs (`documentSilent`), and one that only reports it raises its event in the view. Code from strings is the `stringCode` gate's canary, whose events are read as every other | on WebKit, a header that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the view loads): the engine files the `stringCode` gate's refusal under the file's document, so the view hears no event of the header's policy and the start is ready. The file's own `<meta>` refuses code from strings as well (the gate), so no string of the guest's is compiled, and the endpoint receives only the gate's own report (the engine ledger's `string-code-header`) |
 | `script-src-attr` | `'none'` | none | none | an event handler attribute is no load: its refusal names no URL, and the view compiles none (the renderer keeps no handler attribute) | a header that names `script-src-attr` alone: no handler of the guest's exists in the view for it to refuse or sample (the renderer drops every `on*` attribute) |
 | `style-src` | the hash of the still text, the hash of the sizing text, `blob:` | `style`: from a `blob:` URL of the view's own | `style`: `http://style-http.canary.invalid/web-sandbox-canary` and `https://style-https.canary.invalid/web-sandbox-canary` |  |  |
 | `img-src` | `blob:` | `image`: from a `blob:` URL of the view's own | `image`: `http://image-http.canary.invalid/web-sandbox-canary` and `https://image-https.canary.invalid/web-sandbox-canary` |  |  |

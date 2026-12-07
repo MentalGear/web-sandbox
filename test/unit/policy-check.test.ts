@@ -89,7 +89,7 @@ describe("POLICY_CANARIES against the <meta>'s text: every directive is classifi
 
     it("what the check does not see is said for the five directives the renderer's rules close, and for script-src-attr", () => {
         const unseen = ROWS.filter(([, row]) => row.unseen !== undefined).map(([directive]) => directive);
-        expect(unseen.sort()).toEqual(['font-src', 'form-action', 'frame-src', 'media-src', 'object-src', 'script-src-attr']);
+        expect(unseen.sort()).toEqual(['font-src', 'form-action', 'frame-src', 'media-src', 'object-src', 'script-src', 'script-src-attr']);
     });
 });
 

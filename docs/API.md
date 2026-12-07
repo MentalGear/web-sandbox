@@ -117,11 +117,21 @@ the page frames it.
   text and disposition it carries ([design 03](design/03-served-document.md#what-the-policy-check-provokes)): one of
   another policy ends the build with `viewCsp` or `viewCspReportOnly`, before anything of the app is sent, or whenever
   it comes after. Where the check of the file can read the answer it names the header first; an enforced header that
-  refuses the view's script stops the view before it runs (`the document … did not answer`). No canary reaches the
+  refuses the view's script stops the view before it runs (`the document … did not answer`). An enforced header whose
+  `base-uri` refuses `about:` (the `<meta>`'s own text among them) refuses the file's own `<base>`, which comes before its
+  `<meta>`, so the view's base URL is not `about:blank` and the build ends with `the sandbox document's base URL is not
+  about:blank …` before the check: its text names the host page's policy, and the cause is the header on the file (the
+  reason's row under [`terminated` reasons](#terminated-reasons) says so). No canary reaches the
   network, and the element dispatches no `violation` for one. What such an endpoint receives before the build ends are
   the canaries' own reports, library strings only, with no referrer; the check does not see a header that names
   `canary.invalid` itself, any `form-action`, or `object-src`, `script-src-attr` or `style-src-attr` alone, and under those no load of the
-  guest's exists to report (the view applies the guest's styles through the CSSOM, which `style-src-attr` does not check). The check makes no `<object>`: one is loaded only while it is rendered, so a sandbox in a
+  guest's exists to report (the view applies the guest's styles through the CSSOM, which `style-src-attr` does not check). On WebKit it
+  does not see a header that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the
+  view loads, enforced or report-only): the engine files the refusal of the start-up gate's `new Function('')` under the file's
+  document, so the start is ready where Chromium and Firefox end it with `viewCsp` or `viewCspReportOnly`. No string of the
+  guest's is compiled either way, since the file's own policy refuses them too, and the endpoint receives only the gate's own
+  report, one a start, with no guest text (measured 2026-12-05, WebKit 27.2, a guest that reaches for every compiler of a string
+  it has; `string-code-header` in the [engine ledger](THREAT-MODEL.md#engine-string-code-header)). The check makes no `<object>`: one is loaded only while it is rendered, so a sandbox in a
   part of your page that is not shown (`display: none`) would never see it refused, and the check waits only for loads
   that start wherever the sandbox is. The browser logs each refusal to its developer console: a sealed start shows,
   besides the gates' lines,

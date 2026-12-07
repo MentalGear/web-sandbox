@@ -154,6 +154,7 @@ export const POLICY_CANARIES = {
     'script-src': {
         admitted: 'bootstrap', refused: 'script',
         why: "the admitted load is the view's own bootstrap: a policy that refuses it stops the view before it runs (`documentSilent`), and one that only reports it raises its event in the view. Code from strings is the `stringCode` gate's canary, whose events are read as every other",
+        unseen: "on WebKit, a header that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the view loads): the engine files the `stringCode` gate's refusal under the file's document, so the view hears no event of the header's policy and the start is ready. The file's own `<meta>` refuses code from strings as well (the gate), so no string of the guest's is compiled, and the endpoint receives only the gate's own report (the engine ledger's `string-code-header`)",
     },
     'script-src-attr': {
         admitted: null, refused: null,

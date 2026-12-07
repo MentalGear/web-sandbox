@@ -409,6 +409,14 @@ export const ENGINE_DIFFERENCES = {
         why: "The engines' matching of a host source in an opaque document (research 31, Q6). Where the check sees nothing, the renderer's rules keep every load of the guest's from existing, so no report carries guest text on any engine (design 03, \"What is left unseen\")",
         tests: [`${E2E}policy-check.spec.ts`],
     },
+    'string-code-header': {
+        what: "A policy header on the served file that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the view loads), enforced or report-only",
+        chromium: "The view hears the header's refusal of the start-up gate's `new Function('')`: the start ends (`viewCsp`, `viewCspReportOnly`)",
+        firefox: 'As on Chromium',
+        webkit: "The start is ready: the engine files that refusal under the file's document, so the view hears no event of the header's policy. The endpoint receives the gate's own report, one a start, with no guest text; a guest's reach for 22 compilers of a string (the spec's list) adds none and runs no string",
+        why: "Which document an engine files a refusal of code from strings under is the engine's (`opaque-reports` is the same engine's way of reporting them). The check reads the events its document hears (`POLICY_DIRECTIVES`, the `script-src` row's `unseen`); the file's own `<meta>` refuses code from strings as well (the `stringCode` gate), so the header can add a report of the refusal and no string of the guest's runs",
+        tests: [`${E2E}policy-check.spec.ts`],
+    },
     'opaque-reports': {
         what: "Reports of a policy on the served file's response for the refusals of its opaque view",
         chromium: "Sent to the policy's endpoint",
