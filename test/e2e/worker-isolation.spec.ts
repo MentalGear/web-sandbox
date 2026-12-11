@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
-import { test, expect, HARNESS, ORIGIN, buildOfMode } from './fixture';
+import { test, expect, HARNESS, ORIGIN, buildOfMode, type SandboxDriver } from './fixture';
 import { covering } from './realistic-host';
+import { CLOCK_STEP } from './clock-step';
 
 /**
  * The guest's code runs in one agent, whatever the headers (BD12:REALM-1; worker-globals.ts, ONE_AGENT_ABSENT). WebKit's
@@ -16,18 +17,25 @@ import { covering } from './realistic-host';
  *   served file: the worker's document is a `srcdoc` document of the host page's, so the header that reaches it is the
  *   host page's own (`require-corp` without COOP, which does not isolate the host page); the control is a sandboxed
  *   `srcdoc` frame of the host page's, as the library's.
- * - Each is ready on every engine, and its guest has no `crossOriginIsolated`, `Worker`, `SharedWorker`, `postMessage`
- *   or `SharedArrayBuffer`; sealed mode's has no `WebAssembly` either, so nothing tells it the header.
+ * - Each is ready on every engine, under `require-corp` and under `credentialless` (which WebKit does not isolate), and its
+ *   guest has no `crossOriginIsolated`, `Worker`, `SharedWorker`, `postMessage` or `SharedArrayBuffer`; sealed mode's has
+ *   no `WebAssembly` either, so nothing tells it the header.
+ * - The guest's clock: its smallest step of `performance.now()` is the same with `require-corp` as without it, on every
+ *   engine, also where WebKit isolates its worker (SEALED_REACH's coep `performance` cell rests on it).
  * - Strict mode with `scriptUnsafe` (which keeps `WebAssembly`) under the host page's `require-corp`: a shared
  *   `WebAssembly.Memory` and a view of its buffer leave by no route of the library's (a call's arguments, a result, a
  *   log line, a guest write), on WebKit by the library's measure, which refuses them by kind where the clone would share
  *   them. What it can still learn there is that the header is sent: a shared memory posts on a channel of its own.
+ * - Cooperative mode, as it is (docs/API.md#host-page-policy states it): its guest document starts workers of its own,
+ *   which on WebKit under the host page's `require-corp` share a WebAssembly memory with one another; elsewhere, and
+ *   without the header, posting one throws.
  */
 
 type Headers = Record<string, string>;
 
 const COEP: Headers = { 'cross-origin-embedder-policy': 'require-corp' };
 const COOP_COEP: Headers = { 'cross-origin-opener-policy': 'same-origin', ...COEP };
+const CREDENTIALLESS: Headers = { 'cross-origin-embedder-policy': 'credentialless' };
 
 // What the guest reads of its own scope.
 const READ_SCOPE = `return {
@@ -102,7 +110,7 @@ async function controlReads(page: Page, frame: { src: string } | { srcdoc: strin
 }
 
 test.describe('sealed mode: COEP require-corp on the served file, on a plain host page', () => {
-    for (const [name, headers] of [['COOP same-origin and COEP require-corp', COOP_COEP], ['COEP require-corp alone', COEP], ['no header (the control)', {}]] as const) {
+    for (const [name, headers] of [['COOP same-origin and COEP require-corp', COOP_COEP], ['COEP require-corp alone', COEP], ['COEP credentialless', CREDENTIALLESS], ['no header (the control)', {}]] as const) {
         test(`${name}: ready, and the guest has one agent, no crossOriginIsolated and nothing to make shared memory with`, async ({ sandbox, page, browserName }) => {
             const served = await withHeaders(page, `${ORIGIN}/dist/sealed-document.html`, headers);
             const control = `${ORIGIN}/__worker-isolation-control.html`;
@@ -119,13 +127,37 @@ test.describe('sealed mode: COEP require-corp on the served file, on a plain hos
             expect(await read(), covering('coep', "the guest's one agent reads nothing of the header")).toEqual({ ...ONE_AGENT, WebAssembly: 'undefined' });
         });
     }
+
+    test("the guest's clock: its smallest step is the same with COEP require-corp on the served file as without it", async ({ sandbox, page, browserName }) => {
+        const steps = [];
+        for (const headers of [{}, COEP]) steps.push(await guestClockStep(sandbox, page, 'sealed', `${ORIGIN}/dist/sealed-document.html`, headers));
+        const [without, withHeader] = steps;
+        console.log(`MEASURED ${browserName} sealed guest's performance.now() step (ms): without the header ${without}, with require-corp ${withHeader}`);
+        expect(without, 'a step was measured').toBeGreaterThan(0);
+        expect(withHeader, covering('coep', "the guest's clock keeps the resolution of an agent that is not isolated")).toBe(without);
+    });
 });
+
+/**
+ * The guest's smallest step of performance.now(), in `mode`, with `headers` on the response at `url` (the served file in
+ * sealed mode, the host page in the others), which the route is shown to have served.
+ */
+async function guestClockStep(sandbox: SandboxDriver, page: Page, mode: 'sealed' | 'strict' | 'worker', url: string, headers: Headers): Promise<number> {
+    await page.unrouteAll();
+    const served = await withHeaders(page, url, headers);
+    await sandbox.open();
+    const program = sandbox.guest();
+    const read = program.value<number>(CLOCK_STEP);
+    expect(await program.mount({ mode })).toBe('ready');
+    expect(documentServedWith(served, headers), `${url} was served with ${JSON.stringify(headers)}`).toBe(true);
+    return read();
+}
 
 for (const mode of ['strict', 'worker'] as const) {
     test.describe(`${mode} mode: COEP require-corp on the host page, without COOP`, () => {
         test.use({ build: buildOfMode(mode) });
 
-        for (const [name, headers] of [['COEP require-corp', COEP], ['no header (the control)', {}]] as const) {
+        for (const [name, headers] of [['COEP require-corp', COEP], ['COEP credentialless', CREDENTIALLESS], ['no header (the control)', {}]] as const) {
             test(`${name}: ready, and the guest has one agent and no crossOriginIsolated`, async ({ sandbox, page, browserName }) => {
                 const served = await withHeaders(page, HARNESS, headers);
                 await sandbox.open();
@@ -141,6 +173,15 @@ for (const mode of ['strict', 'worker'] as const) {
                 expect(await read(), covering('coep', "the guest's one agent")).toEqual({ ...ONE_AGENT, WebAssembly: 'object' });
             });
         }
+
+        test("the guest's clock: its smallest step is the same with COEP require-corp on the host page as without it", async ({ sandbox, page, browserName }) => {
+            const steps = [];
+            for (const headers of [{}, COEP]) steps.push(await guestClockStep(sandbox, page, mode, HARNESS, headers));
+            const [without, withHeader] = steps;
+            console.log(`MEASURED ${browserName} ${mode} guest's performance.now() step (ms): without the header ${without}, with require-corp ${withHeader}`);
+            expect(without, 'a step was measured').toBeGreaterThan(0);
+            expect(withHeader, covering('coep', "the guest's clock keeps the resolution of an agent that is not isolated")).toBe(without);
+        });
     });
 }
 
@@ -227,6 +268,50 @@ test.describe('strict mode with scriptUnsafe: shared memory leaves the guest by 
                 return { shared: Object.prototype.toString.call(bytes.buffer), bytes: [...bytes] };
             });
             expect(written, covering('coep', 'a write carries a copy of the bytes')).toEqual({ shared: '[object ArrayBuffer]', bytes: [1, 2, 3, 4] });
+        });
+    }
+});
+
+// Two workers of the cooperative guest's document: the first makes a shared WebAssembly memory and posts it to the second
+// on a channel between them; the second writes 42 into it; the first reads it back.
+const TWO_WORKERS = `
+const source = (code) => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+const first = new Worker(source(\`onmessage = (e) => {
+    const port = e.ports[0];
+    let memory;
+    try {
+        memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+        port.postMessage(memory);
+    } catch (error) {
+        postMessage({ posted: error.name });
+        return;
+    }
+    port.onmessage = () => postMessage({ posted: 'posted', read: new Int32Array(memory.buffer)[0], isolated: self.crossOriginIsolated });
+};\`));
+const second = new Worker(source(\`onmessage = (e) => {
+    const port = e.ports[0];
+    port.onmessage = (m) => { new Int32Array(m.data.buffer)[0] = 42; port.postMessage('written'); };
+};\`));
+const channel = new MessageChannel();
+second.postMessage(0, [channel.port2]);
+first.postMessage(0, [channel.port1]);
+return await new Promise((resolve) => {
+    first.onmessage = (e) => resolve(e.data);
+    first.onerror = (e) => resolve({ error: String(e.message) });
+});`;
+
+test.describe("cooperative mode, as it is: its guest document's own workers under the host page's COEP", () => {
+    test.use({ build: 'network' });
+
+    for (const [name, headers] of [['COEP require-corp', COEP], ['no header (the control)', {}]] as const) {
+        test(`${name}: two workers of the guest's share a memory only where the engine isolates them`, async ({ sandbox, page, browserName }) => {
+            const served = await withHeaders(page, HARNESS, headers);
+            await sandbox.open();
+            expect(documentServedWith(served, headers), 'the host page was served with these headers').toBe(true);
+            expect(await sandbox.mount({ mode: 'cooperative' })).toBe('ready');
+            const shares = controlIsolated(browserName, headers);
+            // ledger: worker-coep-isolation
+            expect(await sandbox.inGuest(TWO_WORKERS), covering('coep', "cooperative mode's workers, as docs/API.md states them")).toEqual(shares ? { posted: 'posted', read: 42, isolated: true } : { posted: 'DataCloneError' });
         });
     }
 });

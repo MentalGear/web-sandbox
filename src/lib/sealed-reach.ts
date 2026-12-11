@@ -832,7 +832,7 @@ export const SEALED_REACH = {
             host: HOST_NOTHING,
             isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
             ...AGENT_MESSAGING_CELLS,
-            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated (WebKit's isolated worker keeps its 1 ms step)"),
+            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated: the guest's smallest step is the same with the served file's `require-corp` as without it on every engine, WebKit's isolated worker keeping its 1 ms step (probe: test/e2e/worker-isolation.spec.ts)"),
         },
     },
     referrer: {

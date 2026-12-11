@@ -32,6 +32,9 @@ const OUTSIDE: Record<string, string> = {
     // research 28 is a standalone script as research 27's: it reports the host timer's longest gap while a served file, its
     // view or its worker loops, on several sites and engines, and asserts nothing
     'docs/research/28_served_topology/q4-thread.mjs': 'a standalone probe script that reports a gap per run and bounds nothing',
+    // the resolution of a realm's own clock, read inside the guest's worker: the smallest difference of two consecutive
+    // readings, no tick of the host page's and no bound against the machine's load
+    'test/e2e/clock-step.ts': "reads the guest's clock resolution inside its worker, not the host page's ticks",
 };
 
 function sources(dir: string): string[] {
