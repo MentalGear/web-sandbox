@@ -236,10 +236,16 @@ describe("scrollPosition: every surface of the view is classified on its own (BD
         expect(unclassified, "classify each against the host page's scroll position in SEALED_REACH.scrollPosition").toEqual([]);
     });
 
-    it("a label and its `for` are neutralised by the view's focus function, and a form and every value constraint by `novalidate`; the view's API, a text control and the guest's CSS leave the user's keys, which reveal the caret where the guest placed it", () => {
+    it("a label and its `for` are neutralised by the view's focus function, and every value constraint by `novalidate`; the view's API, a text control and the guest's CSS leave the user's keys, which reveal the caret where the guest placed it, and every control Tab reaches leaves the user's Tab", () => {
         for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction'] });
         for (const name of ['sandboxView', 'html:input', 'html:textarea', 'html:style', 'svg:style', 'html:*@style', 'load:style']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'remains', residuals: ['userKeys'] });
-        for (const name of ['html:form', 'html:button', 'html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
+        for (const name of ['html:form', 'html:button', 'html:select', 'html:a', 'html:summary', 'html:video@controls']) {
+            const found = reachCell(name, 'scrollPosition')!;
+            expect(found, name).toMatchObject({ relation: 'remains', residuals: ['userKeys'] });
+            expect(found.why, name).toMatch(/Tab/);
+        }
+        for (const name of ['html:form', 'html:button']) expect(reachCell(name, 'scrollPosition')!.why, name).toMatch(/novalidate/);
+        for (const name of ['html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
             const found = reachCell(name, 'scrollPosition')!;
             expect(found.relation === 'neutralised' && found.by.includes('forcedNoValidate'), name).toBe(true);
         }

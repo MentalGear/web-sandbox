@@ -87,9 +87,9 @@ describe("POLICY_CANARIES against the <meta>'s text: every directive is classifi
         expect(POLICY_CANARIES['worker-src'].refused).toBe('dataWorker');
     });
 
-    it("what the check does not see is said for the five directives the renderer's rules close, and for script-src-attr", () => {
+    it("what the check does not see is said for the five directives the renderer's rules close, for the attribute directives, and for WebKit's string-code header", () => {
         const unseen = ROWS.filter(([, row]) => row.unseen !== undefined).map(([directive]) => directive);
-        expect(unseen.sort()).toEqual(['font-src', 'form-action', 'frame-src', 'media-src', 'object-src', 'script-src', 'script-src-attr']);
+        expect(unseen.sort()).toEqual(['font-src', 'form-action', 'frame-src', 'media-src', 'object-src', 'script-src', 'script-src-attr', 'style-src']);
     });
 });
 

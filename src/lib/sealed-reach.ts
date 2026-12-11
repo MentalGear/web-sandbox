@@ -649,6 +649,7 @@ const STYLES_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedS
 // The guest's CSS against the host page's scroll position: it moves no focus, and places the field and the caret that the
 // user's key reveals (the residual userKeys; BD12:EMBEDDER-1, BD12:EMBEDDER-3).
 const CSS_CARET = "CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'; a rule places the field the user is in, or the caret inside it (`:focus`, `:has(:focus)`, an animation, `padding-top`), where their key has the browser reveal the caret through the host page";
+const TAB_REVEAL = "the user's own Tab reveals the control it lands on through the host page, as in any frame, wherever in its box the guest placed it";
 const TEXT_CONTROL_CARET = "a press on it focuses it under the pointer and scrolls nothing, and a form's validation never focuses it (`novalidate` on every form); the user's key in it once focused has the browser reveal its caret through the host page, wherever in its box the guest placed the control and the caret";
 
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
@@ -990,19 +991,19 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             viewApi: remains(['userKeys'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only, and `set({ scroll })` assigns its element's own offset, never an ancestor's (viewFocusFunction): no operation scrolls the host page by itself. Where an operation places a field (`set({ css })`, `render()`) is where the user's key in it reveals its caret through the host page"),
-            form: neutralised(['forcedNoValidate', 'viewFocusFunction'], "a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (`novalidate` on every form); a press on a control focuses that control, under the pointer, and scrolls nothing (a text control's caret is its own cell)"),
+            form: remains(['userKeys'], `a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (\`novalidate\` on every form, forcedNoValidate); a press on a control focuses that control, under the pointer, and scrolls nothing (a text control's caret is its own cell); ${TAB_REVEAL}`),
             'html:input': remains(['userKeys'], TEXT_CONTROL_CARET),
             'html:textarea': remains(['userKeys'], TEXT_CONTROL_CARET),
             'html:label': neutralised(['labelActivation', 'viewFocusFunction'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it"),
             'html:label@for': neutralised(['labelActivation', 'viewFocusFunction'], "the control it names is focused by a click on its label only through the view's focus function"),
             ...Object.fromEntries(constraintNames().map(name => [name, neutralised(['forcedNoValidate'], "a constraint only the browser's interactive validation acts on, by focusing the invalid control: it never runs in the view; `:invalid` still matches")])),
-            hyperlink: neutralised(['inertHref', 'navigationCancel'], "a press focuses the link under the pointer; no navigation to a fragment scrolls to an element, since every href is `about:blank#` and every click on a link is cancelled"),
+            hyperlink: remains(['userKeys'], `a press focuses the link under the pointer; no navigation to a fragment scrolls to an element, since every href is \`about:blank#\` and every click on a link is cancelled (inertHref, navigationCancel); ${TAB_REVEAL}`),
             linkHref: neutralised(['inertHref', 'navigationCancel'], "a fragment would scroll its target into view: every href is `about:blank#`, and every click on a link is cancelled"),
             focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it, under the pointer, and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
             markup: none("text, structure and widgets that only show a value: a press on one focuses nothing that is not under the pointer (a label's activation is its own cell)"),
-            disclosure: none("a summary is focused by a press on it, under the pointer; a dialog's `open` attribute runs no focusing steps, and `showModal()` is a script's, which the view runs none of"),
+            disclosure: remains(['userKeys'], `a summary is focused by a press on it, under the pointer; a dialog's \`open\` attribute runs no focusing steps, and \`showModal()\` is a script's, which the view runs none of; ${TAB_REVEAL}`),
             loader: none('an element that loads: it takes no focus but a press on it, under the pointer'),
-            mediaControls: none("the browser's media controls are the user's, pressed under the pointer; fullscreen is delegated to no frame"),
+            mediaControls: remains(['userKeys'], `the browser's media controls are the user's, pressed under the pointer; fullscreen is delegated to no frame; ${TAB_REVEAL}`),
             styleElement: remains(['userKeys'], CSS_CARET),
             styleAttribute: remains(['userKeys'], CSS_CARET),
             'load:style': remains(['userKeys'], CSS_CARET),

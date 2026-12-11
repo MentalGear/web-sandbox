@@ -890,6 +890,14 @@ network, so the items about requests and cookies are strict mode's):
     worker reports (a redirect it refuses) are per engine (WebKit raises none in workers); all are influenced by guest
     code. The view's reports are complete and unforgeable up to the cap.
 *   **A worker that closes itself** is noticed only by the watchdog; **memory** is not bounded.
+*   **The user's own keys scroll the host page**, as in any frame: their typing reveals the focused field's caret, and
+    their Tab the control it lands on, by an amount the app chooses within the element's box. Nothing of the view
+    scrolls the host page without an act of the user's. Confirm a control with consequences in an overlay that does
+    not move with the page ([API.md](docs/API.md#warning-keys-scroll)).
+*   **The pointer and the window**: on Firefox a cursor image of the app's is drawn up to 128 px outside the element,
+    while the click lands in the sandbox; keep controls that act more than 128 px from its edges. And the app learns
+    which part of its own box the window shows or comes near (`loading="lazy"`, `content-visibility: auto`), as any
+    frame does; nothing of the host page's content ([API.md](docs/API.md#the-pointer-and-the-window)).
 *   **Cookies**: no request of strict mode carries one, on any engine: `fetch()` and `XMLHttpRequest` send none, the
     worker opens no WebSocket, and the view's elements load as CORS requests without credentials while its CSS keeps no
     network URL. The sandbox's frame is credentialless, which only some engines honour, for the requests of the other

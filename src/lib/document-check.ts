@@ -14,7 +14,9 @@
  *   frame has none), no header of its own but the `Accept` of a navigation (which needs no preflight), and it is made with
  *   the platform's `fetch` as this module found it when it was evaluated, so a wrapper the page installs later never sees
  *   it. A `documentUrl` on another origin is a CORS request, which the browser sends with `Origin: <the page's origin>`
- *   (never a path or a query) to the file's host, which learns the framing origin from the frame anyway (BD12:EGRESS-1).
+ *   (never a path or a query) to the file's host: the one fact of the page's that the check adds to what the frame's own
+ *   request carries (it has no referrer), told to the host that serves the app and is trusted with it (design 03, "Who is
+ *   trusted with the app"; BD12:EGRESS-1).
  * - **What the page around it does** (the rows `cspFetch` and `serviceWorker`): a `connect-src` that refuses the URL
  *   refuses the request, with a violation on the page, and there is no check; a Service Worker that controls the page
  *   and whose scope holds `documentUrl` can answer it, and the check reads that answer (the frame's own navigation, an

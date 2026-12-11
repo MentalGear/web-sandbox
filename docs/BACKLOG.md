@@ -556,8 +556,8 @@ BD12:EMBEDDER-3 are a stated limit by the owner's ruling of 2026-12-06: a user's
 host page to that field's caret, as in any frame, by an amount the guest chooses within the element's box (the
 `scrollPosition` row's residual `userKeys`), documented with the embedder's measures; the reveal check at the view's keys
 was removed, since a guest builds its residual (a rule that moves the caret inside an unmoved field) with one extra rule.
-A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:REALM-1,
-BD12:OPEN-1 and BD12:OPEN-3 are open. The board stands at **0 of 2 consecutive clean passes**.
+A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:OPEN-1 is
+a stated limit of WebKit's and BD12:OPEN-3 is documented (`3688cd5`); BD12:REALM-1 is open. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
@@ -1005,7 +1005,8 @@ row for it. **Measure first** that Firefox's entry for a fetched and an unfetche
   (docs/API.md, "Registering the element" says so).
 - WebKit logs `'allow-orientation-lock' is an invalid sandbox flag`.
 - An enforced `base-uri` header on the file ends the build with `environmentBase`, whose text names only the host page's
-  policy.
+  policy ([BD12:OPEN-3](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-open-3); docs/API.md, "The policy check", says
+  so).
 
 No data effect. The third is a wording fix; the first two need an engine's own switch or a different probe, to measure
 first.

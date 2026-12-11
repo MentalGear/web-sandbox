@@ -14,8 +14,8 @@ import { covering } from './realistic-host';
  *     ledger row `host-window-lazy-rendering`): a change of an engine fails here, loudly, and the row is re-measured.
  *     The readback is a scroller of the guest's own, 100 px high, whose scroll extent the guest hears (`set({ scroll })`
  *     raises a trusted `scroll` event that carries it).
- *   - `cursorImage` (BD12:EMBEDDER-6): a registered image is admitted as `cursor` by the view, wherever the guest writes
- *     it. What an engine draws of it past the element's edge needs a headed X server and is no part of this spec (the
+ *   - `cursorImage` (BD12:EMBEDDER-6): a registered image is admitted as `cursor` only through a registered stylesheet
+ *     the guest links; a `<style>`, a style attribute and `set({ css })` keep none. What an engine draws of it past the element's edge needs a headed X server and is no part of this spec (the
  *     ledger row `custom-cursor-image`).
  */
 

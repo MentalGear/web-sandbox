@@ -80,7 +80,8 @@ the page frames it.
   be read (another origin without CORS, a `connect-src` of the page's that does not admit `documentUrl`, a network
   failure) there is no check, the build goes on, and the next build asks again; such a `connect-src` raises one
   violation on the page per build that asks, so admit `documentUrl` there too. The request carries no cookie, no
-  referrer and no header of the page's: it is made with `fetch` as the library found it when it was loaded, so a `fetch`
+  referrer and no header of the page's, but for a `documentUrl` on another origin the browser's `Origin` (your page's
+  origin, never its path or query): it is made with `fetch` as the library found it when it was loaded, so a `fetch`
   wrapper of the app's installed later does not see it. One installed before the library is the page's `fetch` as far as
   the library can tell, and adds what it adds: a wrapper that puts the user's token on every request sends it to
   `documentUrl`'s host, which is trusted with the app already. Load the library before such a wrapper, or have the
@@ -1651,7 +1652,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue sig:7329ee0cf6ced5b39f62b689f003b322330931f95934 -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934d962 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -1922,7 +1923,7 @@ says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `che
 non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
-A focus never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
+A focus the guest or the view causes never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
 the host page's included, so a guest whose box is partly outside the window could move your page under the user's
 resting pointer, and their next click would land on a control of yours. In the view, focus moves to an element that is
 not under the user's pointer only through one function of the view's, which focuses without scrolling and then brings
@@ -1931,7 +1932,7 @@ that shows it): `set({ focus })`, and a click on a `<label>`, whose activation t
 focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
 before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
 So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
-**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
+<a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
 or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
 included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
 (`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
@@ -1944,6 +1945,18 @@ of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromiu
 WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. Confirm a control with consequences in an overlay whose position
 does not move with your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, and
 do not place such a control beside or after the element.
+
+<a id="the-pointer-and-the-window"></a>**The pointer and the window.** The app's CSS keeps `cursor`, and an image of the
+app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
+no URL the view did not mint). The pointer is then inside the element and the image at most 128 × 128 px (the engines
+refuse a 256 px one), so its pixels reach at most 128 px outside the element's box, and a click lands in the sandbox,
+never on your page. Firefox draws the image across the element's edge; Chromium and WebKit show an image cursor only
+while it lies wholly inside the frame (the `cursorImage` row of the [threat model](THREAT-MODEL.md#the-host-pages-context);
+BD12:EMBEDDER-6). Where Firefox users matter, keep controls that act more than 128 px from an edge of the element. The
+app also learns which part of its own box your window shows or comes near, as any frame does: an image with
+`loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
+the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`
+row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
 
 ---
 
@@ -2112,7 +2125,10 @@ What changes for an embed written when sealed mode's view was a document the ele
 (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation; desktop Chromium 127+ runs it in a
 process apart from the page's, which the page's other sandboxes can share): there the view's cost is the bound stated in [The view's cost to the host page](#the-views-cost-to-the-host-page),
 and what it lists as outside it. Cooperative mode is no better there. Also
-CSS probing the view's own content (CSS loads nothing from the network there), the worker's own `violation` reports beyond the [request gate's](#the-request-gate) (per engine, guest-influenced), a worker that closes itself (only the watchdog notices) and memory. No request of strict mode carries a cookie: its worker opens [no `WebSocket`](#strict-no-websocket), and its view's loads carry none ([The view's loads](#the-views-loads)).
+CSS probing the view's own content (CSS loads nothing from the network there), the worker's own `violation` reports beyond the [request gate's](#the-request-gate) (per engine, guest-influenced), a worker that closes itself (only the watchdog notices) and memory. The user's own keys scroll your page by an amount
+the app chooses within the element's box ([the warning](#warning-keys-scroll)); on Firefox an app's cursor image reaches
+up to 128 px outside the element, and the app learns which part of its box your window shows
+([The pointer and the window](#the-pointer-and-the-window)). No request of strict mode carries a cookie: its worker opens [no `WebSocket`](#strict-no-websocket), and its view's loads carry none ([The view's loads](#the-views-loads)).
 
 **Cooperative-mode limits**, a frozen list (cooperative content only: the library adds no guest-realm patches for
 new findings there, it lists them): same-thread execution; frames and workers the guest creates; WebKit's preconnect;
