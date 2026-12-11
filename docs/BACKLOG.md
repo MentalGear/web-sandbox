@@ -46,6 +46,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
+| [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
 Done items, review rounds and the capability snapshot are in [the archive](archive/backlog/BACKLOG-done.md).
@@ -1241,6 +1242,20 @@ default build's bundle.
   machine's Chromium took under 2000 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`. A CPU throttle through
   Chromium's DevTools protocol would have to slow the view's renderer, which may be out of process, and the calibration's
   page alike, or it changes what the test measures.
+
+### <a id="t12"></a>T12 · V3's link actions attribute a request to an action by a fixed wait — ⏳ **open** (P3 · S · low, test gap)
+
+`test/e2e/worker-globals-and-termination.spec.ts`, V3's cooperative test (`userLinkActions`): each of seven actions on a
+guest link is followed by a fixed 1500 ms wait, then the recorder is read and cleared and the opened tabs are closed. A
+request the browser makes after the wait is counted against the next action. Seen once on Firefox (2026-12-11, a whole
+run on three engines with three workers): "Ctrl+Enter (HTML)" heard `/v3-svg`, the previous action's ("middle click
+(SVG)") load, and the test failed; it passed 105 of 105 runs alone. No data effect: what is measured is a stated limit
+of cooperative mode.
+
+**By construction.** Attribute each request to its action by the request itself, not by the clock: give each action its
+own link URLs (a query that names the action, rendered before it), and wait for an action's expected request, or its
+tab's load, before the next one, so that no wait decides the result. The negative cases (WebKit; strict and sealed
+mode, where nothing opens) then read the recorder once every action is done.
 
 ## Parity Reference
 
