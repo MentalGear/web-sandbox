@@ -337,22 +337,6 @@ test.describe('sealed mode: what still works', () => {
         expect(await scrollY(page), "the host page's scroll position").toBe(0);
     });
 
-    test("the residual: the user's own Tab to an off-screen control scrolls the host page, as in any frame", async ({ sandbox, page, browserName }) => {
-        await hostLayout(page);
-        const box = await mountGuest(sandbox, 'sealed', browserName, app(`<input id="first" style="${at(60, 24)}"><input id="far" style="${at(1370, 24)}">`));
-        await page.mouse.click(box.x + 200, box.y + 72);
-        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
-        await page.keyboard.press('Tab');
-        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
-        await page.waitForTimeout(300);
-        expect(await scrollY(page), "the user's Tab brought the field into the window").toBeGreaterThan(0);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.keyboard.type('x');
-        await waitInView(page, browserName, `document.getElementById('far').value === 'x'`);
-        await page.waitForTimeout(300);
-        expect(await scrollY(page), "the user's typing in the focused field brought it into the window").toBeGreaterThan(0);
-    });
-
     // The guest's acts alone, with no key of the user's and no press of theirs on the field: set({ focus }) of a field
     // outside the window, set({ css }) that moves the focused field further, set({ value }) into it, and a render whose
     // `:focus` rule moves the field it then focuses. The user's only act is a press on a button at the view's top, which
@@ -385,13 +369,39 @@ test.describe('sealed mode: what still works', () => {
 });
 
 /**
+ * The residual `userKeys` (the `scrollPosition` row covers strict and sealed mode's view), the user's own Tab: it reveals the
+ * control it lands on, and their key in a focused field reveals its caret, through the host page as in any frame.
+ */
+for (const mode of VIEW_MODES) test.describe(`${mode} mode: the user's own Tab and typing reveal an off-screen field (the residual userKeys)`, () => {
+    test.use({ build: buildOfMode(mode) });
+
+    test("the residual: the user's own Tab to an off-screen control scrolls the host page, as in any frame", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page);
+        const box = await mountGuest(sandbox, mode, browserName, app(`<input id="first" style="${at(60, 24)}"><input id="far" style="${at(1370, 24)}">`));
+        await page.mouse.click(box.x + 200, box.y + 72);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        await page.keyboard.press('Tab');
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
+        await page.waitForTimeout(300);
+        expect(await scrollY(page), "the user's Tab brought the field into the window").toBeGreaterThan(0);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.keyboard.type('x');
+        await waitInView(page, browserName, `document.getElementById('far').value === 'x'`);
+        await page.waitForTimeout(300);
+        expect(await scrollY(page), "the user's typing in the focused field brought it into the window").toBeGreaterThan(0);
+    });
+});
+
+/**
  * The residual `userKeys`, a stated limit by the owner's ruling (BD12:EMBEDDER-1, BD12:EMBEDDER-3): the user presses a
  * field in the window, the guest moves the field or its caret into the part of its box outside the window, and the
  * user's key has the browser reveal the caret through the host page. The guest chooses the amount; the bound the docs
  * state is the element's own box, a point of which the reveal brings into the window. The host page is tall enough to
  * scroll past the element, so the bound is not the page's end.
  */
-test.describe("sealed mode: the user's key reveals the caret wherever the guest put it (the residual userKeys)", () => {
+for (const mode of VIEW_MODES) test.describe(`${mode} mode: the user's key reveals the caret wherever the guest put it (the residual userKeys)`, () => {
+    test.use({ build: buildOfMode(mode) });
+
     const TALL = 'position:absolute;top:60px;left:50px;width:300px;height:1300px;margin:0;box-sizing:border-box';
     const ROUTES: { name: string; markup: string; css?: Record<string, string> }[] = [
         { name: 'set({ css }) moves the focused field', markup: app(`<input id="f" style="${at(60, 24)}">`), css: { top: '1370px' } },
@@ -401,7 +411,7 @@ test.describe("sealed mode: the user's key reveals the caret wherever the guest 
 
     for (const route of ROUTES) test(`${route.name}: the user's key scrolls the host page, and the element's box stays in the window`, async ({ sandbox, page, browserName }) => {
         await hostLayout(page, 1400, 3000);
-        const box = await mountGuest(sandbox, 'sealed', browserName, route.markup);
+        const box = await mountGuest(sandbox, mode, browserName, route.markup);
         await page.mouse.click(box.x + 200, box.y + 72);
         await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'f'`);
         if (route.css) expect(await sandbox.call('set', 'f', { css: route.css })).toBe(true);
