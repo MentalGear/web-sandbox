@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, type SandboxDriver } from './fixture';
 import { quietStall, ticks } from './host-share';
+import { AUTO_RESIZE_POINTER_QUIET_MS as QUIET_MS } from '@src/lib/auto-resize';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
 test.use({ build: 'network' });
@@ -282,9 +283,11 @@ test('worker mode: autoResize has no effect, with one warning per instance', asy
  * control (a layout-shift click redirect, a trusted click: BD10:EGRESS-1). Within one environment the height never
  * decreases, so that cannot happen, whatever the host page knows of the pointer. A growth is still held while the
  * pointer is over the element and for AUTO_RESIZE_POINTER_QUIET_MS after it left (a growth moves the host page's content
- * after the element down, where the pointer may be heading).
+ * after the element down, where the pointer may be heading). What is left is a stated limit of the opt-in
+ * (BD12:EMBEDDER-5): a growth the guest times just past that quiet period, from the leave it observes, is written, and
+ * moves the host page's content after the element under the click of a user who rested before clicking.
  */
-test.describe('the pointer and the height: a change the guest times to the pointer does not move the host page under it', () => {
+test.describe('the pointer and the height: a shrink never happens, a growth is held while the pointer is over the element and for the quiet period after it left, and one past that is written (the stated limit, BD12:EMBEDDER-5)', () => {
     test.use({ build: 'default' });
 
     // The guest: 400 px of content with its "Continue" button 300 px down. Armed, it changes its height when the pointer
@@ -300,14 +303,19 @@ test.describe('the pointer and the height: a change the guest times to the point
             sandboxView.render('<div id="app" style="height:' + height + 'px;position:relative"><button id="go" style="position:absolute;top:300px;left:50px;width:300px;height:80px;display:' + (height > 380 ? 'block' : 'none') + '">Continue</button></div>', 'root');
         };
         sandboxView.render(tall, 'root');
+        let trail = null;
+        sandboxView.on('pointermove', null, (e) => {
+            if (globalThis.arm?.on !== 'trail' || changed) return;
+            clearTimeout(trail);
+            trail = setTimeout(change, globalThis.arm.after);
+        });
         sandboxView.on('pointermove', null, (e) => { if (globalThis.arm?.on === 'move' && !changed && e.pointer && e.pointer.y >= 300) change(); });
         sandboxView.on('pointerdown', null, (e) => { if (globalThis.arm?.on === 'press' && !changed) change(); });
         sandboxView.on('click', null, (e) => clicks.push(e.target.id || e.target.tag));
-        bridge.expose('arm', (on, to) => { globalThis.arm = { on, to }; });
+        bridge.expose('arm', (on, to, after) => { globalThis.arm = { on, to, after }; });
         bridge.expose('state', () => ({ changed, clicks }));
         bridge.expose('setHeight', (height) => { sandboxView.render('<div id="app" style="height:' + height + 'px"></div>', 'root'); });
     `;
-    const QUIET_MS = 500; // AUTO_RESIZE_POINTER_QUIET_MS
     const SHRUNK = 100;
     const GROWN = 700;
 
@@ -386,6 +394,21 @@ test.describe('the pointer and the height: a change the guest times to the point
         expect(written.at - leftAt, 'ms from the leave to the write').toBeGreaterThanOrEqual(QUIET_MS - 20);
         expect(written.at - leftAt, 'ms from the leave to the write').toBeLessThan(QUIET_MS + 1500);
         expect(await hostClicks(page)).toEqual([]);
+    });
+
+    test("the limit: a growth the guest times just past the quiet period after the pointer left is written, and moves the host page's content after the element (BD12:EMBEDDER-5)", async ({ sandbox, page }) => {
+        const button = await mountWithHostControl(sandbox, page);
+        // the guest grows this long after its last pointermove, which is the pointer's leave as it observes it
+        await sandbox.call('arm', 'trail', GROWN, QUIET_MS + 20);
+        const before = (await page.locator('web-sandbox + button').boundingBox())!;
+        await page.mouse.move(button.x, button.y - 60);
+        await page.mouse.move(button.x, button.below, { steps: 8 }); // out through the bottom edge, onto the host control
+        await expect.poll(() => elementHeight(page), 'the growth past the hold is written').toBe(GROWN);
+        const { leftAt, written } = await page.evaluate(() => ({ leftAt: (window as any).leftAt as number, written: (window as any).heightWrites.at(-1) as { height: string; at: number } }));
+        expect(written.height).toBe(`${GROWN}px`);
+        expect(written.at - leftAt, 'ms from the leave to the write').toBeGreaterThanOrEqual(QUIET_MS);
+        const after = (await page.locator('web-sandbox + button').boundingBox())!;
+        expect(after.y - before.y, "the host page's content after the element moved down by the growth").toBe(GROWN - 400);
     });
 
     test('a growth while the pointer is elsewhere is written at once; shorter content is not written (positive control)', async ({ sandbox, page }) => {
