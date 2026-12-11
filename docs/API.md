@@ -1444,7 +1444,7 @@ host page's console, and a path the guest chose is in it ([Guest text in your co
 
 ## Guest globals
 
-<!-- describes: worker-globals sig:99e0 -->
+<!-- describes: worker-globals sig:0b1e -->
 What guest code can use, by mode. Everything here is installed by the library's bootstrap before any guest code
 runs; in cooperative mode that needs `allow-scripts` (the policy always admits it).
 
@@ -1467,10 +1467,11 @@ cooperative mode keeps it, a frozen limit), and in strict and sealed mode `URL.c
 runs no guest code at all, and acts only on trusted events: a synthetic event is never forwarded to `sandboxView.on`.
 
 **One agent** (strict, sealed and worker mode): the guest's worker has no `Worker`, `SharedWorker` or `postMessage` of
-its own, and no `crossOriginIsolated`, so its code runs in that one worker. WebKit makes a `blob:` worker read as
-cross-origin isolated under its document's `Cross-Origin-Embedder-Policy: require-corp` alone (sealed mode: the served
-file's; strict and worker mode: your page's), while your page does not; without the name a sealed guest reads the same on
-every engine. With `scriptUnsafe` a guest can make shared memory (WebAssembly's), and on WebKit under that header it can
+its own, and no `crossOriginIsolated` or `SharedArrayBuffer`, so its code runs in that one worker. WebKit makes a `blob:`
+worker read as cross-origin isolated under its document's `Cross-Origin-Embedder-Policy: require-corp` alone (sealed
+mode: the served file's; strict and worker mode: your page's), while your page does not; without those names a sealed
+guest reads the same on every engine, and has no shared memory at all (it has no `WebAssembly` either). `Atomics` stays,
+for plain typed arrays. With `scriptUnsafe` a guest can make shared memory (WebAssembly's), and on WebKit under that header it can
 learn that you send it, by posting the memory on a channel of its own; no call, result, log line or write carries shared
 memory out of the worker, on any engine. Cooperative mode keeps `Worker`: under that header on WebKit, the workers its
 guest document starts read as isolated and can share memory with one another.

@@ -12,8 +12,8 @@ import { covering } from './realistic-host';
  *   route with the header added), on a plain host page. Strict and worker mode have no served file: the worker's document
  *   is a `srcdoc` document of the host page's, so the header that reaches it is the host page's own (`require-corp`
  *   without COOP, which does not isolate the host page).
- * - Each is ready on every engine, and its guest has no `crossOriginIsolated`, `Worker`, `SharedWorker` or
- *   `postMessage`; sealed mode's has no `WebAssembly` and no `SharedArrayBuffer` either, so nothing tells it the header.
+ * - Each is ready on every engine, and its guest has no `crossOriginIsolated`, `Worker`, `SharedWorker`, `postMessage`
+ *   or `SharedArrayBuffer`; sealed mode's has no `WebAssembly` either, so nothing tells it the header.
  * - Strict mode with `scriptUnsafe` (which keeps `WebAssembly`) under the host page's `require-corp`: a shared
  *   `WebAssembly.Memory` and a view of its buffer leave by no route of the library's (a call's arguments, a result, a
  *   log line, a guest write), on WebKit by the library's measure, which refuses them by kind where the clone would share

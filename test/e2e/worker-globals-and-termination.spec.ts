@@ -97,8 +97,7 @@ test.describe('V1: a guest worker keeps only the allowlisted globals; every requ
 
     // The allowlist is a ceiling, not a promise: a name an engine does not have is simply not there. Which allowlisted names
     // (and navigator members) each engine lacks is measured here, exactly, in both modes (the engine versions of the suite).
-    // SharedArrayBuffer is absent on all three (the page is not cross-origin isolated, which the library requires), and
-    // importScripts is absent in strict mode on all three by design: neither is an engine difference; nor are the
+    // importScripts is absent in strict mode on all three by design: not an engine difference; nor are the
     // secure-context-only names in strict mode, which keeps none of them on any engine (SECURE_CONTEXT_ONLY).
     // Chromium's secure-context-only names are absent because its opaque-origin (blob:null) worker is not a secure context.
     const ABSENT_GLOBALS: Record<string, string[]> = {
@@ -132,7 +131,7 @@ test.describe('V1: a guest worker keeps only the allowlisted globals; every requ
             const globals = mode === 'sealed' ? workerGlobalsFor(SEALED_WORKER_GLOBALS, false) : isViewMode(mode) ? STRICT_WORKER_GLOBALS : WORKER_GLOBALS;
             const navigatorMembers = isViewMode(mode) ? STRICT_WORKER_NAVIGATOR_MEMBERS : WORKER_NAVIGATOR_MEMBERS;
             // ledger: worker-global-set
-            const expectedAbsentGlobals = [...ABSENT_GLOBALS[browserName]!, 'SharedArrayBuffer'].filter(name => globals.includes(name)).sort();
+            const expectedAbsentGlobals = ABSENT_GLOBALS[browserName]!.filter(name => globals.includes(name)).sort();
             expect(globals.filter(name => !have.has(name)).sort()).toEqual(expectedAbsentGlobals);
             expect(WORKER_GLOBALS.filter(name => !globals.includes(name) && have.has(name)), 'nothing off the mode\'s list is present').toEqual([]);
             // ledger: worker-global-set

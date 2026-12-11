@@ -78,8 +78,9 @@ describe('V1: the worker keeps only the allowlisted globals', () => {
         for (const list of [WORKER_GLOBALS, STRICT_WORKER_GLOBALS, SEALED_WORKER_GLOBALS, workerGlobalsFor(WORKER_GLOBALS, true)]) {
             expect(list.filter(name => absent.includes(name))).toEqual([]);
         }
-        // where an engine has them: on the scope's prototype, as every engine puts them
+        // where an engine has them: the scope's attributes and operations on its prototype, an interface on the global object
         const { g, scope } = standInWorker();
+        Object.defineProperty(g, 'SharedArrayBuffer', { value: function SharedArrayBuffer() {}, writable: true, configurable: true });
         Object.defineProperty(scope, 'crossOriginIsolated', { get: () => true, configurable: true });
         Object.defineProperty(scope, 'postMessage', { value: () => {}, writable: true, configurable: true });
         run(g);

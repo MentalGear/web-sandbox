@@ -54,17 +54,18 @@ export const NETWORK_WORKER_GLOBALS = ['fetch', 'XMLHttpRequest', 'XMLHttpReques
  * with addEventListener.
  *
  * The guest's code runs in this one agent (BD12:REALM-1; ONE_AGENT_ABSENT, below): no name here starts another agent
- * or posts to the document that made the worker, and `crossOriginIsolated` is not offered.
+ * or posts to the document that made the worker, and neither `crossOriginIsolated` nor `SharedArrayBuffer` is offered.
  */
 export const WORKER_GLOBALS: readonly string[] = [
-    // ECMAScript
+    // ECMAScript (no SharedArrayBuffer: ONE_AGENT_ABSENT; Atomics without shared memory reads and writes a plain typed
+    // array as an index does, and its `wait` throws on one)
     'globalThis', 'Infinity', 'NaN', 'undefined', 'eval', 'isFinite', 'isNaN', 'parseFloat', 'parseInt',
     'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'escape', 'unescape',
     'Object', 'Function', 'Array', 'Number', 'Boolean', 'String', 'Symbol', 'BigInt', 'Date', 'RegExp', 'Promise',
     'Proxy', 'Reflect', 'JSON', 'Math', 'Intl', 'Atomics', 'Iterator', 'Temporal',
     'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
     'SuppressedError', 'InternalError',
-    'ArrayBuffer', 'SharedArrayBuffer', 'DataView', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array',
+    'ArrayBuffer', 'DataView', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array',
     'Uint16Array', 'Int32Array', 'Uint32Array', 'Float16Array', 'Float32Array', 'Float64Array', 'BigInt64Array',
     'BigUint64Array', 'Map', 'Set', 'WeakMap', 'WeakSet', 'WeakRef', 'FinalizationRegistry', 'DisposableStack',
     'AsyncDisposableStack', 'WebAssembly',
@@ -114,7 +115,7 @@ export const WORKER_GLOBALS: readonly string[] = [
 
 /**
  * The names no worker allowlist has, so that the guest's code in strict, sealed and worker mode runs in exactly one agent
- * (BD12:REALM-1). Memory shared with another agent (`SharedArrayBuffer`, WebAssembly's shared memory) is what
+ * and reads the same whatever isolation the engine gives that agent (BD12:REALM-1). Memory shared with another agent (`SharedArrayBuffer`, WebAssembly's shared memory) is what
  * cross-origin isolation unlocks: the base of a fine timer (one agent counting while another reads), and memory a
  * receiver reads while the guest changes it. On WebKit a `blob:` worker made by a document with
  * `Cross-Origin-Embedder-Policy: require-corp` reads isolated and can post shared memory, while the document and the
@@ -131,7 +132,8 @@ export const ONE_AGENT_ABSENT = {
     Worker: "starts a second agent that would run the guest's code",
     SharedWorker: "starts an agent shared between documents, which would run the guest's code",
     postMessage: "the worker's own channel to the document that made it, another agent (also absent for R4:M-1, above)",
-    crossOriginIsolated: "reads whether the worker is isolated, which on WebKit follows the document's `Cross-Origin-Embedder-Policy` (the served file's, or the host page's): without the name every guest reads `undefined`. In sealed mode, which has no `WebAssembly` and no `SharedArrayBuffer`, nothing else tells the two apart; with `scriptUnsafe` a guest can still learn that the header is sent on WebKit, by posting a shared memory on a channel of its own, which succeeds there alone: a fact of the deployment, not data",
+    crossOriginIsolated: "reads whether the worker is isolated, which on WebKit follows the document's `Cross-Origin-Embedder-Policy` (the served file's, or the host page's): without the name every guest reads `undefined`. In sealed mode, which has no `WebAssembly` (workerGlobalsFor) and no `SharedArrayBuffer` (below), nothing else tells the two apart; with `scriptUnsafe` a guest can still learn that the header is sent on WebKit, by posting a shared memory on a channel of its own, which succeeds there alone: a fact of the deployment, not data",
+    SharedArrayBuffer: "shared memory's constructor, which an engine offers only in an agent it isolates (Chromium and Firefox; WebKit's isolated worker has none): without the name no guest makes shared memory from it, and its presence tells no guest that it is isolated. Sealed mode, which has no `WebAssembly` either, has no shared memory at all, and neither has strict and worker mode without `scriptUnsafe`. With `scriptUnsafe` a shared `WebAssembly.Memory` still has a `SharedArrayBuffer` as its buffer, so there the name's absence keeps every guest's global object the same, and does not take shared memory away: the routes out of the agent refuse it (above)",
 } as const satisfies Record<string, string>;
 
 /**

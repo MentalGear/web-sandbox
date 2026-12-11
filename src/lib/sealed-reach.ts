@@ -107,7 +107,7 @@ export const CHOKEPOINTS = {
         token: 'private _buildRefusal(): string | null {',
     },
     oneAgent: {
-        what: "the worker's allowlists have no name that starts a second agent or posts to the document that made the worker (`Worker`, `SharedWorker`, `postMessage`), nor `crossOriginIsolated` (ONE_AGENT_ABSENT): the guest's code runs in one agent, so no memory is shared between two agents of its own, on any engine and whatever the headers",
+        what: "the worker's allowlists have no name that starts a second agent or posts to the document that made the worker (`Worker`, `SharedWorker`, `postMessage`), nor `crossOriginIsolated` or `SharedArrayBuffer` (ONE_AGENT_ABSENT): the guest's code runs in one agent, so no memory is shared between two agents of its own, and its global object is the same, on any engine and whatever the headers",
         file: 'src/lib/worker-globals.ts',
         token: 'export const ONE_AGENT_ABSENT = {',
     },
@@ -417,8 +417,8 @@ export const SURFACES = {
     clock: { side: 'worker', what: "dates, times and locales: the profile's time zone and locale", names: words('Date Intl Temporal') },
     isolation: {
         side: 'worker',
-        what: 'what cross-origin isolation decides: memory shared between agents, and waiting on it',
-        names: words('SharedArrayBuffer Atomics'),
+        what: "wait on and change memory shared between agents, which cross-origin isolation decides; on a plain typed array, reads and writes as an index makes them, and `wait` throws (the worker has no `SharedArrayBuffer`: ONE_AGENT_ABSENT)",
+        names: words('Atomics'),
     },
     code: {
         side: 'worker',
@@ -824,7 +824,7 @@ export const SEALED_REACH = {
         rest: 'reads nothing cross-origin isolation changes, and loads nothing an embedder policy checks (a `blob:` load is not cross-origin)',
         cells: {
             host: HOST_NOTHING,
-            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has no `WebAssembly` to make a shared buffer with, so nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
             performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated (WebKit's isolated worker keeps its 1 ms step)"),
         },
     },
