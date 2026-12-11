@@ -146,4 +146,27 @@ test.describe('cursorImage: the view admits a registered image as the guest\'s c
         for (const id of ['element', 'attr', 'set'] as const) expect(cursors[id], `${id}: no URL the view minted for it`).not.toContain('blob:');
         expect(cursors.foreign, 'a URL that is no registered file is not kept (keepsUrl)').not.toContain('cursor.invalid');
     });
+
+    // The 128 px bound is the engines': each refuses a cursor image of 256 px and falls back to the next value, which no
+    // page can read (computed style keeps the URL, and the pointer's drawing is outside the page), so a headless spec
+    // cannot assert the refusal. It asserts what the view does with such an image: it admits it like a 128 px one, so the
+    // bound rests on the engine and on the registered file being the 256 px one the engine refuses (ledger: custom-cursor-image).
+    test('a registered 256 × 256 image is admitted as `cursor` by the view like a 128 × 128 one: the bound of 128 px is the engines\' to apply (the residual imageAcrossEdge)', async ({ sandbox, page, browserName }) => {
+        await sizeElement(page, 'web-sandbox{display:block;width:400px;height:300px;margin:150px}');
+        const markup = `<link rel="stylesheet" href="app.css"><div id="small" class="small">a</div><div id="large" class="large">b</div><p id="ready">r</p>`;
+        expect(await sandbox.registerFiles({
+            'app.css': '.small{cursor:url(small.png) 64 64, auto}.large{cursor:url(large.png) 128 128, auto}',
+            'small.png': { base64: png(128), type: 'image/png' },
+            'large.png': { base64: png(256), type: 'image/png' },
+            'main.js': `sandboxView.render(${JSON.stringify(markup)});`,
+        })).toBe('ok');
+        expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js' })).toBe('ready');
+        // ledger: custom-cursor-image
+        await waitInView(page, browserName, `!!document.getElementById('ready') && getComputedStyle(document.getElementById('large')).cursor.includes('blob:')`);
+        const cursors = (await inView<Record<string, string>>(page, browserName, `Object.fromEntries(['small', 'large'].map(id => [id, getComputedStyle(document.getElementById(id)).cursor]))`)) as Record<string, string>;
+        expect(cursors.small, 'the 128 px image').toMatch(/^url\("?blob:[^")]+"?\)\s*64 64, auto$/);
+        expect(cursors.large, covering('cursorImage', 'the 256 px image is the engine\'s to refuse: the view mints it as it does the 128 px one')).toMatch(/^url\("?blob:[^")]+"?\)\s*128 128, auto$/);
+        const minted = (cursor: string) => /url\("?([^")]+)"?\)/.exec(cursor)![1];
+        expect(minted(cursors.large!), 'each file has a URL of its own').not.toBe(minted(cursors.small!));
+    });
 });

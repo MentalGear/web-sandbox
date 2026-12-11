@@ -555,9 +555,9 @@ export const ENGINE_DIFFERENCES = {
     },
     'custom-cursor-image': {
         what: "Whether a guest's custom cursor image is drawn where it crosses the element's edge, over the host page",
-        chromium: "Shown only while the image lies wholly inside the frame; otherwise the next value of `cursor` (0 px outside the element, measured on a headed X server)",
-        firefox: "Drawn across the edge: with the pointer 40 px inside the corner, 14 703 of a 128 × 128 image's 16 384 px were over the host page (measured on a headed X server); 32 and 64 px images cross it too",
-        webkit: 'As Chromium (WebKit GTK); Safari on macOS and the Windows builds are not measured',
+        chromium: "Shown only while the image lies wholly inside the frame; otherwise the next value of `cursor` (0 px outside the element; measured on a headed X server, 2026-12-04, Chromium 159, Playwright 1.65.1)",
+        firefox: "Drawn across the edge: with the pointer 40 px inside the corner, 14 703 of a 128 × 128 image's 16 384 px were over the host page; 32 and 64 px images cross it too (measured on a headed X server, 2026-12-04, Firefox 159, Playwright 1.65.1)",
+        webkit: 'As Chromium (WebKit GTK, WebKit 27.2, measured on a headed X server, 2026-12-04); Safari on macOS and the Windows builds are not measured',
         why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (owner, 2026-12-05; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
         tests: [`${E2E}sealed-host-window.spec.ts`],
     },
