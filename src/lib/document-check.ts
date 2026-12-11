@@ -9,7 +9,8 @@
  *   another request (it differs in `Sec-Fetch-Dest`, and on Firefox and WebKit in its cookies), which a server can answer
  *   otherwise. It adds no trust and removes none: the file's host is trusted with the app either way (design 03, "Who is
  *   trusted with the app").
- * - **The request carries nothing of the page's or the app's** (INHERITED_CONTEXT, `hostRealmGlobals`): no credentials
+ * - **The request carries nothing of the app's, and of the page's only its origin** (INHERITED_CONTEXT, `hostRealmGlobals`;
+ *   test/e2e/served-file-check.spec.ts, part 5): no credentials
  *   (`credentials: 'omit'`, as the frame, which is credentialless on Chromium, gets no cookie either), no referrer (the
  *   frame has none), no header of its own but the `Accept` of a navigation (which needs no preflight), and it is made with
  *   the platform's `fetch` as this module found it when it was evaluated, so a wrapper the page installs later never sees

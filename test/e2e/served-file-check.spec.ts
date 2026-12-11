@@ -19,7 +19,8 @@ import { SERVED_FILE_PATH, type FileHit, type FileVariant } from './served-file-
  *  4. A check, for honest deployments: a server that answers the check and the frame otherwise, and a Service Worker
  *     that answers the check.
  *  5. What the request carries: no cookie, no referrer, no header of the app's from a wrapper installed after the
- *     library (one installed before it is inherited: INHERITED_CONTEXT, `hostRealmGlobals`).
+ *     library (one installed before it is inherited: INHERITED_CONTEXT, `hostRealmGlobals`); to a file on another
+ *     origin, the page's origin in `Origin` and nothing else of the page's (BD12:EGRESS-1).
  *  6. The correct file is never refused, over many starts.
  *  7. What it costs: start-up with the check and without it, cold and warm, and whether the frame reuses the response.
  */
@@ -174,6 +175,24 @@ test.describe('5. what the request carries', () => {
         expect((await startAt(page, before.page(before.file('library'), { wrap: 'before' }))).outcome).toBe('ready');
         const wrapped = (await before.hits()).find(hit => hit.dest === 'empty')!;
         expect([wrapped.cookie, wrapped.authorization, wrapped.referer]).toEqual([null, 'Bearer APP-USER-TOKEN', null]);
+    });
+
+    test("to a file on another origin: the page's origin in Origin, and no Referer and no Cookie; the page's own request there carries its Referer (the control)", async ({ page, context }) => {
+        // a cookie of the page's site, and one of the file's that a cross-site request may carry (Firefox's frame and the
+        // control below carry it; Chromium and WebKit keep it from a third party)
+        await context.addCookies([
+            { name: 'host_session', value: 'USER-COOKIE', url: ORIGIN, sameSite: 'Lax' },
+            { name: 'file_session', value: 'FILE-COOKIE', url: OFFSITE_ORIGIN, sameSite: 'None', secure: true },
+        ]);
+        const offsite = session(OFFSITE_ORIGIN);
+        const file = offsite.file('library', { cors: '1' });
+        expect((await startAt(page, offsite.page(file))).outcome).toBe('ready');
+        const check = (await offsite.hits()).find(hit => hit.dest === 'empty')!;
+        expect({ mode: check.mode, origin: check.origin, referer: check.referer, cookie: check.cookie }, "the check's request: a CORS request whose one fact of the page's is its origin").toEqual({ mode: 'cors', origin: ORIGIN, referer: null, cookie: null });
+        // the control: the page's own request to the same file carries the page's Referer, as any request of the page's does
+        await page.evaluate((url) => fetch(url, { credentials: 'include', mode: 'no-cors' }).then(() => undefined, () => undefined), `${file}&control=1`);
+        const control = (await offsite.hits()).find(hit => hit.dest === 'empty' && hit.mode === 'no-cors')!;
+        expect(control.referer, "the page's own request").toBe(`${ORIGIN}/`);
     });
 });
 
