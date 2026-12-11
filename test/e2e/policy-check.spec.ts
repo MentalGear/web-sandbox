@@ -231,6 +231,8 @@ test.describe('1c. a header that refuses code from strings alone: the start ends
             const found = await leaks(server, page);
             expect(found.guest, 'no report carries guest text').toEqual([]);
             expect(found.host, "no report carries the host page's URL").toEqual([]);
+            // the gate's own report, one a start: the guest's 22 compilers add none
+            if (!seen) expect(found.count, 'the endpoint receives the gate\'s own report and no other').toBe(1);
         });
     }
 });
