@@ -31,7 +31,7 @@ import { CODE_FROM_STRING_SINKS } from './code-from-strings';
 import { sealedHostPasses } from './host-passes';
 import { RENDER_ATTRIBUTES, RENDER_ELEMENTS, RENDER_NAMED_CONTROLS, VIEW_LOAD_KINDS } from './in-sandbox-view';
 import type { InheritedContextId } from './inherited-context';
-import { NETWORK_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from './worker-globals';
+import { AGENT_MESSAGING, NETWORK_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from './worker-globals';
 
 /** The relations of a name to a row. */
 export const REACH_RELATIONS = ['none', 'neutralised', 'remains'] as const;
@@ -411,7 +411,7 @@ export const SURFACES = {
             Math Iterator Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError SuppressedError
             InternalError ArrayBuffer DataView Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array
             Uint32Array Float16Array Float32Array Float64Array BigInt64Array BigUint64Array Map Set WeakMap WeakSet WeakRef
-            FinalizationRegistry DisposableStack AsyncDisposableStack structuredClone atob btoa DOMException QuotaExceededError
+            FinalizationRegistry DisposableStack AsyncDisposableStack atob btoa DOMException QuotaExceededError
             DOMStringList`),
     },
     clock: { side: 'worker', what: "dates, times and locales: the profile's time zone and locale", names: words('Date Intl Temporal') },
@@ -453,12 +453,12 @@ export const SURFACES = {
     },
     importScripts: { side: 'worker', what: 'load and run a classic script by URL', names: ['importScripts'] },
     fetchValues: { side: 'worker', what: 'values of a request and its response, which make no request', names: words('Request Response Headers FormData AbortController AbortSignal') },
-    messaging: { side: 'worker', what: "message channels the guest makes inside its realm", names: words('MessageChannel MessagePort') },
+    messaging: { side: 'worker', what: 'post a value to another agent, or clone one: a port, a channel of its origin, a clone (AGENT_MESSAGING)', names: Object.keys(AGENT_MESSAGING) },
     originStorage: {
         side: 'worker',
         what: "storage and coordination keyed to the realm's origin: databases, locks, broadcast channels",
         names: words(`indexedDB IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex IDBKeyRange IDBObjectStore IDBOpenDBRequest
-            IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent Lock LockManager BroadcastChannel navigator.locks`),
+            IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent Lock LockManager navigator.locks`),
     },
     bytes: {
         side: 'worker',
@@ -636,6 +636,12 @@ export interface Column {
 }
 
 // Cells several columns share.
+/** The coep cell of each name that posts or clones a value: the one agent, and why the name reaches no other that runs guest code. */
+const AGENT_MESSAGING_CELLS: Readonly<Record<string, Cell>> = (() => {
+    const cells: Record<string, Cell> = {};
+    for (const [name, why] of Object.entries(AGENT_MESSAGING)) cells[name] = neutralised(['oneAgent'], why);
+    return cells;
+})();
 const STRINGS_REFUSED = neutralised(['codeFromStringRefusal'], "a string never reaches the platform's compiler, so no policy of the inherited list is asked");
 const IMPORT_REFUSED = neutralised(['entryImportRefusal'], 'no worker runs an entry that calls it, so no policy is asked');
 const NO_IMPORT_SCRIPTS = neutralised(['strictWorkerAllowlist'], 'the sealed worker does not have it');
@@ -825,6 +831,7 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
+            ...AGENT_MESSAGING_CELLS,
             performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated (WebKit's isolated worker keeps its 1 ms step)"),
         },
     },
@@ -850,7 +857,8 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             scope: neutralised(['originCheck'], "it reads the worker's own origin, `'null'`, and its own URL, `blob:null/<uuid>` (probe: test/e2e/sealed-reach.spec.ts)"),
-            originStorage: neutralised(['originCheck'], "the opaque origin's own: a database or a lock is refused with a SecurityError, and a channel reaches only the guest's own realms (measured, BD5:ISO-1)"),
+            originStorage: neutralised(['originCheck'], "the opaque origin's own: a database or a lock is refused with a SecurityError (measured, BD5:ISO-1)"),
+            'BroadcastChannel': neutralised(['originCheck'], "the opaque origin's own channels: a channel of the host page's of the same name never receives or delivers its messages (measured, BD5:ISO-1)"),
         },
     },
     cookies: {

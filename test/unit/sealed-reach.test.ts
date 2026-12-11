@@ -8,7 +8,7 @@ import {
     CHOKEPOINTS, IMPORT_EXPRESSIONS, REACH_RELATIONS, REACH_SIDES, SEALED_REACH, SURFACES, reachCell, sealedReachNames, secureContextOnlyNames, sideOf, surfaceOf,
     type Cell, type ChokepointId, type Column, type SurfaceId,
 } from '@src/lib/sealed-reach';
-import { NETWORK_WORKER_GLOBALS, ONE_AGENT_ABSENT, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
+import { AGENT_MESSAGING, NETWORK_WORKER_GLOBALS, ONE_AGENT_ABSENT, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
 import { HOST_PASSES, type HostPassId } from '@src/lib/host-passes';
 
 /**
@@ -178,6 +178,16 @@ describe('the classification agrees with the chokepoints the code keeps', () => 
         for (const name of Object.keys(ONE_AGENT_ABSENT)) expect(nameList, name).not.toContain(name);
         for (const name of SURFACES.isolation.names) neutralisedBy(name, 'coep', 'oneAgent');
         neutralisedBy('performance', 'coep', 'oneAgent');
+    });
+
+    it('every name that posts or clones a value (AGENT_MESSAGING) is a worker global, is the messaging surface, and its coep cell is the one agent with its own reason (BD12:REALM-1)', () => {
+        const messaging = Object.keys(AGENT_MESSAGING);
+        for (const name of messaging) expect(WORKER_GLOBALS, name).toContain(name);
+        expect([...SURFACES.messaging.names].sort()).toEqual([...messaging].sort());
+        for (const [name, why] of Object.entries(AGENT_MESSAGING)) {
+            neutralisedBy(name, 'coep', 'oneAgent');
+            expect(cell(name, 'coep').why, name).toBe(why);
+        }
     });
 
     it('every URL attribute of the renderer keeps no network URL, and what it loads is a residual of the fetch rows', () => {
