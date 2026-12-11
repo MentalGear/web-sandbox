@@ -558,7 +558,8 @@ host page to that field's caret, as in any frame, by an amount the guest chooses
 `scrollPosition` row's residual `userKeys`), documented with the embedder's measures; the reveal check at the view's keys
 was removed, since a guest builds its residual (a rule that moves the caret inside an unmoved field) with one extra rule.
 A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:OPEN-1 is
-a stated limit of WebKit's and BD12:OPEN-3 is documented (`3688cd5`); BD12:REALM-1 is open. The board stands at **0 of 2 consecutive clean passes**.
+a stated limit of WebKit's and BD12:OPEN-3 is documented (`3688cd5`); BD12:REALM-1 is closed by construction in strict,
+sealed and worker mode (`ce699ca`), and cooperative mode awaits the owner's decision. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
