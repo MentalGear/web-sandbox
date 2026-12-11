@@ -8,7 +8,7 @@ import {
     CHOKEPOINTS, IMPORT_EXPRESSIONS, REACH_RELATIONS, REACH_SIDES, SEALED_REACH, SURFACES, reachCell, sealedReachNames, secureContextOnlyNames, sideOf, surfaceOf,
     type Cell, type ChokepointId, type Column, type SurfaceId,
 } from '@src/lib/sealed-reach';
-import { NETWORK_WORKER_GLOBALS, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
+import { NETWORK_WORKER_GLOBALS, ONE_AGENT_ABSENT, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
 import { HOST_PASSES, type HostPassId } from '@src/lib/host-passes';
 
 /**
@@ -172,6 +172,12 @@ describe('the classification agrees with the chokepoints the code keeps', () => 
             neutralisedBy(name, 'secureContext', 'secureContextRemoval');
         }
         expect(cellsOf('secureContext').filter(([, found]) => found.relation === 'remains')).toEqual([]);
+    });
+
+    it('no name of ONE_AGENT_ABSENT is one a sealed guest reaches, and what isolation unlocks is neutralised by the one agent for the coep row (BD12:REALM-1)', () => {
+        for (const name of Object.keys(ONE_AGENT_ABSENT)) expect(nameList, name).not.toContain(name);
+        for (const name of SURFACES.isolation.names) neutralisedBy(name, 'coep', 'oneAgent');
+        neutralisedBy('performance', 'coep', 'oneAgent');
     });
 
     it('every URL attribute of the renderer keeps no network URL, and what it loads is a residual of the fetch rows', () => {

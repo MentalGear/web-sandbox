@@ -58,6 +58,7 @@ const REFUSED_SAMPLES: Record<keyof typeof SNAPSHOT_REFUSED_KINDS, () => unknown
     Error: () => new TypeError('t'),
     DOMException: () => new DOMException('d', 'DataCloneError'),
     SharedArrayBuffer: () => new SharedArrayBuffer(8),
+    'WebAssembly.Memory': () => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }),
     // docs/design/REVIEW-3.md, finding 5: 8 bytes long, and its clone keeps a maximum of 1 GiB
     'resizable ArrayBuffer': () => new ArrayBuffer(8, { maxByteLength: 2 ** 30 }),
 };
@@ -208,5 +209,61 @@ describe("a Blob or a File from the guest reaches no code of the embedder's, at 
         broker.handleMessage({ type: 'RPC_RES', id: (posted[0] as { id: number }).id, ok: true, value: bytes() });
         expect(await outcome(call)).toEqual({ resolved: bytes() });
         expect(toLogDetail({ type: 'LOG', level: 'log', args: [bytes()] }, 'guest').args).toEqual([bytes()]);
+    });
+});
+
+// ---- Shared memory, at every send of the guest's and every arrival at the host's chokepoint (BD12:REALM-1)
+
+// What a guest with WebAssembly can make of shared memory: the Memory itself (serializable), its buffer, and views of it.
+// Node's structured clone carries each of them, as WebKit's does in a worker under COEP `require-corp`: so the refusal
+// here is the measure's, never the engine's clone.
+const sharedMemory = () => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+const GUEST_SHARED: [string, () => unknown, string][] = [
+    ['a shared WebAssembly.Memory', () => sharedMemory(), 'WebAssembly.Memory'],
+    ["its buffer", () => sharedMemory().buffer, 'SharedArrayBuffer'],
+    ['a view of its buffer', () => new Uint8Array(sharedMemory().buffer, 0, 4), 'SharedArrayBuffer'],
+    ['a DataView of its buffer', () => new DataView(sharedMemory().buffer), 'SharedArrayBuffer'],
+    ['the Memory in an object', () => ({ heap: [sharedMemory()] }), 'WebAssembly.Memory'],
+    ['a view in a Map', () => new Map([['k', new Int32Array(sharedMemory().buffer)]]), 'SharedArrayBuffer'],
+];
+
+describe('shared memory leaves the guest by no route of the broker or the log, the engine\'s clone notwithstanding (BD12:REALM-1)', () => {
+    it.each(GUEST_SHARED)('the engine clones %s (the measure is what refuses it)', (_, make) => {
+        expect(() => structuredClone(make())).not.toThrow();
+    });
+
+    it.each(GUEST_SHARED)("the guest's call: %s is refused ARGS_NOT_TRANSFERABLE and nothing is posted", async (_, make, kind) => {
+        const posted: RpcFrame[] = [];
+        const guest = createBroker((frame) => { posted.push(frame); }, { timeoutMs: 0, sizeOf: createSizeOf() });
+        const refused = await guest.call('save', 'before', make()).catch((error: any) => [error.code, error.message]);
+        expect(refused).toEqual(['ARGS_NOT_TRANSFERABLE', `RPC arguments hold an unsupported value: ${kind}`]);
+        expect(posted).toEqual([]);
+    });
+
+    it.each(GUEST_SHARED)("the guest's answer to the host's call: %s is answered RESULT_NOT_TRANSFERABLE, with no value", async (_, make, kind) => {
+        const guest = createBroker(() => {}, { timeoutMs: 0, sizeOf: createSizeOf() });
+        guest.expose('load', () => make());
+        const replies: RpcFrame[] = [];
+        guest.handleMessage({ type: 'RPC_REQ', id: 1, method: 'load', args: [] }, (frame: RpcFrame) => { replies.push(frame); });
+        await settle();
+        expect(replies).toHaveLength(1);
+        expect(replies[0]).toMatchObject({ ok: false, code: 'RESULT_NOT_TRANSFERABLE', error: `the result holds an unsupported value: ${kind}` });
+        expect(replies[0]).not.toHaveProperty('value');
+    });
+
+    it.each(GUEST_SHARED)("the host's arrivals: %s reaches no method, no result and no log line of the embedder's", async (_, make, kind) => {
+        const { broker, posted } = hostBroker();
+        const seen: unknown[][] = [];
+        broker.expose('save', (...args: unknown[]) => { seen.push(args); return 'saved'; });
+        const replies: RpcFrame[] = [];
+        broker.handleMessage({ type: 'RPC_REQ', id: 1, method: 'save', args: [make()] }, (frame: RpcFrame) => { replies.push(frame); });
+        await settle();
+        expect(seen).toEqual([]);
+        expect(replies[0]).toMatchObject({ ok: false, code: 'ARGS_NOT_TRANSFERABLE', error: `the call holds an unsupported value: ${kind}` });
+        const call = broker.call('load');
+        broker.handleMessage({ type: 'RPC_RES', id: (posted[0] as { id: number }).id, ok: true, value: make() });
+        expect(await outcome(call)).toMatchObject({ code: 'RESULT_NOT_TRANSFERABLE' });
+        const detail = toLogDetail({ type: 'LOG', level: 'log', args: [make()] }, 'guest');
+        expect(detail.args).toEqual([`[Sandbox] dropped: unsupported value: ${kind}`]);
     });
 });

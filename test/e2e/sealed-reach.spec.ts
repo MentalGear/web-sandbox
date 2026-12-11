@@ -50,7 +50,7 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
                 ancestorOrigins: 'ancestorOrigins' in self.location,
                 location: String(self.location.href), origin: self.origin,
                 base: (() => { try { return new URL('x', self.location.href).href; } catch (e) { return 'unresolved: ' + e.name; } })(),
-                crossOriginIsolated: self.crossOriginIsolated, sharedArrayBuffer: typeof SharedArrayBuffer,
+                crossOriginIsolated: 'crossOriginIsolated' in self, sharedArrayBuffer: typeof SharedArrayBuffer,
                 createObjectURL: typeof URL.createObjectURL, webAssembly: typeof WebAssembly, importScripts: typeof importScripts,
             };
         `);
@@ -65,7 +65,7 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
         expect(seen.location, covering('documentOrigin', "the worker's URL is its own blob: URL")).toMatch(/^blob:null\/[0-9a-f-]{36}$/);
         expect(seen.base, covering('cspBaseUri', "a relative URL resolves against the worker's own blob: URL, which resolves none: never against the document's base")).toBe('unresolved: TypeError');
         expect(seen.origin, covering('documentOrigin', "the worker's origin is opaque")).toBe('null');
-        expect(seen.crossOriginIsolated, covering('coep', 'not isolated')).toBe(false);
+        expect(seen.crossOriginIsolated, covering('coep', 'no crossOriginIsolated to read (ONE_AGENT_ABSENT)')).toBe(false);
         expect(seen.sharedArrayBuffer, covering('coep', 'no shared memory')).toBe('undefined');
         // what the prelude and the strict allowlist remove
         expect([seen.createObjectURL, seen.webAssembly, seen.importScripts]).toEqual(['undefined', 'undefined', 'undefined']);

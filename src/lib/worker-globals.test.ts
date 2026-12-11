@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepOnlyWorkerGlobals, removeSecureContextOnly, SECURE_CONTEXT_ONLY, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS, workerGlobalsFor } from './worker-globals';
+import { keepOnlyWorkerGlobals, ONE_AGENT_ABSENT, removeSecureContextOnly, SEALED_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS, workerGlobalsFor } from './worker-globals';
 
 /**
  * The worker globals allowlist (VR:V1), on a stand-in global shaped like a worker's
@@ -71,6 +71,19 @@ describe('V1: the worker keeps only the allowlisted globals', () => {
         const listed = [...WORKER_GLOBALS, ...WORKER_NAVIGATOR_MEMBERS.map(name => `navigator.${name}`)];
         expect(NETWORK.filter(name => listed.includes(name))).toEqual(['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts']);
         expect(new Set(WORKER_GLOBALS).size).toBe(WORKER_GLOBALS.length);
+    });
+
+    it('the guest runs in one agent (BD12:REALM-1): no list has a name of ONE_AGENT_ABSENT, and the prelude deletes each', () => {
+        const absent = Object.keys(ONE_AGENT_ABSENT);
+        for (const list of [WORKER_GLOBALS, STRICT_WORKER_GLOBALS, SEALED_WORKER_GLOBALS, workerGlobalsFor(WORKER_GLOBALS, true)]) {
+            expect(list.filter(name => absent.includes(name))).toEqual([]);
+        }
+        // where an engine has them: on the scope's prototype, as every engine puts them
+        const { g, scope } = standInWorker();
+        Object.defineProperty(scope, 'crossOriginIsolated', { get: () => true, configurable: true });
+        Object.defineProperty(scope, 'postMessage', { value: () => {}, writable: true, configurable: true });
+        run(g);
+        for (const name of absent) expect(name in g, name).toBe(false);
     });
 
     it("strict mode's list is the same without importScripts (its script-src is the view's hash, so importScripts() could load nothing) and without the secure-context-only names, and the worker then has none", () => {

@@ -1,0 +1,171 @@
+import type { Page, Route } from '@playwright/test';
+import { test, expect, HARNESS, ORIGIN, buildOfMode } from './fixture';
+import { covering } from './realistic-host';
+
+/**
+ * The guest's code runs in one agent, whatever the headers (BD12:REALM-1; worker-globals.ts, ONE_AGENT_ABSENT). WebKit's
+ * `blob:` worker reads `crossOriginIsolated` true under its document's `Cross-Origin-Embedder-Policy: require-corp`, with
+ * or without `Cross-Origin-Opener-Policy`, while the host page and the worker's document read false, and its structured
+ * clone then shares a shared memory with the agent that receives it; Chromium's and Firefox's read false and refuse it.
+ *
+ * - Sealed mode: the header on the served file (the harness's `sealed-document.html`, answered through the browser's
+ *   route with the header added), on a plain host page. Strict and worker mode have no served file: the worker's document
+ *   is a `srcdoc` document of the host page's, so the header that reaches it is the host page's own (`require-corp`
+ *   without COOP, which does not isolate the host page).
+ * - Each is ready on every engine, and its guest has no `crossOriginIsolated`, `Worker`, `SharedWorker` or
+ *   `postMessage`; sealed mode's has no `WebAssembly` and no `SharedArrayBuffer` either, so nothing tells it the header.
+ * - Strict mode with `scriptUnsafe` (which keeps `WebAssembly`) under the host page's `require-corp`: a shared
+ *   `WebAssembly.Memory` and a view of its buffer leave by no route of the library's (a call's arguments, a result, a
+ *   log line, a guest write), on WebKit by the library's measure, which refuses them by kind where the clone would share
+ *   them. What it can still learn there is that the header is sent: a shared memory posts on a channel of its own.
+ */
+
+type Headers = Record<string, string>;
+
+const COEP: Headers = { 'cross-origin-embedder-policy': 'require-corp' };
+const COOP_COEP: Headers = { 'cross-origin-opener-policy': 'same-origin', ...COEP };
+
+// What the guest reads of its own scope.
+const READ_SCOPE = `return {
+    named: 'crossOriginIsolated' in self,
+    isolated: self.crossOriginIsolated === true,
+    Worker: typeof Worker,
+    SharedWorker: typeof SharedWorker,
+    postMessage: typeof postMessage,
+    WebAssembly: typeof WebAssembly,
+    SharedArrayBuffer: typeof SharedArrayBuffer,
+};`;
+
+const ONE_AGENT = { named: false, isolated: false, Worker: 'undefined', SharedWorker: 'undefined', postMessage: 'undefined', SharedArrayBuffer: 'undefined' };
+
+/** Answers `url` with the server's response and `headers` added to it. */
+async function withHeaders(page: Page, url: string, headers: Headers): Promise<void> {
+    await page.route(url, async (route: Route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+    });
+}
+
+/** Whether `browserName`'s `blob:` worker reads isolated, and its clone shares memory, under its document's `require-corp`. */
+// ledger: worker-coep-isolation
+const workerIsolatedBy = (browserName: string) => browserName === 'webkit';
+
+test.describe('sealed mode: COEP require-corp on the served file, on a plain host page', () => {
+    for (const [name, headers] of [['COOP same-origin and COEP require-corp', COOP_COEP], ['COEP require-corp alone', COEP], ['no header (the control)', {}]] as const) {
+        test(`${name}: ready, and the guest has one agent, no crossOriginIsolated and nothing to make shared memory with`, async ({ sandbox, page }) => {
+            await withHeaders(page, `${ORIGIN}/dist/sealed-document.html`, headers);
+            await sandbox.open();
+            expect(await page.evaluate(() => self.crossOriginIsolated), 'the host page is not isolated').toBe(false);
+            const program = sandbox.guest();
+            const read = program.value<unknown>(READ_SCOPE);
+            expect(await program.mount({ mode: 'sealed' }), covering('coep', 'the served file\'s header does not stop the sandbox')).toBe('ready');
+            expect(await read(), covering('coep', "the guest's one agent reads nothing of the header")).toEqual({ ...ONE_AGENT, WebAssembly: 'undefined' });
+        });
+    }
+});
+
+for (const mode of ['strict', 'worker'] as const) {
+    test.describe(`${mode} mode: COEP require-corp on the host page, without COOP`, () => {
+        test.use({ build: buildOfMode(mode) });
+
+        for (const [name, headers] of [['COEP require-corp', COEP], ['no header (the control)', {}]] as const) {
+            test(`${name}: ready, and the guest has one agent and no crossOriginIsolated`, async ({ sandbox, page }) => {
+                await withHeaders(page, HARNESS, headers);
+                await sandbox.open();
+                expect(await page.evaluate(() => self.crossOriginIsolated), 'COEP alone does not isolate the host page').toBe(false);
+                const program = sandbox.guest();
+                const read = program.value<unknown>(READ_SCOPE);
+                expect(await program.mount({ mode }), covering('coep', "the host page's header does not stop the sandbox")).toBe('ready');
+                // scriptUnsafe (the baseline config) keeps WebAssembly
+                expect(await read(), covering('coep', "the guest's one agent")).toEqual({ ...ONE_AGENT, WebAssembly: 'object' });
+            });
+        }
+    });
+}
+
+// The guest's routes out of its agent, each tried with a shared WebAssembly.Memory and with a view of its buffer.
+const SHARED_ROUTES = `
+const shared = () => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+const outcome = async (promise) => { try { return { resolved: await promise }; } catch (e) { return { code: e.code, message: e.message }; } };
+const memory = shared();
+const view = new Uint8Array(memory.buffer, 0, 4);
+view.set([1, 2, 3, 4]);
+let ownChannel;
+try {
+    const channel = new MessageChannel();
+    channel.port1.postMessage(memory);
+    channel.port1.close();
+    channel.port2.close();
+    ownChannel = 'posted';
+} catch (e) {
+    ownChannel = e.name;
+}
+console.log('BD12:REALM-1 line', memory, view, { nested: [view] });
+return {
+    ownChannel,
+    memoryCall: await outcome(bridge.call('take', memory)),
+    viewCall: await outcome(bridge.call('take', { nested: [view] })),
+    memoryWrite: await outcome(sandboxFiles.write('memory.bin', memory)),
+    viewWrite: await outcome(sandboxFiles.write('view.bin', view)),
+};`;
+
+test.describe('strict mode with scriptUnsafe: shared memory leaves the guest by no route of the library', () => {
+    test.use({ build: 'network' });
+
+    for (const [name, headers] of [['COEP require-corp on the host page', COEP], ['no header (the control)', {}]] as const) {
+        test(`${name}: a call, a result, a log line and a write refuse a shared WebAssembly.Memory and a view of it`, async ({ sandbox, page, browserName }) => {
+            await withHeaders(page, HARNESS, headers);
+            await sandbox.open();
+            await page.evaluate(() => {
+                (window as any).e2eTook = [];
+                (window as any).e2eLogArgs = [];
+                window.addEventListener('sandbox-log', (event: Event) => {
+                    const args = (event as CustomEvent).detail?.args ?? [];
+                    if (String(args[0]).startsWith('BD12:REALM-1')) (window as any).e2eLogArgs.push(args.map((arg: unknown) => Object.prototype.toString.call(arg) + ' ' + String(arg)));
+                }, true);
+            });
+            await sandbox.exposeHost('take', '(value) => { window.e2eTook.push(Object.prototype.toString.call(value)); return "taken"; }');
+            const program = sandbox.guest();
+            program.expose('giveMemory', '() => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true })');
+            program.expose('giveView', '() => [new Int32Array(new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }).buffer)]');
+            const routes = program.value<Record<string, { code?: string; message?: string; resolved?: unknown } | string>>(SHARED_ROUTES);
+            expect(await program.mount({ mode: 'strict', scriptUnsafe: true, guestWrites: true })).toBe('ready');
+            const read = await routes();
+            const shares = headers === COEP && workerIsolatedBy(browserName);
+
+            // the guest's own channel, in its own agent: the one place the header shows (a fact of the deployment)
+            expect(read.ownChannel, covering('coep', 'a shared memory posts on the guest\'s own channel only where the clone shares it')).toBe(shares ? 'posted' : 'DataCloneError');
+
+            // a call's arguments: refused before anything is posted, and the host's method never runs
+            // ledger: shared-memory-view-clone
+            const argsRefusal = (kind: string) => shares ? `RPC arguments hold an unsupported value: ${kind}` : 'RPC arguments are not transferable: they hold a value structured clone cannot carry';
+            expect(read.memoryCall, covering('coep', 'a call carries no shared memory')).toEqual({ code: 'ARGS_NOT_TRANSFERABLE', message: argsRefusal('WebAssembly.Memory') });
+            expect(read.viewCall, covering('coep', 'a call carries no shared memory')).toEqual({ code: 'ARGS_NOT_TRANSFERABLE', message: argsRefusal('SharedArrayBuffer') });
+            expect(await page.evaluate(() => (window as any).e2eTook), "the host's method never ran").toEqual([]);
+
+            // a result: the host's call rejects, with no value
+            for (const method of ['giveMemory', 'giveView']) {
+                expect(await sandbox.callOutcome(method), covering('coep', 'a result carries no shared memory')).toMatchObject({ status: 'rejected', code: 'RESULT_NOT_TRANSFERABLE' });
+            }
+
+            // a log line: each argument reaches the host page as a string that names its kind
+            await sandbox.waitForLog('BD12:REALM-1 line');
+            const [line] = await page.evaluate(() => (window as any).e2eLogArgs) as string[][];
+            // ledger: shared-memory-view-clone
+            const logged = shares
+                ? ['[unsupported value: WebAssembly.Memory]', '[unsupported value: SharedArrayBuffer]', '[unsupported value: SharedArrayBuffer]']
+                : ['[object WebAssembly.Memory]', '[object Uint8Array]', '[object Object]'];
+            expect(line, covering('coep', 'a log line carries no shared memory')).toEqual(['[object String] BD12:REALM-1 line', ...logged.map(text => `[object String] ${text}`)]);
+
+            // a write: the Memory is no file's content, and a view's bytes are copied into a buffer of their own
+            expect(read.memoryWrite).toMatchObject({ code: 'INVALID_FILE' });
+            expect(read.viewWrite).toEqual({ resolved: undefined });
+            const written = await page.evaluate(() => {
+                const write = (document.querySelector('web-sandbox') as any).listGuestWrites().find((entry: { path: string }) => entry.path === 'view.bin');
+                const bytes = write.content.bytes() as Uint8Array;
+                return { shared: Object.prototype.toString.call(bytes.buffer), bytes: [...bytes] };
+            });
+            expect(written, covering('coep', 'a write carries a copy of the bytes')).toEqual({ shared: '[object ArrayBuffer]', bytes: [1, 2, 3, 4] });
+        });
+    }
+});

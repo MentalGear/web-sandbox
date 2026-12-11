@@ -106,6 +106,11 @@ export const CHOKEPOINTS = {
         file: 'src/host.ts',
         token: 'private _buildRefusal(): string | null {',
     },
+    oneAgent: {
+        what: "the worker's allowlists have no name that starts a second agent or posts to the document that made the worker (`Worker`, `SharedWorker`, `postMessage`), nor `crossOriginIsolated` (ONE_AGENT_ABSENT): the guest's code runs in one agent, so no memory is shared between two agents of its own, on any engine and whatever the headers",
+        file: 'src/lib/worker-globals.ts',
+        token: 'export const ONE_AGENT_ABSENT = {',
+    },
     viewPolicy: {
         what: "sealed mode's view policy, the served file's constant one: `script-src` is the file's guard's and the bootstrap's hashes alone and no source is a network one, so no guest script runs in the view",
         file: 'src/lib/policy-check.ts',
@@ -412,8 +417,8 @@ export const SURFACES = {
     clock: { side: 'worker', what: "dates, times and locales: the profile's time zone and locale", names: words('Date Intl Temporal') },
     isolation: {
         side: 'worker',
-        what: 'what cross-origin isolation decides: shared memory, and whether the realm reads as isolated',
-        names: words('SharedArrayBuffer Atomics crossOriginIsolated'),
+        what: 'what cross-origin isolation decides: memory shared between agents, and waiting on it',
+        names: words('SharedArrayBuffer Atomics'),
     },
     code: {
         side: 'worker',
@@ -819,8 +824,8 @@ export const SEALED_REACH = {
         rest: 'reads nothing cross-origin isolation changes, and loads nothing an embedder policy checks (a `blob:` load is not cross-origin)',
         cells: {
             host: HOST_NOTHING,
-            isolation: neutralised(['isolationRefusal'], 'no sandbox runs on an isolated host page: shared memory is absent and `crossOriginIsolated` reads false on every engine (probe: test/e2e/sealed-reach.spec.ts)'),
-            performance: neutralised(['isolationRefusal'], "no sandbox runs on an isolated host page, so the clock keeps the coarse resolution of a page that is not"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has no `WebAssembly` to make a shared buffer with, so nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
+            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated (WebKit's isolated worker keeps its 1 ms step)"),
         },
     },
     referrer: {
@@ -888,7 +893,7 @@ export const SEALED_REACH = {
             host: HOST_NOTHING,
             autoplay: neutralised(['autoplaySwitch', 'noDelegation', 'viewEventList'], 'dropped by default; with `allowAutoplay` the frame has no `autoplay` delegated, and the guest hears no media event'),
             mediaControls: neutralised(['forcedMediaControls', 'noDelegation'], "picture-in-picture and remote playback are off on every video and audio the renderer keeps, whatever the host page's policy (picture-in-picture is allowed in every frame by default, so delegating nothing does not turn it off); fullscreen is delegated to no frame"),
-            isolation: neutralised(['isolationRefusal'], "`cross-origin-isolated` is the feature behind `crossOriginIsolated`, which no sandbox runs with"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent'], "`cross-origin-isolated` is the feature behind cross-origin isolation, which no sandbox runs on, and whose powers the guest's one agent cannot use"),
             viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls'),
         },
         features: VIEW_FEATURES,
@@ -933,7 +938,6 @@ export const SEALED_REACH = {
             'origin': none("the worker's own origin: `'null'`"),
             'location': none("the worker's own URL: `blob:null/<uuid>`"),
             'isSecureContext': none("the worker's own context: false on every engine and page (the `secureContext` row)"),
-            'crossOriginIsolated': none("the worker's own context: false (the element refuses an isolated host page)"),
             'performance': none("the worker's own timeline: its own entries only"),
         },
     },

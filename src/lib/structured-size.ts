@@ -75,6 +75,8 @@ export const SNAPSHOT_REFUSED_KINDS = {
     Error: "its stack is the engine's to serialize: the console relay sends an error's `name`, `message` and `stack` as strings",
     DOMException: 'an error, as `Error`',
     SharedArrayBuffer: 'clone shares its memory, or refuses it: never measured',
+    // BD12:REALM-1: shared memory never leaves the guest by the measure, whatever the engine's clone does with it
+    'WebAssembly.Memory': "a shared one's clone shares its memory with the agent that receives it (WebKit's, where the document that made the guest's worker sends COEP `require-corp`); one that is not shared, clone refuses: never measured",
     'resizable ArrayBuffer': "its clone keeps its `maxByteLength`, which its length does not count and the receiving engine may reserve (docs/design/REVIEW-3.md, finding 5): the guest sends a fixed buffer, which carries the same bytes; a typed array or a `DataView` over one is refused with it",
 } as const;
 

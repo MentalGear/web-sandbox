@@ -115,7 +115,7 @@ test.describe('the view modes: sealed (the default) and strict', () => {
             const baseline = await quietBaseline(host);
             await host.page.evaluate(() => { (window as any).sandboxEvents.length = 0; });
 
-            const events = await host.embed(mode, { guest: "return { origin: self.origin, isolated: self.crossOriginIsolated, document: typeof document };" });
+            const events = await host.embed(mode, { guest: "return { origin: self.origin, isolated: 'crossOriginIsolated' in self, document: typeof document };" });
             expect(events, covering('cspScript', "the view bootstrap's hash in the page's script-src admits strict mode: ready, and it stays ready")).toEqual(READY);
             await waitInView(page, browserName, `!!document.getElementById('hello')`);
             expect(await host.guestResult(), covering('cspWorker', "the guest's worker started under worker-src 'self' blob:")).toEqual({ origin: 'null', isolated: false, document: 'undefined' });
