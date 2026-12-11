@@ -7,11 +7,15 @@ import { covering } from './realistic-host';
  * `blob:` worker reads `crossOriginIsolated` true under its document's `Cross-Origin-Embedder-Policy: require-corp`, with
  * or without `Cross-Origin-Opener-Policy`, while the host page and the worker's document read false, and its structured
  * clone then shares a shared memory with the agent that receives it; Chromium's and Firefox's read false and refuse it.
+ * Each case measures that with a control outside the library: a plain `blob:` worker of a document under the same
+ * headers, which reads isolated where the engine isolates it.
  *
  * - Sealed mode: the header on the served file (the harness's `sealed-document.html`, answered through the browser's
- *   route with the header added), on a plain host page. Strict and worker mode have no served file: the worker's document
- *   is a `srcdoc` document of the host page's, so the header that reaches it is the host page's own (`require-corp`
- *   without COOP, which does not isolate the host page).
+ *   route with the header added, which records that it served it to the frame), on a plain host page; the control is a
+ *   frame of the host page's whose document the route serves with the same headers. Strict and worker mode have no
+ *   served file: the worker's document is a `srcdoc` document of the host page's, so the header that reaches it is the
+ *   host page's own (`require-corp` without COOP, which does not isolate the host page); the control is a sandboxed
+ *   `srcdoc` frame of the host page's, as the library's.
  * - Each is ready on every engine, and its guest has no `crossOriginIsolated`, `Worker`, `SharedWorker`, `postMessage`
  *   or `SharedArrayBuffer`; sealed mode's has no `WebAssembly` either, so nothing tells it the header.
  * - Strict mode with `scriptUnsafe` (which keeps `WebAssembly`) under the host page's `require-corp`: a shared
@@ -28,7 +32,6 @@ const COOP_COEP: Headers = { 'cross-origin-opener-policy': 'same-origin', ...COE
 // What the guest reads of its own scope.
 const READ_SCOPE = `return {
     named: 'crossOriginIsolated' in self,
-    isolated: self.crossOriginIsolated === true,
     Worker: typeof Worker,
     SharedWorker: typeof SharedWorker,
     postMessage: typeof postMessage,
@@ -36,29 +39,83 @@ const READ_SCOPE = `return {
     SharedArrayBuffer: typeof SharedArrayBuffer,
 };`;
 
-const ONE_AGENT = { named: false, isolated: false, Worker: 'undefined', SharedWorker: 'undefined', postMessage: 'undefined', SharedArrayBuffer: 'undefined' };
+const ONE_AGENT = { named: false, Worker: 'undefined', SharedWorker: 'undefined', postMessage: 'undefined', SharedArrayBuffer: 'undefined' };
 
-/** Answers `url` with the server's response and `headers` added to it. */
-async function withHeaders(page: Page, url: string, headers: Headers): Promise<void> {
+/** A response the route answered: the kind of the request, and the response's headers. */
+interface Served {
+    readonly type: string;
+    readonly headers: Headers;
+}
+
+/** Answers `url` with the server's response and `headers` added to it; returns what it served, as it serves it. */
+async function withHeaders(page: Page, url: string, headers: Headers): Promise<Served[]> {
+    const served: Served[] = [];
     await page.route(url, async (route: Route) => {
         const response = await route.fetch();
-        await route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+        const sent = { ...response.headers(), ...headers };
+        served.push({ type: route.request().resourceType(), headers: sent });
+        await route.fulfill({ response, headers: sent });
     });
+    return served;
 }
+
+/** Whether a document's response in `served` carried the embedder policy of `headers` (none, for the control). */
+const documentServedWith = (served: readonly Served[], headers: Headers): boolean => {
+    const documents = served.filter(entry => entry.type === 'document');
+    const policy = headers['cross-origin-embedder-policy'];
+    return documents.length > 0 && documents.every(entry => entry.headers['cross-origin-embedder-policy'] === policy);
+};
 
 /** Whether `browserName`'s `blob:` worker reads isolated, and its clone shares memory, under its document's `require-corp`. */
 // ledger: worker-coep-isolation
 const workerIsolatedBy = (browserName: string) => browserName === 'webkit';
 
+/** Whether a plain `blob:` worker of a document under `headers` reads isolated on `browserName` (WebKit, `require-corp`). */
+const controlIsolated = (browserName: string, headers: Headers) => workerIsolatedBy(browserName) && headers['cross-origin-embedder-policy'] === 'require-corp';
+
+// The control's worker: it reads its own isolation and posts it.
+const CONTROL_WORKER = 'postMessage(self.crossOriginIsolated === true);';
+// A document that starts the control's worker and posts what it read to the window above it.
+const CONTROL_SCRIPT = `const url = URL.createObjectURL(new Blob([${JSON.stringify(CONTROL_WORKER)}], { type: 'text/javascript' }));
+const worker = new Worker(url);
+worker.onmessage = (event) => parent.postMessage({ control: event.data }, '*');
+worker.onerror = () => parent.postMessage({ control: 'error' }, '*');`;
+
+/** Frames `src` (a URL) or `srcdoc` (sandboxed, as the library's documents are) on the host page; resolves with what its worker read. */
+async function controlReads(page: Page, frame: { src: string } | { srcdoc: string }): Promise<unknown> {
+    return page.evaluate((frame) => new Promise((resolve) => {
+        const element = document.createElement('iframe');
+        const listener = (event: MessageEvent) => {
+            if (event.source !== element.contentWindow || !event.data || !('control' in event.data)) return;
+            window.removeEventListener('message', listener);
+            element.remove();
+            resolve(event.data.control);
+        };
+        window.addEventListener('message', listener);
+        if ('src' in frame) element.src = frame.src;
+        else {
+            element.sandbox.add('allow-scripts');
+            element.srcdoc = frame.srcdoc;
+        }
+        document.body.append(element);
+    }), frame);
+}
+
 test.describe('sealed mode: COEP require-corp on the served file, on a plain host page', () => {
     for (const [name, headers] of [['COOP same-origin and COEP require-corp', COOP_COEP], ['COEP require-corp alone', COEP], ['no header (the control)', {}]] as const) {
-        test(`${name}: ready, and the guest has one agent, no crossOriginIsolated and nothing to make shared memory with`, async ({ sandbox, page }) => {
-            await withHeaders(page, `${ORIGIN}/dist/sealed-document.html`, headers);
+        test(`${name}: ready, and the guest has one agent, no crossOriginIsolated and nothing to make shared memory with`, async ({ sandbox, page, browserName }) => {
+            const served = await withHeaders(page, `${ORIGIN}/dist/sealed-document.html`, headers);
+            const control = `${ORIGIN}/__worker-isolation-control.html`;
+            await page.route(control, route => route.fulfill({ status: 200, contentType: 'text/html', headers, body: `<!DOCTYPE html><script>${CONTROL_SCRIPT}</script>` }));
             await sandbox.open();
             expect(await page.evaluate(() => self.crossOriginIsolated), 'the host page is not isolated').toBe(false);
+            // the control: a plain blob: worker of a document under the same headers reads isolated where the engine isolates it
+            // ledger: worker-coep-isolation
+            expect(await controlReads(page, { src: control }), covering('coep', "the engine's own blob: worker under the served headers")).toBe(controlIsolated(browserName, headers));
             const program = sandbox.guest();
             const read = program.value<unknown>(READ_SCOPE);
             expect(await program.mount({ mode: 'sealed' }), covering('coep', 'the served file\'s header does not stop the sandbox')).toBe('ready');
+            expect(documentServedWith(served, headers), 'the frame\'s navigation got the served file with these headers').toBe(true);
             expect(await read(), covering('coep', "the guest's one agent reads nothing of the header")).toEqual({ ...ONE_AGENT, WebAssembly: 'undefined' });
         });
     }
@@ -69,10 +126,14 @@ for (const mode of ['strict', 'worker'] as const) {
         test.use({ build: buildOfMode(mode) });
 
         for (const [name, headers] of [['COEP require-corp', COEP], ['no header (the control)', {}]] as const) {
-            test(`${name}: ready, and the guest has one agent and no crossOriginIsolated`, async ({ sandbox, page }) => {
-                await withHeaders(page, HARNESS, headers);
+            test(`${name}: ready, and the guest has one agent and no crossOriginIsolated`, async ({ sandbox, page, browserName }) => {
+                const served = await withHeaders(page, HARNESS, headers);
                 await sandbox.open();
+                expect(documentServedWith(served, headers), 'the host page was served with these headers').toBe(true);
                 expect(await page.evaluate(() => self.crossOriginIsolated), 'COEP alone does not isolate the host page').toBe(false);
+                // the control: a plain blob: worker of a sandboxed srcdoc frame of the host page's, as the library's worker is
+                // ledger: worker-coep-isolation
+                expect(await controlReads(page, { srcdoc: `<script>${CONTROL_SCRIPT}</script>` }), covering('coep', "the engine's own blob: worker under the host page's headers")).toBe(controlIsolated(browserName, headers));
                 const program = sandbox.guest();
                 const read = program.value<unknown>(READ_SCOPE);
                 expect(await program.mount({ mode }), covering('coep', "the host page's header does not stop the sandbox")).toBe('ready');
