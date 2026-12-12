@@ -238,7 +238,7 @@ manifest-src 'none'
 
 ## Two builds: the network modes behind a flag
 
-<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eaedacd8ed4 -->
+<!-- describes: build-flag, build-modules, reason:networkModesOff sig:3eae64c28ed4 -->
 
 The package is built two ways, chosen by one flag that is off by default ([ADR-009](docs/ADR-009-network-modes-build-flag.md);
 `NETWORK_MODES_FLAG`, `src/lib/build-flag.ts`):
@@ -562,6 +562,7 @@ the docs read) and the role its header comment gives.
 | `src/lib/markup-references.ts` | network | Markup references to registered files |
 | `src/lib/markup-scripts.ts` | network | Finds whether guest markup asks to run script |
 | `src/lib/minted-errors.ts` | every build | The errors the library makes in the host's realm, and what a guest receives for each |
+| `src/lib/mode-limits.ts` | none (a registry) | The limits of the modes, each stated once |
 | `src/lib/module-specifiers.ts` | network | The module graph |
 | `src/lib/network-config.ts` | network | The network modes' part of the config schema |
 | `src/lib/network-host.ts` | network | The element's part of the network modes |

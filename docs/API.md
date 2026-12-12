@@ -17,6 +17,7 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 - [Refusal codes](#refusal-codes)
 - [Guest globals](#guest-globals)
 - [Modes](#modes)
+- [Mode limits](#mode-limits)
 - [Building an app in sealed mode](#building-an-app-in-sealed-mode)
 - [Limits](#limits)
 - [The view's cost to the host page](#the-views-cost-to-the-host-page)
@@ -2514,24 +2515,158 @@ What changes for an embed written when sealed mode's view was a document the ele
 | a quiet browser console on a sealed start | each sealed start logs the refusals of the library's own canaries (its start-up gates and its policy check), which no script can read or silence | nothing in production; a test that asserts a quiet console leaves out the lines that name `canary.invalid`, `gate.invalid` and the file's own policy |
 | a page with `Cross-Origin-Embedder-Policy: require-corp` and no `Cross-Origin-Opener-Policy: same-origin` | Chromium frames the file; Firefox and WebKit refuse the frame of a file whose response does not opt in | see [the row of that header](#host-page-policy) |
 
-**What sealed and strict mode do not cover**: the host page's availability wherever the view shares the host page's thread
-(Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation; desktop Chromium 127+ runs it in a
-process apart from the page's, which the page's other sandboxes can share): there the view's cost is the bound stated in [The view's cost to the host page](#the-views-cost-to-the-host-page),
-and what it lists as outside it. Cooperative mode is no better there. Also
-CSS probing the view's own content (CSS loads nothing from the network there), the worker's own `violation` reports beyond the [request gate's](#the-request-gate) (per engine, guest-influenced), a worker that closes itself (only the watchdog notices) and memory. The user's own keys scroll your page by an amount
-the app chooses within the element's box ([the warning](#warning-keys-scroll)); on Firefox an app's cursor image reaches
-up to 128 px outside the element, and the app learns which part of its box your window shows
-([The pointer and the window](#the-pointer-and-the-window)). No request of strict mode carries a cookie: its worker opens [no `WebSocket`](#strict-no-websocket), and its view's loads carry none ([The view's loads](#the-views-loads)).
+The limits of the modes are in [Mode limits](#mode-limits).
 
-**Cooperative-mode limits**, a frozen list (cooperative content only: the library adds no guest-realm patches for
-new findings there, it lists them): same-thread execution; frames and workers the guest creates; WebKit's preconnect;
-requests the gate does not cover (`sendBeacon()`, `EventSource`, `<a ping>`: [their cookies](#cookie-carriers));
-focus and the clipboard (guest code takes focus from the host page and receives the user's keystrokes in Firefox (in Chromium and WebKit the host page keeps focus), and after a click in the guest writes the clipboard (`writeText()` in Firefox and WebKit, `execCommand('copy')` in Chromium and Firefox)); messages to the host window; the user's link actions and the modifier clicks the guest's script
-synthesizes (a new top-level tab without `allow-popups`, in Firefox; with `allow-forms`, a user's own modifier click in Chromium submits a form that way past
-`form-action`); session history; guest-only stalls; forgeable reports; the host page's URL and origin; the host page's
-Trusted Types requirement. Each is described in the
-[README](../README.md#cooperative-mode-limits). Worker mode shares only the reports: the worker's are per engine, as
-in strict mode.
+---
+
+## Mode limits
+
+<!-- describes: mode-limits sig:aa03 -->
+<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); the README and the threat model link here.
+
+<a id="what-sealed-and-strict-mode-do-not-cover"></a>
+### What sealed and strict mode do not cover
+
+What remains for strict mode and for sealed mode, the default, which shares its view and worker (sealed mode has no
+network, so the items about requests and cookies are strict mode's):
+
+<!-- generated:begin mode-limits-sealed-strict -->
+- **The host page's availability.**
+  Strict mode protects confidentiality and egress. It does not protect the host page's availability wherever the
+  view shares the host page's thread: Firefox, Safari and every WebKit browser, Android WebView, and Chromium
+  without sandboxed-iframe isolation (the headless shell). There the view's cost is one stated bound, [The view's
+  cost to the host page](#the-views-cost-to-the-host-page), measured on every engine by
+  `test/e2e/view-bound.spec.ts`: an average share of the thread for the view's own work plus a share for the
+  browser's work on the loads it makes; at most one stall past `VIEW_MAX_OPERATION_MS` per
+  `VIEW_OVERRUN_WINDOW_MS` beyond the first (the second operation past it within the window ends the sandbox),
+  each that operation's own cost, which nothing can interrupt; the rates and caps that bound the rest; and a
+  closed list of what is outside it: animations and transitions while `allowAnimations` is `true` (an opt-in),
+  animated images, indeterminate `<progress>` and autoplaying media, relayout after image decodes and font swaps,
+  the documented single-operation stalls (CSS filters, bidirectional text, small CSS changes over many elements,
+  Chromium's `<img>`, WebKit's 250 000-character textarea), memory, `:hover` restyles while the user's pointer
+  moves, and Firefox's cost of unhandled rejections.
+
+  One gap is open in the bounds above, backlogged and not mitigated now (owner, 2026-10-21): on desktop Chromium
+  one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
+  frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
+  ([research 16](research/16_view_isolation/README.md)). `terminate()` ends such a flood, after the reports
+  already queued are processed.
+
+  Cooperative mode is no better: there a guest `while (true) {}` freezes the host page wherever the frame shares
+  its thread.
+- **CSS probing the view's own content.**
+  CSS loads nothing from the network in the view, but it can still read the view's own content by style.
+- **Worker `violation` reports (`source: 'logic'`).**
+  The request gate's are the same on every engine; the browser's own worker reports (a redirect it refuses) are
+  per engine (WebKit raises none in workers); all are influenced by guest code. The view's reports are complete
+  and unforgeable up to the cap.
+- **A worker that closes itself, and memory.**
+  A worker that closes itself is noticed only by the watchdog; memory is not bounded.
+- **The user's own keys scroll the host page.**
+  As in any frame: their typing reveals the focused field's caret, and their Tab the control it lands on, by an
+  amount the app chooses within the element's box; so do their press on a date or time input or a customizable
+  select on Chromium and their drop of the app's own text into a field on Firefox ([the
+  warning](#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a customizable
+  select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
+  ([S111](BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
+  What to do: [the warning](#warning-keys-scroll).
+- **The pointer and the window.**
+  On Firefox a cursor image of the app's is drawn up to 128 px outside the element, while the click lands in the
+  sandbox (what to do: [the warning](#warning-pointer-and-window)). And the app learns which part of its own box
+  the window shows or comes near (`loading="lazy"`, `content-visibility: auto`), as any frame does; nothing of the
+  host page's content.
+- **Cookies.**
+  No request of strict mode carries one, on any engine: `fetch()` and `XMLHttpRequest` send none, the worker opens
+  no WebSocket, and the view's elements load as CORS requests without credentials while its CSS keeps no network
+  URL. The sandbox's frame is credentialless, which only some engines honour, for the requests of the other modes
+  the library cannot strip: a WebSocket handshake in cooperative and worker mode (a listed `wss://` server must
+  check `Origin`), in cooperative mode also the loads of rendered markup and CSS, `sendBeacon()`, `EventSource`,
+  an `<a ping>` click and a nested frame's requests. Every mode drops an `origins` entry on the host page's site
+  from every kind, with a warning. The site is decided from the page's origin (`self.origin`) with no probe: the
+  page's host and every host that shares its last two labels (`api.example.com` for `app.example.com`), which can
+  refuse another site under a suffix such as `github.io`. A loopback, private or link-local host is kept, with a
+  warning, only when the host page is itself on one, and dropped otherwise. Use the fetch bridge for an API that
+  knows the user: it sends no credentials. What the engines would send is in [the cookies by
+  engine](#cookies-by-engine), and the requests the gate does not cover in [the cookie
+  carriers](#cookie-carriers).
+<!-- generated:end -->
+
+What the cookies limit comes to, rendered from the same facts as [the tables](#cookies-by-engine):
+
+<!-- generated:begin cookie-sentence -->
+`fetch()` and `XMLHttpRequest` of the sandbox carry no cookie in any engine: the library sends them without credentials. No request of strict mode carries a cookie, on any engine: its view's elements load as CORS requests without credentials (`crossorigin="anonymous"`), its CSS and posters keep no network URL, and its worker opens no WebSocket. A request the library cannot strip in the other modes (a WebSocket handshake in cooperative and worker mode; in cooperative mode also a load of the guest's markup or CSS, `navigator.sendBeacon()`, `EventSource` with `withCredentials`, an `<a ping>` click and the requests of a frame the guest creates) to an origin on the host page's site carries these cookies: Chromium: none (the sandbox's frame is credentialless); Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None, Lax and Strict`. To an origin on another site it carries that site's own cookies: Chromium: none; Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None` (none with Safari, which blocks third-party cookies; not measured). The host page's site is the site of its own origin, of its top-level URL and of every page that frames it: an engine may decide a request's site from any of them (Chromium: not measured: it sends no cookie with a request of the sandbox; Firefox: not measured: in every layout it sends `SameSite=None` only, as to any third party; WebKit: the top-level document's URL and the frame's own URL, whatever the host page's own origin). An `origins` entry on it is dropped in every mode. Where one of those origins is opaque (a sandboxed document) or cannot be read (a page of another origin above the host page, on an engine without `location.ancestorOrigins`: ), the site is undecided, and every entry that such a request can reach in the mode is dropped as well, with a warning that says why: the `wss://` entries of `connect` in worker mode, every entry in cooperative mode, none in strict mode. The fetch bridge sends none in any engine. The browser may attach credentials that are not cookies to the same requests when it holds them for the origin: cached HTTP authentication (Basic, Digest, integrated Windows or Kerberos) and a TLS client certificate; the tables do not state what each engine sends (not measured), so do not list an origin for a guest that it recognises the user by.
+<!-- generated:end -->
+
+<a id="cooperative-mode-limits"></a>
+### Cooperative-mode limits
+
+Cooperative mode is for cooperative content. Its limits are a frozen list: the library adds no new guest-realm
+patches there, and a new finding in cooperative mode is added here as a limit. None of them applies in sealed mode,
+the default, or in strict mode. Measured per engine and asserted by tests; worker mode shares the reporting item
+(forgeable reports), and nothing else here.
+
+<!-- generated:begin mode-limits-cooperative -->
+- **Same-thread execution.**
+  Where the browser runs the guest frame on the host page's thread (WebKit always, Chromium in some environments),
+  a guest loop freezes the host page and no watchdog can stop it.
+- **A frame the guest creates.**
+  From markup (`srcdoc`, `about:blank`) it is a realm of its own, with the platform's WebRTC (its ICE leaves), `fetch` (Firefox's `keepalive` fetch), history traversal (moves the host page in Firefox and WebKit) and naming (do not use named targets on a host page that embeds sandboxes); in WebKit it reads the
+  host page URL as its referrer. `frame-src 'none'` refuses only frames that load a URL, not frames made
+  from markup.
+- **A worker the guest creates.**
+  From the guest document or a frame it creates, it is a realm of its own, which the library never reaches; its
+  `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14. On WebKit under your page's
+  `Cross-Origin-Embedder-Policy: require-corp`, two of the guest's workers share memory, from which it can build a
+  fine clock: a Spectre-style read of your page's process is a remote possibility ([the
+  warning](#warning-cooperative-shared-memory), BD12:REALM-1, owner 2026-12-12).
+- **WebKit's preconnect.**
+  `<link rel=preconnect>` opens a connection to any origin.
+- **Requests the gate does not cover.**
+  They carry the browser's cookies where the engine sends them: `navigator.sendBeacon()`, `new EventSource(url, {
+  withCredentials: true })`, an `<a ping>` click (a POST; Firefox sends none) and the requests of a frame or
+  worker the guest creates (their own `fetch()` with `credentials: 'include'`). The request gate covers `fetch()`,
+  `XMLHttpRequest` and `WebSocket` only. [The table](#cookie-carriers) lists them (`COOKIE_CARRIERS`, `src/lib/cookie-facts.ts`; BD3:DOC-1), and [the cookies by
+  engine](#cookies-by-engine) say what each engine sends.
+- **Focus and the clipboard.**
+  Guest code takes focus from the host page and receives the user's keystrokes in Firefox (in Chromium and WebKit
+  the host page keeps focus), and after a click in the guest writes the clipboard (`writeText()` in Firefox and
+  WebKit, `execCommand('copy')` in Chromium and Firefox).
+- **Messages.**
+  The guest can post to the host window; check `event.source`.
+- **The user's link actions.**
+  Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens a new tab at the guest's URL in
+  Chromium and Firefox, without `allow-popups` (Playwright's WebKit opens none, a measurement limit). A modifier
+  click the guest's own script synthesizes opens one in Firefox within a user's activation, and in no other
+  engine; on a submit button (with `allow-forms`, an unsafe capability) a user's own modifier click makes
+  Chromium open the submission in a new tab past `form-action`.
+- **Trusted Types.**
+  Under a host page's `require-trusted-types-for 'script'` the guest inherits the requirement, so its own scripts,
+  the import map and the markup the bootstrap writes for registered files need Trusted Types too (strict mode
+  renders as usual: its view assigns through its own policy; in every mode `execute()` is refused). A browser
+  without Trusted Types applies a page's requirement only from `hostContentSecurityPolicy` ([Trusted Types without
+  the browser](#trusted-types-without-the-browser)).
+- **Session history.**
+  The guest's fragment navigations add entries to the tab's history (the back button walks them first), and in
+  Chromium so does a navigation the wrapper refuses.
+- **Guest-only stalls.**
+  A guest that never finishes its document (the CB3 class) stays `ready`, and its calls time out; Firefox replaces a guest's
+  `<meta refresh>` with a document that announces nothing. The watchdog ends either where it is on.
+- **Forgeable reports.**
+  Every `violation` report comes from the guest's realm, so guest code can forge or suppress it; a frame the guest
+  creates reports to itself (worker mode: per engine, as in strict mode's worker).
+- **The host page's URL and origin.**
+  The pre-policy window of a `<meta>` policy over guest markup; the host origin in `ancestorOrigins` and,
+  when the guest asks, in image `Referer` (Firefox, WebKit); WebKit's full host URL to same-site origins when
+  the guest asks. Strict mode's view holds no guest markup when its policy arrives, and no guest request
+  carries a `Referer`.
+<!-- generated:end -->
+
+Each guarantee that holds names its code and the test that keeps it closed in [THREAT-MODEL.md](THREAT-MODEL.md). The
+adversarial reviews of the design are kept in [the archive](archive/README.md):
+[adversarial review report](archive/reviews/ADVERSARIAL-REVIEW-2026-10.md),
+[focused review](archive/reviews/FOCUSED-REVIEW-2026-10-14.md), [broad review](archive/reviews/BROAD-REVIEW-2026-10-14.md),
+[independent verification](archive/reviews/VERIFICATION-2026-10-14.md).
 
 ---
 
@@ -3036,7 +3171,7 @@ keeps one height, the tallest, however many reports arrive.
 ## The view's cost to the host page
 
 Strict mode's one statement of what the view can cost the thread it runs on. Every other place that speaks
-of the view's cost (the [README's limits](../README.md#what-sealed-and-strict-mode-do-not-cover), [ADR-005](ADR-005-strict-mode.md),
+of the view's cost ([the mode limits](#what-sealed-and-strict-mode-do-not-cover), [ADR-005](ADR-005-strict-mode.md),
 the comments of `src/lib/in-sandbox-view.ts`) links here. `test/e2e/view-bound.spec.ts` measures (a) and (b) on every
 engine CI runs, and `test/unit/view-bound.test.ts` keeps the constants named below equal to the code's. The view's
 channels, with the other channels of guest activity, are in [Budgets](#budgets).

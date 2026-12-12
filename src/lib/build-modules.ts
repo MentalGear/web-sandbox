@@ -76,6 +76,7 @@ export const BUILD_MODULES = {
     'src/lib/markup-references.ts': 'network',
     'src/lib/markup-scripts.ts': 'network',
     'src/lib/minted-errors.ts': 'sealed',
+    'src/lib/mode-limits.ts': 'data',
     'src/lib/module-specifiers.ts': 'network',
     'src/lib/network-config.ts': 'network',
     'src/lib/network-host.ts': 'network',

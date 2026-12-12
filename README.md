@@ -198,7 +198,7 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 | :--- | :--- | :--- |
 | `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([Strict mode](#strict-mode) describes the view and worker it shares; [API](docs/API.md#modes)) |
 | `strict` (network build) | as sealed, with the network options: `origins` and `fetchBridge` (named with `mode: 'strict'`) | content you do not trust that needs the network ([Strict mode](#strict-mode)) |
-| `cooperative` (network build) | the guest document: its scripts, handlers and `execute()` | cooperative content: code that does not attack the page, such as your own, within the [cooperative-mode limits](#cooperative-mode-limits) |
+| `cooperative` (network build) | the guest document: its scripts, handlers and `execute()` | cooperative content: code that does not attack the page, such as your own, within the [cooperative-mode limits](docs/API.md#cooperative-mode-limits) |
 | `worker` (network build) | a worker inside a hidden frame; no markup, code through `execute()` | headless code; frozen, to be folded into strict mode |
 
 **Two builds.** `bun run build:lib` writes the default build: sealed mode alone. Strict, cooperative and worker mode,
@@ -781,7 +781,7 @@ sandbox.start({ entry: 'main.js', files }, { mode: 'strict', watchdogTimeout: 20
     they run.** Left out, or `false`, the default, removes animations and transitions from the view (elements show their end
     state), which keeps the bound on every browser. `allowAutoplay` is `false` by default: media in the view plays only when the user
     starts it. [API.md](docs/API.md#allowanimations-and-allowautoplay)
-*   **What it does not**: [below](#what-sealed-and-strict-mode-do-not-cover), with the host page's availability first.
+*   **What it does not**: [below](docs/API.md#what-sealed-and-strict-mode-do-not-cover), with the host page's availability first.
 *   **Programming model**: no inline `<script>`, nested frames or the elements listed in API.md as unavailable (popovers,
     invoker commands, `canvas`, SVG `use`/filters/`image`) in rendered markup; files are named by path in
     `src`/`href`/`poster` (not `srcset` or inline styles; a registered stylesheet's own `url()` works), and
@@ -803,7 +803,7 @@ What the sandbox defends, against whom, and what it leaves to the embedder and t
 the code and the test behind each: [the threat model](docs/THREAT-MODEL.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). The sandbox implements several layers of
 defense:
 1.  **Opaque Origin**: Every frame that holds guest content has an opaque origin, with no storage: in sealed mode the served file, framed with `sandbox` and never `allow-same-origin`, and the view, a sandboxed frame of its static markup; in the other modes `about:srcdoc` documents.
-2.  **Strict CSP, constant or from a typed config**: In sealed mode the served file's constant `<meta>`, which takes no input ([ADR-010](docs/ADR-010-served-document.md)); in the other modes one fixed template per mode, every directive emitted (`'none'` when it admits nothing), so no browser falls back to `default-src`. The embedder adds only exact origins, per kind of load (`origins`), parsed by the same origin parser as `fetchBridge.allow`; everything else is dropped with a warning, so no value can add a directive or a source expression: no `'self'` (browsers disagree on what it matches for the guest's opaque origin; WebKit admitted any https origin), no `data:`, no wildcard or scheme. Frames that load a URL are refused (`frame-src 'none'`; frames the guest makes from markup, `srcdoc` or `about:blank`, still exist in cooperative mode and are realms of their own: see the [limits](#cooperative-mode-limits) below); `base-uri`, `form-action`, `object-src` and `manifest-src` are `'none'`; `'unsafe-eval'` comes only from `scriptUnsafe`. ([ADR-007](docs/ADR-007-typed-origins.md))
+2.  **Strict CSP, constant or from a typed config**: In sealed mode the served file's constant `<meta>`, which takes no input ([ADR-010](docs/ADR-010-served-document.md)); in the other modes one fixed template per mode, every directive emitted (`'none'` when it admits nothing), so no browser falls back to `default-src`. The embedder adds only exact origins, per kind of load (`origins`), parsed by the same origin parser as `fetchBridge.allow`; everything else is dropped with a warning, so no value can add a directive or a source expression: no `'self'` (browsers disagree on what it matches for the guest's opaque origin; WebKit admitted any https origin), no `data:`, no wildcard or scheme. Frames that load a URL are refused (`frame-src 'none'`; frames the guest makes from markup, `srcdoc` or `about:blank`, still exist in cooperative mode and are realms of their own: see the [limits](docs/API.md#cooperative-mode-limits) below); `base-uri`, `form-action`, `object-src` and `manifest-src` are `'none'`; `'unsafe-eval'` comes only from `scriptUnsafe`. ([ADR-007](docs/ADR-007-typed-origins.md))
 3.  **CSP First**: The CSP `<meta>` is prepended before any user markup, so it is always the first element of the parsed `<head>`; user content cannot precede or swallow it. Sealed mode's file holds no user markup at all: the view renders it later.
 4.  **Wrapper Frame**: The guest frame is nested in a library-owned frame whose policy is `frame-src 'none'` (in sealed mode the served file). That blocks the guest from navigating itself to carry data out in a URL ([research 14](docs/research/14_self_navigation/README.md)).
 5.  **One Channel, Announced by the Bootstrap**: The guest bootstrap's first statement makes the private `MessageChannel`, keeps one end in its closure and posts the other to the host page; the host accepts exactly one such announcement per environment, from the guest frame's own window, and ends the environment on a second (a guest that reloads or rewrites itself). No listener in the guest realm ever carries a port of the library's, and guest code can never reach the bootstrap's end (it uses only primitives captured before guest code runs), so it cannot answer the watchdog for a looping guest. The host hears only the current environment's port. If the wrapper frame ever loads a second document, the sandbox is torn down and fires `terminated`.
@@ -816,120 +816,20 @@ defense:
 12. **Mediated Network, Opt-In**: With `fetchBridge`, the host decides the guest's requests, to exact listed origins only, without credentials, referrer or redirects, with capped bodies, time and concurrency, and logs each one; a hidden frame of the library's with an opaque origin makes them, so the host page's Service Worker and `fetch` wrappers never apply, and the target sees `Origin: null`. The guest policy stays as strict as configured ([ADR-006](docs/ADR-006-fetch-bridge.md)).
 13. **Sealed Mode, the Default, and Strict Mode**: Guest code only in a worker; a view whose one script is the library's, admitted by its hash, with rendered markup cleaned before it is inserted and moved, never cloned ([ADR-005](docs/ADR-005-strict-mode.md)). Sealed mode, the default, has no network by construction: its view is the served file, whose constant policy has no origin in it ([ADR-010](docs/ADR-010-served-document.md)), its build never runs the network code, and a config that names `origins` or `fetchBridge` is refused ([ADR-008](docs/ADR-008-sealed-mode.md)).
 14. **Fail Closed on Configuration**: A `mode` the element does not know starts no environment (the sandbox terminates with a reason) rather than falling back to the default (`'iframe'`, renamed `'cooperative'`, is refused like any unknown mode).
-15. **Guest-Realm Hardening (cooperative and worker mode)**: Gaps no CSP directive covers are closed in the guest's realm before guest code runs: `fetch()` with `keepalive` is refused (the engines measured on 2026-11-14 check it against `connect-src` themselves); `history.back()`, `forward()`, `go()` and the Navigation API's traversal do nothing (Firefox and WebKit let them move the host page); `window.name` is inert (a named guest frame received the host's named navigations and `window.open()` handles); DNS prefetching is off; no worker loads from `data:` (WebKit runs a `data:` SharedWorker outside the policy). [Broad review](docs/archive/reviews/BROAD-REVIEW-2026-10-14.md). This list is frozen: a new gap in cooperative mode is a [limit](#cooperative-mode-limits), not a new patch.
+15. **Guest-Realm Hardening (cooperative and worker mode)**: Gaps no CSP directive covers are closed in the guest's realm before guest code runs: `fetch()` with `keepalive` is refused (the engines measured on 2026-11-14 check it against `connect-src` themselves); `history.back()`, `forward()`, `go()` and the Navigation API's traversal do nothing (Firefox and WebKit let them move the host page); `window.name` is inert (a named guest frame received the host's named navigations and `window.open()` handles); DNS prefetching is off; no worker loads from `data:` (WebKit runs a `data:` SharedWorker outside the policy). [Broad review](docs/archive/reviews/BROAD-REVIEW-2026-10-14.md). This list is frozen: a new gap in cooperative mode is a [limit](docs/API.md#cooperative-mode-limits), not a new patch.
 
 ## Limits
 
-One list, the same in [API.md](docs/API.md#modes) and the [backlog](docs/BACKLOG.md#s44--cooperative-mode-limits-one-frozen-list--documented-limits).
+What each mode leaves to the embedder and to the browser is stated once, in [API.md, "Mode limits"](docs/API.md#mode-limits).
 
 ### What sealed and strict mode do not cover
 
-What remains for strict mode and for sealed mode, the default, which shares its view and worker (sealed mode has no
-network, so the items about requests and cookies are strict mode's):
-
-*   **The host page's availability**: strict mode protects confidentiality and egress. It does not protect the host
-    page's availability wherever the view shares the host page's thread: Firefox, Safari and every WebKit browser,
-    Android WebView, and Chromium without sandboxed-iframe isolation (the headless shell). There the view's cost
-    is one stated bound, [API.md, "The view's cost to the host page"](docs/API.md#the-views-cost-to-the-host-page),
-    measured on every engine by `test/e2e/view-bound.spec.ts`: on average at most 20% of the thread for the view's own
-    work, plus at most 20 points for the browser's work on the loads it makes; at most one stall past 2 s per 5 minutes
-    beyond the first (the second operation past 2 s within 5 minutes ends the sandbox), each that operation's own
-    cost, which nothing can interrupt; the rates and caps that bound the rest;
-    and a closed list of what is outside it: animations and transitions while `allowAnimations` is `true` (an opt-in),
-    animated images, indeterminate `<progress>` and autoplaying media, relayout after image decodes and font swaps, the
-    documented single-operation stalls (CSS filters, bidirectional text, small CSS changes over many elements,
-    Chromium's `<img>`, WebKit's 250 000-character textarea), memory, `:hover` restyles while the user's pointer moves,
-    and Firefox's cost of unhandled rejections.
-
-    One gap is open in the bounds above, backlogged and not mitigated now (owner, 2026-10-21): on
-    desktop Chromium one documented stall over about 5 s ends the sandbox ([S79](docs/BACKLOG.md#s79)), and because all the
-    sandboxed frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
-    ([research 16](docs/research/16_view_isolation/README.md)). `terminate()` ends
-    such a flood, after the reports already queued are processed.
-
-    Cooperative mode is no better: there a guest `while (true) {}` freezes the host page wherever the frame shares its
-    thread.
-*   **CSS probing the view's own content**: CSS loads nothing from the network in the view, but it can still read
-    the view's own content by style.
-*   **Worker `violation` reports** (`source: 'logic'`): the request gate's are the same on every engine; the browser's own
-    worker reports (a redirect it refuses) are per engine (WebKit raises none in workers); all are influenced by guest
-    code. The view's reports are complete and unforgeable up to the cap.
-*   **A worker that closes itself** is noticed only by the watchdog; **memory** is not bounded.
-*   **The user's own keys scroll the host page**, as in any frame: their typing reveals the focused field's caret, and
-    their Tab the control it lands on, by an amount the app chooses within the element's box; so do their press on a
-    date or time input or a customizable select on Chromium and their drop of the app's own text into a field on Firefox
-    ([API.md](docs/API.md#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a
-    customizable select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
-    ([S111](docs/BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the
-    user's. What to do: [API.md](docs/API.md#warning-keys-scroll).
-*   **The pointer and the window**: on Firefox a cursor image of the app's is drawn up to 128 px outside the element,
-    while the click lands in the sandbox (what to do: [API.md](docs/API.md#warning-pointer-and-window)). And the app learns
-    which part of its own box the window shows or comes near (`loading="lazy"`, `content-visibility: auto`), as any
-    frame does; nothing of the host page's content ([API.md](docs/API.md#warning-pointer-and-window)).
-*   **Cookies**: no request of strict mode carries one, on any engine: `fetch()` and `XMLHttpRequest` send none, the
-    worker opens no WebSocket, and the view's elements load as CORS requests without credentials while its CSS keeps no
-    network URL. The sandbox's frame is credentialless, which only some engines honour, for the requests of the other
-    modes the library cannot strip: a WebSocket handshake in cooperative and worker mode (a listed `wss://` server must
-    check `Origin`), in cooperative mode also the loads of rendered markup and CSS, `sendBeacon()`,
-    `EventSource`, an `<a ping>` click and a nested frame's requests. Every mode drops an `origins`
-    entry on the host page's site from every kind, with a warning. The site is decided from the page's origin
-    (`self.origin`) with no probe: the page's host and every host that shares its last two labels (`api.example.com` for
-    `app.example.com`), which can refuse another site under a suffix such as `github.io`. A loopback, private or link-local
-    host is kept, with a warning, only when the host page is itself on one, and dropped otherwise. Use the fetch bridge for
-    an API that knows the user: it sends no credentials. What the engines would send ([the table](docs/API.md#cookies-by-engine)):
-
-<!-- generated:begin cookie-sentence -->
-`fetch()` and `XMLHttpRequest` of the sandbox carry no cookie in any engine: the library sends them without credentials. No request of strict mode carries a cookie, on any engine: its view's elements load as CORS requests without credentials (`crossorigin="anonymous"`), its CSS and posters keep no network URL, and its worker opens no WebSocket. A request the library cannot strip in the other modes (a WebSocket handshake in cooperative and worker mode; in cooperative mode also a load of the guest's markup or CSS, `navigator.sendBeacon()`, `EventSource` with `withCredentials`, an `<a ping>` click and the requests of a frame the guest creates) to an origin on the host page's site carries these cookies: Chromium: none (the sandbox's frame is credentialless); Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None, Lax and Strict`. To an origin on another site it carries that site's own cookies: Chromium: none; Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None` (none with Safari, which blocks third-party cookies; not measured). The host page's site is the site of its own origin, of its top-level URL and of every page that frames it: an engine may decide a request's site from any of them (Chromium: not measured: it sends no cookie with a request of the sandbox; Firefox: not measured: in every layout it sends `SameSite=None` only, as to any third party; WebKit: the top-level document's URL and the frame's own URL, whatever the host page's own origin). An `origins` entry on it is dropped in every mode. Where one of those origins is opaque (a sandboxed document) or cannot be read (a page of another origin above the host page, on an engine without `location.ancestorOrigins`: ), the site is undecided, and every entry that such a request can reach in the mode is dropped as well, with a warning that says why: the `wss://` entries of `connect` in worker mode, every entry in cooperative mode, none in strict mode. The fetch bridge sends none in any engine. The browser may attach credentials that are not cookies to the same requests when it holds them for the origin: cached HTTP authentication (Basic, Digest, integrated Windows or Kerberos) and a TLS client certificate; the tables do not state what each engine sends (not measured), so do not list an origin for a guest that it recognises the user by.
-<!-- generated:end -->
+The host page's availability first (the view's cost is one stated bound,
+[API.md](docs/API.md#the-views-cost-to-the-host-page)), then the rest: [API.md](docs/API.md#what-sealed-and-strict-mode-do-not-cover).
 
 ### Cooperative-mode limits
 
-Cooperative mode is for cooperative content. Its limits are a frozen list: the library adds no new guest-realm
-patches there, and a new finding in cooperative mode is added here as a limit. None of them applies in sealed mode,
-the default, or in strict mode. Measured per engine and asserted by tests; worker mode shares the reporting item, and nothing else here.
-
-*   **Same-thread execution**: where the browser runs the guest frame on the host page's thread (WebKit always,
-    Chromium in some environments), a guest loop freezes the host page and no watchdog can stop it.
-*   **A frame the guest creates** (from markup: `srcdoc`, `about:blank`) is a realm of its own, with the platform's
-    WebRTC (its ICE leaves), `fetch`, history traversal (moves the
-    host page in Firefox and WebKit) and naming (do not use named targets on a host page that embeds sandboxes); in
-    WebKit it reads the host page URL as its referrer. `frame-src 'none'` refuses only frames that load a URL.
-*   **A worker the guest creates** (from the guest document or a frame it creates): a realm of its own, which the library
-    never reaches; its `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14. On WebKit
-    under your page's `Cross-Origin-Embedder-Policy: require-corp`, two of the guest's workers share memory, from which
-    it can build a fine clock: a Spectre-style read of your page's process is a remote possibility
-    ([the warning](docs/API.md#warning-cooperative-shared-memory)).
-*   **WebKit's preconnect**: `<link rel=preconnect>` opens a connection to any origin.
-*   **Requests the gate does not cover** carry the browser's cookies where the engine sends them: `navigator.sendBeacon()`,
-    `new EventSource(url, { withCredentials: true })`, an `<a ping>` click (a POST; Firefox sends none) and the requests of
-    a frame or worker the guest creates (their own `fetch()` with `credentials: 'include'`). The request gate covers
-    `fetch()`, `XMLHttpRequest` and `WebSocket` only. [The table](docs/API.md#cookie-carriers) lists them, and
-    [the cookies by engine](docs/API.md#cookies-by-engine) say what each engine sends.
-*   **Focus and the clipboard**: guest code takes focus from the host page and receives the user's keystrokes in Firefox (in Chromium and WebKit the host page keeps focus), and after a click in the guest writes the clipboard (`writeText()` in Firefox and WebKit, `execCommand('copy')` in Chromium and Firefox).
-*   **Messages**: the guest can post to the host window; check `event.source`.
-*   **The user's link actions**: Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens a new tab at
-    the guest's URL in Chromium and Firefox, without `allow-popups`. A modifier click the guest's own script
-    synthesizes opens one in Firefox within a user's activation, and in no other engine; on a submit button (with
-    `allow-forms`, an unsafe capability) a user's own modifier click makes Chromium open the submission in a new
-    tab past `form-action`.
-*   **Trusted Types**: under a host page's `require-trusted-types-for 'script'` the guest inherits the requirement, so
-    its own scripts, the import map and the markup the bootstrap writes for registered files need Trusted Types too
-    (strict mode renders as usual: its view assigns through its own policy; in every mode `execute()` is refused). A browser
-    without Trusted Types applies a page's requirement only from `hostContentSecurityPolicy`
-    ([API.md](docs/API.md#trusted-types-without-the-browser)).
-*   **Session history**: the guest's fragment navigations add entries to the tab's history (the back button walks
-    them first), and in Chromium so does a navigation the wrapper refuses.
-*   **Guest-only stalls**: a guest that never finishes its document stays `ready`, and its calls time out; Firefox
-    replaces a guest's `<meta refresh>` with a document that announces nothing. The watchdog ends either where it
-    is on.
-*   **Forgeable reports**: every `violation` report comes from the guest's realm, so guest code can forge or suppress
-    it; a frame the guest creates reports to itself (worker mode: per engine, as in strict mode's worker).
-*   **The host page's URL and origin**: the pre-policy window of a `<meta>` policy over guest markup; the host origin
-    in `ancestorOrigins` and, when the guest asks, in image `Referer` (Firefox, WebKit); WebKit's full host URL to
-    same-site origins when the guest asks. Strict mode's view holds no guest markup when its policy arrives, and no
-    guest request carries a `Referer`.
-
-Each guarantee above names its code and the test that keeps it closed in [THREAT-MODEL.md](docs/THREAT-MODEL.md). The adversarial reviews of the design are kept in [the archive](docs/archive/README.md): [adversarial review report](docs/archive/reviews/ADVERSARIAL-REVIEW-2026-10.md), [focused review](docs/archive/reviews/FOCUSED-REVIEW-2026-10-14.md), [broad review](docs/archive/reviews/BROAD-REVIEW-2026-10-14.md), [independent verification](docs/archive/reviews/VERIFICATION-2026-10-14.md).
+A frozen list, for cooperative content only: [API.md](docs/API.md#cooperative-mode-limits).
 
 ## Licence
 

@@ -100,48 +100,21 @@ guest can post messages to the host window; README and API.md say to act on a me
 ### <a id="s44"></a>S44 · Cooperative-mode limits, one frozen list — **documented** (limits)
 
 *From the independent verification, V3 and H1 (measured), with the earlier residuals gathered here; frozen on
-2026-10-15 with S48.* The one list, the same in the [README](../README.md#cooperative-mode-limits) and
-[API.md](API.md#modes).
+2026-10-15 with S48.* The one list is [API.md, "Mode limits"](API.md#mode-limits), rendered from `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); each of its limits cites the backlog item it came from.
 
 **Policy**: cooperative mode is for cooperative content. No new guest-realm patch is made there; a new finding in
-cooperative mode is added to this list as a limit (the hardening already in the guest realm, S35, stays). None of these
-applies in sealed or strict mode; worker mode shares only the reports item.
+cooperative mode is added to the list as a limit (a row of `MODE_LIMITS`; the hardening already in the guest realm, S35,
+stays). None of these applies in sealed or strict mode; worker mode shares only the reports item. What sealed and strict
+mode do not cover is on the same page, [API.md](API.md#what-sealed-and-strict-mode-do-not-cover).
 
-- same-thread execution: where the frame shares the host page's thread (WebKit always, Chromium in some environments),
-  a guest loop freezes the host page and no watchdog can stop it (S6);
-- a frame the guest creates is a realm of its own: WebRTC (S13), WebKit's host URL as referrer (S17), Firefox's
-  keepalive fetch (S35), history traversal (S35), a frame name the host targets (S35); `frame-src 'none'` refuses
-  frames that load a URL, not frames made from markup;
-- a worker the guest creates (from its document or a frame it creates): Firefox sends its `EventSource` and loads its
-  `FontFace` past the policy (S43); on WebKit under the host page's `require-corp` two of them share memory, a fine clock
-  for a Spectre-style read of the host page's process, a remote possibility (BD12:REALM-1, owner 2026-12-12);
-- WebKit opens a connection for `<link rel=preconnect>` (S35);
-- requests the gate does not cover carry the browser's cookies where the engine sends them: `sendBeacon()`, `EventSource`
-  with `withCredentials`, an `<a ping>` click (Firefox sends none) and the requests of a frame the guest creates
-  (BD3:DOC-1; the table is `COOKIE_CARRIERS`, `src/lib/cookie-facts.ts`);
-- focus and the user's keystrokes in Firefox (in Chromium and WebKit the host page keeps focus) and, after a user's
-  click in the guest, the clipboard (`writeText()` in Firefox and WebKit, `execCommand('copy')` in Chromium and
-  Firefox) (S36);
-- messages to the host window; embedders check `event.source` (S36);
-- the user's Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens a new tab at the guest's URL
-  in Chromium and Firefox, without `allow-popups`, as for any sandboxed frame (Playwright's WebKit opens none, a
-  measurement limit); so does a modifier click the guest's script synthesizes (Chromium with no gesture where its
-  popup blocker lets it, Firefox within a user's activation), and Chromium submits a form that way past `form-action`
-  (S53, R2-2), so `allow-forms` is an unsafe capability (S54);
-- the host page's Trusted Types requirement reaches the guest: its scripts, the import map and the markup the bootstrap
-  writes for registered files need Trusted Types too (S50);
-- the guest's fragment navigations add entries to the tab's session history (every engine), and a navigation the
-  wrapper refuses adds one in Chromium;
-- guest-only stalls (the CB3 class): a guest that never finishes its document stays `ready` and its calls time out;
-  Firefox's `<meta refresh>` replaces the guest with a document that announces nothing (S32); the watchdog ends either
-  where it is on;
-- forgeable reports: every `violation` report comes from the guest's realm, and a frame the guest creates reports to
-  itself (S5);
-- the host page's URL and origin: the pre-policy window of a `<meta>` policy over guest markup (S8), the host origin in
-  `ancestorOrigins` and image `Referer` (S15), and WebKit's full host URL to same-site origins when asked (S18).
-
-What sealed and strict mode do not cover is listed once, in [the README](../README.md#what-sealed-and-strict-mode-do-not-cover) and
-[API.md](API.md#modes); this item keeps the cooperative list.
+Where each limit of the cooperative list came from (the page keeps the limits, not their history): same-thread
+execution S6; a frame the guest creates S13 (WebRTC), S17 (WebKit's host URL as referrer) and S35 (Firefox's `keepalive`
+fetch, history traversal, a frame name the host targets); a worker the guest creates S43 and BD12:REALM-1 (owner,
+2026-12-12); WebKit's preconnect S35; requests the gate does not cover BD3:DOC-1 (the table is `COOKIE_CARRIERS`,
+`src/lib/cookie-facts.ts`); focus, the clipboard and messages S36; the user's link actions S53 and S54 (`allow-forms` is
+an unsafe capability); the Trusted Types requirement S50; guest-only stalls the CB3 class and S32; forgeable reports S5;
+the host page's URL and origin S8, S15 and S18.
 
 Tests: `worker-globals-and-termination.spec.ts` ("V1 … residual", "V3", "H1"), `guest-realm-hardening.spec.ts` (PD2–PD8), `webrtc.spec.ts`,
 `host-url.spec.ts`, `watchdog.spec.ts`.
