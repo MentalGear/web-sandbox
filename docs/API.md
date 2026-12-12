@@ -6,6 +6,7 @@ is built the way it is, follow the links to the decision records (ADRs); for wha
 leaves to you, read the [threat model](THREAT-MODEL.md).
 
 - [Glossary](#glossary)
+- [Before you ship](#before-you-ship)
 - [Registering the element](#registering-the-element)
 - [The element](#the-element)
 - [Builds](#builds)
@@ -43,6 +44,170 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 | **network modes** | Strict, cooperative and worker mode, with the options `origins` and `fetchBridge`. |
 | **default build** | The package as built by default: sealed mode alone. |
 | **network build** | The package built with `WEB_SANDBOX_NETWORK_MODES=1`: sealed mode and the network modes ([Builds](#builds)). Text that is only true of it says so (**network build**). |
+
+---
+
+## Before you ship
+
+<a id="before-you-ship"></a>One row for each risk of embedding an app you do not trust that the library cannot remove for you: what it is, where
+it holds, what to do and where the detail is. The rest of this reference says how each part works; this section is what
+to read before the page goes live. Rows marked **network build** are true only of the network build ([Builds](#builds)).
+
+| Risk | Modes and engines | What to do | Detail |
+| :--- | :--- | :--- | :--- |
+| <a id="ship-scroll"></a>**The guest scrolls your page and moves its layout.** The user's own acts on the app's controls and keys scroll it, and `autoResize` lets the app set the element's height. | Sealed and strict mode; the reveals by engine in the warnings. Cooperative mode: the guest's `focus()` scrolls as in any frame. | Give the element a fixed height no taller than your window and keep it wholly in the window; confirm a control with consequences in an overlay that does not move with your page (a modal `<dialog>`), never beside or after the element; leave `autoResize` off for such a page. | [acts](#warning-acts-scroll), [keys](#warning-keys-scroll), [`autoResize`](#warning-auto-resize) |
+| <a id="ship-draws"></a>**The app's controls draw past the element's box.** A cursor image (at most 128 px past the edge, Firefox), a tooltip, a drop-down or a suggestion list, in text the app chose. | Sealed and strict mode; Firefox, Chromium and WebKit differ in what is drawn. | Put your page's own instructions, confirmations and permission prompts in a modal `<dialog>`; where Firefox users matter keep controls that act more than 128 px from an edge. | [the pointer and the window](#warning-pointer-and-window) |
+| <a id="ship-prompts"></a>**A prompt of your page's beside the element can be covered or acted on through the app's popups.** | Every mode and engine. | Open every prompt that asks the user's trust with `showModal()`; a non-modal `<dialog>`, a popover or a fixed box leaves the element interactive. | [modal prompts](#warning-modal-prompts) |
+| <a id="ship-text"></a>**Every string the guest can set is attacker text.** A log line, a violation's `blockedURI`, a `fetch` record's `url`, a write's path and bytes, a call's result, the arguments of a host method. | Every mode. | Show it with `textContent`; never pass it to an HTML, URL, `eval`, template or `console` format-string sink; do not forward it to a network sink, an error reporter or analytics as if it were your page's own event. | [guest-chosen text](#guest-chosen-text), [in your console](#guest-text-in-the-console) |
+| <a id="ship-methods"></a>**The host methods you grant are the attack surface you add.** | Every mode. | Validate every argument, copy objects with spread, never `Object.assign` or `for…in`, and throw only errors whose message the guest may see. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-document-trust"></a>**Whoever answers `documentUrl` is trusted with every app.** | Sealed mode. | Serve the file from your own origin; on a second hostname (a CDN, a bucket behind a name) trust that host as you trust the host of the library's script. | [Registering the element](#registering-the-element) |
+| <a id="ship-document-headers"></a>**A policy header on the served file ends the build.** | Sealed mode. | Serve `sealed-document.html` unchanged as `text/html` with no `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `X-Frame-Options` or `frame-ancestors`, a site-wide header's path left out; for a file on another origin list those headers in `Access-Control-Expose-Headers`. | [Registering the element](#registering-the-element) |
+| <a id="ship-fetch-wrapper"></a>**A `fetch` wrapper installed before the library sends its token to `documentUrl`'s host.** | Sealed mode. | Load the library before such a wrapper, or have the wrapper leave `documentUrl` alone. | [Registering the element](#registering-the-element) |
+| <a id="ship-isolation"></a>**A cross-origin isolated host page is refused, and a `Cross-Origin-Embedder-Policy` without isolation can end the build on Firefox and WebKit.** | Every mode; the engines differ. | Run the sandbox from a page that is not isolated (a cross-origin frame, Chromium only, or a popup without COOP and COEP). Under only a COEP, Firefox and WebKit refuse the frame of a file whose response does not opt in, and which header makes them frame it is not measured with the library: test the pair you ship on each engine. | [a cross-origin isolated host page](#cross-origin-isolated-host), [Host page policy](#host-page-policy) |
+| <a id="ship-policy"></a>**Your page's policy can refuse what the sandbox needs.** | Strict mode and the other **network build** modes (`srcdoc` frames inherit it); sealed mode needs `documentUrl` in `frame-src` and `connect-src` only. | Allow the view bootstrap's hash (`viewScriptHash()`), `worker-src blob:` and the library's two style hashes; pass your page's policy as `hostContentSecurityPolicy` when you list `origins` or `fetchBridge.allow`; name the Trusted Types policy `web-sandbox`. | [Host page policy](#host-page-policy), [your `connect-src`](#your-connect-src) |
+| <a id="ship-unsafe-inline"></a>**Cooperative and worker mode cost your page its script policy.** They need `'unsafe-inline'` in your `script-src`, which a browser ignores next to a hash or a nonce. | **Network build**, cooperative and worker mode. | Prefer sealed mode (the default) or strict mode. | [Host page policy](#host-page-policy) |
+| <a id="ship-event-source"></a>**A cooperative guest can post to your page's window and creates frames of its own.** | **Network build**, cooperative mode. | Check `event.source` in your own `message` listeners; do not target named frames or windows on a page that embeds sandboxes. | [Modes](#modes) |
+| <a id="ship-shared-memory"></a>**In cooperative mode on WebKit under your `Cross-Origin-Embedder-Policy: require-corp`, a Spectre-style read of your page's process is a remote possibility.** | **Network build**, cooperative mode, WebKit. | Where WebKit users matter and the content is not your own, do not combine cooperative mode with `require-corp`: use sealed or strict mode. | [the warning](#warning-cooperative-shared-memory) |
+| <a id="ship-links"></a>**A click or Enter in the view is a choice the app can steer among the URLs in `links`.** | Sealed and strict mode. | List only URLs you would let the app send the user to at any moment. | [`links`](#links) |
+| <a id="ship-animations"></a>**`allowAnimations: true` and `allowAutoplay: true` run the app's animations and media on your page's main thread, outside the view's time budget.** | Strict and sealed mode, where the browser runs the view on your page's thread (Firefox, WebKit, Android, the headless shell). | Leave both off, the defaults; the figures are in the view's cost. | [`allowAnimations`](#allowanimations-and-allowautoplay), [the view's cost](#the-views-cost-to-the-host-page) |
+| <a id="ship-thread"></a>**The view shares your page's thread** where the browser places it there, so what it renders is work on that thread. | Strict and sealed mode; Firefox, WebKit, Android, Chromium's headless shell. | Nothing to configure: the budgets bound the view's work, the costs outside them are listed, and `terminate()` ends the sandbox. | [the view's cost](#the-views-cost-to-the-host-page), [Budgets](#budgets) |
+| <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
+| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `allowAutoplay`. | `scriptUnsafe`, `unsafeCapabilities` and `origins` are **network build** options (sealed mode refuses `scriptUnsafe`); `allowAutoplay` is in every build. | Each enabled opt-in warns once. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
+
+### The warnings
+
+Each warning below has the same form: a bold risk, what is measured, and **What to do**.
+
+<a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
+decides how far.** Three reveals of the browser's own that no call of the view can prevent, each the user's act on the
+app's control ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal); the residual `unpreventableReveal` of the `scrollPosition` row in the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1):
+- on Chromium, a press on a `date`, `month`, `week`, `time` or `datetime-local` input focuses one of its fields with a
+  scroll whatever the view asked;
+- on Chromium, a click, double click or held press on a customizable select (`appearance: base-select` on the select
+  and its `::picker(select)`) opens its picker and scrolls its selected option into view;
+- on Firefox, the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret.
+
+How far: the app places the control anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or
+`:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
+window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
+outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
+sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
+the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
+focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
+into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
+into a field fixed at `top: 3000px` about 2660 px on Firefox. Firefox and WebKit 27.2 focus a date input without a
+scroll, and Chromium and WebKit reveal nothing at a drop. A reveal past the box can move your page within one act of
+the user's: on Chromium, a double click on a customizable select whose picker the app placed past the element's end
+landed its second click on the control after the element. Only the user's act starts such a scroll: nothing the app
+does on its own scrolls your page.
+
+**What to do:** give the element a fixed height no taller than your page's window, and keep it wholly in the window
+while the user works in it, which leaves nothing of the sandbox's document to reveal. That does not stop a picker's or a
+fixed-position field's reveal, which the browser moves by its own offset (measured 2026-12-12, headless, a 400 × 600 px
+element wholly in a 1280 × 720 window: a picker at `top: 3000px` moved your page 2189 px on Chromium 159, a field fixed
+there 2655 px at a Tab and 2303 px at a key on Firefox 159, and nothing on WebKit 27.2); such a scroll stops only at the
+end of your page's scroll range. So confirm a control with consequences in an overlay whose position does not move with
+your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, never by a control
+beside or after the element.
+
+<a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
+or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
+included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
+(`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
+`padding-top`), so it chooses the amount: up to what brings a point of the element's box into the window, at the
+window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
+sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
+past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
+2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
+field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
+400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
+of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromium 159, 557 px on Firefox 159 and 911 px on
+WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. 
+
+**What to do:** the measures of [the warning above](#warning-acts-scroll):
+a fixed height no taller than the window, the element kept wholly in it, and a confirmation in an overlay that does not
+move with your page or of your page's own, never a control beside or after the element.
+
+<a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
+Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height
+decides its position. The library offers no control of its own for expanding, and the two protections of
+[`autoResize`](#autoresize) (the height never decreases, and a growth is held while the user points at the element)
+reduce the shift; they do not prevent it. A guest that observes the pointer leave can grow just after the hold, and a user
+who rests longer than the hold before clicking is not protected; a growth the hold does not hold, because your page heard
+of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press, Chromium and WebKit), can move
+the element itself in a layout where a taller element does not cover its former box (a multi-column or wrapping
+container); and a guest can grow blindly, up to `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` times a second ([Limits](#limits)).
+And a page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out
+after the element reads the height's changes and can send them to its own server
+([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)).
+
+**What to do:** put such a control in an overlay whose position does not depend on the element's height (a modal
+`<dialog>`, a popover, a fixed-position layer), or give the element a fixed height and leave `autoResize` off. Open a
+prompt with `showModal()`: the modal makes the element inert, so the app's tooltips, drop-downs and suggestion lists
+cannot be drawn or opened over it ([modal prompts](#warning-modal-prompts)).
+
+<a id="warning-pointer-and-window"></a><a id="the-pointer-and-the-window"></a>**Warning: what the browser draws for the app's controls reaches past the element's box, in text the app chose.** The app's CSS keeps `cursor`, and an image of the
+app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
+no URL the view did not mint). The pointer is then inside the element and the image at most 128 × 128 px (the engines
+refuse a 256 px one), so its pixels reach at most 128 px outside the element's box, and a click lands in the sandbox,
+never on your page. Firefox draws the image across the element's edge; Chromium and WebKit show an image cursor only
+while it lies wholly inside the frame (the `cursorImage` row of the [threat model](THREAT-MODEL.md#the-host-pages-context);
+BD12:EMBEDDER-6). The 128 px are the cursor's: what the browser draws for a control of the app reaches further. A `title` tooltip, with the app's text,
+is drawn on hover (Firefox: up to 503 px past the element), and a `<select>`'s drop-down or an `<input list>`'s
+suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox. The
+library does not restrict them (BD13:EMBEDDER-2): a tooltip's text is the app's. The
+app also learns which part of its own box your window shows or comes near, as any frame does: an image with
+`loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
+the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`
+row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
+
+**What to do:** where Firefox users matter, keep controls that act more than 128 px from an edge of the element. Put your
+page's own instructions, confirmations and permission prompts in a modal `<dialog>` ([below](#modal-prompts)), never in
+a box beside the element.
+
+<a id="modal-prompts"></a><a id="warning-modal-prompts"></a>**Warning: the browser draws the app's tooltips, drop-downs and suggestion lists outside your page's rendering, so a prompt of yours beside the element can be covered or acted on through them.**
+
+**What to do:** ask for the user's trust in a modal `<dialog>`. A permission prompt, a confirmation, anything
+that asks the user to rely on your page, goes in a `<dialog>` opened with `showModal()` (or any top-layer modal that makes
+the rest of the page inert), never in a box beside the element:
+
+```js
+const prompt = document.querySelector('dialog#camera-prompt');
+prompt.showModal(); // the page behind it, the sandbox element included, is inert
+```
+
+[examples/modal-prompt/index.html](../examples/modal-prompt/index.html) is a page to open and try: a framed guest with a
+tooltip, a drop-down and a datalist, the prompt opened at once or on a timer, and a log of what the guest heard while
+it was open ([modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts) runs it on all three engines).
+
+Why it works is inertness, not stacking. What the browser draws for a tooltip, a drop-down or a suggestion list is drawn
+outside your page's rendering, so no `z-index` and no top layer covers it. While a modal dialog is open the element and
+its frame are inert: the user's hover over the element reaches the dialog's backdrop, so no tooltip of the app's shows,
+a click there lands on the backdrop, so no drop-down or suggestion list opens, and focus that was in the app has left it,
+so the app hears no key. The app does learn when the prompt opened if the pointer was over the element: every engine
+sends its frame the pointer's leave events at the last point inside it, and WebKit also sends it the pointer's first move after
+that, at a point still inside the frame (probed 2026-12-12; [modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts));
+no engine sends it a point of your page, a click, a key or the focus. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
+Chromium 159, Firefox 159 and WebKit 27.2, with the prompt opened on a timer while a `<select>`'s drop-down or an
+`<input list>`'s suggestions were open, and with the prompt open before the click:
+
+| | Chromium | Firefox | WebKit |
+| :--- | :--- | :--- | :--- |
+| `<select>` drop-down open, prompt opens | closed | not drawn in the capture, before or after | not drawn in the capture when the prompt opened |
+| `<input list>` suggestions open, prompt opens | closed | not drawn in the capture when the prompt opened | no list drawn in the capture, before or after |
+| prompt open, click where the control is | nothing opens | nothing opens | nothing opens |
+| prompt open, hover a `title` | no tooltip drawn in the capture, with the prompt or without it | none (without the prompt it is shown) | no tooltip drawn in the capture, with the prompt or without it |
+
+A cell that says "not drawn in the capture" is a measure with no control: that engine's popup did not show in the
+screenshot at that moment, so it says nothing of the prompt. What holds on all three engines is asserted headless
+([host-overlay.spec.ts](../test/e2e/host-overlay.spec.ts)): with the dialog open, the hover and the click over the element
+reach nothing of the app's, the focus stays in the dialog, and opening the dialog takes the focus out of a focused
+field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
+leaves the element interactive, and the popups stay possible.
 
 ---
 
@@ -881,6 +1046,44 @@ can move the focus to a marked link at any time (`set({ focus })`), and the user
 anything, opens it. So a user's click or Enter in the view is a choice the app can steer among the listed URLs, one per
 user action: at most log₂ of their number in bits (5 at `MAX_LINKS`), and its time ([Budgets](#budgets)). List only
 URLs you would let the app send the user to at any moment.
+
+### `autoResize`
+
+With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
+content as it grows, a frame or two after the content changes (later while the user's pointer is over the element: see
+below), and never decreases while the app runs: content that gets shorter leaves empty space below it until `reset()`
+or the next `start()`.
+
+```js
+sandbox.start({ entry: 'main.js', files }, { autoResize: true });
+```
+
+**Read [the warning](#warning-auto-resize) first:** the guest decides the element's height.
+
+- **How.** The guest bootstrap watches the guest's root element with a `ResizeObserver` and reports its height over the
+  private port; the host sets the element's `style.height` in pixels (the element is a block, so the height applies).
+- **What is measured.** The root element's box, which follows content in normal flow, plus the scroll height when content
+  overflows the frame. A guest that pins its root to the viewport (`html { height: 100% }`) still grows the frame.
+- **Reports are untrusted.** Guest code cannot post on the private port, but it can make the bootstrap measure any height
+  (it can replace what the bootstrap reads), at most once per rendering update. The host accepts only a finite number
+  `>= 0`, rounds it up to whole pixels, clamps it to `AUTO_RESIZE_MAX_HEIGHT`, and writes at most once per animation frame
+  and at most `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` times a second ([Limits](#limits)), always ending at the tallest
+  report. So a guest that grows every frame costs the host page a bounded number of relayouts. Off, nothing a guest does
+  changes the element.
+- **Never shorter.** The guest sees the pointer while it is over the element, pressed there, or from a `wheel` event the
+  moment a scroll brings the element under a resting pointer (WebKit tells your page of that pointer 110 to 214 ms
+  later). A shrink then would move your page's content below the element up under the pointer, so that the user's click
+  lands on your control instead. So after the first height of a build, a report lower than the height applied is not a
+  change, and the tallest height reported applies: a pointer over the sandbox stays over it, whatever the guest knows of
+  the pointer, in a layout where a taller element covers its former box.
+- **Growth, held while the user points at it.** A growth moves your content below the element down, where the pointer
+  may be heading. It is held while the pointer is over the element, during a press that began there (a touch's too, in
+  sealed and strict mode, whose view holds it), and for `AUTO_RESIZE_POINTER_QUIET_MS` after the pointer left; then the
+  tallest height applies. The first height of a build applies at once, wherever the pointer is, and a growth while the
+  pointer is elsewhere applies at the next frame.
+- **Lifecycle.** The height stays across `reset()` until the new guest reports; its first height then applies as it is,
+  shorter or taller. Like the bridge, it needs the bootstrap to run (`allow-scripts`, inline `script-src`). In worker
+  mode it does nothing, with one warning.
 
 ---
 
@@ -2143,110 +2346,9 @@ can take one: measured 2026-12-12, headless, a press costs the view at most 0.05
 input clicks the control without focusing it. The browser's form validation, the other focus of its own, does not run
 ([Forms](#forms-and-the-browsers-autofill)). So a focused element in the part of the sandbox that is outside the window
 stays there until the user scrolls your page.
-<a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
-decides how far.** Three reveals of the browser's own that no call of the view can prevent, each the user's act on the
-app's control ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal); the residual `unpreventableReveal` of the `scrollPosition` row in the
-[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1):
-- on Chromium, a press on a `date`, `month`, `week`, `time` or `datetime-local` input focuses one of its fields with a
-  scroll whatever the view asked;
-- on Chromium, a click, double click or held press on a customizable select (`appearance: base-select` on the select
-  and its `::picker(select)`) opens its picker and scrolls its selected option into view;
-- on Firefox, the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret.
 
-How far: the app places the control anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or
-`:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
-window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
-outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
-sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
-the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
-focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
-into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
-into a field fixed at `top: 3000px` about 2660 px on Firefox. Firefox and WebKit 27.2 focus a date input without a
-scroll, and Chromium and WebKit reveal nothing at a drop. A reveal past the box can move your page within one act of
-the user's: on Chromium, a double click on a customizable select whose picker the app placed past the element's end
-landed its second click on the control after the element. Only the user's act starts such a scroll: nothing the app
-does on its own scrolls your page.
-
-What you can do: give the element a fixed height no taller than your page's window, and keep it wholly in the window
-while the user works in it, which leaves nothing of the sandbox's document to reveal. That does not stop a picker's or a
-fixed-position field's reveal, which the browser moves by its own offset (measured 2026-12-12, headless, a 400 × 600 px
-element wholly in a 1280 × 720 window: a picker at `top: 3000px` moved your page 2189 px on Chromium 159, a field fixed
-there 2655 px at a Tab and 2303 px at a key on Firefox 159, and nothing on WebKit 27.2); such a scroll stops only at the
-end of your page's scroll range. So confirm a control with consequences in an overlay whose position does not move with
-your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, never by a control
-beside or after the element.
-<a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
-or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
-included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
-(`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
-`padding-top`), so it chooses the amount: up to what brings a point of the element's box into the window, at the
-window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
-sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
-past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
-2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
-field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
-[threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
-400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
-of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromium 159, 557 px on Firefox 159 and 911 px on
-WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. The measures are those of [the warning above](#warning-acts-scroll):
-a fixed height no taller than the window, the element kept wholly in it, and a confirmation in an overlay that does not
-move with your page or of your page's own, never a control beside or after the element.
-
-<a id="the-pointer-and-the-window"></a>**The pointer and the window.** The app's CSS keeps `cursor`, and an image of the
-app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
-no URL the view did not mint). The pointer is then inside the element and the image at most 128 × 128 px (the engines
-refuse a 256 px one), so its pixels reach at most 128 px outside the element's box, and a click lands in the sandbox,
-never on your page. Firefox draws the image across the element's edge; Chromium and WebKit show an image cursor only
-while it lies wholly inside the frame (the `cursorImage` row of the [threat model](THREAT-MODEL.md#the-host-pages-context);
-BD12:EMBEDDER-6). Where Firefox users matter, keep controls that act more than 128 px from an edge of the element. The 128 px are
-the cursor's: what the browser draws for a control of the app reaches further. A `title` tooltip, with the app's text,
-is drawn on hover (Firefox: up to 503 px past the element), and a `<select>`'s drop-down or an `<input list>`'s
-suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox. The
-library does not restrict them (BD13:EMBEDDER-2): a tooltip's text is the app's, so put your page's own instructions,
-confirmations and permission prompts in a modal `<dialog>` ([below](#modal-prompts)), never in a box beside the
-element. The
-app also learns which part of its own box your window shows or comes near, as any frame does: an image with
-`loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
-the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`
-row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
-
-<a id="modal-prompts"></a>**Ask for the user's trust in a modal `<dialog>`.** A permission prompt, a confirmation, anything
-that asks the user to rely on your page, goes in a `<dialog>` opened with `showModal()` (or any top-layer modal that makes
-the rest of the page inert), never in a box beside the element:
-
-```js
-const prompt = document.querySelector('dialog#camera-prompt');
-prompt.showModal(); // the page behind it, the sandbox element included, is inert
-```
-
-[examples/modal-prompt/index.html](../examples/modal-prompt/index.html) is a page to open and try: a framed guest with a
-tooltip, a drop-down and a datalist, the prompt opened at once or on a timer, and a log of what the guest heard while
-it was open ([modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts) runs it on all three engines).
-
-Why it works is inertness, not stacking. What the browser draws for a tooltip, a drop-down or a suggestion list is drawn
-outside your page's rendering, so no `z-index` and no top layer covers it. While a modal dialog is open the element and
-its frame are inert: the user's hover over the element reaches the dialog's backdrop, so no tooltip of the app's shows,
-a click there lands on the backdrop, so no drop-down or suggestion list opens, and focus that was in the app has left it,
-so the app hears no key. The app does learn when the prompt opened if the pointer was over the element: every engine
-sends its frame the pointer's leave events at the last point inside it, and WebKit also sends it the pointer's first move after
-that, at a point still inside the frame (probed 2026-12-12; [modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts));
-no engine sends it a point of your page, a click, a key or the focus. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
-Chromium 159, Firefox 159 and WebKit 27.2, with the prompt opened on a timer while a `<select>`'s drop-down or an
-`<input list>`'s suggestions were open, and with the prompt open before the click:
-
-| | Chromium | Firefox | WebKit |
-| :--- | :--- | :--- | :--- |
-| `<select>` drop-down open, prompt opens | closed | not drawn in the capture, before or after | not drawn in the capture when the prompt opened |
-| `<input list>` suggestions open, prompt opens | closed | not drawn in the capture when the prompt opened | no list drawn in the capture, before or after |
-| prompt open, click where the control is | nothing opens | nothing opens | nothing opens |
-| prompt open, hover a `title` | no tooltip drawn in the capture, with the prompt or without it | none (without the prompt it is shown) | no tooltip drawn in the capture, with the prompt or without it |
-
-A cell that says "not drawn in the capture" is a measure with no control: that engine's popup did not show in the
-screenshot at that moment, so it says nothing of the prompt. What holds on all three engines is asserted headless
-([host-overlay.spec.ts](../test/e2e/host-overlay.spec.ts)): with the dialog open, the hover and the click over the element
-reach nothing of the app's, the focus stays in the dialog, and opening the dialog takes the focus out of a focused
-field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
-leaves the element interactive, and the popups stay possible.
+The warnings on what the user's acts and the app's controls do to your page (the reveals, the keys, the cursor and the
+tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship](#before-you-ship).
 
 ---
 

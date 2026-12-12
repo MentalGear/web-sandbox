@@ -1055,9 +1055,7 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   not in the view's scrolled document, and Firefox and WebKit reveal it by its own offset, past the element's box
   ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)), as far as the host page scrolls; only the user's act starts it. The library
   does not check a key against where the field is, since a caret's
-  place inside a native text control cannot be read. The embedder confirms a control with consequences in an overlay that
-  does not move with the page (a modal `<dialog>`, a fixed-position layer) or by a confirmation of its own, and does not
-  place such a control beside or after the element ([docs/API.md](API.md#sandboxview-strict-mode)). Cooperative mode's
+  place inside a native text control cannot be read. What to do: [docs/API.md](API.md#warning-keys-scroll). Cooperative mode's
   guest document is the guest's own, and its script's `focus()` scrolls the host page as any frame's does.
 - **The user's act on a guest's control that the engine reveals whatever the view asks** (a stated limit,
   [`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal); the `scrollPosition` row's
@@ -1100,9 +1098,7 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   because the host page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
   Chromium and WebKit) can move the element itself in a layout where a taller element does not cover its former box (a
   multi-column or wrapping container), and a guest that grows blindly, at the rate the auto-size limits allow, can make a
-  click near the element land on another control. The embedder puts confirmations, permission prompts and every control
-  that acts in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a
-  fixed-position layer), or gives the element a fixed height ([docs/API.md](API.md#configuration)).
+  click near the element land on another control. What to do: [docs/API.md](API.md#warning-auto-resize).
 - **The host window as the sandbox's frame sees it** (the `hostWindow` row; owner, 2026-12-05;
   [BD12:EMBEDDER-2](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-2),
   [BD12:EMBEDDER-4](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-4)). Which part of the sandbox's own box is
@@ -1117,17 +1113,15 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   ([`custom-cursor-image`](#engine-custom-cursor-image)). The bound: the pointer is inside the element and the image is at
   most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the
   element's box; the click lands in the sandbox, never on the host page. Safari on macOS and Windows builds are not
-  measured. The embedder keeps the controls that act more than 128 px from an edge of the element where Firefox users
-  matter, or does nothing. The bound is the cursor's alone.
+  measured. The bound is the cursor's alone. What to do: [docs/API.md](API.md#warning-pointer-and-window).
 - **What the browser draws for a guest's control past the element's edge** (owner, 2026-12-12: documented, not handled;
   [BD13:EMBEDDER-2](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-2)). A `title` tooltip is drawn on hover
   alone, with the guest's text (Firefox: up to 503 px past the box); a `<select>`'s drop-down after the user's click
   (Chromium 303 px, WebKit 260 px past the box); an `<input list>`'s suggestions after a click (Chromium the window's
   height, Firefox 224 px). Measured headed, 2026-12-12, Chromium 159, Firefox 159, WebKit 27.2. A click on a drop-down
   lands in the sandbox; a tooltip asks for no click, so its text can tell the user to click a control of the host page.
-  The embedder puts its own instructions, confirmations and permission prompts in a modal `<dialog>`
-  (`showModal()`), which makes the element inert, so none of these can be drawn or opened while it is shown
-  ([API, "Ask for the user's trust in a modal dialog"](API.md#modal-prompts)).
+  A modal `<dialog>` makes the element inert, so none of these can be drawn or opened while it is shown. What to do:
+  [API.md](API.md#warning-modal-prompts).
 - **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
   [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after

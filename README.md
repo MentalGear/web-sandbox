@@ -4,6 +4,9 @@ A secure, local-first sandbox for untrusted web content, built on opaque origins
 guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and one header
 duty, to keep policy headers off that file's path.
 
+**Before you ship, read [Before you ship](docs/API.md#before-you-ship)**: one row for each risk the library cannot remove for you,
+what to do about it and where the detail is.
+
 ## Overview
 
 Web Sandbox provides a mechanism to run untrusted JavaScript code safely in the browser without requiring a backend for isolation. It leverages the browser's own security primitives (Opaque Origins, CSP) to create a secure environment.
@@ -373,59 +376,10 @@ Why it is built this way: [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
 ## Auto-sizing
 
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
-content as it grows, a frame or two after the content changes (later while the user's pointer is over the element: see
-below), and never decreases while the app runs: content that gets shorter leaves empty space below it until `reset()`
-or the next `start()`.
-
-```js
-sandbox.start({ entry: 'main.js', files }, { autoResize: true });
-```
-
-**Warning. Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the
-element's height decides its position.** The guest decides the element's height, so it can shift the layout around and
-after the element under the user's pointer. Put such a control in an overlay whose position does not depend on the
-element's height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height and leave
-`autoResize` off. The protections below reduce the shift; they do not prevent it ("A stated limit of this opt-in").
-
-Open such a prompt with `showModal()`: the modal makes the element inert, so the app's tooltips, drop-downs and suggestion
-lists cannot be drawn or opened over it ([API](docs/API.md#modal-prompts)).
-
-*   **How**: the guest bootstrap watches the guest's root element with a `ResizeObserver` and reports its
-    height over the private port; the host sets the element's `style.height` in pixels (the element is a block, so
-    the height applies).
-*   **What is measured**: the root element's box, which follows content in normal flow, plus the scroll
-    height when content overflows the frame. A guest that pins its root to the viewport
-    (`html { height: 100% }`) still grows the frame.
-*   **Reports are untrusted.** Guest code cannot post on the private port, but it can make the bootstrap
-    measure any height (it can replace what the bootstrap reads), at most once per rendering update. The
-    host accepts only a finite number `>= 0`, rounds it up to whole pixels, clamps it to 100 000 px
-    (`AUTO_RESIZE_MAX_HEIGHT`), and writes at most once per animation frame and at most 30 times a second
-    (`AUTO_RESIZE_MAX_UPDATES_PER_SECOND`), always ending at the tallest report. So a guest that grows every
-    frame costs the host page a bounded number of relayouts. Off, nothing a guest does changes the element.
-*   **Never shorter.** The guest sees the pointer while it is over the element, pressed there, or from a `wheel` event
-    the moment a scroll brings the element under a resting pointer (WebKit tells your page of that pointer 110 to
-    214 ms later). A shrink then would move your page's content below the element up under the pointer, so that the
-    user's click lands on your control instead. So after the first height of a build, a report lower than the height
-    applied is not a change, and the tallest height reported applies: a pointer over the sandbox stays over it,
-    whatever the guest knows of the pointer, in a layout where a taller element covers its former box.
-*   **Growth, held while the user points at it.** A growth moves your content below the element down, where the
-    pointer may be heading. It is held while the pointer is over the element, during a press that began there (a
-    touch's too, in sealed and strict mode, whose view holds it), and for 500 ms after the pointer left
-    (`AUTO_RESIZE_POINTER_QUIET_MS`); then the tallest height applies. The first height of a build applies at once,
-    wherever the pointer is, and a growth while the pointer is elsewhere applies at the next frame.
-*   **A stated limit of this opt-in**: the guest decides the element's height, so it moves what your page lays out
-    after, and beside, the element, and the library offers no control of its own for expanding. The two protections
-    above reduce the shift and do not prevent it: a guest that observes the pointer leave can grow just after the hold,
-    and a user who rests longer than the hold before clicking is not protected; a growth the hold does not hold, because
-    your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
-    Chromium and WebKit), can move the element itself in a layout where a taller element does not cover its former box
-    (a multi-column or wrapping container); and a guest can grow blindly, up to 30 times a second. The warning above is the
-    advice: an overlay, or a fixed height. And a page that hands a sealed app data that must not leave shows no frame of a
-    site it does not trust: a frame laid out after the element reads the height's changes and can send them to its own
-    server ([threat model](docs/THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)).
-*   **Lifecycle**: the height stays across `reset()` until the new guest reports; its first height then applies as it
-    is, shorter or taller. Like the bridge, it needs the
-    bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
+content as it grows and never decreases while the app runs. How it works, and what the guest can do with it:
+[API.md, `autoResize`](docs/API.md#autoresize). **Do not put a confirmation, a permission prompt or any control that acts
+where the element's height decides its position:** [the warning](docs/API.md#warning-auto-resize), and the checklist it is
+a row of, [Before you ship](docs/API.md#before-you-ship).
 
 ## Capabilities
 
@@ -907,12 +861,11 @@ network, so the items about requests and cookies are strict mode's):
     ([API.md](docs/API.md#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a
     customizable select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
     ([S111](docs/BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the
-    user's. Confirm a control with consequences in an overlay that does
-    not move with the page ([API.md](docs/API.md#warning-keys-scroll)).
+    user's. What to do: [API.md](docs/API.md#warning-keys-scroll).
 *   **The pointer and the window**: on Firefox a cursor image of the app's is drawn up to 128 px outside the element,
-    while the click lands in the sandbox; keep controls that act more than 128 px from its edges. And the app learns
+    while the click lands in the sandbox (what to do: [API.md](docs/API.md#warning-pointer-and-window)). And the app learns
     which part of its own box the window shows or comes near (`loading="lazy"`, `content-visibility: auto`), as any
-    frame does; nothing of the host page's content ([API.md](docs/API.md#the-pointer-and-the-window)).
+    frame does; nothing of the host page's content ([API.md](docs/API.md#warning-pointer-and-window)).
 *   **Cookies**: no request of strict mode carries one, on any engine: `fetch()` and `XMLHttpRequest` send none, the
     worker opens no WebSocket, and the view's elements load as CORS requests without credentials while its CSS keeps no
     network URL. The sandbox's frame is credentialless, which only some engines honour, for the requests of the other
