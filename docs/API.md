@@ -1924,8 +1924,8 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   user's, so a guest that answers its own scroll events does so at most once a frame.
 - **Touch**: pinch and rotation come from two pointer ids. Give the element `touch-action: none` (or `pan-y`) in the
   guest's CSS, or the browser takes the gesture for panning and sends `pointercancel`.
-- **Not available**: native drag-and-drop with data (files, a selection or a link of your page's, an app's drag item, the
-  app's own text): the view cancels every drag before it is dropped, so it drops nothing
+- **Not available**: native drag-and-drop with data from outside the view (files, a selection or a link of your page's,
+  an app's drag item): the view cancels a drag it did not start before it is dropped, so it drops nothing
   ([Forms](#forms-and-the-browsers-autofill), "What enters a control"); no drag event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
   and `gesture*` events; `keyup`.
 
@@ -1941,10 +1941,14 @@ output's as their text); past the budget the operation is dropped and the guest'
 the user's focus is in it (the view's `document.hasFocus()`: the user last clicked or tabbed into the sandbox, and the
 window is focused). Otherwise it is refused, the host page keeps its focused element and its keystrokes, and the log
 says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `checked` in the same call still applies. A
-non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
+`date`, `month`, `week`, `time` or `datetime-local` input is never focused by `set({ focus })`, on any engine: Chromium
+scrolls your page to one of its fields whatever the focus asks, so the view refuses it (`VIEW_FOCUS_SCROLLS`) and the
+log says `[Sandbox] sandboxView.set: the view refused focus: it focuses no date, month, week, time or datetime-local
+input, …`, the rest of the call applied; the user's own press focuses one. A non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
-A focus the guest, the view or the user's pointer causes never scrolls your page. A browser scrolls an element it focuses
+A focus the guest or the view causes never scrolls your page, nor does the user's pointer but for the acts the warning
+below names. A browser scrolls an element it focuses
 into view through every scrolling ancestor, the host page's included, so a guest whose box is partly outside the window
 could move your page under the user's resting pointer, and their next click would land on a control of yours. In the
 view, focus moves only through one function of the view's, which focuses without scrolling. `set({ focus })` and a click
@@ -1958,21 +1962,35 @@ nothing, whatever the app's CSS does on `:focus`, `:focus-within`, `:has(:focus)
 control (BD13:EMBEDDER-1). That focus is one walk up from the pressed element, a focus tried only on an element that
 can take one: measured 2026-12-12, headless, a press costs the view at most 0.05 ms on Chromium 159, 0.9 ms on Firefox
 159 (the focus change itself, which the browser's press makes anyway) and 0.05 ms on WebKit 27.2, the pressed element
-250 deep or a text field. The browser's form validation, the other focus of its own, does not run
-([Forms](#forms-and-the-browsers-autofill)). Three things the browser would otherwise scroll your page by are not in the
-view: a `date`, `month`, `week`, `time` or `datetime-local` input is a text field (Chromium focuses one of its fields
-with a scroll whatever a focus asks, so the renderer drops those types: the app brings its own picker, `pattern` or
-`inputmode`); a select's picker is always the browser's (the view's first style layer keeps `::picker(select)` at
-`appearance: auto`: a customizable select's picker, which the app's CSS places, focuses its option with a scroll; the
-select's own button may still be `appearance: base-select`); and no drop enters a field
-([Forms](#forms-and-the-browsers-autofill)). So a focused element in the part of the sandbox that is outside the window
-stays there until the user scrolls your page.
+250 deep or a text field. A click on a label whose control is a `date`, `month`, `week`, `time` or `datetime-local`
+input clicks the control without focusing it. The browser's form validation, the other focus of its own, does not run
+([Forms](#forms-and-the-browsers-autofill)). A select's picker is always the browser's: the view's first style layer
+keeps `::picker(select)` at `appearance: auto`, since a customizable select's picker, which the app's CSS places in the
+top layer, outside the sandbox's scrolled document, focuses its option with a scroll by its own offset, past the
+element's box (S111); the select's own button may still be `appearance: base-select`. So a focused element in the part
+of the sandbox that is outside the window stays there until the user scrolls your page.
+<a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
+decides how far.** Two reveals of the browser's own that no call of the view can prevent, both the user's act on the
+app's control (owner, 2026-12-12; the residual `unpreventableReveal` of the `scrollPosition` row in the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1): on Chromium, a press on a `date`, `month`,
+`week`, `time` or `datetime-local` input focuses one of its fields with a scroll whatever the view asked; on Firefox,
+the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret. The app places the
+control or the field anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or `:active` too,
+so it chooses the amount: up to what brings a point of the element's box into the window, as for the user's keys below.
+Measured 2026-12-12, headless, with the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the
+control 1290 px as it takes the focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with
+an `:active` rule), and one drop into a text field 1010 px on Firefox 159; Firefox and WebKit 27.2 focus a date input
+without a scroll, and Chromium and WebKit reveal nothing at a drop. A control the app makes `position: fixed` outside
+the sandbox's window is revealed by its own offset, past the element's box, on Firefox's drop and, for the user's keys
+below, on Firefox and WebKit (S111, open). The same measures as for the keys apply: confirm a control with consequences
+in an overlay whose position does not move with your page, or by a confirmation of your page's own.
 <a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
 or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
 included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
 (`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
 `padding-top`), so it chooses the amount: up to what brings a point of the element's box into the window, at the
-window's nearest edge on Chromium and Firefox and centred on WebKit. The library does not check a key against where the
+window's nearest edge on Chromium and Firefox and centred on WebKit; past it, by the field's own offset, for a field the
+app makes `position: fixed` outside the sandbox's window, on Firefox and WebKit (S111, open). The library does not check a key against where the
 field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
 400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
@@ -2002,7 +2020,7 @@ row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53787c177ce5 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:537870287ce5 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -2023,9 +2041,10 @@ see included.
   browser offers no history, address, card, login or one-time code in a guest's form, and saves nothing typed into one.
 - **The values are the user's.** A control's value reaches the worker only as the guest set it (`render()`, `text()`,
   `set()`, a form's reset) or as the user entered it into that control: a text field while it is focused and the user's
-  latest press of a pointer's primary button, key, composition or context menu was on it; a `select`, range or colour
-  input the user pressed or keyed; a checkbox or radio by the user's click on it or on its label. What the user types,
-  deletes, pastes, cuts, undoes or composes with an input method reaches the worker unchanged. Any other change (a field filled while the
+  latest press of a pointer's primary button, key, composition, context menu or drop of the view's own drag was on it; a
+  `select`, range, colour, date or time input the user pressed or keyed; a checkbox or radio by the user's click on it or
+  on its label. What the user types, deletes, pastes, cuts, undoes, composes with an input method or drags within the
+  view reaches the worker unchanged. Any other change (a field filled while the
   user is in another one, a value set by script with or without events of its own, as an extension sets one) is undone
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
@@ -2038,12 +2057,11 @@ see included.
   user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the
   [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
   replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
-  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press. No drop: a drag
-  is refused while it is over the sandbox (no drop effect), whatever started it, so nothing of it is dropped; a drag
-  from outside the view would put what the user did not choose for the app into its field, and a drop focuses the field
-  under the pointer and reveals its caret through your page in the same act, after the app's CSS moved the field
-  (BD13:EMBEDDER-1). The user copies and pastes instead. Every other insertion is cancelled before the browser applies
-  it too: a middle-click (any press but the primary button's) pastes nothing and makes no field the user's. A kind of
+  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
+  drag that started in the view's own document (on Firefox it reveals the field's caret through your page:
+  [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
+  middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
+  outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
 - **The browser's validation does not run.** Every `form` has `novalidate`, and the guest's own `novalidate` and

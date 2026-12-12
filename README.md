@@ -763,7 +763,8 @@ sandbox.start({ entry: 'main.js', files }, { mode: 'strict', watchdogTimeout: 20
     the element with id `into` (at most 256 Ki characters; the latest render per target wins);
     `sandboxView.text(id, text)` sets an element's text (assigned, never parsed: nothing to escape);
     `sandboxView.set(id, { value?, checked?, focus?, scroll?, css? })` sets a form control, focuses an element while the
-    user's focus is in the sandbox (never taking it from the host page), sets an element's own scroll position, or sets
+    user's focus is in the sandbox (never taking it from the host page, and never a date or time input, whose focus
+    an engine scrolls the host page to), sets an element's own scroll position, or sets
     inline style properties of it from a closed list (transforms, opacity, visibility, geometry, `z-index`, `cursor`,
     custom properties); `sandboxView.on(type, id | null, handler, options?)` returns `off` and receives `click`,
     `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`,
@@ -891,8 +892,11 @@ network, so the items about requests and cookies are strict mode's):
     code. The view's reports are complete and unforgeable up to the cap.
 *   **A worker that closes itself** is noticed only by the watchdog; **memory** is not bounded.
 *   **The user's own keys scroll the host page**, as in any frame: their typing reveals the focused field's caret, and
-    their Tab the control it lands on, by an amount the app chooses within the element's box. Nothing of the view
-    scrolls the host page without an act of the user's. Confirm a control with consequences in an overlay that does
+    their Tab the control it lands on, by an amount the app chooses within the element's box; so do their press on a
+    date or time input on Chromium and their drop of the app's own text into a field on Firefox
+    ([API.md](docs/API.md#warning-acts-scroll)). A field the app fixes outside its frame is revealed past the element's
+    box on Firefox and WebKit ([S111](docs/BACKLOG.md#s111), open). Nothing of the view scrolls the host page without an act of the
+    user's. Confirm a control with consequences in an overlay that does
     not move with the page ([API.md](docs/API.md#warning-keys-scroll)).
 *   **The pointer and the window**: on Firefox a cursor image of the app's is drawn up to 128 px outside the element,
     while the click lands in the sandbox; keep controls that act more than 128 px from its edges. And the app learns

@@ -253,13 +253,17 @@ describe("scrollPosition: every surface of the view is classified on its own (BD
     });
 
     it("a label and its `for` are neutralised by the view's focus function, and every value constraint by `novalidate`; the view's API, a text control and the guest's CSS leave the user's keys, which reveal the caret where the guest placed it, and every control Tab reaches leaves the user's Tab", () => {
-        for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction'] });
-        for (const name of ['sandboxView', 'html:input', 'html:textarea', 'html:style', 'svg:style', 'html:*@style', 'load:style']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'remains', residuals: ['userKeys'] });
+        for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'] });
+        // where the guest places a control or a field is also where the engine reveals it at the user's press or drop
+        for (const name of ['sandboxView', 'html:input', 'html:textarea', 'html:style', 'svg:style', 'html:*@style', 'load:style']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'remains', residuals: ['userKeys', 'unpreventableReveal'] });
         for (const name of ['html:form', 'html:button', 'html:select', 'html:a', 'html:summary', 'html:video@controls']) {
             const found = reachCell(name, 'scrollPosition')!;
-            expect(found, name).toMatchObject({ relation: 'remains', residuals: ['userKeys'] });
+            expect(found, name).toMatchObject({ relation: 'remains' });
+            expect(found.relation === 'remains' && found.residuals.includes('userKeys'), name).toBe(true);
             expect(found.why, name).toMatch(/Tab/);
         }
+        // the residual unpreventableReveal: an input's type, the date and time ones, which the user's press reveals on Chromium
+        expect(reachCell('html:input@type', 'scrollPosition'), 'html:input@type').toMatchObject({ relation: 'remains', residuals: ['unpreventableReveal'] });
         for (const name of ['html:form', 'html:button']) expect(reachCell(name, 'scrollPosition')!.why, name).toMatch(/novalidate/);
         for (const name of ['html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
             const found = reachCell(name, 'scrollPosition')!;

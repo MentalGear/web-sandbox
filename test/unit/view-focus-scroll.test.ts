@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keptCss } from '@src/lib/css-references';
-import { RENDER_ATTRIBUTES, RENDER_FORCED_ATTRIBUTES, RENDER_REFUSED_INPUT_TYPES, RENDER_RULES, type RenderContext, sanitizeRender, VIEW_FORCED_RULES, VIEW_OPTIONS, VIEW_VALUE_KINDS, viewBootstrapSource } from '@src/lib/in-sandbox-view';
+import { RENDER_ATTRIBUTES, RENDER_FORCED_ATTRIBUTES, RENDER_RULES, type RenderContext, sanitizeRender, VIEW_FORCED_RULES, VIEW_OPTIONS, VIEW_UNPREVENTABLE_FOCUS_TYPES, VIEW_VALUE_KINDS, viewBootstrapSource } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 
 /**
@@ -12,9 +12,13 @@ import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
  * the bootstrap's text to that: one call site of the platform's focus (each namespace's), with `preventScroll`, a press
  * listener in capture, and nothing that scrolls into view or runs the browser's interactive validation. And the renderer
  * gives every form `novalidate`, whatever the guest wrote, so the browser's validation, which focuses an invalid control,
- * never runs; keeps no input type whose focus scrolls whatever it asks (RENDER_REFUSED_INPUT_TYPES); and the view's first
- * layer keeps a select's picker the browser's (VIEW_FORCED_RULES). test/e2e/view-focus-scroll.spec.ts holds the routes,
- * every element and input type the renderer keeps, each lever and each pointer act, to the engines.
+ * never runs. An input type whose focus an engine scrolls whatever it asks (VIEW_UNPREVENTABLE_FOCUS_TYPES) is kept, and
+ * the view never focuses one itself: the guest's `set({ focus })` of one is refused, and a label's activation clicks one
+ * without focusing it; the user's own press on one is the residual `unpreventableReveal` (BD13:EMBEDDER-1). The view's
+ * first layer keeps a select's picker the browser's (VIEW_FORCED_RULES): a customizable picker is revealed by its own
+ * offset, past the element's box (S111).
+ * test/e2e/view-focus-scroll.spec.ts holds the routes, every element and input type the renderer keeps, each lever and
+ * each pointer act, to the engines.
  */
 
 const text = viewBootstrapSource(VIEW_OPTIONS, null);
@@ -59,6 +63,14 @@ describe("the view's bootstrap focuses only through focusInView, and never scrol
         expect(text).toMatch(/const stillRefused = !stillStyleInForce\(switches\.animations\);/);
     });
 
+    it('never focuses an input of a type whose focus scrolls whatever it asks: both callers of focusInView ask first', () => {
+        expect(VIEW_OPTIONS.unpreventableFocusTypes).toBe(VIEW_UNPREVENTABLE_FOCUS_TYPES);
+        // its two calls: set({ focus }) after the refusal, and a label's activation behind the same test
+        expect([...text.matchAll(/\bfocusInView\(/g)]).toHaveLength(2);
+        expect(text).toMatch(/if \(focusScrollsAnyway\(target\)\) throw new RangeError\("VIEW_FOCUS_SCROLLS"\);\s+focusInView\(target\);/);
+        expect(text).toMatch(/if \(!focusScrollsAnyway\(control\)\) focusInView\(control\);/);
+    });
+
     // the scan's own control: each of these, put into the text, is found
     it('the scan finds a scroll into view, a second focus call and a focus without preventScroll (positive control)', () => {
         for (const planted of ['target.scrollIntoView({ block: "nearest" });', 'target["scrollIntoView"]();', 'form.reportValidity();']) {
@@ -79,14 +91,13 @@ describe('the browser\'s interactive validation never runs in the view: `novalid
         return template.content;
     };
 
-    it('an input of a type whose focus scrolls whatever it asks is a text field, in any case; every other type the value model knows stays (BD13:EMBEDDER-1)', () => {
+    it('every input type the value model knows is kept, in any case, the ones whose focus scrolls whatever it asks included (BD13:EMBEDDER-1)', () => {
         const types = Object.values(VIEW_VALUE_KINDS).flat() as string[];
+        for (const type of VIEW_UNPREVENTABLE_FOCUS_TYPES) expect(types).toContain(type);
         for (const type of types) {
             const fragment = sanitize(`<input id="a" type="${type}"><input id="b" type="${type.toUpperCase()}">`);
-            const refused = (RENDER_REFUSED_INPUT_TYPES as readonly string[]).includes(type);
-            for (const id of ['a', 'b']) expect((fragment.getElementById(id) as HTMLInputElement).type, `${type} (${id})`).toBe(refused ? 'text' : type);
+            for (const id of ['a', 'b']) expect((fragment.getElementById(id) as HTMLInputElement).getAttribute('type'), `${type} (${id})`).toBe(id === 'a' ? type : type.toUpperCase());
         }
-        expect(RENDER_REFUSED_INPUT_TYPES).toEqual(['date', 'month', 'week', 'time', 'datetime-local']);
     });
 
     it('is forced on every form, and neither `novalidate` nor `formnovalidate` is the guest\'s to write', () => {

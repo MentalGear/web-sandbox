@@ -311,8 +311,10 @@ export const VIEW_STILL_STYLE = `@layer{*{${VIEW_STILL_DECLARATIONS}}}`;
  * `::picker(select)` keeps the browser's own picker for every select: a customizable select (Chromium,
  * `appearance: base-select` on the select and on its `::picker(select)`) opens its picker in the document's top layer,
  * where the guest's CSS places it, and focuses its selected option with a scroll into view through every scrolling
- * ancestor, the host page's viewport included. The select itself may still be `base-select`, whose button the guest
- * styles; its picker is the browser's.
+ * ancestor, the host page's viewport included. The picker is in the top layer, outside every scroller of the view, so
+ * that scroll is by the picker's own offset, past the element's box: on Chromium 159, a picker fixed at 6000 px
+ * scrolls the host page 5749 px (S111). The select itself may still be `base-select`, whose button the guest styles; its
+ * picker is the browser's.
  */
 export const VIEW_FORCED_RULES = ['::picker(select){appearance:auto!important}'] as const;
 
@@ -752,15 +754,16 @@ export const RENDER_FORCED_ATTRIBUTES = [
 export const RENDER_NAMED_CONTROLS = ['input', 'select', 'textarea', 'button', 'fieldset', 'output'] as const;
 
 /**
- * The input types the renderer does not keep (INHERITED_CONTEXT.scrollPosition, BD13:EMBEDDER-1): an `input` whose `type`
- * is one of these, in any case, loses its `type`, and is a text field. Chromium focuses a date, month, week, time or
- * datetime-local input by focusing one of its fields with a scroll into view through every scrolling ancestor, the host
- * page's viewport included, whatever the call asked: `focus({ preventScroll: true })` scrolls, and so does a press on one
- * of its fields (measured). No focus of one, the view's included, could then be kept from moving the host page, and a
- * guest that places one anywhere in its box, or moves it there by a `:focus` rule, would choose how far. The guest's
- * field is a text field on every engine: its own picker, `pattern` and `inputmode` are what it has for a date or a time.
+ * The input types whose focus an engine scrolls into view whatever the call asks (INHERITED_CONTEXT.scrollPosition,
+ * BD13:EMBEDDER-1): Chromium focuses a date, month, week, time or datetime-local input by focusing one of its fields with
+ * a scroll through every scrolling ancestor, the host page's viewport included, and `focus({ preventScroll: true })`
+ * scrolls too (measured; Firefox and WebKit honour it, the ledger row `temporal-input-focus-scroll`). The renderer keeps
+ * them. The view never focuses one itself: the guest's `set({ focus })` of one is refused on every engine
+ * (`VIEW_FOCUS_SCROLLS`), since it is no act of the user's, and a label's activation clicks one without focusing it. The
+ * user's own press on one scrolls the host page as Chromium reveals the field, a stated limit (BD13:EMBEDDER-1; the
+ * residual `unpreventableReveal`).
  */
-export const RENDER_REFUSED_INPUT_TYPES = ['date', 'month', 'week', 'time', 'datetime-local'] as const;
+export const VIEW_UNPREVENTABLE_FOCUS_TYPES = ['date', 'month', 'week', 'time', 'datetime-local'] as const;
 
 /**
  * The names the view gives the controls it renders (RENDER_NAMED_CONTROLS), and the guest's name each one stands for
@@ -819,12 +822,14 @@ export const VIEW_NAME_PREFIX_DIGITS = 18;
  *   press        a press of a pointer's primary button (`pointerdown` with `button` 0: a mouse's main button, a touch's or
  *                a pen's contact), which pastes nothing by itself on any platform; the browser's Edit menu and a touch's
  *                paste callout follow one;
- *   menu         the context menu (`contextmenu`, by the secondary button or its key).
- * The view keeps the latest. No drag is one: a drop admits nothing (VIEW_INSERTION_KINDS, `drag`). A press of any other button, and the middle button's `auxclick`, in whose
+ *   menu         the context menu (`contextmenu`, by the secondary button or its key);
+ *   drag         a drag the view's own document started (a trusted `dragstart` not cancelled), until it ends (`dragend`,
+ *                or the next press).
+ * The view keeps the latest of the first four. A press of any other button, and the middle button's `auxclick`, in whose
  * task Linux pastes the PRIMARY selection (what the user last selected, on any page), make the latest act none: they
  * admit nothing (BD10:EMBEDDER-1).
  */
-export const VIEW_INSERTION_ACTS = ['key', 'composition', 'press', 'menu'] as const;
+export const VIEW_INSERTION_ACTS = ['key', 'composition', 'press', 'menu', 'drag'] as const;
 export type ViewInsertionAct = (typeof VIEW_INSERTION_ACTS)[number];
 
 /**
@@ -838,12 +843,8 @@ export type ViewInsertionAct = (typeof VIEW_INSERTION_ACTS)[number];
  *   history      undo and redo: a key, a press (the browser's Edit menu, a touch's gesture) or the menu;
  *   clipboard    the clipboard pasted, cut or yanked by the user's deliberate act: a key, a press (the Edit menu, a touch's
  *                callout) or the menu; never after a press of another button (Linux's PRIMARY selection, BD10:EMBEDDER-1);
- *   drag         a drop, and the deletion a move makes at its source: nothing admits it, whatever the drag's source. A drag
- *                from your page, another page or the desktop would put what the user did not choose for the guest into
- *                its field (BD10:EMBEDDER-2); and a drop focuses the field under the pointer and reveals the caret of its
- *                insertion through every scrolling ancestor, the host page's included, in the same task, after a guest's
- *                `:focus` rule moved the field anywhere in its box (Firefox; BD13:EMBEDDER-1), so not even a drag of the
- *                view's own text is admitted. The user copies and pastes it instead;
+ *   drag         a drop, and the deletion a move makes at its source, only of a drag the view's own document started
+ *                (BD10:EMBEDDER-2): a drag from your page, another page or the desktop is refused;
  *   none         nothing admits it: rich-text structure and formatting, which only a `contenteditable` takes, and the
  *                renderer keeps none.
  */
@@ -854,7 +855,7 @@ export const VIEW_INSERTION_KINDS = {
     replacement: ['key', 'composition', 'press', 'menu'],
     history: ['key', 'press', 'menu'],
     clipboard: ['key', 'press', 'menu'],
-    drag: [],
+    drag: ['drag'],
     none: [],
 } as const satisfies Record<string, readonly ViewInsertionAct[]>;
 export type ViewInsertionKind = keyof typeof VIEW_INSERTION_KINDS;
@@ -928,8 +929,8 @@ export const VIEW_INSERTIONS = {
  * HTML's `input` is in one list (a type the engine does not know reads as `text`). A `textarea` is `text`, a `select`
  * `chosen`, a `button` `fixed`. What the user enters into each kind is accepted when it is an insertion the view admits
  * (VIEW_INSERTIONS) and:
- *   text        the control is focused, and the user's latest primary press, key, composition or context menu was on
- *               it;
+ *   text        the control is focused, and the user's latest primary press, key, composition, context menu or drop of
+ *               the view's own drag was on it;
  *   chosen      the user's latest primary press, context menu or key was on it, and it was a pointer's or the control is
  *               focused;
  *   checked     the trusted click on it, not cancelled;
@@ -1000,8 +1001,6 @@ export interface RenderRules {
     forced: readonly (readonly [element: string, attribute: string, value: string])[];
     /** The HTML elements whose `name` is the view's (RENDER_NAMED_CONTROLS). */
     controls: readonly string[];
-    /** The `type`s an `input` does not keep, in any case (RENDER_REFUSED_INPUT_TYPES). */
-    refusedInputTypes: readonly string[];
     /** The pairs of `urls` that keep no http(s) URL (RENDER_NETWORK_DROPPED). */
     networkDropped: readonly (readonly [string, string])[];
     /** [element, attribute, kind] triples that may name a registered file (markup-references.ts, minus <script src>). */
@@ -1126,7 +1125,6 @@ export const RENDER_RULES: RenderRules = {
     urls: RENDER_URL_ATTRIBUTES,
     forced: RENDER_FORCED_ATTRIBUTES,
     controls: RENDER_NAMED_CONTROLS,
-    refusedInputTypes: RENDER_REFUSED_INPUT_TYPES,
     networkDropped: RENDER_NETWORK_DROPPED,
     // derived, not copied: the table markup-references.ts resolves in cooperative mode. Scripts never survive
     // the renderer, so <script src> names nothing here.
@@ -1181,8 +1179,7 @@ export const RENDER_RULES: RenderRules = {
  *      attribute: its text, with only the URLs `keptCss` allows, becomes the element's CSSOM declaration (`cssText`),
  *      which no style-src governs;
  *      referrerpolicy becomes no-referrer, and is set on rules.referrerElements; rel on <a>/<area> keeps only
- *      rules.anchorRelations (A1); an <input>'s type that is one of rules.refusedInputTypes, in any case, goes, so the
- *      input is a text field (BD13:EMBEDDER-1);
+ *      rules.anchorRelations (A1);
  *   8. every kept HTML element gets the attributes rules.forced names for it, the guest's own value replaced, so that
  *      it is never connected without them: crossorigin="anonymous" (S74: none of its loads carries credentials), and on
  *      media no picture-in-picture or remote playback (BD7:ISO-3), on a form and its controls no autofill, and on a form
@@ -1665,7 +1662,6 @@ export function sanitizeRender(fragment: DocumentFragment, fileOf: (path: string
             if (isHandler(attribute)) note('handler');
             const keep = allowed
                 && !(isUrl && !(attribute === 'srcset' ? srcsetAllowed(value, kind, refused, loads) : urlAllowed(value, kind, refused, loads, isPair(rules.networkDropped, name, attribute))))
-                && !(html && name === 'input' && attribute === 'type' && rules.refusedInputTypes.indexOf(value.toLowerCase()) >= 0)
                 && !(attribute === 'autoplay' && !switches.autoplay);
             // a URL dropped: reported as the browser would have reported its load (a srcset's first one)
             if (refused.length > 0) context.refused[context.refused.length] = [directiveOf(kind), refused[0]!];
@@ -2013,6 +2009,8 @@ export interface ViewOptions {
     still: { pseudoElements: readonly string[]; declarations: string; forced: readonly string[] };
     /** VIEW_NAME_PREFIX_DIGITS: the digits of the prefix of the names the view gives the guest's controls (viewControlNames). */
     namePrefixDigits: number;
+    /** VIEW_UNPREVENTABLE_FOCUS_TYPES: the input types the view never focuses itself. */
+    unpreventableFocusTypes: readonly string[];
     /** VIEW_VALUE_KINDS: the kind of each input type in the view's value model. */
     values: { readonly [Kind in keyof typeof VIEW_VALUE_KINDS]: readonly string[] };
     /** VIEW_INSERTION_KINDS: the acts that admit each kind of insertion. */
@@ -2410,10 +2408,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     //   - by a form's reset (the guest's own defaults);
     //   - by the user, in a trusted `input` or `change` event of that control, of an insertion the view admits
     //     (`insertionAdmitted`, below), as its kind says (VIEW_VALUE_KINDS, `entered`; the user's control, `userControl`,
-    //     is the one their latest primary press, key, composition or context menu was on): a
+    //     is the one their latest primary press, key, composition, context menu or drop of the view's own drag was on): a
     //     text field when it is focused and the user's control (on all three engines, measured: typing,
-    //     deleting, cutting, pasting, undoing and redoing, IME composition; every field Chromium fills besides the one the
-    //     user chose from is neither); a chosen control
+    //     deleting, cutting, pasting, undoing and redoing, IME composition and a drop of text, which has focused the field
+    //     by its `input`; every field Chromium fills besides the one the user chose from is neither); a chosen control
     //     when it is the user's control by a pointer, or focused (a range's `input` comes before its focus, and Safari
     //     focuses no select on a click); a checkbox or radio by the trusted click on it, or by the view's relay of the
     //     user's trusted click on its label (`clicking`, `relaying`: WebKit and Safari do not focus one on a click, and a
@@ -2603,7 +2601,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             for (let m = 0; m < members.length; m++) visit(members[m]!, kind);
         }
     };
-    // The control the user's latest primary press, key, composition or context menu was on (a
+    // The control the user's latest primary press, key, composition, context menu or drop of the view's own drag was on (a
     // label's is its control, an option's its select), and whether it was a pointer's; a script's focus() raises trusted
     // focus events, so focus says nothing of the user. A key's `keyup` counts too: after Tab it is on the field the key moved
     // to. A press of another button is none of these (BD10:EMBEDDER-1).
@@ -2662,11 +2660,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const KIND_OF_INPUT_TYPE = nullRecord<string>(options.insertions.inputTypes);
     const KIND_OF_EVENT = nullRecord<string>(options.insertions.events);
     // The user's latest act in the view that can admit an insertion (VIEW_INSERTION_ACTS: `key`, `composition`, `press`,
-    // `menu`), '' before any and after a press of another button.
+    // `menu`), '' before any and after a press of another button; and the source of the drag the view's own document
+    // started, until it ends (the `drag` act).
     let latestAct = '';
+    let viewDrag: unknown = null;
     const admits = (kind: string | undefined): boolean => {
         const acts = kind === undefined ? undefined : ACTS_OF_KIND[kind];
         if (acts === undefined) return false;
+        if (viewDrag !== null && acts.indexOf('drag') >= 0) return true;
         return latestAct !== '' && acts.indexOf(latestAct) >= 0;
     };
     // An `input` is of an insertion the view admits, or names no `inputType` (a select's, a range's, a checkbox's: the
@@ -2682,6 +2683,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     };
     const pressOn = (event: any) => {
         if (!event.isTrusted) return;
+        viewDrag = null; // a press: no drag is in progress
         if (event.button === 0) actOn(event, 'press', true);
         else latestAct = '';
     };
@@ -2689,6 +2691,18 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // Firefox): no key's event between the press and the paste stands for an act
     const middleReleased = (event: any) => {
         if (event.isTrusted && event.button === 1) latestAct = '';
+    };
+    const dragEnded = (event: Event) => {
+        if (event.isTrusted) viewDrag = null;
+    };
+    // A drag the view's own document started: a trusted `dragstart` that nothing cancelled (the dragstart listener, below,
+    // cancels one inside a captured pointer's element first). Its `dragend` is dispatched to its source, which a render can
+    // have taken out of the document by then, so the source hears it as well as the window.
+    const listenOn = EventTarget.prototype.addEventListener;
+    const dragStarted = (event: Event) => {
+        if (!event.isTrusted || event.defaultPrevented) return;
+        viewDrag = event.target;
+        call(listenOn, event.target, ['dragend', dragEnded]);
     };
     // An insertion event (`paste`, `dragenter`, `dragover`, `drop`) of a kind the user's latest act does not admit is
     // cancelled, a drag's with no drop effect, so the browser drops nothing into the view; true when it is admitted.
@@ -2735,8 +2749,13 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     addEventListener('keydown', keyOn, true);
     addEventListener('keyup', keyOn, true);
     addEventListener('compositionstart', (event: Event) => actOn(event, 'composition', false), true);
+    addEventListener('dragend', dragEnded, true);
     const insertionEvents = Object.keys(KIND_OF_EVENT);
     for (let i = 0; i < insertionEvents.length; i++) addEventListener(insertionEvents[i]!, gateInsertion, true);
+    // a drop of the view's own drag makes the control under it the user's (it focuses the field before its `input`)
+    addEventListener('drop', (event: Event) => {
+        if (!event.defaultPrevented) userOn(event, true);
+    }, true);
     addEventListener('beforeinput', (event: any) => {
         if (!admits(KIND_OF_INPUT_TYPE[event.inputType])) event.preventDefault();
         if (event.isTrusted) reconcile(event.target);
@@ -2839,7 +2858,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             if (call(containsNode, element, [event.target])) event.preventDefault();
         });
     };
-    addEventListener('dragstart', cancelInCapture, true);
+    addEventListener('dragstart', (event: Event) => {
+        cancelInCapture(event);
+        dragStarted(event);
+    }, true);
     addEventListener('selectstart', cancelInCapture, true);
     let inputWork = 0; // ms the event path spent since it was last charged
     const isContinuous = (type: string) => options.events.continuous.indexOf(type) >= 0;
@@ -3875,6 +3897,15 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const before = call(activeElementOf, document, []);
         if (focusWithoutScroll(target) && before !== target) reveal(target);
     };
+    // Whether `target` is an input whose focus an engine scrolls through the host page whatever the view asks
+    // (VIEW_UNPREVENTABLE_FOCUS_TYPES, by its `type` attribute in any case, so on every engine alike): the view never
+    // focuses one itself.
+    const UNPREVENTABLE_FOCUS_TYPES = options.unpreventableFocusTypes;
+    const focusScrollsAnyway = (target: Element): boolean => {
+        if (call(namespaceOf, target, []) !== HTML_NS || call(localNameOf, target, []) !== 'input') return false;
+        const type = call(E.getAttribute, target, ['type']) as string | null;
+        return type !== null && UNPREVENTABLE_FOCUS_TYPES.indexOf(type.toLowerCase()) >= 0;
+    };
 
     // The focus of the user's press is the view's too (BD13:EMBEDDER-1). The browser's default action of a press
     // (`mousedown`, which every pointer's press raises: a mouse's, a pen's, a touch's tap) focuses the nearest focusable
@@ -3887,8 +3918,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // focusWithoutScroll: the browser's own focus then finds it focused, and neither focuses nor scrolls. It is the element
     // the browser would focus: the nearest one, up from the event's target, that takes the focus, and for anything
     // inside a select the select itself, which its own default action focuses (Chromium, a list box's option with a
-    // `tabindex`); where none does, the browser's press blurs, which scrolls nothing. A drop admits nothing
-    // (VIEW_INSERTION_KINDS, `drag`), so it focuses nothing.
+    // `tabindex`); where none does, the browser's press blurs, which scrolls nothing. What no focus of the view can keep
+    // from scrolling is the user's act, a stated limit (BD13:EMBEDDER-1; the residual `unpreventableReveal`): Chromium's
+    // focus of a date or time input's field at a press (VIEW_UNPREVENTABLE_FOCUS_TYPES), and Firefox's drop of the view's
+    // own drag, which focuses the field under it and reveals the caret of its insertion.
     const selectAround = (node: any): Element | null => {
         for (let n = node; n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
             if (call(namespaceOf, n, []) === HTML_NS && call(localNameOf, n, []) === 'select') return n;
@@ -3965,7 +3998,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (labelClick === null || labelClick.event !== event) return;
         const control = labelClick.control;
         labelClick = null;
-        focusInView(control);
+        // an input whose focus scrolls whatever the view asks is clicked, not focused: the label is not the control
+        if (!focusScrollsAnyway(control)) focusInView(control);
         relaying = control;
         try {
             call(clickElement, control, []);
@@ -4025,9 +4059,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // value: an input's (shown, and its value attribute, so the characters it holds are in the serialization and the
     // budget), a textarea's (shown, and its text), a select's (which option), an output's (its text); any other element,
     // or a file input, is left as it is. checked: an input's. focus: only while this document has the user's focus, so
-    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused), and through
-    // focusInView, which reveals the target within the view only and never scrolls the host page; a value or checked
-    // state in the same set still applies.
+    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused), never to an
+    // input whose focus an engine scrolls whatever it asks (VIEW_FOCUS_SCROLLS, refused), and through focusInView, which
+    // reveals the target within the view only and never scrolls the host page; a value or checked state in the same set
+    // still applies.
     const applySet = (id: string, fields: SetFields) => {
         const target = elementInBody(id);
         if (!target) return;
@@ -4073,6 +4108,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (scroll && scroll.left !== undefined) call(setScrollLeft, target, [scroll.left]);
         if (fields.focus !== true || !html) return;
         if (!call(hasFocus, document, [])) throw new RangeError('VIEW_FOCUS');
+        // no act of the user's: an input an engine would scroll the host page to is not focused (BD13:EMBEDDER-1)
+        if (focusScrollsAnyway(target)) throw new RangeError('VIEW_FOCUS_SCROLLS');
         focusInView(target); // revealed within the view only: never an ancestor frame's scroll (BD11:EMBEDDER-1)
     };
 
@@ -4282,7 +4319,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                     // applies, and no ack is posted.
                     const message = error && error.message;
                     if (message === 'VIEW_MAX_CSS_DEPTH') tooDeep = true;
-                    else if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS') refused.push(message);
+                    else if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS' || message === 'VIEW_FOCUS_SCROLLS') refused.push(message);
                 }
             }
         };
@@ -5534,6 +5571,10 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
                     log('warn', ["[Sandbox] sandboxView.set: the view refused focus: the user's focus is not in the sandbox (they last interacted with the host page, or the window is not focused); the rest was applied."]);
                     continue;
                 }
+                if (refused[i] === 'VIEW_FOCUS_SCROLLS') {
+                    log('warn', ["[Sandbox] sandboxView.set: the view refused focus: it focuses no date, month, week, time or datetime-local input, which a browser scrolls the host page to whatever the view asks; the user's own press focuses one; the rest was applied."]);
+                    continue;
+                }
                 const why = refused[i] === 'VIEW_MAX_DEPTH'
                     ? 'it would nest elements more than ' + options.maxDepth + ' deep'
                     : refused[i] === 'VIEW_MAX_CHARACTERS'
@@ -5754,6 +5795,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     stillStyle: VIEW_STILL_STYLE,
     still: { pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations: VIEW_STILL_DECLARATIONS, forced: VIEW_FORCED_RULES },
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
+    unpreventableFocusTypes: VIEW_UNPREVENTABLE_FOCUS_TYPES,
     values: VIEW_VALUE_KINDS,
     insertionKinds: VIEW_INSERTION_KINDS,
     insertions: VIEW_INSERTIONS,

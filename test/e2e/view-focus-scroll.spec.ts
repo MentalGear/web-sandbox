@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, buildOfMode, type SandboxDriver } from './fixture';
 import { inView, waitInView } from './strict-view';
 import { VIEW_MODES } from './view-modes';
-import { RENDER_ELEMENTS, RENDER_REFUSED_INPUT_TYPES, VIEW_VALUE_KINDS } from '@src/lib/in-sandbox-view';
+import { RENDER_ELEMENTS, VIEW_UNPREVENTABLE_FOCUS_TYPES, VIEW_VALUE_KINDS } from '@src/lib/in-sandbox-view';
 
 /**
  * The host page's scroll position (INHERITED_CONTEXT.scrollPosition; BD11:EMBEDDER-1): in the view, focus moves to an
@@ -18,7 +18,9 @@ import { RENDER_ELEMENTS, RENDER_REFUSED_INPUT_TYPES, VIEW_VALUE_KINDS } from '@
  *
  * What remains is the user's own keys (the residual `userKeys`, a stated limit; BD12:EMBEDDER-1, BD12:EMBEDDER-3): their
  * Tab reveals the control it lands on, and their key in a focused field reveals its caret, through the host page as in any
- * frame, wherever in its box the guest placed the field and the caret.
+ * frame, wherever in its box the guest placed the field and the caret; and the user's act on a control the engine reveals
+ * whatever the view asks (the residual `unpreventableReveal`, a stated limit; BD13:EMBEDDER-1): Chromium's press on a
+ * date or time input, Firefox's drop of the guest's own text into a field.
  */
 
 const at = (top: number, height = 40, left = 50, width = 300) => `position:absolute;top:${top}px;left:${left}px;width:${width}px;height:${height}px;margin:0`;
@@ -225,9 +227,9 @@ test.describe('sealed mode: the domain', () => {
  * focused it first, without a scroll. Every element and every input type the renderer keeps, each focusable
  * (`tabindex`), under each lever the guest has to move it as it takes the focus or the press (`:focus`, `:focus-within`,
  * `:has(:focus)`, `:active`) or to make it taller than the window, and each pointer act of the user's (a click, a double
- * click, a held press, the context menu, a drop of the guest's own text on it): the host page stays where it was. The
- * lists are the renderer's own (RENDER_ELEMENTS, VIEW_VALUE_KINDS without RENDER_REFUSED_INPUT_TYPES), so an element or a
- * type it keeps later is in the domain.
+ * click, a held press, the context menu, a drop of the guest's own text on it): the host page stays where it was, but in
+ * the cells of the residual `unpreventableReveal` (below), where it moves within the element's box. The lists are the
+ * renderer's own (RENDER_ELEMENTS, VIEW_VALUE_KINDS), so an element or a type it keeps later is in the domain.
  */
 interface PointerTarget { name: string; markup: string; at?: [number, number] }
 const TARGET_TOP = 60;
@@ -255,9 +257,8 @@ function pointerTargets(height?: number): PointerTarget[] {
         const content = VOID.has(element) ? '' : `${element}</${element}>`;
         targets.push({ name: element, markup: `${open}<${element} id="t" tabindex="0" controls style="${box}">${content}${close}` });
     }
-    const refused: readonly string[] = RENDER_REFUSED_INPUT_TYPES;
     for (const type of Object.values(VIEW_VALUE_KINDS).flat() as string[]) {
-        if (refused.includes(type) || type === 'hidden') continue;
+        if (type === 'hidden') continue;
         targets.push({ name: `input[type=${type}]`, markup: `<input id="t" type="${type}" value="xyz" style="${box}">` });
     }
     targets.push(
@@ -306,6 +307,34 @@ const ACTS: { name: string; act: PointerAct }[] = [
         await page.mouse.up();
     } },
 ];
+/** Where the host page is after an act, and where the element's box is in the window. */
+interface PointerResult { target: string; hit: boolean; scrollX: number; scrollY: number; top: number; bottom: number; shown: number }
+const hostAfter = (page: Page) => page.evaluate(() => {
+    const r = document.querySelector('web-sandbox')!.getBoundingClientRect();
+    return { scrollX: window.scrollX, scrollY: window.scrollY, top: r.top, bottom: r.bottom, shown: window.innerHeight };
+});
+/**
+ * The residual `unpreventableReveal` (INHERITED_CONTEXT.scrollPosition; BD13:EMBEDDER-1): the cells of
+ * the domain where the engine reveals the guest's control at the user's act whatever the view asks, on
+ * Chromium 159, Firefox 159 and WebKit 27.2. Exact: such a cell scrolls the host page, within the element's box, and
+ * every other cell leaves it where it was, so a cell that starts or stops scrolling fails the test.
+ */
+const PRESSES = ['a click', 'a double click', 'a held press', 'the context menu'];
+const DROP = "a drop of the guest's own text";
+const MOVED_ON_FOCUS = [':focus', ':focus-within', ':has(:focus)'];
+const TEMPORAL_INPUTS = VIEW_UNPREVENTABLE_FOCUS_TYPES.map(type => `input[type=${type}]`);
+// the fields a drop of text enters on Firefox: the text kinds, and `month` and `week`, which Firefox renders as text fields
+const FIREFOX_TEXT_FIELDS = ['input', 'textarea', ...VIEW_VALUE_KINDS.text.map(type => `input[type=${type}]`), 'input[type=month]', 'input[type=week]', "a search field's clear button"];
+function unpreventableReveal(browserName: string, lever: string, act: string, target: string): boolean {
+    // ledger: temporal-input-focus-scroll
+    if (browserName === 'chromium') return PRESSES.includes(act) && [...MOVED_ON_FOCUS, ':active'].includes(lever) && TEMPORAL_INPUTS.includes(target);
+    // ledger: drop-caret-reveal
+    if (browserName === 'firefox') return act === DROP && MOVED_ON_FOCUS.includes(lever) && FIREFOX_TEXT_FIELDS.includes(target);
+    return false;
+}
+/** The residual's bound: a point of the element's box is in the window after the act, and nothing scrolled sideways. */
+const withinTheBox = (result: PointerResult) => result.scrollX === 0 && result.bottom > 0 && result.top < result.shown;
+
 // the customizable select's picker, placed below the window by a linked stylesheet in a layer of its own, important
 const PICKER_CSS = '@layer{#t,#t::picker(select){appearance:base-select!important}#t::picker(select){position:fixed!important;top:1300px!important;left:50px;margin:0}}';
 
@@ -314,12 +343,12 @@ test.describe('sealed mode: the domain of the pointer acts', () => {
 
     for (const lever of LEVERS) for (const { name: actName, act } of ACTS) {
         test(`${actName} on every element and input type the renderer keeps, ${lever.name === 'a target taller than the window' ? 'each' : 'with a rule on'} ${lever.name}, leaves the host page where it was`, async ({ sandbox, page, browserName }) => {
-            await hostLayout(page);
+            await hostLayout(page, 1400, 3000);
             await sandbox.registerFiles({ 'picker.css': PICKER_CSS });
             const box = await mountGuest(sandbox, 'sealed', browserName, app(''), `
                 bridge.expose('show', (markup) => { sandboxView.render(markup); return true; });
             `);
-            const results: { target: string; hit: boolean; scrollY: number }[] = [];
+            const results: PointerResult[] = [];
             const targets = pointerTargets(lever.height);
             for (let i = 0; i < targets.length; i++) {
                 const target = targets[i]!;
@@ -331,11 +360,16 @@ test.describe('sealed mode: the domain of the pointer acts', () => {
                 const hit = await inView<boolean>(page, browserName, `(() => { const t = document.getElementById('t'); const at = document.elementFromPoint(${50 + ax}, ${TARGET_TOP + ay}); return !!t && !!at && (t === at || t.contains(at)); })()`);
                 await act(page, box.x + 50 + ax, box.y + TARGET_TOP + ay, box);
                 await page.waitForTimeout(150);
-                results.push({ target: target.name, hit: hit === true, scrollY: await scrollY(page) });
+                results.push({ target: target.name, hit: hit === true, ...(await hostAfter(page)) });
                 await page.keyboard.press('Escape'); // a select's popup, a picker, a context menu closes
             }
-            console.log(`[${browserName}] ${actName}, ${lever.name}: ${results.length} targets, ${results.filter(r => r.hit).length} under the pointer; not under it: ${JSON.stringify(results.filter(r => !r.hit).map(r => r.target))}`);
-            expect(results.filter(r => r.scrollY !== 0), "the targets whose act scrolled the host page").toEqual([]);
+            console.log(`[${browserName}] ${actName}, ${lever.name}: ${results.length} targets, ${results.filter(r => r.hit).length} under the pointer; not under it: ${JSON.stringify(results.filter(r => !r.hit).map(r => r.target))}; scrolled: ${JSON.stringify(results.filter(r => r.scrollY !== 0).map(r => [r.target, r.scrollY]))}`);
+            const residual = results.filter(r => unpreventableReveal(browserName, lever.name, actName, r.target));
+            const held = results.filter(r => !unpreventableReveal(browserName, lever.name, actName, r.target));
+            expect(held.filter(r => r.scrollY !== 0 || r.scrollX !== 0), "the targets whose act scrolled the host page").toEqual([]);
+            // the residual: its cells scroll the host page, and the element's box stays in the window
+            expect(residual.filter(r => r.scrollY === 0), 'the residual cells that no longer scroll (measure again)').toEqual([]);
+            expect(residual.filter(r => !withinTheBox(r)), "the residual cells whose scroll left the element's box").toEqual([]);
             // the positive control: the controls the reported routes went through were under the pointer
             for (const name of ['select', 'select size=3 (a list box)', "a search field's clear button", 'input[type=text]', 'textarea', 'button', 'div']) {
                 expect(results.find(r => r.target === name)?.hit, `${name} was under the pointer`).toBe(true);
@@ -345,8 +379,8 @@ test.describe('sealed mode: the domain of the pointer acts', () => {
     }
 
     // The guest's own focus of every one, placed below the window, with no act of the user's but the press that gave the
-    // view the focus: focusInView with `preventScroll` (Chromium's date and time inputs scrolled whatever it asked; they
-    // are text fields now, RENDER_REFUSED_INPUT_TYPES).
+    // view the focus: focusInView with `preventScroll`, and none of an input whose focus Chromium scrolls whatever it asks
+    // (VIEW_UNPREVENTABLE_FOCUS_TYPES): it is refused on every engine, and the input keeps no focus.
     test("the guest's set({ focus }) of every element and input type the renderer keeps, below the window, leaves the host page where it was", async ({ sandbox, page, browserName }) => {
         await hostLayout(page);
         await sandbox.registerFiles({ 'picker.css': PICKER_CSS });
@@ -369,9 +403,32 @@ test.describe('sealed mode: the domain of the pointer acts', () => {
         }
         console.log(`[${browserName}] set({ focus }): ${results.length} targets, ${results.filter(r => r.focused).length} focused`);
         expect(results.filter(r => r.scrollY !== 0), "the targets whose focus scrolled the host page").toEqual([]);
+        expect(results.filter(r => TEMPORAL_INPUTS.includes(r.target)).map(r => [r.target, r.focused]), 'refused: no temporal input took the focus').toEqual(TEMPORAL_INPUTS.map(name => [name, false]));
         for (const name of ['select', 'input[type=text]', 'input[type=range]', 'input[type=color]', 'textarea', 'button', 'div']) {
             expect(results.find(r => r.target === name)?.focused, `${name} took the focus`).toBe(true);
         }
+    });
+});
+
+test.describe('sealed mode: a label of an input whose focus scrolls whatever it asks', () => {
+    // A label is not the control: its activation clicks a date or time input without focusing it (Chromium would scroll
+    // the host page to the input's field whatever the view's focus asks; VIEW_UNPREVENTABLE_FOCUS_TYPES).
+    test('a click on a label whose control is a date or time input below the window clicks the control, focuses nothing and leaves the host page where it was', async ({ sandbox, page, browserName }) => {
+        await hostLayout(page);
+        const box = await mountGuest(sandbox, 'sealed', browserName, app(''), `
+            bridge.expose('show', (markup) => { sandboxView.render(markup); return true; });
+        `);
+        for (const type of VIEW_UNPREVENTABLE_FOCUS_TYPES) {
+            await sandbox.call('show', `${app(`<label id="lab" for="far" style="${at(450, 100)};background:#cde">${type}</label><input id="far" type="${type}" style="${at(1370, 24, 50, 200)}">`)}<p id="shown-${type}" style="position:absolute;top:0;right:0;margin:0">${type}</p>`);
+            await waitInView(page, browserName, `!!document.getElementById('shown-${type}')`);
+            await drain(sandbox);
+            await page.mouse.click(box.x + 200, box.y + 500);
+            await page.waitForTimeout(300);
+            expect(await scrollY(page), `${type}: the host page's scroll position`).toBe(0);
+            expect(await inView(page, browserName, `document.activeElement && document.activeElement.id`), `${type}: the input is not focused`).not.toBe('far');
+            expect((await drain(sandbox)).filter(([kind]) => kind === 'click').map(([, id]) => id), `${type}: the label's click, then the control's`).toEqual(['lab', 'far']);
+        }
+        expect(await hostClicks(page), "the host page's control").toEqual([]);
     });
 });
 

@@ -2125,6 +2125,30 @@ transitions out of `terminated`; the reducer, the model and start()'s unit tests
 (three engines) cover `terminate()`, the watchdog and a termination while out of the document. The lifecycle table,
 `start()`'s, `terminate()`'s and the reactions' TSDoc, the "After `stop()`" text and research 17 say it.
 
+### <a id="s110"></a>S110 · The view admits no drop and keeps no date or time input — ✅ **closed, obsolete** (P3 · M · low, compatibility)
+
+What [BD13:EMBEDDER-1](../reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-1)'s fix took out of the guest's
+reach, since no focus of the view could keep the engine from scrolling the host page there (`VIEW_INSERTION_KINDS`,
+`drag`; `RENDER_REFUSED_INPUT_TYPES`, `src/lib/in-sandbox-view.ts`). A drag of the view's own text into one of its fields
+(BD10:EMBEDDER-2's admitted case) no longer drops: Firefox's drop focuses the field and reveals its caret through the
+host page in the same task. A `date`, `month`, `week`, `time` or `datetime-local` input is a text field on every engine:
+Chromium focuses one with a scroll into view whatever `preventScroll` says.
+
+**Candidates by construction.** The drop: the view cancels every drop and performs one of its own drag itself (it holds
+the dragged text), focusing the field through `focusWithoutScroll`, inserting at the point's caret
+(`caretPositionFromPoint`) and recording the value as the user's, and deleting the source's selection for a move; the
+browser's drop never runs, so it reveals nothing. The temporal types: kept where the engine honours `preventScroll` for
+them, if the domain of `test/e2e/view-focus-scroll.spec.ts` holds there, at the cost of a guest whose field differs by
+engine; or nowhere, as now. Each is measured on three engines against the spec's domain before it ships.
+
+**Obsolete (owner, 2026-12-12).** A user's act on a guest's control that the engine reveals with a scroll no call of the
+view can prevent is documented as the user's keys are, and the guest keeps those controls (CONTRIBUTING.md, "The review
+board's rule"). The view admits a drop of its own drag again and keeps every temporal input type; it focuses no such
+input itself (the guest's `set({ focus })` of one is refused, `VIEW_FOCUS_SCROLLS`), and the scroll the user's own act
+causes is the `scrollPosition` row's residual `unpreventableReveal`, bounded by the element's box and tested in
+`test/e2e/view-focus-scroll.spec.ts`. A select's picker stays the browser's own (`VIEW_FORCED_RULES`): a customizable
+picker's reveal passes the element's box, which [S111](../../BACKLOG.md#s111) takes up.
+
 ### <a id="t6"></a>T6 · Two CPU-heavy unit tests failed once on a loaded machine — ✅ **done**
 
 `review-round-2.test.ts` (C-7: past the comparison cap the sandbox rebuilds) and `review-round-5.test.ts` (5:L-1: the

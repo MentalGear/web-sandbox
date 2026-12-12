@@ -45,8 +45,8 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
+| [S111](#s111) | ⏳ open (P1 · M) · medium, manipulation; counts | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed by its own offset, past the element's box: the bound `userKeys` and `unpreventableReveal` state does not hold there |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
-| [S110](#s110) | ⏳ open (P3 · M) · low, compatibility | The view admits no drop, the drag of its own text included, and keeps no date or time input type: both taken out by BD13:EMBEDDER-1's fix, each with a construction that could give it back |
 | [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -566,7 +566,11 @@ sealed and worker mode (`ce699ca`), and in cooperative mode it is a documented l
 Pass 13 ([report](archive/reviews/BOARD-PASS-13-2026-12-12.md), 2026-12-12, on `4d72459`, three members) is not clean:
 BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls the host page, on all three engines,
 reproduced by the coordinator) and is fixed by construction (`d822177`): every focus of the view is its own, without a
-scroll, the user's press included. BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
+scroll, the user's press included. What no call of the view can prevent, a press on Chromium's date and time inputs and
+Firefox's drop of the guest's own text into a field, is documented under the owner's ruling of 2026-12-12: the guest
+keeps those controls, the view focuses none of them itself, and the reveal is the `scrollPosition` row's residual
+`unpreventableReveal`, bounded by the element's box; a select's picker stays the browser's, pending
+[S111](#s111). BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
 tooltip on hover alone) is documented, not handled (owner, 2026-12-12); BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
 BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.
 
@@ -1136,21 +1140,35 @@ type (beside `VIEW_FILE_TYPES`, which already gives a file of a document's type 
 reach no media load. It is a new cost on every registered media file, to be measured as such, and it does not cover a remote
 response in strict mode, which stays a stated limit of `origins.media`. Report the deadlock to WebKit and GStreamer.
 
-### <a id="s110"></a>S110 · The view admits no drop and keeps no date or time input — ⏳ **open** (P3 · M · low, compatibility)
+### <a id="s111"></a>S111 · A fixed-position or top-layer control is revealed past the element's box — ⏳ **open** (P1 · M · medium, manipulation)
 
-What [BD13:EMBEDDER-1](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-1)'s fix took out of the guest's
-reach, since no focus of the view could keep the engine from scrolling the host page there (`VIEW_INSERTION_KINDS`,
-`drag`; `RENDER_REFUSED_INPUT_TYPES`, `src/lib/in-sandbox-view.ts`). A drag of the view's own text into one of its fields
-(BD10:EMBEDDER-2's admitted case) no longer drops: Firefox's drop focuses the field and reveals its caret through the
-host page in the same task. A `date`, `month`, `week`, `time` or `datetime-local` input is a text field on every engine:
-Chromium focuses one with a scroll into view whatever `preventScroll` says.
+Found while measuring the residual `unpreventableReveal` (2026-12-12, headless, Chromium 159, Firefox 159, WebKit 27.2;
+the element 400 × 1400 px at the top of a 1280 × 720 window, the host page 8000 px taller). The residuals `userKeys` and
+`unpreventableReveal` of INHERITED_CONTEXT.scrollPosition state their bound as the element's box: the reveal brings a
+point of it into the window, because the view's own scrolled document takes the rest of the movement. That holds for a
+control in the view's document, wherever the guest places it (a field at `top: 6000px`, absolutely placed: Chromium
+1017 px, Firefox 1017 px, WebKit 680 px at the user's Tab, the element's box in the window). It does not hold for a
+target outside every scroller of the view, which the engine reveals by its own offset:
 
-**Candidates by construction.** The drop: the view cancels every drop and performs one of its own drag itself (it holds
-the dragged text), focusing the field through `focusWithoutScroll`, inserting at the point's caret
-(`caretPositionFromPoint`) and recording the value as the user's, and deleting the source's selection for a move; the
-browser's drop never runs, so it reveals nothing. The temporal types: kept where the engine honours `preventScroll` for
-them, if the domain of `test/e2e/view-focus-scroll.spec.ts` holds there, at the cost of a guest whose field differs by
-engine; or nowhere, as now. Each is measured on three engines against the spec's domain before it ships.
+- **`position: fixed`.** The user's Tab to a field the guest fixed at `top: 6000px` scrolls the host page 5663 px on
+  Firefox and 5313 px on WebKit; their key in a field a `:focus{position:fixed !important; top:6000px !important}` rule
+  moved, 5311 px on Firefox and 5663 px on WebKit; their drop of the guest's own text into a textarea so moved, 5664 px on
+  Firefox. The element's box is then 3900 to 4300 px above the window. Chromium scrolls nothing for a fixed field, but as
+  much with a `contain: layout` ancestor.
+- **The top layer.** A customizable select's picker (`appearance: base-select` on the select and its `::picker(select)`)
+  fixed at `top: N` scrolls the host page N − 251 px on Chromium at the user's press (5749 px at 6000). The view keeps
+  every picker the browser's (VIEW_FORCED_RULES), so this one is closed; the owner's ruling of 2026-12-12 would give the
+  guest the customizable picker back, which waits on this item.
+
+Each is a scroll by an amount the guest chooses with no bound the library states, after an act of the user's: the
+rulings of 2026-12-06 and 2026-12-12 rest on the element's box as the bound, so it counts. **Candidates by
+construction.** Make no fixed-position or top-layer target reach the engine's reveal outside the view's scrolled
+document: a containing block for `position: fixed` on the view's body, held by the view (a containment or a transform
+the guest's styles cannot override, as the still stylesheet's layer holds its rules), measured per engine (a wrapper
+with `transform` bounded Chromium's and Firefox's fixed fields, not WebKit's; `contain: layout` bounded only Firefox's
+Tab); or a reveal of the view's own at the user's key, as `focusInView` is for the guest's focus. The
+domain of `test/e2e/view-focus-scroll.spec.ts` gains a `position: fixed` lever, and the `userKeys` routes test a fixed
+field, on three engines, before either ships.
 
 ---
 

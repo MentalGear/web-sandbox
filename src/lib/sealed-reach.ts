@@ -222,14 +222,14 @@ export const CHOKEPOINTS = {
         token: 'const focusWithoutScroll = (target: Element): boolean => {',
     },
     pressFocus: {
-        what: "the focus of the user's press is the view's (focusUnder, BD13:EMBEDDER-1): on a trusted `mousedown`, in capture, before the browser's default action, the view focuses the element the browser would focus (the nearest one up from the target that takes the focus; a select for anything inside it) through its one focus function, so the browser's own focus of the press, and the focus a select, a list box or a search field's clear button gives again, find it focused and scroll nothing, whatever the guest's CSS moves on focus or press",
+        what: "the focus of the user's press is the view's (focusUnder, BD13:EMBEDDER-1): on a trusted `mousedown`, in capture, before the browser's default action, the view focuses the element the browser would focus (the nearest one up from the target that takes the focus; a select for anything inside it) through its one focus function, so the browser's own focus of the press, and the focus a select, a list box or a search field's clear button gives again, find it focused and scroll nothing, whatever the guest's CSS moves on focus or press; what an engine reveals whatever the view asks is the residual `unpreventableReveal`",
         file: 'src/lib/in-sandbox-view.ts',
         token: "addEventListener('mousedown', focusUnder, true);",
     },
-    refusedInputTypes: {
-        what: "the renderer drops an `input`'s `type` when it is `date`, `month`, `week`, `time` or `datetime-local`, in any case (RENDER_REFUSED_INPUT_TYPES, BD13:EMBEDDER-1): Chromium focuses such an input's field with a scroll into view through the host page whatever `preventScroll` says, so the input is a text field",
+    unpreventableFocusRefusal: {
+        what: "the view never focuses itself an input whose focus an engine scrolls through the host page whatever `preventScroll` says (focusScrollsAnyway; VIEW_UNPREVENTABLE_FOCUS_TYPES: `date`, `month`, `week`, `time`, `datetime-local` by the `type` attribute, in any case, on every engine; BD13:EMBEDDER-1): the guest's `set({ focus })` of one is refused (`VIEW_FOCUS_SCROLLS`), and a label's activation clicks one without focusing it",
         file: 'src/lib/in-sandbox-view.ts',
-        token: "export const RENDER_REFUSED_INPUT_TYPES = ['date', 'month', 'week', 'time', 'datetime-local'] as const;",
+        token: 'const focusScrollsAnyway = (target: Element): boolean => {',
     },
     forcedPicker: {
         what: "the view's first layer keeps every select's picker the browser's: `::picker(select)` at `appearance: auto !important`, with either `allowAnimations` (VIEW_FORCED_RULES, BD13:EMBEDDER-1), where no guest layer, `!important` or linked stylesheet can change it; a customizable select's picker, placed by the guest's CSS, focuses its option with a scroll through the host page",
@@ -287,7 +287,7 @@ export const CHOKEPOINTS = {
         token: 'const entered = (element: Element, kind: number): boolean => {',
     },
     viewInsertions: {
-        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu; a press of another button admits nothing, and no drop is admitted, so Linux's PRIMARY selection and no drag, from outside the view or of its own text, ever enter a control",
+        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu, or a drop by a drag the view's own document started; a press of another button admits nothing, so Linux's PRIMARY selection and a drag from outside the view never enter a control",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'export const VIEW_INSERTIONS = {',
     },
@@ -674,9 +674,9 @@ const STYLE_ELEMENT_CSSOM = neutralised(['styleEncoding', 'adoptedSheets'], 'the
 const STYLES_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets'], 'what it renders: its style attributes and `<style>`s, each applied through the CSSOM');
 // The guest's CSS against the host page's scroll position: it moves no focus, and places the field and the caret that the
 // user's key reveals (the residual userKeys; BD12:EMBEDDER-1, BD12:EMBEDDER-3).
-const CSS_CARET = "CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'; a rule places the field the user is in, or the caret inside it (`:focus`, `:has(:focus)`, an animation, `padding-top`), where their key has the browser reveal the caret through the host page";
+const CSS_CARET = "CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'; a rule places the field the user is in, or the caret inside it (`:focus`, `:has(:focus)`, an animation, `padding-top`), where their key has the browser reveal the caret through the host page, and places a control (`:focus`, `:focus-within`, `:has(:focus)`, `:active`) where the engine reveals it at the user's press or drop whatever the view asks";
 const TAB_REVEAL = "the user's own Tab reveals the control it lands on through the host page, as in any frame, wherever in its box the guest placed it";
-const TEXT_CONTROL_CARET = "a press on it is focused by the view first, without a scroll, so the browser's own focus and its controls' (a search field's clear button, a number field's spin button) scroll nothing, wherever a `:focus` rule moves it; no drop enters it; a date or time type is a text field; a form's validation never focuses it (`novalidate` on every form); the user's key in it once focused has the browser reveal its caret through the host page, wherever in its box the guest placed the control and the caret";
+const TEXT_CONTROL_CARET = "a press on it is focused by the view first, without a scroll, so the browser's own focus and its controls' (a search field's clear button, a number field's spin button) scroll nothing, wherever a `:focus` rule moves it, but where the engine reveals it whatever the view asks: Chromium's press on a date or time input, which focuses its field with a scroll, and Firefox's drop of the view's own drag into a field, which reveals the caret (unpreventableReveal); a form's validation never focuses it (`novalidate` on every form); the user's key in it once focused has the browser reveal its caret through the host page, wherever in its box the guest placed the control and the caret";
 
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
 const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the page's directive of its kind");
@@ -1006,7 +1006,7 @@ export const SEALED_REACH = {
         rest: 'is no control the browser inserts into, and carries nothing inserted to the guest',
         cells: {
             host: HOST_NOTHING,
-            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press; the PRIMARY selection a middle press pastes, and every drop, of a drag from outside the view or of the view's own text, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
+            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes, and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
             viewApi: remains(['userPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel)"),
             'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
         },
@@ -1017,18 +1017,18 @@ export const SEALED_REACH = {
         // surface added later is classified against this row before it ships.
         cells: {
             host: HOST_NOTHING,
-            viewApi: remains(['userKeys'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only, and `set({ scroll })` assigns its element's own offset, never an ancestor's (viewFocusFunction): no operation scrolls the host page by itself. Where an operation places a field (`set({ css })`, `render()`) is where the user's key in it reveals its caret through the host page"),
-            form: remains(['userKeys'], `a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (\`novalidate\` on every form, forcedNoValidate); a press on a control is focused by the view first, without a scroll, so the browser's own focus and a select's, a list box's or a search field's own focus on the press scroll nothing (pressFocus); a select's picker is the browser's (forcedPicker); a date or time input is a text field (refusedInputTypes); a text control's caret is its own cell; ${TAB_REVEAL}`),
-            'html:input': remains(['userKeys'], TEXT_CONTROL_CARET),
-            'html:textarea': remains(['userKeys'], TEXT_CONTROL_CARET),
-            'html:label': neutralised(['labelActivation', 'viewFocusFunction'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it"),
-            'html:label@for': neutralised(['labelActivation', 'viewFocusFunction'], "the control it names is focused by a click on its label only through the view's focus function"),
+            viewApi: remains(['userKeys', 'unpreventableReveal'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only, never an input whose focus an engine scrolls whatever it asks (unpreventableFocusRefusal), and `set({ scroll })` assigns its element's own offset, never an ancestor's (viewFocusFunction): no operation scrolls the host page by itself. Where an operation places a field or a control (`set({ css })`, `render()`) is where the user's key in it reveals its caret, and where the engine reveals it at the user's press or drop, through the host page"),
+            form: remains(['userKeys'], `a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (\`novalidate\` on every form, forcedNoValidate); a press on a control is focused by the view first, without a scroll, so the browser's own focus and a select's, a list box's or a search field's own focus on the press scroll nothing (pressFocus); a select's picker is the browser's (forcedPicker); a text control's caret, and a date or time input's field, are its own cells; ${TAB_REVEAL}`),
+            'html:input': remains(['userKeys', 'unpreventableReveal'], TEXT_CONTROL_CARET),
+            'html:textarea': remains(['userKeys', 'unpreventableReveal'], TEXT_CONTROL_CARET),
+            'html:label': neutralised(['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it; a date or time input it only clicks, since Chromium would scroll to its field whatever the focus asks"),
+            'html:label@for': neutralised(['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'], "the control it names is focused by a click on its label only through the view's focus function, and never when it is a date or time input"),
             'html:select@size': neutralised(['pressFocus', 'viewFocusFunction'], "a list box: its own focus on a press, and the scroll to the option it selects, find the select focused by the view first, without a scroll, whatever a rule moves on its focus"),
             'html:select@multiple': neutralised(['pressFocus', 'viewFocusFunction'], "a list box: its own focus on a press, and the scroll to the option it selects, find the select focused by the view first, without a scroll, whatever a rule moves on its focus"),
             'html:option': neutralised(['forcedPicker', 'pressFocus'], "an option takes the focus only in the browser's own picker, which the view keeps for every select (`::picker(select)` at `appearance: auto` in its first layer); a press on one is focused on its select by the view first, without a scroll"),
             ...Object.fromEntries(constraintNames().map(name => [name, neutralised(['forcedNoValidate'], "a constraint only the browser's interactive validation acts on, by focusing the invalid control: it never runs in the view; `:invalid` still matches")])),
             // a type is a constraint too (an email's, a url's): its cell is this one, which says both
-            'html:input@type': neutralised(['refusedInputTypes', 'forcedNoValidate'], "a type whose focus scrolls the host page whatever it asks (`date`, `month`, `week`, `time`, `datetime-local`, on Chromium) is dropped, so the input is a text field; a type's constraint is one only the browser's interactive validation acts on, which never runs in the view"),
+            'html:input@type': remains(['unpreventableReveal'], "a type whose focus Chromium scrolls whatever `preventScroll` says (`date`, `month`, `week`, `time`, `datetime-local`): the user's press on one scrolls the host page to its field, and the view never focuses one itself (unpreventableFocusRefusal: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); a type's constraint is one only the browser's interactive validation acts on, which never runs in the view (forcedNoValidate)"),
             hyperlink: remains(['userKeys'], `a press on the link is focused by the view first, without a scroll (pressFocus); no navigation to a fragment scrolls to an element, since every href is \`about:blank#\` and every click on a link is cancelled (inertHref, navigationCancel); ${TAB_REVEAL}`),
             linkHref: neutralised(['inertHref', 'navigationCancel'], "a fragment would scroll its target into view: every href is `about:blank#`, and every click on a link is cancelled"),
             focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it through the view's focus, without a scroll (pressFocus), and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
@@ -1036,9 +1036,9 @@ export const SEALED_REACH = {
             disclosure: remains(['userKeys'], `a summary is focused by a press on it through the view's focus, without a scroll; a dialog's \`open\` attribute runs no focusing steps, and \`showModal()\` is a script's, which the view runs none of; ${TAB_REVEAL}`),
             loader: none("an element that loads: it takes no focus but a press on it, through the view's focus, without a scroll"),
             mediaControls: remains(['userKeys'], `the browser's media controls are the user's, pressed under the pointer, the element focused by the view first, without a scroll; fullscreen is delegated to no frame; ${TAB_REVEAL}`),
-            styleElement: remains(['userKeys'], CSS_CARET),
-            styleAttribute: remains(['userKeys'], CSS_CARET),
-            'load:style': remains(['userKeys'], CSS_CARET),
+            styleElement: remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
+            styleAttribute: remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
+            'load:style': remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
             urlAttribute: none('a URL the view loads: it moves no focus'),
             referrerPolicyAttribute: none("a load's referrer policy: it moves no focus"),
             linkRelation: none("a `<link>`'s relation: it moves no focus"),
