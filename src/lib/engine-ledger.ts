@@ -566,7 +566,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "It does: the view's `focus({ preventScroll: true })` of one, and the user's press on one after the view's own focus, focus one of its fields with a scroll through every scrolling ancestor, the host page included (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves it 1290 px in a 1400 px element, 1020 px with an `:active` one)",
         firefox: "It does not: `preventScroll` holds, and the press the view focused first scrolls nothing; `month` and `week` are text fields",
         webkit: "It does not: `preventScroll` holds, and the press the view focused first scrolls nothing",
-        why: "Chromium's focus of the input's inner field, which no call of the view's reaches. The view never focuses such an input itself, on every engine alike (VIEW_UNPREVENTABLE_FOCUS_TYPES: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); the user's press on one is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (BD13:EMBEDDER-1)",
+        why: "Chromium's focus of the input's inner field, which no call of the view's reaches. The view never focuses such an input itself, on every engine alike (VIEW_UNPREVENTABLE_FOCUS_TYPES: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); the user's press on one is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal)",
         tests: [`${E2E}view-focus-scroll.spec.ts`],
     },
     'drop-caret-reveal': {
@@ -574,7 +574,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page",
         firefox: "It does: the drop focuses the field and reveals the caret of its insertion through every scrolling ancestor, the host page included, in the same task (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves the field 1290 px in a 1400 px element); `month` and `week` inputs are text fields that take the drop",
         webkit: "It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page",
-        why: "Firefox's default action of a drop, which no call of the view's reaches. The view admits a drop of its own drag (VIEW_INSERTIONS, BD10:EMBEDDER-2), and the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (BD13:EMBEDDER-1)",
+        why: "Firefox's default action of a drop, which no call of the view's reaches. The view admits a drop of its own drag (VIEW_INSERTIONS, BD10:EMBEDDER-2), and the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal)",
         tests: [`${E2E}view-focus-scroll.spec.ts`],
     },
     'picker-option-reveal': {
@@ -582,7 +582,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "It does: the user's click, double click or held press opens the picker in the top layer and focuses its selected option with a scroll into view through every scrolling ancestor, the host page included, by the picker's own offset (a picker fixed at `top: N` moves the host page N − 251 px, 5749 px at 6000, past the element's box); the context menu opens no picker",
         firefox: "It does not: Firefox 159 has no customizable select without a flag, and its picker is the browser's own",
         webkit: "It does not: the picker opened by the user's press scrolls nothing of the host page",
-        why: "The engine's focus of an option in the top layer, which no call of the view's reaches. The guest keeps the customizable select (owner, 2026-12-12); the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (S111, documented)",
+        why: "The engine's focus of an option in the top layer, which no call of the view's reaches. The guest keeps the customizable select (OR-2026-12-12-unpreventable-reveal); the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (OR-2026-12-12-fixed-picker, S111)",
         tests: [`${E2E}view-focus-scroll.spec.ts`],
     },
     'fixed-target-reveal': {
@@ -590,7 +590,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "It does not: the user's Tab to such a field, their key in it and their drop into it scroll nothing of the host page; with an ancestor of `contain: layout` its Tab does, by the field's own offset",
         firefox: "It does: their Tab to it, their key in it and their drop of the guest's own text into it reveal it by its own offset (a field at `top: 3000px` in a 1400 px element: about 2660 px at a Tab or a drop, 2310 px at a key)",
         webkit: "It does at their Tab and their key, by its own offset (about 2310 px at a Tab, 2660 px at a key, for a field at `top: 3000px`), and not at a drop",
-        why: "A fixed-position field is outside every scroller of the view, so the reveal the engine runs at the user's act moves the host page by the field's offset in the frame's viewport rather than the view's. The scroll is the residuals `userKeys` and `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (S111, documented); the guest's own acts scroll nothing",
+        why: "A fixed-position field is outside every scroller of the view, so the reveal the engine runs at the user's act moves the host page by the field's offset in the frame's viewport rather than the view's. The scroll is the residuals `userKeys` and `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (OR-2026-12-12-fixed-picker, S111); the guest's own acts scroll nothing",
         tests: [`${E2E}view-focus-scroll.spec.ts`],
     },
     'host-window-lazy-rendering': {

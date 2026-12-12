@@ -1966,7 +1966,7 @@ input clicks the control without focusing it. The browser's form validation, the
 stays there until the user scrolls your page.
 <a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
 decides how far.** Three reveals of the browser's own that no call of the view can prevent, each the user's act on the
-app's control (owner, 2026-12-12; the residual `unpreventableReveal` of the `scrollPosition` row in the
+app's control ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal); the residual `unpreventableReveal` of the `scrollPosition` row in the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1):
 - on Chromium, a press on a `date`, `month`, `week`, `time` or `datetime-local` input focuses one of its fields with a
   scroll whatever the view asked;
@@ -1978,7 +1978,7 @@ How far: the app places the control anywhere in its own box, by a rule on `:focu
 `:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
 window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
 outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
-sets no bound but how far your page scrolls ([S111](BACKLOG.md#s111), documented). Measured 2026-12-12, headless, with
+sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
 the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
 focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
 into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
@@ -2004,7 +2004,7 @@ included, and their Tab reveals the control it lands on. The app places the fiel
 window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
 sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
 past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
-2026-12-12 on Firefox 159 and WebKit 27.2; [S111](BACKLOG.md#s111), documented). The library does not check a key against where the
+2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
 field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
 400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule

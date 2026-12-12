@@ -45,7 +45,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
-| [S111](#s111) | documented (owner, 2026-12-12); a fix only if the owner asks | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed at the user's act by its own offset, past the element's box, as far as the host page scrolls |
+| [S111](#s111) | documented ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)); a fix only if the owner asks | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed at the user's act by its own offset, past the element's box, as far as the host page scrolls |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
@@ -568,9 +568,9 @@ BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls t
 reproduced by the coordinator) and is fixed by construction (`d822177`): every focus of the view is its own, without a
 scroll, the user's press included. What no call of the view can prevent, a press on Chromium's date and time inputs and
 on a customizable select, whose picker opens, and Firefox's drop of the guest's own text into a field, is documented
-under the owner's rulings of 2026-12-12: the guest keeps those controls, the view focuses none of them itself, and the
-reveal is the `scrollPosition` row's residual `unpreventableReveal` (`a581bda`); a picker or a fixed-position
-field is revealed past the element's box, as far as the host page scrolls ([S111](#s111), documented). BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
+under [`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal): the guest keeps those controls, the view focuses none of them itself, and the
+reveal is the `scrollPosition` row's residual `unpreventableReveal` (`a581bda`, `49563f9`); a picker or a fixed-position
+field is revealed past the element's box, as far as the host page scrolls ([S111](#s111), [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)). BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
 tooltip on hover alone) is documented, not handled (owner, 2026-12-12); BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
 BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.
 
@@ -1140,10 +1140,11 @@ type (beside `VIEW_FILE_TYPES`, which already gives a file of a document's type 
 reach no media load. It is a new cost on every registered media file, to be measured as such, and it does not cover a remote
 response in strict mode, which stays a stated limit of `origins.media`. Report the deadlock to WebKit and GStreamer.
 
-### <a id="s111"></a>S111 · A fixed-position or top-layer control is revealed past the element's box — **documented** (owner, 2026-12-12; a fix only if the owner asks)
+### <a id="s111"></a>S111 · A fixed-position or top-layer control is revealed past the element's box — **documented** (`OR-2026-12-12-fixed-picker`; a fix only if the owner asks)
 
 A finding whose only effect is that the guest scrolls the host page, after an act of the user's: documented, not fixed,
-and it does not count (owner, 2026-12-12; CONTRIBUTING.md, "The review board's rule"). docs/API.md
+and it does not count ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker): the fix costs more than
+the behaviour it corrects). docs/API.md
 ([the acts' warning](API.md#warning-acts-scroll), [the keys' warning](API.md#warning-keys-scroll)) and the threat model's
 `scrollPosition` row (residuals `userKeys` and `unpreventableReveal`) state it, and `test/e2e/view-focus-scroll.spec.ts`
 holds its cells per engine (the ledger rows `picker-option-reveal` and `fixed-target-reveal`).
@@ -1161,7 +1162,7 @@ target outside every scroller of the view, which the engine reveals by its own o
   much with a `contain: layout` ancestor.
 - **The top layer.** A customizable select's picker (`appearance: base-select` on the select and its `::picker(select)`)
   fixed at `top: N` scrolls the host page N − 251 px on Chromium at the user's press (5749 px at 6000). The guest keeps
-  the customizable select (owner, 2026-12-12: it comes to every engine, and is not left out for a scroll of the page).
+  the customizable select ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal): it comes to every engine, and is not left out for a scroll of the page).
 
 Each is a scroll by an amount the guest chooses, with no bound the library sets but the host page's own scroll range;
 only the user's act starts it, and the guest's own acts scroll nothing. **Candidates by construction, if the owner asks
