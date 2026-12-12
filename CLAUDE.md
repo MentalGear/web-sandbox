@@ -17,6 +17,16 @@ a CI failure, a finished review pass, a fix that needed a follow-up). The signs:
 to a follow-up, a test changed to fit the code, the same class of problem coming back. When you see one, stop and apply
 "When stuck" above.
 
+## Host scroll and overlap findings
+
+A new finding whose only effect is that the guest scrolls the host page, or that a tooltip or a native control of the
+guest's draws over the host page, with no security implication besides, is documented, not fixed: a warning in
+docs/API.md and the threat model's line (CONTRIBUTING.md, the review board's rule). Do not fix one on your own. Tell the
+owner each time, plainly, in this form:
+
+> **Low, no data effect.** The guest can scroll your page when … (or: draws … over your page). I documented it as a
+> warning in docs/API.md ("section"). Should it stay documented, or do you want it fixed?
+
 ## Before asking the owner for a decision
 
 When something seems to need the owner's decision, first deconstruct it until you reach its root, then solve it by

@@ -244,6 +244,10 @@ focuses a press itself, without a scroll), and the guest's own focus of such a c
 is refused. What the browser draws for a guest's control past the element's edge, a `title` tooltip on hover, a
 `<select>`'s drop-down or an `<input list>`'s suggestions, is documented, not handled (owner, 2026-12-12;
 BD13:EMBEDDER-2), as the cursor is, and does not count.
+A new finding whose only effect is that the guest scrolls the host page, or that a tooltip or a native control of the
+guest's draws over the host page, with no security implication besides, is documented by default and not fixed (owner,
+2026-12-12): a warning in docs/API.md where the embedder reads it, and the threat model's line. It does not count, and
+the owner is told of it and decides whether it is fixed. This applies to new findings; what is already fixed stays fixed.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
