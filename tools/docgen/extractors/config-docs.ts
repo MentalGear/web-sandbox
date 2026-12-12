@@ -3,7 +3,7 @@
  * option's type and what it does. The option, its default and its modes come from CONFIG_SCHEMA (`documented`, `modes`).
  * The keys are the schema's options but the removed ones, so a new option fails to type-check here until it has a row;
  * the order is the table's. In `what`, `{safeCapabilities}` and `{unsafeCapabilities}` stand for the lists in
- * src/csp-directives.ts, and `{VIEW_RENDER_MAX_LENGTH}` and `{MAX_LINKS}` for those limits' values. Prose, edited here and rendered by
+ * src/csp-directives.ts, and `{VIEW_RENDER_MAX_LENGTH}`, `{MAX_LINKS}` and `{WATCHDOG_MIN_TIMEOUT_MS}` for those limits' values. Prose, edited here and rendered by
  * extractors/config.ts.
  */
 import type { OptionName, CONFIG_SCHEMA } from '../../../src/lib/config-schema';
@@ -39,7 +39,7 @@ export const OPTION_WORDS: Record<Documented, OptionWords> = {
     entry: { type: "`string`",
         what: "The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL." },
     watchdogTimeout: { type: "`number` (ms)",
-        what: "Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)" },
+        what: "Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number of at least `WATCHDOG_MIN_TIMEOUT_MS` ({WATCHDOG_MIN_TIMEOUT_MS}) makes `start()` throw a `TypeError`: a smaller budget ends a healthy guest on the browser's timers and, under load, on the guest's thread waiting for a core. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)" },
     workerExecutionTimeout: { type: "`number` (ms)",
         what: "A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`." },
     autoResize: { type: "`boolean`",

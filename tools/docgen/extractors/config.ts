@@ -3,12 +3,14 @@
  * accepts, NETWORK_OPTIONS), a table that links each option to its subsection, and one subsection per option, a heading
  * (`Option \`name\``, anchor `#option-name`) with the type, default and modes as a list and the prose beneath. The option, its default and its modes come from CONFIG_SCHEMA; the type and the
  * prose from config-docs.ts, which cannot name an option the schema lacks or leave one out. The capability lists are
- * src/csp-directives.ts's, `html`'s bound is VIEW_RENDER_MAX_LENGTH's value, and `links`' MAX_LINKS'.
+ * src/csp-directives.ts's, `html`'s bound is VIEW_RENDER_MAX_LENGTH's value, `links`' MAX_LINKS' and `watchdogTimeout`'s
+ * minimum WATCHDOG_MIN_TIMEOUT_MS'.
  */
 import { SAFE_CAPABILITIES, UNSAFE_CAPABILITIES } from '../../../src/csp-directives';
 import { NETWORK_OPTIONS, CONFIG_SCHEMA, SANDBOX_MODES, type OptionName, type OptionRule } from '../../../src/lib/config-schema';
 import { VIEW_RENDER_MAX_LENGTH } from '../../../src/lib/in-sandbox-view';
 import { MAX_LINKS } from '../../../src/lib/links';
+import { WATCHDOG_MIN_TIMEOUT_MS } from '../../../src/lib/watchdog';
 import { signatureOf, type Item } from '../engine';
 import { OPTION_WORDS } from './config-docs';
 import { codeList, code, row, table, type Extractor } from './markdown';
@@ -28,7 +30,8 @@ const expand = (text: string) => text
     .replace('{safeCapabilities}', codeList(SAFE_CAPABILITIES))
     .replace('{unsafeCapabilities}', codeList(UNSAFE_CAPABILITIES))
     .replace('{VIEW_RENDER_MAX_LENGTH}', String(VIEW_RENDER_MAX_LENGTH))
-    .replace('{MAX_LINKS}', String(MAX_LINKS));
+    .replace('{MAX_LINKS}', String(MAX_LINKS))
+    .replace('{WATCHDOG_MIN_TIMEOUT_MS}', String(WATCHDOG_MIN_TIMEOUT_MS));
 
 /** The anchor of an option's subsection: the slug of its heading. */
 export const optionAnchor = (name: string): string => `option-${name.toLowerCase()}`;

@@ -8,6 +8,7 @@ import { NO_ORIGINS, ORIGIN_KINDS } from '@src/lib/csp/origins';
 import { FETCH_BRIDGE_FIELDS, type FetchPolicy } from '@src/lib/fetch-bridge';
 import { createRateLimiter } from '@src/lib/rate-limit';
 import { RPC_MAX_BYTES } from '@src/lib/rpc';
+import { WATCHDOG_MIN_TIMEOUT_MS } from '@src/lib/watchdog';
 
 /**
  * The config schema (class C; R5:L-2 = R5:N-5): `callLimits`, normalised once, with its cross-field invariants.
@@ -141,7 +142,7 @@ const POOLS: Record<string, unknown[]> = {
     allowAutoplay: [undefined, true, false, 1, 'yes', null],
     scriptUnsafe: [undefined, true, false, 1, 'true'],
     workerExecutionTimeout: [undefined, 0, 1, 1500, -1, NaN, Infinity, Number.MAX_VALUE, '100', null],
-    watchdogTimeout: [undefined, 0, 1, 2000, -5, NaN, Infinity, 2 ** 31, '5', {}],
+    watchdogTimeout: [undefined, 0, 1, WATCHDOG_MIN_TIMEOUT_MS - 1, WATCHDOG_MIN_TIMEOUT_MS, 2000, -5, NaN, Infinity, 2 ** 31, '5', {}],
     guestWrites: [undefined, true, false, 1, 'true'],
     virtualFilesUrl: ['/files/'],
     connectionsAllowed: [{}, null],
@@ -342,10 +343,14 @@ describe("the config schema, which docs/API.md's Configuration table is generate
         ['entry', 'main.js', 'cooperative', undefined, '"entry" is used only in strict and sealed mode and was ignored.'],
         ['entry', 5, 'strict', undefined, null],
         // an invalid delay is off, with one warning that names the option and the valid form (BD4:NEW-3); 0 and a left-out option are off without one
-        ['watchdogTimeout', -1, 'worker', 0, '[Sandbox] watchdogTimeout must be a finite number > 0 (milliseconds), or 0 for off; -1 was ignored: no watchdog runs.'],
-        ['watchdogTimeout', Infinity, 'worker', 0, '[Sandbox] watchdogTimeout must be a finite number > 0 (milliseconds), or 0 for off; Infinity was ignored: no watchdog runs.'],
-        ['watchdogTimeout', '5', 'strict', 0, '[Sandbox] watchdogTimeout must be a finite number > 0 (milliseconds), or 0 for off; "5" was ignored: no watchdog runs.'],
-        ['watchdogTimeout', 'x', 'cooperative', 0, '[Sandbox] watchdogTimeout must be a finite number > 0 (milliseconds), or 0 for off;'],
+        // watchdogTimeout's own form names its minimum (S70): a smaller budget is off, with the same warning
+        ['watchdogTimeout', -1, 'worker', 0, `[Sandbox] watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off; -1 was ignored: no watchdog runs.`],
+        ['watchdogTimeout', Infinity, 'worker', 0, `[Sandbox] watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off; Infinity was ignored: no watchdog runs.`],
+        ['watchdogTimeout', '5', 'strict', 0, `[Sandbox] watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off; "5" was ignored: no watchdog runs.`],
+        ['watchdogTimeout', 'x', 'cooperative', 0, `[Sandbox] watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off;`],
+        ['watchdogTimeout', WATCHDOG_MIN_TIMEOUT_MS - 1, 'sealed', 0, `[Sandbox] watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off; ${WATCHDOG_MIN_TIMEOUT_MS - 1} was ignored: no watchdog runs.`],
+        ['watchdogTimeout', 0.001, 'strict', 0, '0.001 was ignored: no watchdog runs.'],
+        ['watchdogTimeout', WATCHDOG_MIN_TIMEOUT_MS, 'sealed', WATCHDOG_MIN_TIMEOUT_MS, null],
         ['watchdogTimeout', 0, 'strict', 0, null],
         ['watchdogTimeout', 2000, 'cooperative', 2000, null],
         ['workerExecutionTimeout', 1500, 'strict', 1500, null],

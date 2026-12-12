@@ -1,6 +1,7 @@
 import { test, expect, buildOfMode } from './fixture';
 import { lag, oneApplyStall, quietStall, startLag } from './host-share';
 import { VIEW_MODES } from './view-modes';
+import { WATCHDOG_MIN_TIMEOUT_MS } from '@src/lib/watchdog';
 
 // The build with the network modes (ADR-009): this file's tests mount them. A sealed test names the default build.
 test.use({ build: 'network' });
@@ -112,7 +113,7 @@ test('worker mode: a worker stuck in an endless loop is terminated by the watchd
 
 for (const mode of ['cooperative', 'worker'] as const) {
     test(`${mode} mode: a responsive guest is never terminated by the watchdog, across a reset, and guest methods named PING/PONG are unaffected`, async ({ sandbox, page }) => {
-        const budget = 600;
+        const budget = WATCHDOG_MIN_TIMEOUT_MS; // the smallest the config takes (S70)
         expect(await sandbox.mount({ mode, watchdogTimeout: budget })).toBe('ready');
         await page.evaluate(() => {
             const s = document.querySelector('web-sandbox') as any;
@@ -137,7 +138,7 @@ for (const mode of ['cooperative', 'worker'] as const) {
 }
 
 test('the watchdog stops when the element is removed or terminated: it never terminates a removed element or the next environment', async ({ sandbox, page }) => {
-    const budget = 300;
+    const budget = WATCHDOG_MIN_TIMEOUT_MS; // the smallest the config takes (S70)
     expect(await sandbox.mount({ watchdogTimeout: budget })).toBe('ready');
     const report = await page.evaluate(async (budget) => {
         const s = document.querySelector('web-sandbox') as any;

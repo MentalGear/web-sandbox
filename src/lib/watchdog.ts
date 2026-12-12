@@ -48,6 +48,18 @@ export interface Watchdog {
 
 const TICKS_PER_BUDGET = 4;
 
+/**
+ * The smallest `watchdogTimeout` the config takes besides `0` (off), in ms (S70): a smaller one ends a healthy guest,
+ * which start() refuses to configure (config-schema.ts). A tick is a chained timer the browser clamps to about 4 ms
+ * once nested, and every answer crosses a thread, so a budget of a few ms runs out on the round trip alone; under load
+ * the guest's thread waits for a core as well. With Chromium 159, Firefox 159 and WebKit 27.2 on a 4-core machine at a
+ * load average of 10 to 19, an idle guest and one busy with 4 ms tasks, renders and log lines, in every mode, were ended
+ * at budgets up to 50 ms (Firefox, the busy guest) and never at 100 ms or more, in windows of 4 and 20 s; the lifecycle
+ * model's runs saw a starved strict worker miss a 250 ms budget at a load average of 15 to 19 (WebKit;
+ * test/model/generator.ts). The minimum is 20 times the first and 4 times the second.
+ */
+export const WATCHDOG_MIN_TIMEOUT_MS = 1000;
+
 /** The budget a config value asks for, or 0 (watchdog off) for anything that is not a finite number > 0. */
 export function watchdogBudget(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;

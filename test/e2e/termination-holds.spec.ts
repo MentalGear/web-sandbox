@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, type SandboxDriver } from './fixture';
+import { WATCHDOG_MIN_TIMEOUT_MS } from '@src/lib/watchdog';
 
 /**
  * A termination holds until reset() (S107, BD10:EMBEDDER-4): an app that terminate() or the library ended (here the
@@ -76,7 +77,7 @@ test.describe('sealed mode: a termination holds until reset()', () => {
 
     test("the library's own termination (the watchdog), then moves: terminated, the entry does not run again; reset() runs it once", async ({ sandbox, page }) => {
         await sandbox.registerFiles({ 'main.js': LOOPING_ENTRY });
-        expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', watchdogTimeout: 500 })).toBe('ready');
+        expect(await sandbox.mount({ mode: 'sealed', entry: 'main.js', watchdogTimeout: WATCHDOG_MIN_TIMEOUT_MS })).toBe('ready');
         await page.waitForFunction(() => (document.querySelector('web-sandbox') as any).state === 'terminated', null, { timeout: 15_000 });
         expect((await sandbox.terminations()).map(record => record.reason)).toEqual(['the guest stopped responding (watchdog)']);
         expect(await moveAround(page)).toEqual(STAYS_TERMINATED);

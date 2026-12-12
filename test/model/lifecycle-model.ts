@@ -183,6 +183,12 @@ export function isInertPath(path: string): boolean {
 
 const isSwitch = (raw: Raw) => typeof raw === 'boolean';
 const isDelay = (raw: Raw | undefined) => raw === undefined || rawValue(raw) === 0 || positiveTimeout(raw) > 0;
+/**
+ * The smallest `watchdogTimeout` start() takes besides 0 (docs/API.md, Configuration, `WATCHDOG_MIN_TIMEOUT_MS`; S70):
+ * a smaller one is refused. Written out here, as the rest of the oracle is.
+ */
+export const WATCHDOG_MINIMUM_MS = 1000;
+const isWatchdog = (raw: Raw | undefined) => isDelay(raw) && (positiveTimeout(raw) === 0 || positiveTimeout(raw) >= WATCHDOG_MINIMUM_MS);
 
 /**
  * Whether start() throws for the descriptor, as docs/API.md says (start(app, grants), Configuration): every value of
@@ -197,7 +203,7 @@ const isDelay = (raw: Raw | undefined) => raw === undefined || rawValue(raw) ===
 export function startRefused(desc: ConfigDesc): boolean {
     if (desc.kind !== 'valid') return true;
     if (!isSwitch(desc.scriptUnsafe) || !isSwitch(desc.guestWrites)) return true;
-    if (!isDelay(desc.watchdog)) return true;
+    if (!isWatchdog(desc.watchdog)) return true;
     if (desc.mode !== 'cooperative' && desc.mode !== 'sealed' && !isDelay(desc.execTimeout)) return true; // cooperative and sealed mode ignore it
     if (desc.limits === 'bogus') return true;
     if (desc.mode === 'sealed' && (desc.scriptUnsafe === true || desc.fetch)) return true;

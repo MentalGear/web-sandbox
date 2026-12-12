@@ -417,8 +417,12 @@ export interface SandboxConfigOptions {
     workerExecutionTimeout?: number;
     /**
      * Terminates a guest that stops answering for this long, in ms; `0` is off, and anything but `0` or a finite number
-     * above 0 makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.
+     * of at least `1000` makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.
      * In cooperative mode it bounds a looping guest only where the browser runs the frame in its own process.
+     *
+     * @remarks
+     * The minimum, `1000` ms, keeps a healthy guest from being ended: a smaller budget runs out on the browser's timers
+     * and on the guest's thread waiting for a core under load (S70).
      *
      * @defaultValue `0` (off)
      */

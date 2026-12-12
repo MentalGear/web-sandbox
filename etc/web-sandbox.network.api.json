@@ -2693,7 +2693,7 @@
             {
               "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!SandboxConfigOptions#watchdogTimeout:member",
-              "docComment": "/**\n * Terminates a guest that stops answering for this long, in ms; `0` is off, and anything but `0` or a finite number\n * above 0 makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.\n * In cooperative mode it bounds a looping guest only where the browser runs the frame in its own process.\n *\n * @defaultValue `0` (off)\n */\n",
+              "docComment": "/**\n * Terminates a guest that stops answering for this long, in ms; `0` is off, and anything but `0` or a finite number\n * of at least `1000` makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.\n * In cooperative mode it bounds a looping guest only where the browser runs the frame in its own process.\n *\n * @remarks\n *\n * The minimum, `1000` ms, keeps a healthy guest from being ended: a smaller budget runs out on the browser's timers\n * and on the guest's thread waiting for a core under load (S70).\n *\n * @defaultValue `0` (off)\n */\n",
               "excerptTokens": [
                 {
                   "kind": "Content",

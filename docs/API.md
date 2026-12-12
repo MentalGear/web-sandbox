@@ -605,7 +605,7 @@ The path of a JavaScript file of the app's that the worker runs first. Ignored w
 - **Default:** `0` (off)
 - **Modes:** all
 
-Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)
+Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number of at least `WATCHDOG_MIN_TIMEOUT_MS` (1000) makes `start()` throw a `TypeError`: a smaller budget ends a healthy guest on the browser's timers and, under load, on the guest's thread waiting for a core. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)
 
 #### Option `workerExecutionTimeout`
 
@@ -3183,6 +3183,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Strict: characters of one style value (or custom property name) of `set({ css })` | 1024 | — |
 | Strict: view liveness budget (ms) | 5000 | `VIEW_LIVENESS_TIMEOUT_MS` |
 | Longest `loading`, until the guest checks in (ms of host time) | 5000 | `LOAD_TIMEOUT_MS` |
+| Smallest `watchdogTimeout` besides `0` (off); a smaller one makes `start()` throw (ms) | 1000 | — |
 | `workerExecutionTimeout`: how long the event loop may stay busy past a deadline (ms) | 1000 | `EXECUTION_TIMEOUT_GRACE_MS` |
 | Files: total bytes | 8388608 (8 MiB) | — |
 | Sealed: bytes of the files as the view rewrites them (a slot of a registered stylesheet as its URL, a URL it cuts as `""`); past it the build ends with `viewFilesTooLarge` | 8388608 (8 MiB) | — |
