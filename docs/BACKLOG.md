@@ -18,7 +18,6 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S49](#s49) | ⏳ open (P3 · M) | Fold worker mode into strict mode with `entry` |
 | [S60](#s60) | ⏸️ after we are done | Repository and docs clean-up (stale files and branches) |
 | [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred)) |
-| [S70](#s70) | ⏸️ decide | For the owner: three edges the schema found |
 | [S74](#s74) | ⏸️ after every phase | The final independent adversarial review board |
 | [S76](#s76) | ⏸️ in progress | Self-explaining code and generated docs: steps 0 to 6 done; the owner reviews the outcome |
 | [S79](#s79) | ⏳ open (P2 · M) · medium | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall (S74 board BD1:LIM-2) |
@@ -148,16 +147,6 @@ Research 19's plan:
 8. The floods as e2e tests, plus a test that a guest which subverts its prelude still cannot exceed a budget.
 
 This closes the worker side of E-cpu and G by construction ([research 18](research/18_finding_classes/README.md)).
-
-### <a id="s70"></a>S70 · For the owner: three edges the schema found — ⏸️ **decide**
-
-- **String fetch request bodies.** A string body is measured at 2 bytes per character. With `fetchBridge.maxBytes` above
-  about 16.5 MiB, a string body over about 17.3 million characters is refused `ARGS_NOT_TRANSFERABLE` by the guest's
-  broker before it reaches the bridge, although API.md allows request bodies up to 32 MiB. Clamp `maxBytes` for string
-  bodies, or document it.
-- **A tiny `watchdogTimeout`.** A value such as 0.001 ms may end a healthy guest. Measure it, then set a floor or document it.
-- **`mode: null`.** Its capabilities are filtered as strict mode's before the config is refused. This is harmless; it
-  is kept as it was.
 
 ### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60**
 

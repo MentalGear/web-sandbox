@@ -1355,7 +1355,6 @@ The open items of the [backlog](BACKLOG.md) that bear on this model:
 | [S36](BACKLOG.md#s36) | Focus, the clipboard after a user's click, messages to the host window | cooperative |
 | [S44](BACKLOG.md#s44) | Cooperative mode's frozen list of limits, and what strict mode does not cover | cooperative; strict |
 | [S69](BACKLOG.md#s69) | The relay worker, deferred: the worker side of class E-cpu stays bounded by guest-realm budgets | strict, worker |
-| [S70](BACKLOG.md#s70) | For the owner: with `fetchBridge.maxBytes` above about 16.5 MiB, a long string request body is refused by the guest's broker before the bridge; a tiny `watchdogTimeout` may end a healthy guest | every mode |
 | [S49](BACKLOG.md#s49) | Worker mode, frozen until folded into strict mode | worker |
 | [S109](BACKLOG.md#s109) | High on WebKit's GStreamer ports, availability only: two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page's with it | sealed; strict with `origins.media`; WebKit |
 | [S79](BACKLOG.md#s79) | Medium: on desktop Chromium the view's liveness ping ends a healthy sandbox on one documented stall (fails closed) | sealed; strict |
