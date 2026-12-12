@@ -123,7 +123,7 @@ it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render pa
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb7ce52960 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb7ce531a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -461,14 +461,14 @@ stateDiagram-v2
 
 ## Budgets
 
-<!-- describes: budgets:channels sig:2960 -->
+<!-- describes: budgets:channels sig:31a2 -->
 
 Everything the guest can make the host page, the view or the network do goes through a **channel**, and every channel has
 a bound in count, bytes and time. The surfaces a guest can reach are listed once (the egress table), each with how it is
 handled and the modes that have it (sealed mode has every surface of strict mode's but the bridge frame's); the bounds
 are listed once per channel (`CHANNEL_BUDGETS`), each naming the constants behind it in the limits registry, and what it
-reaches of the network in sealed mode, which is nothing from the guest's worker (the view's loads that the host page's
-own policy refuses are reported to the page's endpoint: the CSP channel's row), and from the view only the URLs the
+reaches of the network in sealed mode, which is nothing from the guest's worker (the host page's policy does not reach the view, so its endpoint receives nothing from it: the
+CSP channel's row), and from the view only the URLs the
 embedder lists in `links`, each opened by the host page on the user's click on a marked link (a choice among them, and
 its time); a test fails on a surface that relays, budgets or caps and
 belongs to no channel. A bound that depends on the
