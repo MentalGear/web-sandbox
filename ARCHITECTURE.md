@@ -602,3 +602,19 @@ the docs read) and the role its header comment gives.
 | `src/lib/csp/policy-text.ts` | network | The host page's Content-Security-Policy as text (`hostContentSecurityPolicy`), split into its policies |
 | `src/lib/csp/script-hash.ts` | every build | The CSP hash-source of a script, computed synchronously on the host |
 <!-- generated:end -->
+
+## The playground
+
+`bun run dev` serves the playground at `http://localhost:4444/playground/index.html` (`strictPort`), on the Vite dev
+server (`vite.config.ts`), which transpiles the TypeScript sources on the fly. `bun run test:unit` runs vitest alone and
+`bun run test:e2e` Playwright alone (add `--project=chromium` for one browser); use `bun run test`, not `bun test`, which is
+Bun's built-in runner. The other commands are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- **Presets.** One scenario list serves both the playground and the regression specs: one definition per attack
+  (payload, rules, research folder) in `src/lib/presets.ts`. The regression specs run the very same presets
+  (`fromPreset()` in `test/e2e/presets.ts`), and a unit test fails if a security preset has no spec. The playground opens
+  on a sealed-mode demo, the default mode; every preset names the mode it was written for, and says whether to use "Run
+  Code" or "Run as HTML".
+- **Code editor and rules editor.** The editor holds the guest's JavaScript; the rules editor holds the configuration as
+  JSON (execution mode, capabilities, the `origins` the guest may load from).
+- **Logs.** The `console.log` output and the security events from within the sandbox.

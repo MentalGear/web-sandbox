@@ -25,7 +25,7 @@ const REGIONS: Record<string, string[]> = {
         'api-define', 'api-element', 'api-methods', 'api-reactions', 'api-events', 'api-sandbox-log', 'api-violation', 'api-fetch-record',
         'api-fetch-bridge', 'api-call-limits', 'api-exports-values', 'api-exports-types',
         // the limits of the modes (tools/docgen/extractors/mode-limits.ts), and the cookies limit's sentence (cookie-facts.ts)
-        'mode-limits-sealed-strict', 'mode-limits-cooperative', 'cookie-sentence',
+        'mode-limits-sealed-strict', 'mode-limits-cooperative', 'cookie-sentence', 'connect-sentence',
         // the package's two builds, from the build flag (tools/docgen/extractors/build.ts; ADR-009)
         'builds', 'build-flag-command',
         // the files of examples/sealed-app/, quoted as they are (tools/docgen/extractors/examples.ts)
@@ -33,7 +33,6 @@ const REGIONS: Record<string, string[]> = {
     ],
     'docs/ADR-005-strict-mode.md': ['adr005-ports', 'adr005-init-view'],
     'docs/THREAT-MODEL.md': ['cookie-facts', 'host-site-facts', 'cookie-carriers', 'connect-facts', 'inherited-context', 'sealed-reach', 'sealed-reach-chokepoints', 'engine-ledger'],
-    'README.md': ['connect-sentence'],
     'docs/README.md': ['adr-index', 'research-index'],
     'docs/research/34_non_http_host/README.md': ['extension-schemes'],
     'ARCHITECTURE.md': ['realms', 'stringified', 'csp-sealed', 'builds', 'channels', 'frames', 'lifecycle-states', 'lifecycle-diagram', 'lifecycle-inputs', 'lifecycle-effects', 'module-map'],

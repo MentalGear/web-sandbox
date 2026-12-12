@@ -9,85 +9,18 @@ what to do about it and where the detail is.
 
 ## Overview
 
-Web Sandbox provides a mechanism to run untrusted JavaScript code safely in the browser without requiring a backend for isolation. It leverages the browser's own security primitives (Opaque Origins, CSP) to create a secure environment.
+Web Sandbox runs untrusted JavaScript and markup in the browser without a backend for isolation. It leans on the browser's
+own security primitives (opaque origins and a Content-Security-Policy) instead of a server round-trip.
 
-**Key Features:**
-*   **Local-First:** No server round-trips for code execution.
-*   **Secure by default:** [sealed mode](#modes), the default, runs guest code only in a worker, the visible frame
-    runs no guest script, and nothing of either reaches the network: no option of the mode opens it. Every guest runs
-    in an opaque origin: no access to the host origin's storage, Service Workers, DOM or scripts. [Strict
-    mode](#strict-mode) is the same view and worker with the network options (`origins`, `fetchBridge`); no request of
-    strict mode carries a cookie, on any engine (its worker opens no WebSocket), and it admits no `origins` entry on the
-    host page's site (see [Cookies](#limits)). [Cooperative mode](#modes) runs guest script in a document, for content
-    that cooperates, with the [limits listed below](#limits).
-*   **Sealed mode alone, unless you build the others in:** the package as built by default holds sealed mode alone; strict,
-    cooperative and worker mode, `origins` and `fetchBridge` (the network modes) are behind one build flag
+*   **Secure by default.** [Sealed mode](#modes), the default, runs guest code only in a worker; the visible frame runs no
+    guest script, and nothing of either reaches the network: no option of the mode opens it. Every guest runs in an opaque
+    origin, with no access to the host origin's storage, Service Workers, DOM or scripts.
+*   **Sealed mode alone, unless you build the others in.** The package as built by default holds sealed mode alone;
+    strict, cooperative and worker mode, `origins` and `fetchBridge` (the network modes) are behind one build flag
     ([API.md, "Builds"](docs/API.md#builds)).
-*   **Unified:** Use the same "Preset" definitions for both manual testing (Playground) and automated regression testing.
+*   **What it does not cover** is stated once: [API.md, "Mode limits"](docs/API.md#mode-limits).
 
-## Getting Started
-
-1.  **Install Dependencies**
-    This project relies on [Bun](https://bun.sh).
-    ```bash
-    bun install
-    ```
-
-2.  **Start the Development Server**
-    The Vite dev server transpiles the TypeScript sources on the fly.
-    ```bash
-    bun run dev
-    ```
-    *   **Playground:** [http://localhost:4444/playground/index.html](http://localhost:4444/playground/index.html)
-
-3.  **Run Tests**
-    Unit tests, then the e2e and security research suites (Playwright starts the dev server itself).
-    ```bash
-    bun run test        # everything
-    bun run test:unit   # vitest only
-    bun run test:e2e    # playwright only; add --project=chromium for one browser
-    bun run test:probes # the strict-mode design probes (research 15), on their own server
-    ```
-    Use `bun run test`, not `bun test`: the latter is Bun's built-in runner, not the project script.
-
-4.  **Type-check and build the package**
-    ```bash
-    bun run typecheck   # src, tests, playground
-    bun run build:lib   # dist/: ESM bundle + .d.ts of the default build (sealed mode alone), and sealed-document.html
-    WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the same, with strict, cooperative and worker mode, origins and fetchBridge
-    ```
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full workflow.
-
-## Playground Usage
-
-Navigate to [http://localhost:4444/playground/index.html](http://localhost:4444/playground/index.html).
-
-*   **Presets:** Select a scenario from the dropdown to load pre-configured code and security rules; the playground opens on a sealed-mode demo, the default mode. Every preset names the mode it was written for. The regression specs run the very same presets (`fromPreset()` in `test/e2e/presets.ts`), and a unit test fails if a security preset has no spec. A preset says whether to use "Run Code" or "Run as HTML".
-*   **Code Editor:** Modify the JavaScript code to test different behaviors.
-*   **Rules Editor:** The configuration as JSON: execution mode, capabilities, the `origins` the guest may load from.
-*   **Logs:** View `console.log` output and security events from within the sandbox.
-
-## Architecture
-
-The whole picture, on one page, with the realms, channels, frames and lifecycle drawn from the code: [ARCHITECTURE.md](ARCHITECTURE.md).
-
-*   **`src/host.ts`**: The core implementation of the `<web-sandbox>` custom element. It handles frame creation, configuration, and communication.
-*   **`src/lib/origin.ts`**, **`src/lib/csp/origins.ts`**, **`src/lib/csp/csp-generator.ts`**: The guest policy: the one origin parser (shared with `fetchBridge.allow`), `origins` parsed at the boundary, and one policy template per mode.
-*   **`src/lib/frame-documents.ts`**, **`src/lib/srcdoc-documents.ts`**: What every frame of the library's has in common, and the network modes' `srcdoc` documents: the wrapper, the guest's, strict mode's view and the fetch bridge's frame (see Security Mitigations). Sealed mode's view is the served file, which the element frames by its URL.
-*   **`src/lib/sealed-document.ts`**, **`src/lib/document-url.ts`**, **`src/lib/document-check.ts`**, **`src/lib/policy-check.ts`**: Sealed mode's served file, `sealed-document.html`, generated at build time; the rule of `documentUrl`; the check of the file before it is framed; the file's constant policy and the view's check of the policies in force ([ADR-010](docs/ADR-010-served-document.md)).
-*   **`src/lib/rpc.ts`**: The broker behind the host methods, `bridge.expose()` and `call()`; the host and the guest run the same code.
-*   **`src/lib/files.ts`**, **`src/lib/in-sandbox-files.ts`**: Registered files: the host's store, and the guest's `sandboxFiles`.
-*   **`src/lib/markup-references.ts`**: Resolves guest markup references (`<script src="app.js">`) to registered files before the guest is built.
-*   **`src/lib/module-specifiers.ts`**, **`src/lib/import-map.ts`**: The module graph: relative imports in registered modules rewritten to virtual URLs (with the bundled es-module-lexer), and the guest's own import maps merged into the one the bootstrap registers.
-*   **`src/lib/auto-resize.ts`**: Auto-sizing on the host: validates, clamps and rate-limits the guest's height reports, and never lowers the height within one environment.
-*   **`src/lib/fetch-bridge.ts`**, **`src/lib/bridge-frame.ts`**, **`src/lib/in-bridge-frame.ts`**: The fetch bridge: on the host, the allowlist, the request discipline and the `fetch` log; the frame with an opaque origin that makes every request.
-*   **`src/lib/in-sandbox-view.ts`**, **`src/lib/csp/script-hash.ts`**: Strict mode: the view's hashed bootstrap and renderer, the worker's prelude (`sandboxView`), and the synchronous SHA-256 that admits the bootstrap.
-*   **`src/lib/presets.ts`**: The scenarios both the Playground and the regression specs run: one definition per attack (payload, rules, research folder).
-*   **`vite.config.ts`**: The dev server for the playground and the e2e harness.
-*   **`examples/sealed-app`**: The app of the API reference's "Building an app in sealed mode": its files are quoted by the docs and run by `test/e2e/sealed-app.spec.ts`.
-*   **`test/e2e`**: Playwright e2e specs, plus the shared harness page and fixture every suite runs on.
-*   **`docs/research`**: Security findings, each with a Playwright reproduction that guards its mitigation.
+Terms the docs use (embedder, host page, app, guest, view, served file): [the glossary](docs/API.md#glossary).
 
 ## Usage
 
@@ -127,16 +60,10 @@ for the network build), or build the package
 the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` serves the playground on port 4444 only
 (`strictPort`).
 
-**Your page's own policy.** Sealed mode's frame is the served file, which holds the view and whose one policy is its own `<meta>`: your page's
+**Your page's own policy.** Sealed mode's frame is the served file, whose one policy is its own `<meta>`: your page's
 policy does not reach it, and needs only to admit `documentUrl` in `frame-src`. The frames of the other modes are
-`srcdoc` documents, which inherit the host page's Content-Security-Policy, Trusted Types and
-Cross-Origin-Embedder-Policy. A host policy that refuses what the sandbox needs ends the build with a reason that names
-it; what to allow, per mode, is in [API.md](docs/API.md#host-page-policy). Strict mode needs the view bootstrap's hash in
-your `script-src`, `blob:` in your `worker-src`, and the hashes of the library's two styles (or `'unsafe-inline'`) in
-your `style-src`, and nothing for the guest's own styles: the view applies them through the CSSOM, which your
-`style-src` does not check, so your report endpoint hears nothing of them. Cooperative and worker mode need
-`'unsafe-inline'` in your `script-src`, which browsers ignore next to a hash or a nonce: they cost a page its own nonce-
-or hash-based script policy, so prefer sealed mode (the default) or strict mode.
+`srcdoc` documents, which inherit the host page's policy; what to allow, per mode, and the refusal each missing piece ends
+with: [API.md, "Host page policy"](docs/API.md#host-page-policy).
 
 <a id="serving-the-sealed-document"></a>
 ### Serving `sealed-document.html`
@@ -188,471 +115,61 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
     read). If your app is isolated, run the sandbox from a page that is not: a cross-origin frame (Chromium only) or a
     popup without COOP and COEP ([API.md](docs/API.md#cross-origin-isolated-host)).
 
+
 ### Modes
 
 | Mode | Guest code runs in | For |
 | :--- | :--- | :--- |
-| `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([Strict mode](#strict-mode) describes the view and worker it shares; [API](docs/API.md#modes)) |
-| `strict` (network build) | as sealed, with the network options: `origins` and `fetchBridge` (named with `mode: 'strict'`) | content you do not trust that needs the network ([Strict mode](#strict-mode)) |
+| `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([ARCHITECTURE](ARCHITECTURE.md#strict-mode-the-worker-and-the-view) describes the view and worker it shares; [API](docs/API.md#modes)) |
+| `strict` (network build) | as sealed, with the network options: `origins` and `fetchBridge` (named with `mode: 'strict'`) | content you do not trust that needs the network ([ADR-005](docs/ADR-005-strict-mode.md)) |
 | `cooperative` (network build) | the guest document: its scripts, handlers and `execute()` | cooperative content: code that does not attack the page, such as your own, within the [cooperative-mode limits](docs/API.md#cooperative-mode-limits) |
 | `worker` (network build) | a worker inside a hidden frame; no markup, code through `execute()` | headless code; frozen, to be folded into strict mode |
 
-**Two builds.** The package is sealed mode alone unless it is built with the network modes' flag; everything below about
-the other modes describes the network build ([API.md, "Builds"](docs/API.md#builds)).
+Every mode's refusals, defaults and limits are in [API.md](docs/API.md#modes). Strict mode's view and worker, which sealed mode shares:
+[ARCHITECTURE.md](ARCHITECTURE.md#strict-mode-the-worker-and-the-view) and [ADR-005](docs/ADR-005-strict-mode.md). The fetch bridge:
+[API.md, `fetchBridge`](docs/API.md#fetchbridge) and [ADR-006](docs/ADR-006-fetch-bridge.md).
 
-**Browsers.** CI runs the suite on Chromium, Firefox and WebKit, headless; what else was measured, and what was not (Safari,
-Android, Edge, …), is a record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
+**Two builds.** The package is sealed mode alone unless it is built with the network modes' flag; the other modes are the
+network build ([API.md, "Builds"](docs/API.md#builds)).
 
-In sealed and strict mode `html` is the initial view: its `<script>` elements and `on…` handlers never
-run, and the element says so once (`sealed mode (the default) runs no script in html; …`, or `strict mode …`). Put the
-code in a file of the app's named by `entry`, or choose `mode: 'cooperative'`. `mode: 'iframe'` is not a mode: `start()`
-throws, and its message names `'cooperative'`.
+**Browsers.** CI runs the suite on Chromium, Firefox and WebKit, headless; what else was measured, and what was not, is a
+record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
 
-**The guest reaches nothing by default.** Sealed mode has no network at all: guest code makes no request, and makes
-the browser send none for it, not even a report to a Content-Security-Policy endpoint: your page's policy does not reach
-the view or its worker, the guest runs no string as code and calls no `import()`, and the view applies the guest's
-styles through the CSSOM, which no `style-src` checks; a policy header on the file ends the build, before anything of the app is sent, for every header the view's own check
-provokes (the list is in [Registering the element](docs/API.md#registering-the-element)). The app's CSS applies as
-written, `:autofill`, `:placeholder-shown` and `field-sizing` included, so on Chromium, while the user previews or takes a
-suggestion of the browser's autofill in a field of the app, the app can learn which fields of their saved address or
-card hold a value, never the values or their lengths: not a leak, by the owner's decision
-([Forms and the browser's autofill](docs/API.md#forms-and-the-browsers-autofill)). In strict mode, list the exact origins it
-may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `media`, `scripts`); everything else in
-its policy is fixed:
+## Where things are
 
-```js
-sandbox.start({ entry: 'main.js', files }, { // in the network build
-    mode: 'strict', // the network options need it: without a mode the grants are sealed, and refused
-    origins: { connect: ['https://api.example.com'], images: ['https://cdn.example.com'] },
-    hostContentSecurityPolicy: false, // your page's Content-Security-Policy as text, or false if it sends none (below)
-});
-```
+*   **Before you ship**: [the checklist](docs/API.md#before-you-ship), one row for each risk the library cannot remove for you.
+*   **Reference**: [`docs/API.md`](docs/API.md) lists every option, method, event, refusal code, guest global and limit.
+*   **Threat model**: what the sandbox defends, against whom, and what it leaves to the embedder and the browser, property by
+    property with the code and the test behind each: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md). To report a
+    vulnerability, see [SECURITY.md](SECURITY.md).
+*   **Architecture**: realms, channels, frames, lifecycle and the module map: [ARCHITECTURE.md](ARCHITECTURE.md).
+*   **Decisions and design**: the ADRs ([ADR-001](docs/ADR-001-continue-or-adopt.md) argues whether to continue this project
+    rather than adopt an existing solution), and the design, its invariants, its reviews and what is built of it:
+    [`docs/design/`](docs/design/README.md). Open work is in [`docs/BACKLOG.md`](docs/BACKLOG.md).
 
-An entry is one origin (`https://host[:port]`, `wss://` for `connect` beside its `https://` twin outside strict mode,
-plain `http://` only for `localhost` and `127.0.0.1`); a scheme, wildcard, keyword, `data:` or path is dropped with a
-warning, and so is a `wss://` entry without its `https://` twin. Strict mode takes no `scripts`, so `scripts` needs
-`mode: 'cooperative'` or `'worker'` ([API](docs/API.md#origins), [ADR-007](docs/ADR-007-typed-origins.md)).
+### Topics with a home in the API reference
 
-**Strict mode opens no WebSocket**: a handshake carries the cookies the browser attaches, so a `wss://` entry is dropped
-with a warning there and `new WebSocket()` throws a `SecurityError`, reported as a `violation`. For realtime data, read
-a streamed `fetch()` response as it arrives (`response.body.getReader()`), or open the socket in your page and relay
-it to the guest through a host method ([API](docs/API.md#strict-no-websocket)).
+<a id="auto-sizing"></a>
+*   **Auto-sizing** (`autoResize`): [API.md, `autoResize`](docs/API.md#autoresize). **Do not put a confirmation, a permission
+    prompt or any control that acts where the element's height decides its position:**
+    [the warning](docs/API.md#warning-auto-resize).
+<a id="capabilities"></a>
+*   **Capabilities** (`capabilities`, `unsafeCapabilities`, `scriptUnsafe`):
+    [API.md](docs/API.md#capabilities-and-unsafecapabilities).
+*   **Files** and the network build's markup references and module graph: [API.md, "Files"](docs/API.md#files);
+    guest writes: [API.md](docs/API.md#guest-writes).
+*   **Limits.** What each mode leaves to the embedder and to the browser is stated once, in
+    [API.md, "Mode limits"](docs/API.md#mode-limits).
+    <a id="what-sealed-and-strict-mode-do-not-cover"></a>The host page's availability comes first (the view's cost is one stated bound,
+    [API.md](docs/API.md#the-views-cost-to-the-host-page)), then the rest:
+    [what sealed and strict mode do not cover](docs/API.md#what-sealed-and-strict-mode-do-not-cover).
+    <a id="cooperative-mode-limits"></a>Cooperative mode's list is frozen and for cooperative content only:
+    [cooperative-mode limits](docs/API.md#cooperative-mode-limits).
 
-**Strict mode's view loads without credentials, so your `images` and `media` origins must answer with CORS.** Every
-`<img>`, `<video>`, `<audio>` and `<link>` the view keeps gets `crossorigin="anonymous"`, so each load is a CORS request
-that carries no cookie, on every engine: the origin must answer `Access-Control-Allow-Origin: *` (or `null`), and a
-load that fails is reported as a `violation`. What no attribute reaches is dropped, and reported: a network `poster`,
-and every network URL in CSS (`url()`, `@import`, `image-set()`, `@font-face`, in style attributes, `<style>` and
-registered stylesheets). Register the stylesheets, fonts and posters the guest shows; nothing loads from `styles` or
-`fonts` in strict mode ([API](docs/API.md#the-views-loads)). For a server you cannot give CORS, fetch the asset in
-your page and give it as a file of the app's: the view shows it from a `blob:` URL.
+## Developing
 
-**Your page's `connect-src` applies to `origins.connect` and `fetchBridge.allow`, the same on every engine.** An origin
-it does not admit by scheme and host (`'self'` admits nothing) is dropped with a warning. The library takes the policy
-only from `hostContentSecurityPolicy`: your page's policy as text, or `false` if your page sends none. Left out, both
-lists are dropped, with one warning that says what to pass: the library never asks the page for its policy
-([API](docs/API.md#your-connect-src)).
-
-<!-- generated:begin connect-sentence -->
-Without the library's own rules the engines disagree: a `'self'` source of the host page's `connect-src` admits origins it does not name in no engine measured (an engine may), a `wss://host` source also admits `https://host` requests in WebKit only, and a host written without a scheme is read differently by each. The library applies the page's policy and these two rules itself, so `origins.connect` and `fetchBridge.allow` mean the same everywhere.
-<!-- generated:end -->
-
-**API reference**: [`docs/API.md`](docs/API.md) lists every option, method, event, refusal code, guest global
-and limit. The sections below walk through each feature.
-
-## Lifecycle
-
-`sandbox.state` tells where the sandbox is: `idle` (not in the document, or no app yet), `loading` (a frame is
-being built), `ready` (the guest's startup script checked in; its document may still be loading) or `terminated`. There is no "running" state: nothing the
-guest reports could make it truthful. `workerExecutionTimeout` checks that the event loop is free at each
-`execute()`'s deadline ([API](docs/API.md#executecode)). `sandbox.started` says whether the element has its app.
-An app or grants that `start()` cannot use make it throw, and store nothing; a build that fails ends in `terminated`
-with a reason.
-
-```js
-sandbox.addEventListener('ready', () => { /* state is 'ready' */ });
-sandbox.addEventListener('terminated', (e) => console.warn(e.detail.reason));
-sandbox.addEventListener('sandbox-log', (e) => console.log(e.detail.level, ...e.detail.args));
-sandbox.addEventListener('violation', (e) => console.warn('violation', e.detail.directive, e.detail.blockedURI));
-
-sandbox.terminate('user pressed stop');  // tears it down; 'terminated' fires once
-sandbox.reset();                         // a fresh frame and opaque origin, from any state
-```
-
-*   **`terminate(reason?)`** removes the frame now and fires `terminated` with `{ reason }`. Calling
-    it again while terminated does nothing, and so does calling it on an element with no app. The sandbox stays
-    terminated until `reset()`.
-*   **`reset()`** builds a fresh environment of the same app, from any state, with its files as they are now
-    (committed writes included). Guest methods are gone, host methods stay; pending calls reject with `TERMINATED`.
-    On an element with no app it does nothing: until `start()`, the element builds nothing, wherever it is.
-*   **Removing the element** tears the sandbox down the same way, without a `terminated` event, and
-    leaves it `idle`. Inserting it again builds the same app again. Moved into another window's document, it builds
-    nothing there (one warning) until it is back.
-*   **`ready` is the guest's check-in**, not its load: slow images never delay it. In strict mode it is the view's
-    check-in, on the port only its bootstrap holds; in worker mode it comes once the worker runs. A cooperative frame
-    without `allow-scripts` has no guest script to check in: `ready` comes with the frame's load, and calls time out. Calls and `execute()` sent while
-    the guest document is still being parsed wait in the guest until it is, in order, so methods its scripts expose
-    are there ([API](docs/API.md#ready-and-the-startup-gate)). A build whose guest has not checked in within
-    `LOAD_TIMEOUT_MS` (5 s of host time) ends with `the sandbox did not finish loading`, or, when its frame loaded and
-    its startup script never ran, with a reason that names the host page's policy (in sealed mode, `the document at
-    documentUrl did not answer …`). A guest that reloads or
-    rewrites its own document ends its environment (`the guest frame announced itself again …`).
-*   **A build that is refused** (an entry that calls `import()`, one the files no longer hold, a host page that is
-    cross-origin isolated or has its powers) sets `state` to `terminated` at once and dispatches `terminated` in a task, like `ready`, so
-    a listener added right after the call hears it.
-*   **Events** are dispatched on the element: listen on it. The ones that carry the guest's data (`sandbox-log`,
-    `violation`, `fileswritten`, `fileschanged`) do not bubble, so a bubbling listener on a shared ancestor or on `window`
-    hears no app's data; a listener added for the capture phase on an ancestor still receives them (the capture phase
-    runs down the whole path whatever `bubbles` says), with the element as `event.target`. `sandbox-log` carries guest
-    `console` output and errors. Its detail
-    is `{ type: 'LOG', level, args, source }` (type `SandboxLog`): `level` is `log`, `info`, `warn` or
-    `error`; `source` is `'host'` for the element's own lines (an execution timeout, an entry that failed, guest lines
-    it dropped past its per-second window) and
-    `'guest'` for everything from the guest, whatever it claims. Guest lines carry the guest's `console` calls (every
-    method), uncaught errors and unhandled rejections (`Uncaught …`), in every mode (in worker and strict mode they are
-    cancelled once relayed, and more than 1000 of them, or 1 Mi characters of the names and messages of them, in one second end the sandbox;
-    whatever the reason says it is, its `name` and `message` are counted);
-    the guest's console never throws:
-    a function, a DOM node or anything else structured clone refuses arrives as a string naming its kind, an `Error`
-    (also inside an object, an array or `Promise.allSettled`'s results) as `{ name, message, stack }`. Bounded in the
-    guest before anything is posted: 64 arguments, strings cut at
-    64 Ki characters, 1 MiB per line (`LOG_MAX_BYTES`), 1000 lines and 4 MiB per second; the element measures each
-    line again. Lines logged before the guest is connected (a strict entry's top level) are kept, up to 1000, and
-    arrive once it is. `args` are the guest's data: read them, don't merge them into your objects with
-    `Object.assign` (an own `__proto__` key survives the copy).
-*   **`violation`** reports a load the guest policy refused: `{ directive, blockedURI }`, plus
-    `sourceFile`, `lineNumber` and `columnNumber` when the browser gives them. Like `sandbox-log`, it does not
-    bubble. The guest's bootstrap listens before any guest code runs, but every field comes from
-    the guest and guest code can suppress its own reports, so an event is evidence that the guest tried
-    something; no event proves nothing. A frame the guest creates reports to itself, not here. A `fetch()`,
-    `XMLHttpRequest` or `WebSocket` to an origin `origins.connect` does not list (in strict mode, any `WebSocket`) is
-    refused by the library's request gate and reported by it, the same on every engine and in every mode that has a network (sealed mode's worker has none of the three names)
-    (`sourceFile: 'web-sandbox:request-gate'`);
-    what the browser reports itself in a worker depends on the engine (WebKit raises none there; Firefox none for
-    worker mode's `importScripts`). At most 100 per environment (`VIOLATION_EVENT_LIMIT`; for the strict view, per directive);
-    type `SandboxViolation`. In
-    strict mode each report also carries `source`, `'view'` or `'logic'` (see [Strict mode](#strict-mode)).
-*   **Every string a guest can set is attacker text**: a log line's `args`, a violation's `blockedURI` and `sourceFile`,
-    a `fetch` record's `url` (it can be `javascript:`), the path of a guest's write, which also chose its type (`fileswritten`'s
-    `detail.paths`, `listGuestWrites()`, and of a committed one in `listFiles()`; a valid path can end a single-quoted
-    attribute), a write's bytes as text (`content.text()`), the result of `call()`, the message of a call rejected by a guest handler, and the arguments of a host
-    method you grant ([the whole list](docs/API.md#guest-chosen-text), from the registry of guest values). "Validated and clamped" bounds its size and shape; it does not make it safe to
-    display. Show it with `textContent`, and never pass it to an HTML (`innerHTML`, `insertAdjacentHTML`), URL (a link
-    `href`), `eval`, template or `console` format-string sink (as the first argument of a `console` method it is a
-    format string, `%c` styles the line and `%s` takes the next argument: put a fixed text first, as the examples do).
-    Do not forward any of it to a network sink, an error reporter or analytics (`fetch`, `navigator.sendBeacon`) as if
-    it were your page's own event: a sink the app's author can read makes what you forward a channel from the app to them,
-    and a reporter of your own stores the text an attacker chose, with the library's `console.warn` lines that quote some of
-    it (a refused write's path, your method's engine message, the paths and URLs in the notes about an app's stylesheets;
-    [the list](docs/API.md#guest-text-in-the-console)). The methods you expose are not the app's only
-    way to your page: its log lines, violation details, guest writes and auto-resize height arrive there too.
-    (`terminated.reason` is the library's own text: it names the problem and never quotes your `entry`, your `mode` or
-    a guest's words; the exception is the text you pass to `terminate()`, which it dispatches as given.)
-*   **`state === 'terminated'` is a second, authoritative signal** next to a call's `TERMINATED`
-    code: the element sets both from its own state, so the guest can produce neither.
-
-**Watchdog** (opt-in): with `watchdogTimeout: ms`, the host checks that the guest's event loop keeps
-answering and terminates a guest that falls silent for that long (reason: `the guest stopped
-responding (watchdog)`). In strict and worker mode guest code runs only in a worker, so the bound holds on every
-browser. In cooperative mode it holds only where the browser runs the sandboxed frame in its own process. That is
-the browser's choice, not the page's: Chromium often does, but not in every environment, and Safari does not. Where
-the frame shares the host page's thread, a guest stuck in a loop freezes the host page too, and no watchdog can run
-until it stops; the watchdog then only guarantees that the host's own stall is never blamed on the guest. It is off
-by default because a guest doing long synchronous work on purpose would be stopped as well: in strict mode an `entry`
-that loops forever spins its worker until `terminate()` (the host page stays responsive), unless `watchdogTimeout` is set. It checks liveness only;
-`terminate()` is how the host stops a guest at will.
-
-```js
-sandbox.start({ entry: 'main.js', files }, { watchdogTimeout: 2000 });
-```
-
-Why it is built this way: [ADR-003](docs/ADR-003-lifecycle-and-liveness.md).
-
-## Auto-sizing
-
-With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
-content as it grows and never decreases while the app runs. How it works, and what the guest can do with it:
-[API.md, `autoResize`](docs/API.md#autoresize). **Do not put a confirmation, a permission prompt or any control that acts
-where the element's height decides its position:** [the warning](docs/API.md#warning-auto-resize), and the checklist it is
-a row of, [Before you ship](docs/API.md#before-you-ship).
-
-## Capabilities
-
-`capabilities`, `unsafeCapabilities` and `scriptUnsafe`, and what each flag costs: [API.md](docs/API.md#capabilities-and-unsafecapabilities).
-
-## Calling between host and guest
-
-The host and the guest can call each other's functions and await the result. The host gives its functions with
-`start()`'s grants (`methods`), the guest publishes its own with `bridge.expose(name, fn)`, and each side calls the
-other side's with `call(method, ...args)`, which
-returns a promise for the handler's return value; if the handler throws, the promise rejects with
-`HANDLER_ERROR`. A guest handler's message crosses as written (it is attacker text). A host method's message crosses
-only when it is your own words: a thrown string or the message of a plain `Error` your code made. An error of the
-library's that your method lets through (a `commitGuestWrites()` refusal, the refusal of your own `call()`) crosses as its
-code and a fixed text, never its message, which quotes your data or another app's answer. Any other throw (the
-`SyntaxError` of a `JSON.parse` of your data, a `TypeError`, a subclass of `Error`) reaches the guest as
-`the method failed (<name>)`, because an engine's message quotes the data it was handling
-([details](docs/API.md#app-to-host)). On the host `call()` is a method of the element; in the guest `expose()` and
-`call()` live on the global `bridge`.
-
-```js
-const files = { 'main.js': `
-    bridge.expose('sum', (a, b) => a + b);                  // guest method, callable by the host
-    bridge.call('ping').then(reply => console.log(reply));  // logs "pong"
-` };
-sandbox.start({ entry: 'main.js', files },                  // sealed mode, the default, runs the entry in its worker
-    { methods: { ping: () => 'pong' } });                   // host method, callable by the guest
-document.body.append(sandbox);
-
-const total = await sandbox.call('sum', 1, 2);              // 3, once the sandbox is ready
-```
-
-In cooperative mode the same code can sit in a `<script>` of the guest's markup.
-
-*   **Only listed methods can be called.** Any other name, built-in ones like `toString` or
-    `__proto__` included, rejects with `unknown method`. The host's are the grants' `methods`, copied when `start()`
-    is called; in the guest, exposing a name again replaces its handler.
-*   **Values are copied, not shared.** Arguments and results are copied the way `structuredClone`
-    copies, so they must be cloneable data; a function or a DOM node fails that one call at once. A typed
-    array or `DataView` carries its own bytes only: `heap.subarray(a, b)` arrives over a buffer of `b - a`
-    bytes, never the rest of `heap`.
-*   **Treat a handler's arguments as untrusted input.** They are plain data, but the other side
-    chose them: validate before use, and copy objects with spread (`{ ...arg }`) rather than
-    `Object.assign`, which turns an own `__proto__` key into a prototype change.
-*   **Every call times out** after 30 seconds by default. `callWithTimeout(ms, method, ...args)`
-    sets a different limit for one call; `0` turns it off. A call made while loading that times out
-    before the guest is ready never runs.
-*   **Host methods belong to the app**, on its one element, so they survive `reset()`, `terminate()` and removal. Guest
-    methods belong to one frame: a new frame starts with none until its own code exposes them.
-*   **A host method's failure tells the guest only what you wrote.** The message of a plain `Error` your code made or a
-    thrown string reaches the guest; an error of the library's that the method lets through arrives as its code and a
-    fixed text of the library's; any other throw (an engine's `TypeError`, a `JSON.parse` error) arrives as
-    `the method failed (<name>)`. Each text the guest does not receive goes to your console, where it can quote text the guest chose ([docs/API.md](docs/API.md#guest-text-in-the-console)).
-*   **A reset settles every pending call.** When `reset()` recreates the
-    frame, the element is removed, or the sandbox is terminated, pending calls reject; calls made
-    after termination reject at once.
-*   **Every rejection has a `code`; branch on it, not on the message.** `TIMEOUT`, `TERMINATED`, `SEND_FAILED`
-    and `INVALID_CALL` are set only by the side that made the call, so the other side can never produce them.
-    `UNKNOWN_METHOD`, `HANDLER_ERROR`, `RESULT_NOT_TRANSFERABLE` and `BUSY` come from the other side, and their
-    message is its text. `ARGS_NOT_TRANSFERABLE` comes from either: arguments that can never be carried are refused
-    before sending, and answered so by the other side if they arrive. Only `TIMEOUT` and `BUSY` are worth retrying,
-    and `TERMINATED` only after the next `ready` event (types: `RpcErrorCode`, `RpcError`).
-*   **At most 256 calls run at once** on each side for one environment (`MAX_INBOUND_IN_FLIGHT`): a further
-    call is refused at once with `BUSY`, before its method runs, so calls to a slow method cannot pile up
-    without bound. The guest makes at most 1000 calls and 64 MiB of calls in any one second (`callLimits` sets
-    other values); past that its `bridge` refuses a call with `BUSY` before sending it, and the element answers `BUSY`
-    to one that arrives anyway. A call heavier than `maxBytesPerSecond` could never fit, so both ends refuse it with
-    `ARGS_NOT_TRANSFERABLE`, which is not worth retrying.
-*   **Every message is bounded as a whole**: a method name is at most 256 characters, an error message at most
-    65536 (cut, with a marker), and arguments or a result at most 33 MiB (`RPC_MAX_BYTES`), measured on both sides (the
-    measure counts what a clone delivers, a sparse array's `length` included). A `Blob` or a `File` crosses in neither
-    direction: the guest sends bytes, and your page decides what they are.
-*   **No `scriptUnsafe` needed.** `call()` runs a function the other side registered and never
-    evaluates code. A worker-mode guest has no markup, though, so it can only expose methods
-    through `execute()`, which does need `scriptUnsafe` (and the network build).
-
-Why it is built this way: [ADR-002](docs/ADR-002-host-guest-broker.md).
-
-## Fetch bridge
-
-By default the guest reaches no network at all (sealed mode, `connect-src 'none'`). With `fetchBridge` (strict,
-cooperative and worker mode), the guest gets `sandboxFetch(url, init)`: the **host** decides each request under a fixed discipline and logs it, and a hidden
-frame of the library's, with an opaque origin of its own, makes it. The guest policy does not change: direct `fetch`
-and `WebSocket` stay refused unless `origins.connect` lists them (and in strict mode `WebSocket` stays refused).
-
-```js
-// strict mode: the guest's code is a file of the app's, named by `entry`
-const files = { 'main.js': `
-    sandboxFetch('https://api.example/items', { headers: { accept: 'application/json' } })
-        .then(response => response.json())
-        .then(items => console.log(items.length));
-` };
-sandbox.start({ entry: 'main.js', files }, {
-    mode: 'strict', // sealed mode, the default, has no fetchBridge: naming it there is refused
-    fetchBridge: { allow: ['https://api.example'], maxBytes: 1024 * 1024, timeoutMs: 10000 },
-    hostContentSecurityPolicy: false, // your page's policy as text, or false if it sends none
-});
-sandbox.addEventListener('fetch', (e) => console.log(e.detail.method, e.detail.url, e.detail.outcome, e.detail.status ?? e.detail.code));
-```
-
-*   **Exact origins only.** `allow` lists origins (`https://api.example`, `http://localhost:8080`); an entry
-    with a path, query or wildcard is dropped with a warning. Anything else is refused before a request is
-    made, including the host page's own origin and loopback, private and link-local hosts (`localhost`,
-    `127.0.0.1`, `10.x`, `192.168.x`, `[::1]`, …) and names private by convention (`printer.local`,
-    `host.docker.internal`, a single label such as `intranet`) unless you list them (a private host is kept only when the host page is itself on one). A listed public name that resolves to
-    a private address (DNS rebinding) cannot be detected from a page.
-*   **No host authority.** Requests never carry cookies or other credentials (`credentials: 'omit'`) nor a
-    `Referer`, and never follow redirects. Your page's `fetch` never makes them: its Service Worker never answers
-    them (from your app's cache, say) and a wrapper of your `fetch` (an auth header, a tracing header) never applies
-    to them. Only `method`, `headers` and `body` are read from `init`.
-    Methods: `GET`, `HEAD` and `POST`; `methods` replaces that list (`['PUT']` allows `PUT` alone), from `GET`, `HEAD`, `POST`,
-    `PUT`, `PATCH` and `DELETE`. Headers:
-    `accept`, `accept-language`, `content-language`, `content-type`, plus names listed in `headers`
-    (`Authorization` only that way; `Cookie` never). A header the guest may not set refuses the request.
-*   **Bounded.** The response body is capped at `maxBytes` (1 MiB by default, at most 32 MiB): a larger
-    `Content-Length` is refused unread, and an undeclared body is abandoned as soon as it passes the cap.
-    Each request has `timeoutMs` (10 s by default, body included) and at most `maxConcurrent` (4) run at
-    once. `reset()`, `terminate()` and removal abort every request in flight.
-    Whole responses only: no streaming, no `AbortSignal`; bodies are strings, `ArrayBuffer`s or typed arrays.
-*   **Refusals have a code**, on the rejection's `code` (type `FetchErrorCode`): `FETCH_NOT_ALLOWED`
-    (URL, origin, method, header or body), `FETCH_BUSY`, `FETCH_REDIRECT`, `FETCH_TOO_LARGE`,
-    `FETCH_TIMEOUT`, `FETCH_FAILED` (network error, CORS, the bridge's frame could not start, or teardown).
-    `FETCH_BUSY`, `FETCH_TIMEOUT` and
-    `FETCH_FAILED` may succeed if retried. HTTP error statuses resolve, as with `fetch`.
-*   **Every request is logged** as a `fetch` event on the element (it does not bubble): `{ method, url, outcome, bytes,
-    durationMs, … }`, `outcome` being `ok` (with `status`), `refused` (no request made; with `code`),
-    `failed` (with `code`, and `status` when a response arrived) or `aborted`. Each outcome has its own fields:
-    `FetchRecord` is a union keyed by `outcome`. Fields that come from the guest are validated or clamped first.
-*   **The target sees `Origin: null`**, as for a direct request from the sandbox, never your page's origin or URL:
-    its CORS must allow `*` or `null`. A target that allows only your page's origin refuses the bridge's requests
-    (`FETCH_FAILED`). Answer `Access-Control-Allow-Origin: *` (or `null`) only for public data, and never with
-    `Access-Control-Allow-Credentials: true`: every sandboxed frame on the web, an attacker's too, has the origin
-    `null`, so a target must not treat `null` as trusted. The bridge itself never sends credentials (no cookies, no HTTP
-    authentication), so it gets what any anonymous page gets.
-*   **Your page's policy**: the bridge's frame runs the same hashed bootstrap as the strict view, under the same hash, so
-    the policy that admits the sandbox admits it (`viewScriptHash()`, or `'unsafe-inline'`; see
-    [Host page policy](docs/API.md#host-page-policy)), and one that refuses the view refuses it too (in strict mode the
-    build then ends with the startup reason). Your `connect-src` must allow the listed origins, as for any request, and
-    the library applies it from `hostContentSecurityPolicy` (left out, `allow` is dropped: [API](docs/API.md#your-connect-src)). A
-    frame whose script never runs while the sandbox does fails closed: every request is refused with `FETCH_FAILED`.
-*   `sandboxFetch` is a separate global; `fetch` itself is untouched (assign `globalThis.fetch = sandboxFetch`
-    in the guest if you want that). It works in every mode but sealed, where it rejects with `FETCH_NOT_ALLOWED` and
-    sends nothing. The name `sandbox:fetch`, like every
-    method name starting with `sandbox:`, is reserved: `start()` refuses a host method of that name, and the guest's
-    `bridge.expose()` ignores it (no method is published, and nothing is logged).
-
-Why it is built this way: [ADR-006](docs/ADR-006-fetch-bridge.md).
-
-## Files
-
-The app's files, how the guest names them, and the network build's markup references and module graph:
-[API.md, "Files"](docs/API.md#files). Guest writes: [API.md](docs/API.md#guest-writes).
-
-## Strict mode
-
-Strict mode (`mode: 'strict'`) takes guest script out of every document. Guest code runs only in a worker; the visible
-frame (the *view*) runs one script, the library's own, admitted by its hash, and shows what the worker renders. Sealed
-mode, the default (no `mode`, or `mode: 'sealed'`), is this view and worker with no network: everything below holds
-for it, except what names `origins` or `fetchBridge`, which sealed mode refuses
-([ADR-008](docs/ADR-008-sealed-mode.md)), and its view is an element of the [served file](#serving-the-sealed-document)
-rather than a document the element writes ([ADR-010](docs/ADR-010-served-document.md)).
-
-```js
-const files = {
-    'main.js': `sandboxView.render('<button id="go">Go</button><p id="out"></p>');
-                sandboxView.on('click', 'go', () => sandboxView.render('clicked', 'out'));`,
-    'logo.png': pngBytes,
-};
-sandbox.start({ entry: 'main.js', files }, { mode: 'strict', watchdogTimeout: 2000 });
-```
-
-*   **Guest API (in the worker)**: `sandboxView.render(html, into?)` replaces the view's body, or the children of
-    the element with id `into` (at most 256 Ki characters; the latest render per target wins);
-    `sandboxView.text(id, text)` sets an element's text (assigned, never parsed: nothing to escape);
-    `sandboxView.set(id, { value?, checked?, focus?, scroll?, css? })` sets a form control, focuses an element while the
-    user's focus is in the sandbox (never taking it from the host page, and never a date or time input, whose focus
-    an engine scrolls the host page to), sets an element's own scroll position, or sets
-    inline style properties of it from a closed list (transforms, opacity, visibility, geometry, `z-index`, `cursor`,
-    custom properties); `sandboxView.on(type, id | null, handler, options?)` returns `off` and receives `click`,
-    `input`, `change`, `submit`, `keydown`, `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel`,
-    `scroll`, `focusin` and `focusout` as `{ type, ids, target: { tag, id, name, value, checked }, key?, form?,
-    pointer?, wheel?, scroll?, rect?, modifiers?, time?, coalesced?, truncated? }`. Pointer moves, wheel and scroll
-    events are coalesced to one per pointer or element and animation frame, and pointer coordinates are clamped to the
-    view's box; the options capture the pointer for a drag (`pointerCapture`), give the handler its element's
-    rectangle (`rect`), or cancel a wheel's scrolling (`preventDefault`). So drag-and-drop within the view, gestures,
-    custom sliders and virtual lists are guest code in the worker; native drag-and-drop with data from outside the view
-    is not available. `bridge`, `sandboxFiles` and `sandboxFetch` work as in worker mode.
-*   **Host API**: `entry` names a JavaScript file of the app's the worker runs first (a classic script, in a
-    function scope of its own: its top-level declarations stay local, so assign `globalThis.x` to share; `this`
-    is the global object); `html` sets the initial view (without an `entry` the worker runs only the
-    library's own code: the view shows the cleaned `html`, and nothing of the guest's runs); `execute()` runs in the worker (needs
-    `scriptUnsafe`); `call()` and the host methods talk to the worker. An entry that fails to start ends the sandbox
-    (`the guest entry failed to start`).
-*   **What it guarantees**, on Chromium, Firefox and WebKit: no guest script runs in any document — the renderer
-    keeps only allowlisted elements and attributes (no handlers, frames, `object`/`embed`, `meta`, `base`,
-    `template`, SVG `use`, markers, filters or animation), so no nested frame exists and no checked attribute
-    changes afterwards; the view holds at most 50 000 elements, 256 deep, 1 Mi characters and 1 000 URL-bearing
-    attributes (`src`, `srcset`, `poster`, `<link>`'s `href`), parses at most 1 Mi characters of markup, makes at most 200
-    loads per second, each charged before it can start (every URL attribute it keeps, and what the CSS it applies can
-    load, counted from its text; any other load or refused load the browser reports for it once that prepayment is
-    spent), loads at most 10 000 distinct URLs in its life, and ends the sandbox when an operation
-    takes longer than 2 s for the second time within 5 minutes (the first is charged in full, and logged once); it shows only files that never open as
-    a document (no SVG, HTML or XML; no `data:` images); a URL in rendered markup is kept only when it names a listed
-    origin exactly (an `http:` URL of a listed `https:` origin is dropped: no engine admits it), else dropped before the browser sees it,
-    and an `http(s)` one reported as a `violation`; guest code has no
-    `Worker`, no `RTCPeerConnection` (no WebRTC at all), no document, and no host URL (no request carries a
-    `Referer`); the worker keeps only allowlisted globals, so it can request only through `fetch`, `XMLHttpRequest` and
-    `WebSocket` (none of them in sealed mode, which has no network), the library's request gate in the other modes (each request checked against `origins.connect` and reported when refused,
-    the same on every engine; `fetch` and `XMLHttpRequest` without credentials), and reaches its parent only through
-    the library's port (it has no `postMessage` of its own); the view forwards only trusted events, never a URL, never
-    where focus went, and no pointer coordinate outside its own box (a press that began in it is clamped to its edge),
-    coalesces the continuous ones, holds them while the worker has not taken the last ones, and charges their cost to
-    its time budget; links and form submissions navigate nowhere, and every rendered link's `href` is `about:blank#`, so
-    the browser's own link actions (copy, open in a new tab, drag) carry no guest URL; an external URL opens only as
-    one the embedder lists in the grants' `links`: the view marks a link whose `href` is one of them, character for
-    character, and on the user's click on it the host page opens its own copy in a new tab, with no opener and no
-    referrer (the app chooses which listed link is under the pointer or has the focus when the user acts, so a click or
-    an Enter in the view carries the listed URL the app steered it to, one per user action, and when; list only URLs you
-    would let the app send the user to at any moment: [Links](docs/API.md#links)); the watchdog stops a looping guest on every
-    browser; the view's `violation` reports (`source: 'view'`) are complete up to the cap, which counts each
-    directive apart, and cannot be forged; the view renders no `blob:` content but registered files and raster-image
-    guest writes, decoded only (the worker's own source URL is revoked once its script ran).
-*   **Animations and autoplay (`allowAnimations`, `allowAutoplay`)**: **while `allowAnimations` is `true` (an
-    opt-in), CSS animations and transitions in the view run on your page's main thread wherever the browser runs the
-    view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation; desktop Chromium 127+
-    isolates it), and the view's time budget does not bound them: a guest can keep your page 80–98% busy for as long as
-    they run.** Left out, or `false`, the default, removes animations and transitions from the view (elements show their end
-    state), which keeps the bound on every browser. `allowAutoplay` is `false` by default: media in the view plays only when the user
-    starts it. [API.md](docs/API.md#allowanimations-and-allowautoplay)
-*   **What it does not**: [below](docs/API.md#what-sealed-and-strict-mode-do-not-cover), with the host page's availability first.
-*   **Programming model**: no inline `<script>`, nested frames or the elements listed in API.md as unavailable (popovers,
-    invoker commands, `canvas`, SVG `use`/filters/`image`) in rendered markup; files are named by path in
-    `src`/`href`/`poster` (not `srcset` or inline styles; a registered stylesheet's own `url()` works), and
-    JavaScript files reach only the worker; no modules or `importScripts`; `unsafeCapabilities` and
-    `origins.scripts` are dropped, with a warning if configured. `autoResize` works, and so does `fetchBridge` in strict mode (sealed mode has no network, so it refuses it).
-
-Why it is built this way: [ADR-005](docs/ADR-005-strict-mode.md).
-
-## Backlog
-
-Open work — broken scaffolding, security follow-ups, planned capabilities — is tracked in
-[`docs/BACKLOG.md`](docs/BACKLOG.md). The design, built and reviewed (one app per element, what an app hands over, sealed mode in a
-served document), its invariants, its reviews and what is built of it row by row: [`docs/design/`](docs/design/README.md). Whether to continue this project rather than adopt an
-existing solution is argued in [`docs/ADR-001-continue-or-adopt.md`](docs/ADR-001-continue-or-adopt.md).
-
-## Security Mitigations
-
-What the sandbox defends, against whom, and what it leaves to the embedder and the browser, property by property with
-the code and the test behind each: [the threat model](docs/THREAT-MODEL.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). The sandbox implements several layers of
-defense:
-1.  **Opaque Origin**: Every frame that holds guest content has an opaque origin, with no storage: in sealed mode the served file, framed with `sandbox` and never `allow-same-origin`, and the view, a sandboxed frame of its static markup; in the other modes `about:srcdoc` documents.
-2.  **Strict CSP, constant or from a typed config**: In sealed mode the served file's constant `<meta>`, which takes no input ([ADR-010](docs/ADR-010-served-document.md)); in the other modes one fixed template per mode, every directive emitted (`'none'` when it admits nothing), so no browser falls back to `default-src`. The embedder adds only exact origins, per kind of load (`origins`), parsed by the same origin parser as `fetchBridge.allow`; everything else is dropped with a warning, so no value can add a directive or a source expression: no `'self'` (browsers disagree on what it matches for the guest's opaque origin; WebKit admitted any https origin), no `data:`, no wildcard or scheme. Frames that load a URL are refused (`frame-src 'none'`; frames the guest makes from markup, `srcdoc` or `about:blank`, still exist in cooperative mode and are realms of their own: see the [limits](docs/API.md#cooperative-mode-limits) below); `base-uri`, `form-action`, `object-src` and `manifest-src` are `'none'`; `'unsafe-eval'` comes only from `scriptUnsafe`. ([ADR-007](docs/ADR-007-typed-origins.md))
-3.  **CSP First**: The CSP `<meta>` is prepended before any user markup, so it is always the first element of the parsed `<head>`; user content cannot precede or swallow it. Sealed mode's file holds no user markup at all: the view renders it later.
-4.  **Wrapper Frame**: The guest frame is nested in a library-owned frame whose policy is `frame-src 'none'` (in sealed mode the served file). That blocks the guest from navigating itself to carry data out in a URL ([research 14](docs/research/14_self_navigation/README.md)).
-5.  **One Channel, Announced by the Bootstrap**: The guest bootstrap's first statement makes the private `MessageChannel`, keeps one end in its closure and posts the other to the host page; the host accepts exactly one such announcement per environment, from the guest frame's own window, and ends the environment on a second (a guest that reloads or rewrites itself). No listener in the guest realm ever carries a port of the library's, and guest code can never reach the bootstrap's end (it uses only primitives captured before guest code runs), so it cannot answer the watchdog for a looping guest. The host hears only the current environment's port. If the wrapper frame ever loads a second document, the sandbox is torn down and fires `terminated`.
-6.  **Worker Inside the Frame**: Worker mode spawns its worker from inside the sandbox frame, so it shares the opaque origin and CSP. The worker keeps only allowlisted globals (`src/lib/worker-globals.ts`, worker and strict mode): it requests only through `fetch`, `XMLHttpRequest` and `WebSocket`, which are the library's request gate in every mode, and (worker mode) `importScripts`, each governed by the policy on every engine (Firefox sent a worker's `EventSource` and loaded its `FontFace` past the policy), and has no nested workers.
-7.  **Capability Tiers**: Flags that reach outside the frame require the explicit `unsafeCapabilities` opt-in.
-8.  **Allowlisted Calls**: Each side can call only the methods the other side exposed, and an answer reaches only the frame that made the request, never a frame that replaced it.
-9.  **Realm-Bound Files**: Registered files reach the guest as `blob:` URLs created in its own realm, which no other sandbox and not the host page can load. Lookups are exact, `blob:` is allowed only for the registered types, and a reference names a file only for the kind of load its type is for (a text file is never a script).
-10. **No WebRTC in the Guest**: The bootstrap removes `RTCPeerConnection` from the guest's global scope before guest code runs (workers never have it), since no CSP directive governs ICE traffic. A frame the guest creates is a realm of its own and keeps it, and its ICE traffic leaves the sandbox ([backlog S13](docs/BACKLOG.md)); strict mode closes this.
-11. **Host URL Hidden**: The guest's base URL is `about:blank` and both frames use the `no-referrer` policy, so the guest cannot read the host page's URL, and relative URLs in guest markup resolve to nothing unless they name a registered file (use absolute URLs or `sandboxFiles` otherwise). Platform limits: Chromium and WebKit show the host origin in `location.ancestorOrigins`; Firefox and WebKit send it as `Referer` on image requests if the guest asks for a referrer, and WebKit sends the full host URL to a same-site origin ([backlog S18](docs/BACKLOG.md)); WebKit shows a frame the guest creates the host page URL without its fragment ([backlog S17](docs/BACKLOG.md)). Strict mode closes S17 and S18.
-12. **Mediated Network, Opt-In**: With `fetchBridge`, the host decides the guest's requests, to exact listed origins only, without credentials, referrer or redirects, with capped bodies, time and concurrency, and logs each one; a hidden frame of the library's with an opaque origin makes them, so the host page's Service Worker and `fetch` wrappers never apply, and the target sees `Origin: null`. The guest policy stays as strict as configured ([ADR-006](docs/ADR-006-fetch-bridge.md)).
-13. **Sealed Mode, the Default, and Strict Mode**: Guest code only in a worker; a view whose one script is the library's, admitted by its hash, with rendered markup cleaned before it is inserted and moved, never cloned ([ADR-005](docs/ADR-005-strict-mode.md)). Sealed mode, the default, has no network by construction: its view is the served file, whose constant policy has no origin in it ([ADR-010](docs/ADR-010-served-document.md)), its build never runs the network code, and a config that names `origins` or `fetchBridge` is refused ([ADR-008](docs/ADR-008-sealed-mode.md)).
-14. **Fail Closed on Configuration**: A `mode` the element does not know starts no environment (the sandbox terminates with a reason) rather than falling back to the default (`'iframe'`, renamed `'cooperative'`, is refused like any unknown mode).
-15. **Guest-Realm Hardening (cooperative and worker mode)**: Gaps no CSP directive covers are closed in the guest's realm before guest code runs: `fetch()` with `keepalive` is refused (the engines measured on 2026-11-14 check it against `connect-src` themselves); `history.back()`, `forward()`, `go()` and the Navigation API's traversal do nothing (Firefox and WebKit let them move the host page); `window.name` is inert (a named guest frame received the host's named navigations and `window.open()` handles); DNS prefetching is off; no worker loads from `data:` (WebKit runs a `data:` SharedWorker outside the policy). [Broad review](docs/archive/reviews/BROAD-REVIEW-2026-10-14.md). This list is frozen: a new gap in cooperative mode is a [limit](docs/API.md#cooperative-mode-limits), not a new patch.
-
-## Limits
-
-What each mode leaves to the embedder and to the browser is stated once, in [API.md, "Mode limits"](docs/API.md#mode-limits).
-
-### What sealed and strict mode do not cover
-
-The host page's availability first (the view's cost is one stated bound,
-[API.md](docs/API.md#the-views-cost-to-the-host-page)), then the rest: [API.md](docs/API.md#what-sealed-and-strict-mode-do-not-cover).
-
-### Cooperative-mode limits
-
-A frozen list, for cooperative content only: [API.md](docs/API.md#cooperative-mode-limits).
+Bun, the gates, the end-to-end suite and the playground are in [CONTRIBUTING.md](CONTRIBUTING.md); how the pieces fit,
+including the playground and its presets, is in [ARCHITECTURE.md](ARCHITECTURE.md#the-playground).
 
 ## Licence
 

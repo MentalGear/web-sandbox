@@ -1,7 +1,7 @@
 /**
  * Which cookies each engine sends with a request of the sandbox, as one table (S74, class A; `INHERITED_CONTEXT.cookies`).
- * The warning about an `origins` entry on the host page's site (config-schema.ts, `limitHostReach`), the sentence of the
- * README and the tables of docs/API.md and docs/THREAT-MODEL.md are rendered from it, so no engine is named anywhere else:
+ * The warning about an `origins` entry on the host page's site (config-schema.ts, `limitHostReach`), the cookie sentence and
+ * the tables of docs/API.md and docs/THREAT-MODEL.md are rendered from it, so no engine is named anywhere else:
  * `test/unit/cookie-facts.test.ts` fails on a document that says what an engine sends outside a generated region.
  *
  * What a row says: the SameSite values of the cookies an engine attaches to a request of a sandbox document or its worker
@@ -102,7 +102,7 @@ export type Reach = keyof CookieReach;
  * and the modes in which the guest can make each: the class's chokepoint. The request gate sends the guest's `fetch()` and
  * `XMLHttpRequest` without credentials and refuses what it does not admit, and it covers those two and `WebSocket`;
  * every other maker is the browser's. A row's `modes` cannot name strict mode (its type, CookieCarrierMode): strict mode
- * has no cookie carrier, on any engine (STRICT_COOKIE_CARRIERS). The README's sentence and the tables of docs/API.md and
+ * has no cookie carrier, on any engine (STRICT_COOKIE_CARRIERS). The sentence and the tables of docs/API.md and
  * docs/THREAT-MODEL.md are rendered from this list, and `test/e2e/cookies.spec.ts` makes one request for each row of
  * cooperative mode on every engine, so a carrier that is not here is not listed anywhere. In `request`, `short` and `why`
  * a backticked span is code.
@@ -172,7 +172,7 @@ export interface CookieCarrier {
  */
 export const AMBIENT_CREDENTIALS = ['cached HTTP authentication (Basic, Digest, integrated Windows or Kerberos)', 'a TLS client certificate'] as const;
 
-/** The sentence that says so: the README's, and the paragraphs of docs/API.md and docs/THREAT-MODEL.md under the carriers' table. */
+/** The sentence that says so: the paragraphs of docs/API.md and docs/THREAT-MODEL.md under the carriers' table. */
 export const ambientCredentialsSentence = (): string =>
     `The browser may attach credentials that are not cookies to the same requests when it holds them for the origin: ${AMBIENT_CREDENTIALS.join(' and ')}; the tables do not state what each engine sends (not measured), so do not list an origin for a guest that it recognises the user by.`;
 
@@ -254,7 +254,7 @@ const enginesWithout = (): string => COOKIE_ENGINES.filter(engine => !COOKIE_ENG
 
 /**
  * What "the host page's site" is, and what the library drops for it (host-site.ts; limitHostReach, config-schema.ts):
- * the sentence of the README, and the paragraph above the engines' table in docs/API.md and docs/THREAT-MODEL.md.
+ * the sentence of docs/API.md, and the paragraph above the engines' table in docs/API.md and docs/THREAT-MODEL.md.
  */
 export const hostSiteSentence = (code: (text: string) => string = text => text): string =>
     `The host page's site is the site of its own origin, of its top-level URL and of every page that frames it: an engine may decide a request's site from any of them (${COOKIE_ENGINES.map(engine => `${COOKIE_ENGINE_FACTS[engine].name}: ${withCode(COOKIE_ENGINE_FACTS[engine].siteFrom, code)}`).join('; ')}). An ${code('origins')} entry on it is dropped in every mode. Where one of those origins is opaque (a sandboxed document) or cannot be read (a page of another origin above the host page, on an engine without ${code('location.ancestorOrigins')}: ${enginesWithout()}), the site is undecided, and every entry that such a request can reach in the mode is dropped as well, with a warning that says why: ${(['worker', 'cooperative', 'strict'] as const satisfies readonly SandboxMode[]).map(mode => `${reachedEntries(mode, code)} in ${mode} mode`).join(', ')}.`;
@@ -273,6 +273,6 @@ export function reachedEntries(mode: SandboxMode, code: (text: string) => string
     return lists.map(({ kind, schemes }) => (schemes === null ? `every ${code(kind)} entry` : `the ${schemes.map(scheme => code(`${scheme}//`)).join(' and ')} entries of ${code(kind)}`)).join(', ');
 }
 
-/** The sentence the README states: both kinds of origin, every engine. */
+/** The sentence docs/API.md states: both kinds of origin, every engine. */
 export const cookieSentence = (code: (text: string) => string): string =>
     `${code('fetch()')} and ${code('XMLHttpRequest')} of the sandbox carry no cookie in any engine: the library sends them without credentials. No request of strict mode carries a cookie, on any engine: its view's elements load as CORS requests without credentials (${code('crossorigin="anonymous"')}), its CSS and posters keep no network URL, and its worker opens no WebSocket. A request the library cannot strip in the other modes (${carrierClause(code)}) to an origin on the host page's site carries these cookies: ${engineClauses('sameSite', code)}. To an origin on another site it carries that site's own cookies: ${engineClauses('crossSite', code, false)}. ${hostSiteSentence(code)} The fetch bridge sends none in any engine. ${ambientCredentialsSentence()}`;

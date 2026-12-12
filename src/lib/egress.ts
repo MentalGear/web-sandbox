@@ -201,7 +201,7 @@ const own: EgressRow[] = [
     { realm: 'cooperative', surface: 'DOMContentLoaded', modes: ['cooperative'], owner: 'guest-script', handling: ['own'],
         bound: 'the startup gate: a trusted one opens it, once, and a guest\'s own is not trusted; with autoResize, the body is observed once it exists', test: 'test/unit/guest-realm-hardening.test.ts (S46); src/lib/in-sandbox-script.test.ts (B6)' },
     { realm: 'cooperative', surface: 'every other event of the guest document', modes: ['cooperative'], owner: 'guest-script', handling: ['unheard'],
-        bound: 'the guest\'s own document on the host page\'s thread: same-thread execution is a cooperative-mode limit (README)', test: 'README (cooperative-mode limits)' },
+        bound: 'the guest\'s own document on the host page\'s thread: same-thread execution is a cooperative-mode limit (docs/API.md)', test: 'docs/API.md (cooperative-mode limits)' },
 
     // ---- the strict view: what it renders, and its own listeners (owner: the view, in-sandbox-view.ts)
     { realm: 'view', surface: 'securitypolicyviolation', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'capped'],
@@ -476,7 +476,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none: one loop can freeze the host page ([Modes](#modes))',
         cost: 'unbounded: a cooperative-mode limit',
         sealed: 'not a channel of sealed mode',
-        test: 'README (cooperative-mode limits)' },
+        test: 'docs/API.md (cooperative-mode limits)' },
 ] as ChannelBudget[]).map(row => Object.freeze(row)));
 
 /**
