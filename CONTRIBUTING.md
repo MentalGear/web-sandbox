@@ -236,6 +236,8 @@ and its caret anywhere in its own box, so it chooses the amount, within what bri
 the window, and the library does not check a key against where the field is, since a caret's place inside a field
 cannot be read. It is documented with the embedder's measures and does not count. A scroll of the host page with no act
 of the user's is not this, and is fixed.
+A field or a customizable select's picker the guest fixes outside the frame's viewport is revealed by its own offset,
+past the element's box, at the same acts of the user's: documented, not fixed (owner, 2026-12-12; S111).
 The same holds for a user's act on a guest's control that the engine reveals with a scroll no call of the view can
 prevent (owner, 2026-12-12; BD13:EMBEDDER-1): a press on Chromium's date and time inputs, the opening of a customizable
 select's picker, Firefox's drop of the guest's own text into a field. The guest keeps these controls; the scroll is
