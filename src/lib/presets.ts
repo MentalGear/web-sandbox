@@ -161,7 +161,7 @@ while(true) {}`,
         category: "demo",
         run: "script",
         // The preset's files are registered on the sandbox; the guest reaches them through sandboxFiles,
-        // as blob: URLs created in its own realm (README "Files", ADR-004).
+        // as blob: URLs created in its own realm (docs/API.md "Files", ADR-004).
         code: `console.log("Registered files:", sandboxFiles.list().join(", "));
 sandboxFiles.text("main.js").then(t => console.log("Read main.js:", t));
 

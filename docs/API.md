@@ -15,6 +15,7 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 - [Events](#events)
 - [Lifecycle](#lifecycle)
 - [Refusal codes](#refusal-codes)
+- [Files](#files)
 - [Guest globals](#guest-globals)
 - [Modes](#modes)
 - [Mode limits](#mode-limits)
@@ -1035,6 +1036,47 @@ anything, opens it. So a user's click or Enter in the view is a choice the app c
 user action: at most log₂ of their number in bits (5 at `MAX_LINKS`), and its time ([Budgets](#budgets)). List only
 URLs you would let the app send the user to at any moment.
 
+### `capabilities` and `unsafeCapabilities`
+
+`capabilities` takes the sandbox flags that keep the guest inside the frame: `allow-scripts`, `allow-orientation-lock`.
+Capabilities that let the guest act outside the frame (`allow-forms`, `allow-popups`, `allow-modals`,
+`allow-downloads`, `allow-presentation`, `allow-pointer-lock` and `fullscreen`) are dropped from `capabilities` with a
+warning. If you really need one, pass it in `unsafeCapabilities` (**network build**: cooperative and worker mode; strict
+and sealed mode drop them); the sandbox logs a warning for each one enabled.
+
+```js
+sandbox.start({ html }, {
+    mode: 'cooperative',                                  // network build
+    capabilities: ['allow-scripts'],
+    unsafeCapabilities: ['allow-popups', 'fullscreen'],   // explicit opt-in, warns
+});
+```
+
+- **A popup** is a new top-level window that no CSP governs, so its URL is an exfiltration channel
+  ([research 13](research/13_popup_exfiltration/README.md)). Without `allow-popups` guest code opens no window, but in
+  cooperative mode the user still can: a Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it
+  in a new tab in Chromium and Firefox, as for any sandboxed frame (strict mode's links are inert, and open only the
+  URLs the embedder lists in [`links`](#links), on the user's click). On Chromium the sandbox's frame is credentialless,
+  so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though
+  the page opens.
+- **`allow-forms`** is among them because a submission opened in a new tab that way is not checked against
+  `form-action` in Chromium. Strict and sealed mode's view always has `allow-scripts allow-forms`: no guest script runs
+  there, and it cancels every submit.
+- **`fullscreen`** is not a sandbox flag but a Permissions Policy feature: it is set as `allow="fullscreen *"` (plus
+  the legacy `allowfullscreen`) on both the wrapper and the guest frame, since a feature reaches the guest only if
+  every frame on the way delegates it. The `*` is needed because a sandboxed `srcdoc` frame has a fresh opaque origin
+  that the default allowlist never matches. The risk is UI spoofing, since a fullscreen guest can draw a fake browser
+  window, which browsers soften by requiring a user gesture and showing an exit hint.
+- **`allow-pointer-lock`** is unsafe for the same reason: a guest that holds the pointer lock can hide the cursor and
+  capture relative input, so it can draw a cursor of its own over fake host UI.
+- **`allow-same-origin` and the `allow-top-navigation*` flags** are never accepted.
+- **`scriptUnsafe` is for testing.** It adds `'unsafe-eval'` to the guest policy, so guest code can run strings as code
+  (`eval`, `new Function`), and in the network build it enables `execute()`. The e2e suite and most playground presets
+  turn it on; content you do not trust should run without it. Enabling it logs one warning per element. Sealed mode,
+  the default, refuses it: its policy is the served file's constant one, which admits no string as code. Without it,
+  the worker of strict and sealed mode refuses every string itself, before the browser sees it, so a policy that
+  refuses one never reports it (in strict mode your page's policy, which the view inherits, with its endpoint).
+
 ### `autoResize`
 
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
@@ -1799,6 +1841,101 @@ In the guest, the codes other than `NOT_FOUND` come from the element through the
 `remove()` can also reject with a [call code](#calls-rpcerrorcode) such as `BUSY` or `TERMINATED`. Their message is the
 code and the library's fixed text for it (`INVALID_PATH: …`); the element's own message, which names the path, goes to the
 host page's console, and a path the guest chose is in it ([Guest text in your console](#guest-text-in-the-console)).
+
+---
+
+## Files
+
+<a id="files"></a>The app's files go to `start()` with it (`SandboxApp.files`); the guest reads them through the global
+[`sandboxFiles`](#sandboxfiles), and its markup and styles name them by path. How the guest names a file, and what is
+the network build's alone, is here; why it is built this way is [ADR-004](ADR-004-files-as-blob-urls.md).
+
+```js
+const files = {
+    'main.js': 'sandboxFiles.text("data.json").then(JSON.parse);',  // the entry
+    'data.json': '{ "answer": 42 }',
+    'logo.png': pngBytes,                                            // a Uint8Array
+    'notes': { content: 'plain text', type: 'text/plain' },          // an explicit type
+    'css/site.css': '@import "base.css"; body { background: url(../logo.png); }',  // stylesheets too
+    'css/base.css': 'p { margin: 0; }',
+};
+sandbox.start({ entry: 'main.js', files });
+```
+
+- **Files belong to the app.** They are validated as one batch and copied when `start()` is called, and survive
+  `reset()`, `terminate()` and removal. Each new environment gets a snapshot of them; a running guest never changes
+  them. They change only by the app's own writes you commit ([Guest writes](#guest-writes)), which reach the guest at
+  the next build.
+- **Host API.** The app's `files` (a string is stored as UTF-8, a `Uint8Array` is copied); `listFiles()` returns
+  `{ path, type, size }`. `fileschanged` fires with `{ paths }` when a commit changed something.
+- **Guest API.** `sandboxFiles.list()`, `url(path)`, `read(path)` (a `Uint8Array`) and `text(path)`. It always exists:
+  with no files, `list()` is empty and every lookup fails with `NOT_FOUND`. In worker mode (**network build**) the
+  worker has its own.
+- **Paths** are relative, like `src/main.js`: letters, digits and `._~!$&'()*+,;=@-`, separated by single slashes, at
+  most the path length of [Limits](#limits), no `.` or `..` segments. They are checked, never rewritten.
+- **Lookups are exact.** Anything other than a registered path (`../x`, `/x`, `%2e%2e/x`, another sandbox's path)
+  fails with `code: 'NOT_FOUND'`, the same as a missing file.
+- **Refusals** throw an `Error` with a `code` and change nothing: `INVALID_PATH`, `INVALID_FILE`, or
+  `FILES_QUOTA_EXCEEDED` past `MAX_TOTAL_BYTES` in total or `MAX_FILES` files ([Limits](#limits)).
+- **Types** come from the extension (`.js` is `text/javascript`, `.css` is `text/css`, …; unknown is
+  `application/octet-stream`). The policy gains `blob:` only for the kinds of load the registered types are for
+  (`.js` scripts, `.css` styles, `image/*` images, …; every file for `connect`).
+- **A reference names a file only for the kind of load its type is for**: `<script src>` and `modulepreload` only
+  JavaScript, a stylesheet `<link>` and `@import` only `text/css`, images (`img`, `srcset`, `poster`, icons, CSS
+  `url()`) only `image/*`, `@font-face` only `font/*`, media only `audio/*` and `video/*`, `<track>` only `text/vtt`.
+  Anything else stays as written, with a warning. This holds for files you register too: `x.js` registered as
+  `text/plain` is a text file, never a script.
+- **In strict and sealed mode** the view names files in `src`, `href` and `poster` of the markup it renders
+  ([the URL rule](#the-url-rule)).
+- **Stylesheets name files by `url()` and `@import`**: in a registered `.css` file, relative to that file
+  (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`, `image-set()`), and in inline `<style>` and
+  `style=""`, relative to the page. `srcset` on `<img>` and `<source>` works per candidate. A CSS tokenizer finds the
+  references (comments, strings like `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the
+  view, when it builds, so the host page reads no stylesheet. The guest writes its own `blob:` URLs in, each stylesheet
+  after the files it names. `read()` and `text()` return the stylesheet as you registered it; `url()` serves the
+  rewritten one. In sealed mode the cap counts the bytes you give, and the files as the view rewrites them are held to
+  the same total (past it the build ends with its reason).
+- **CSS: what does not work** (fails closed, left as written): a query or fragment (`url(bg.svg?v=2)`), an unregistered
+  path, and references that lie on a cycle (`a.css` imports `b.css` which imports `a.css`, or a sheet that imports
+  itself), which get one warning; the sheets' other rules and references still apply. URLs that only exist at run time
+  (`url(var(--x))`, styles set from script), `imagesrcset`, SVG `<style>`, at-rule preludes other than `@import`, and a
+  stylesheet that is not UTF-8 (delivered unchanged, with a warning).
+- **Not yet**: references inside `<template>`. Use `sandboxFiles.url()` for those, and for anything built at run time.
+
+### Network build: markup references and the module graph
+
+<a id="files-network-build"></a>**Network build.** Cooperative mode (when the bootstrap runs: with `allow-scripts`) names files from the guest's markup
+and modules, and the network modes' host rewrites a stylesheet when you register the file. Sealed mode rewrites no
+module (none is imported there).
+
+```js
+const html = `
+    <script type="module" src="app.js"></script>             <!-- markup names files by path -->
+    <link rel="stylesheet" href="css/site.css">
+    <img src="logo.png" srcset="logo.png 1x">`;
+sandbox.start({ html, files }, { mode: 'cooperative', capabilities: ['allow-scripts'] });
+```
+
+- **Markup references just work**: `<script src>` (classic or module), stylesheet, icon and preload `<link href>`, and
+  `src` of `img`, `source`, `video`, `audio`, `track` plus `video[poster]`, when the URL resolves to a registered
+  path: `app.js`, `./app.js`, `/app.js`, `img/logo.svg`. Scripts keep their order (`defer`, `async`, modules and
+  `document.currentScript` behave as if served). Anything else (an unregistered path, another case, a query or
+  fragment such as `logo.svg?v=2`) stays as written and fails closed: it loads nothing and sends no request. The
+  matched attribute reads as the `blob:` URL.
+- **Modules import each other by relative path** (same conditions): `import { a } from './lib/a.js'`, `'../x.js'`,
+  `'/x.js'`, `export * from …`, and `import('./lazy.js')` with a string literal, from a registered module or an inline
+  `<script type="module">`. The host rewrites those specifiers to `https://vfs.invalid/<path>` when you register the
+  file, and the guest gets one import map from those URLs to its `blob:` URLs, so a module is evaluated once however
+  it is reached. `read()` and `text()` return the file as you registered it; `url()` serves the rewritten module. A
+  guest `<script type="importmap">` is merged into that one map (entries for `https://vfs.invalid/` are ignored), so
+  it works the same in every engine.
+- **Modules: what does not work** (fails closed): `import()` of a computed string, `new URL('./x', import.meta.url)`
+  (`import.meta.url` is a `blob:` URL; use `sandboxFiles.url()`), module workers, and module graphs in worker mode (no
+  import map there). A relative import of an unregistered file is refused by the policy. A file the lexer cannot
+  parse is delivered unchanged, with a warning. A rewritten JavaScript file counts its registered bytes plus what the
+  rewrite adds against the total cap.
+- **Stylesheets, in the network modes**: the host finds the references with the same tokenizer when you register the
+  file, and each reference that could name a file counts its path plus 72 bytes against the total cap.
 
 ---
 
@@ -3596,7 +3733,7 @@ Types:
 | Type | Build | What it is |
 | :--- | :--- | :--- |
 | `CallLimits` | every build | The per-second budget of the calls the guest makes (`SandboxConfigOptions.callLimits`). |
-| `CooperativeSandboxConfig` | network | The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the documented limits of the mode (README, "Cooperative-mode limits"). |
+| `CooperativeSandboxConfig` | network | The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the documented limits of the mode ([Cooperative mode limits](#cooperative-mode-limits)). |
 | `FetchBridgeConfig` | network | The `fetchBridge` option: what `sandboxFetch()` in the guest may reach. |
 | `FetchErrorCode` | network | Why `sandboxFetch()` rejected: the rejection's `code`, and the `code` of a `FetchRecord`. |
 | `FetchRecord` | network | The `detail` of a `fetch` event: one request through the bridge, reported once when it settled. |

@@ -191,7 +191,7 @@ const own: EgressRow[] = [
     { realm: 'port', surface: 'messageerror', modes: ALL_MODES, owner: 'host', handling: ['unreachable'],
         bound: 'only the bootstrap posts on the port, frames it built from clones, which deserialize', test: 'test/e2e/egress.spec.ts' },
 
-    // ---- cooperative mode's guest document: the guest's own realm on the host page's thread (README, cooperative-mode limits)
+    // ---- cooperative mode's guest document: the guest's own realm on the host page's thread (docs/API.md, cooperative-mode limits)
     { realm: 'cooperative', surface: 'error', modes: ['cooperative'], owner: 'guest-script', handling: ['relayed'],
         bound: `${RELAY_BOUND}; not cancelled: the browser's console is the guest document's own, for debugging (a cooperative-mode limit)`, test: 'test/unit/relay-and-rpc-budgets.test.ts (R4-2)' },
     { realm: 'cooperative', surface: 'unhandledrejection', modes: ['cooperative'], owner: 'guest-script', handling: ['relayed'],

@@ -54,7 +54,7 @@ export interface StrictSandboxConfig extends SandboxConfigOptions, NetworkSandbo
 
 /**
  * The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the
- * documented limits of the mode (README, "Cooperative-mode limits"). `'iframe'` is not a mode: it is refused like any other unknown value.
+ * documented limits of the mode (docs/API.md#cooperative-mode-limits). `'iframe'` is not a mode: it is refused like any other unknown value.
  */
 export interface CooperativeSandboxConfig extends SandboxConfigOptions, NetworkSandboxOptions {
     /** Names the mode. */

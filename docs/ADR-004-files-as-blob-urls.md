@@ -116,7 +116,7 @@ Guest markup can name a registered file the way a page names a file next to it o
 `<link rel="stylesheet" href="./style.css">`, `<img src="/img/logo.svg">`.
 
 1. **The host resolves, the guest parses.** Before the frame exists, the host parses the guest markup with `DOMParser`
-   (in the host window) and resolves these attributes against the virtual document URL `https://vfs.invalid/index.html`:
+   (in the host window; this is the network build's path, `src/lib/markup-references.ts` being a `network` module: sealed and strict mode parse no guest markup in the host window) and resolves these attributes against the virtual document URL `https://vfs.invalid/index.html`:
    `script[src]`; `link[href]` when a `rel` token is `stylesheet`, `icon`, `preload` or `modulepreload`; `src` of `img`,
    `source`, `video`, `audio` and `track`; `video[poster]`. Only elements in the HTML namespace count. An attribute whose
    resolved URL is `https://vfs.invalid/` plus a registered path, exactly, and whose file the reference's load admits,

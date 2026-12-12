@@ -174,8 +174,8 @@ export interface SandboxApp extends Readonly<Pick<SandboxConfigOptions, 'html' |
      *   script element or `importScripts()` itself decides what it loads (Chromium runs such a file whatever its type;
      *   Firefox and WebKit refuse it in `importScripts()`).
      * - The files change only through the app's own committed writes (`commitGuestWrites()`), and every build delivers
-     *   them as they are then. How the guest names files (markup, module imports, stylesheets) is described in the
-     *   README's Files section; why: ADR-004.
+     *   them as they are then. How the guest names files (markup, module imports, stylesheets) is described in
+     *   docs/API.md#files; why: ADR-004.
      *
      * @defaultValue none
      */
