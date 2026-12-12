@@ -2968,7 +2968,7 @@ sandboxes, never widens them. What your page's policy must allow:
   and WebKit the guest's frame runs in your page's own process
   ([The view's cost to the host page](#the-views-cost-to-the-host-page)). The reasoning is the `coep` row of the
   [host page's context](THREAT-MODEL.md#the-host-pages-context) (`INHERITED_CONTEXT`, `BD12:REALM-1`). There is no
-  option that lifts the refusal, and hiding the flag or the constructor does not work: the library checks the powers,
+  option that lifts the refusal ([`OR-2026-10-23-isolation`](RULINGS.md#or-2026-10-23-isolation)), and hiding the flag or the constructor does not work: the library checks the powers,
   not the flag, in the page and in its own frames. What an embedder on an isolated page can do is **run the sandbox from
   a page that is not isolated**:
   - *A cross-origin frame.* Serve the embedding page from another origin that sends no `Cross-Origin-Opener-Policy`

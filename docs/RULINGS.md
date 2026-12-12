@@ -14,6 +14,7 @@ in** says where an embedder reads the limit.
 - [What counts as a finding](#what-counts-as-a-finding)
 - [Availability](#availability)
 - [The host page's scroll and overlap](#the-host-pages-scroll-and-overlap)
+- [What a guest never gets](#what-a-guest-never-gets)
 - [The scope of the board](#the-scope-of-the-board)
 
 ## What counts as a finding
@@ -123,6 +124,16 @@ in** says where an embedder reads the limit.
 - **Rule:** A new finding whose only effect is that the guest scrolls the host page, or that a tooltip or a native control of the guest's draws over the host page, with no security implication besides, is documented by default and not fixed: a warning in docs/API.md where the embedder reads it, and the threat model's line. It does not count, and the owner is told of it and decides whether it is fixed. This applies to new findings; what is already fixed stays fixed.
 - **Covers:** the instruction to agents in [CLAUDE.md](../CLAUDE.md#host-scroll-and-overlap-findings)
 - **Documented for embedders in:** [API, "Warning: some acts of the user's on the app's controls scroll your page"](API.md#warning-acts-scroll)
+
+## What a guest never gets
+
+### <a id="or-2026-10-23-isolation"></a>`OR-2026-10-23-isolation` · What cross-origin isolation unlocks
+
+- **Date:** 2026-10-23
+- **Rule:** A guest never gets what cross-origin isolation unlocks: memory shared with another agent (`SharedArrayBuffer`), the precise timers built on it and other powers the library's policies do not account for. A host page that is cross-origin isolated is refused, in every mode and on every engine.
+- **Reason:** a guest that shared a process with a fine clock and shared memory could read the host page's memory (a Spectre-class read).
+- **Covers:** [BD12:REALM-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-realm-1); the `coep` row of `INHERITED_CONTEXT` and the `isolated` row of the environment check (`src/lib/environment-check.ts`), which check the powers, not the flag alone
+- **Documented for embedders in:** [API, "Host page policy"](API.md#cross-origin-isolated-host)
 
 ## The scope of the board
 
