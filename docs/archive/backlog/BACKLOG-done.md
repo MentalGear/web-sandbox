@@ -2037,6 +2037,76 @@ a guest replaces the event accessors and the uncaught-characters budget must sti
 and sealed mode (WebKit mutes the error text, so its error flood is skipped: the `webkit-muted-errors` row of the
 engine ledger).
 
+### S82 · done entries
+
+The entries of [S82](../../BACKLOG.md#s82), the S74 pass 1 lows, that were finished; the open ones stay in the backlog. The IDs are the findings of [BOARD-PASS-1](../reviews/BOARD-PASS-1-2026-10-20.md).
+
+*Channels and lifecycle*
+- [x] BD1:CHL-1: an embedder `console.warn` hook inside `setConfig()`'s `applyConfig` effect is outside the executor's
+  generation check; a `terminate()` from there is undone. Done: the element has no `setConfig()` and the reducer no
+  `applyConfig` effect (design 01, step 1.5); `start()` binds in a step with no effect and builds through `build`.
+- [x] BD1:CHL-3: L1 ("a guest cannot outlive `terminate()` or `reset()`") is asserted for cooperative and worker mode
+  only; not for strict mode, and not for the element's removal (the property holds). **[tests]** Done: L1 is every mode
+  × `terminate`, `reset` and `remove` (`test/e2e/worker-globals-and-termination.spec.ts`).
+
+*Isolation*
+- [x] BD1:ISO-2: the `keepalive` guard is only a shadow on the worker global; the platform's `fetch` stays on
+  `WorkerGlobalScope.prototype`. Done: the request gate (in-sandbox-script.ts) removes every copy of `fetch`,
+  `XMLHttpRequest` and `WebSocket` on the global object's prototype chain before guest code, in every mode
+  (`test/unit/request-gate.test.ts`, `test/e2e/request-gate.spec.ts`).
+- [x] BD1:ISO-4: the `origins.connect` reference is wrong for strict and worker mode and omits what an `https:` entry
+  opens (`wss:`, EventSource, beacon). **[docs]**
+
+*Limits* Done: the claim about `https:` admitting `wss:` is false (measured: it does not, in Chromium 145, Firefox 146 and
+  WebKit 26; WebKit lets a `wss://` entry admit `https://` requests), so API.md, the TSDoc and ADR-007 say that.
+
+*Docs*
+- [x] BD1:DOC-2: `load(html)` does not validate; its TSDoc says a non-string is dropped with a warning, and
+  `load(() => 1)` terminates strict mode (embedder-only). Code, or the TSDoc. Done: the element has no `load()`; the
+  app's `html` is validated by `start()`, which throws for a value that is not a string (design 01, step 1.5).
+- [x] BD1:DOC-3: three code comments (`violation.ts`, `in-sandbox-script.ts`, `auto-resize.ts`) say the guest can reach the
+  port, against the threat model; `auto-resize.ts` says "cooperative mode only". **[comments]**
+- [x] BD1:DOC-4: THREAT-MODEL's "`ready` only follows the guest's check-in" against the no-script cooperative `ready`;
+  ARCHITECTURE's "a render never crosses the host page's thread" (the "always stop" half is qualified with S77 to S79).
+  **[docs]**
+- [x] BD1:DOC-5: ADR-006 says the bridge being off removes `sandboxFetch`; it does not. **[docs]**
+- [x] BD1:DOC-6: retry guidance contradicts itself (ADR-002, the `RpcErrorCode` TSDoc, README, API.md). **[docs]** and TSDoc
+- [x] BD1:DOC-7: ADR-005 says a consumer's build changes the view bootstrap text; the package pins it. **[docs]**
+- [x] BD1:DOC-8: ADR-003's "every budget terminates" is not what the budgets do. **[docs]**
+- [x] BD1:DOC-9: README says custom elements are inline and to set `display`; the element is a block. **[docs]**
+- [x] BD1:DOC-10: API.md states an invariant that S70 records as false for string bodies. **[docs]**
+- [x] BD1:DOC-12: the Trusted Types row says Firefox has none. **[docs]** Done: the row names Firefox 146 (measured again).
+- [x] BD1:DOC-14: the "reproduction under `docs/research/NN_*/`" rule is not what practice follows since research 14;
+  the "Enforced by" cell cites `host.test.ts` and omits `capability-presets.spec.ts`. **[docs]**
+
+*Tests*
+- [x] BD1:TST-3: the generation-compare scan matches one spelling of a comparison. **[tests]** Done: `!=`, `==`, orderings,
+  `Object.is` and the identity of `_lc` (`GEN_COMPARISON`, `test/unit/lifecycle-reducer.test.ts`, with its own test).
+- [x] BD1:TST-4: the host's cap on the guest's own log lines (`LOG_OWN_LINES`) has no test. **[tests]** Done
+  (`test/unit/channel-guarantees.test.ts`).
+- [x] BD1:TST-5: the wrapper's `frame-src 'none'` is pinned to itself. **[tests]** Done: `WRAPPER_CSP` is asserted as the
+  directive list the docs state (`test/unit/host-page-policy.test.ts`).
+- [x] BD1:TST-7: the Navigation API half of PD4 is tested for `back()` only (not `forward`, `traverseTo`). **[tests]** Done
+  (unit and e2e, all three traversals).
+
+*Newcomer*
+- [x] BD1:NEW-2: cooperative mode without `allow-scripts` reaches `ready` with no guest (the TSDoc says the frame's
+  load, README and API.md say the check-in). **[docs]** and TSDoc
+- [x] BD1:NEW-3: `viewScriptHash()` does not match the view when the package runs from source under Vite (fails
+  closed; `dist` matches). Done (BD3:NEW-1): `viewScriptHash()` warns, once, where the baked literal is absent; the
+  README and API.md say that only the built package has one hash (`test/unit/view-script-hash-sources.test.ts`).
+- [x] BD1:NEW-6: a looping `entry` spins the worker until `terminate()` with the watchdog off by default; the quickstart
+  does not say so. **[docs]**
+- [x] BD1:NEW-7: `registerFiles()` after a refused entry does not revive the sandbox (as documented); the message does
+  not say to `reset()`. Done: the element has no `registerFiles()`, and `start()` throws for an entry that names no
+  JavaScript file of the app's (design 01, step 1.5).
+- [x] BD1:NEW-8: the README fetch-bridge example has no `entry` or `mode`, so it does not run in the default strict
+  mode. **[docs]**
+- [x] BD1:NEW-9: `import 'web-sandbox'` fails while the package is private (D1); `bun run dev` hardcodes port 4444.
+  **[docs]**
+- [x] BD1:NEW-10: README says the element is block in one place and inline in another (`:host` is block). **[docs]**
+- [x] BD1:NEW-12: the library's own lines ("strict Ready") are logged with `source: 'guest'`. **[docs]** or code
+
 ### <a id="s88"></a>S88 · Upgrade Playwright for Ubuntu 26.04 runners — ✅ **done**
 
 *Not a finding.* Playwright 1.58.1 refuses to install its browsers on Ubuntu 26.04, which `ubuntu-latest` became on

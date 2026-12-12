@@ -686,29 +686,14 @@ The lows of the S74 board's pass 1, none of which leaks data. Each entry gives i
 area ([BOARD-PASS-1-2026-10-20.md](archive/reviews/BOARD-PASS-1-2026-10-20.md): the sections CHL, ISO, LIM, DOC, TST and NEW). **[docs]** marks an item whose fix
 is in `docs/`, the README or the ADRs only; **[comments]** a code-comment fix; **[tests]** a test gap; the rest need
 code. Each code fix names its class and extends that class's chokepoint and structural test (CONTRIBUTING.md, "Fixing
-a finding").
+a finding"). The finished entries are in [the archive](archive/backlog/BACKLOG-done.md#s82--done-entries); what is below is open.
 
 *Channels and lifecycle*
-- [x] BD1:CHL-1: an embedder `console.warn` hook inside `setConfig()`'s `applyConfig` effect is outside the executor's
-  generation check; a `terminate()` from there is undone. Done: the element has no `setConfig()` and the reducer no
-  `applyConfig` effect (design 01, step 1.5); `start()` binds in a step with no effect and builds through `build`.
 - [ ] BD1:CHL-1, second site: the same class at the log cap line (`src/host.ts`, the warning at the cap).
-- [x] BD1:CHL-3: L1 ("a guest cannot outlive `terminate()` or `reset()`") is asserted for cooperative and worker mode
-  only; not for strict mode, and not for the element's removal (the property holds). **[tests]** Done: L1 is every mode
-  × `terminate`, `reset` and `remove` (`test/e2e/worker-globals-and-termination.spec.ts`).
 
 *Isolation*
-- [x] BD1:ISO-2: the `keepalive` guard is only a shadow on the worker global; the platform's `fetch` stays on
-  `WorkerGlobalScope.prototype`. Done: the request gate (in-sandbox-script.ts) removes every copy of `fetch`,
-  `XMLHttpRequest` and `WebSocket` on the global object's prototype chain before guest code, in every mode
-  (`test/unit/request-gate.test.ts`, `test/e2e/request-gate.spec.ts`).
 - [ ] BD1:ISO-3: cooperative mode: the guest replaces its own document without being ended, and the replacement has none
   of the bootstrap's hardening (a cooperative-mode limit to list, S44).
-- [x] BD1:ISO-4: the `origins.connect` reference is wrong for strict and worker mode and omits what an `https:` entry
-  opens (`wss:`, EventSource, beacon). **[docs]**
-
-*Limits* Done: the claim about `https:` admitting `wss:` is false (measured: it does not, in Chromium 145, Firefox 146 and
-  WebKit 26; WebKit lets a `wss://` entry admit `https://` requests), so API.md, the TSDoc and ADR-007 say that.
 - [ ] BD1:LIM-4: `fetchBridge` numeric options fall back or clamp silently.
 - [ ] BD1:LIM-5: the strict prelude reads `refused` and `ids` of the view's frames through the guest's
   `Object.prototype` (affects only the guest).
@@ -724,28 +709,11 @@ a finding").
 *Docs*
 - [ ] BD1:DOC-1 (BD3:DOC-10: still switched off, `gh api repos/MentalGear/web-sandbox/private-vulnerability-reporting` answers `enabled: false`): the owner enables private vulnerability reporting (repository Settings, Code security), or SECURITY.md gives a private address. SECURITY.md keeps
   the route and says `main` is what is supported. **[owner]**
-- [x] BD1:DOC-2: `load(html)` does not validate; its TSDoc says a non-string is dropped with a warning, and
-  `load(() => 1)` terminates strict mode (embedder-only). Code, or the TSDoc. Done: the element has no `load()`; the
-  app's `html` is validated by `start()`, which throws for a value that is not a string (design 01, step 1.5).
-- [x] BD1:DOC-3: three code comments (`violation.ts`, `in-sandbox-script.ts`, `auto-resize.ts`) say the guest can reach the
-  port, against the threat model; `auto-resize.ts` says "cooperative mode only". **[comments]**
-- [x] BD1:DOC-4: THREAT-MODEL's "`ready` only follows the guest's check-in" against the no-script cooperative `ready`;
-  ARCHITECTURE's "a render never crosses the host page's thread" (the "always stop" half is qualified with S77 to S79).
-  **[docs]**
-- [x] BD1:DOC-5: ADR-006 says the bridge being off removes `sandboxFetch`; it does not. **[docs]**
-- [x] BD1:DOC-6: retry guidance contradicts itself (ADR-002, the `RpcErrorCode` TSDoc, README, API.md). **[docs]** and TSDoc
-- [x] BD1:DOC-7: ADR-005 says a consumer's build changes the view bootstrap text; the package pins it. **[docs]**
-- [x] BD1:DOC-8: ADR-003's "every budget terminates" is not what the budgets do. **[docs]**
-- [x] BD1:DOC-9: README says custom elements are inline and to set `display`; the element is a block. **[docs]**
-- [x] BD1:DOC-10: API.md states an invariant that S70 records as false for string bodies. **[docs]**
 - [ ] BD1:DOC-11: hand-copied lists and numbers in README and API.md that nothing keeps equal to the code. **[docs]** Not done: it needs a marker or a generated region for the README and a test that compares the file-type list.
-- [x] BD1:DOC-12: the Trusted Types row says Firefox has none. **[docs]** Done: the row names Firefox 146 (measured again).
 - [ ] BD1:DOC-13: history left in current docs and tests (about 25 test titles with "round N", 28 PR2/3/4 labels, dated
   lines, `CSP_CONFIG_RATIONALE.md`, `deepMerge`), past the ratchet. **[docs]** and test names Done: the docs, the comments of `src/`, `test/` and `scripts/`, `CSP_CONFIG_RATIONALE.md` (moved to
   `docs/archive/research/`) and the `deepMerge` sentence. Left: the test titles with "round N", the `describe` titles with
   PR labels, `deepMerge` itself (dead code, used by two tests only) and the ratchet's extension.
-- [x] BD1:DOC-14: the "reproduction under `docs/research/NN_*/`" rule is not what practice follows since research 14;
-  the "Enforced by" cell cites `host.test.ts` and omits `capability-presets.spec.ts`. **[docs]**
 
 *Tests*
 - [ ] BD1:TST-2: the frame-table scan sees only UPPER_SNAKE `type` literals written first; a `CHANNEL_BUDGETS` row
@@ -753,18 +721,10 @@ a finding").
   row of FRAMES or a forwarded frame (`unreadablePosts`, `test/unit/structural.test.ts`, with the four mutants as the
   scan's own test), including the bridge frame's, in the frame and in the host's posts to it. Left: keying `CHANNEL_BUDGETS` rows by frame type, so that a deleted row of the logic port fails a
   test and not only the docs (a change of the table's shape, and of what the budgets table renders).
-- [x] BD1:TST-3: the generation-compare scan matches one spelling of a comparison. **[tests]** Done: `!=`, `==`, orderings,
-  `Object.is` and the identity of `_lc` (`GEN_COMPARISON`, `test/unit/lifecycle-reducer.test.ts`, with its own test).
-- [x] BD1:TST-4: the host's cap on the guest's own log lines (`LOG_OWN_LINES`) has no test. **[tests]** Done
-  (`test/unit/channel-guarantees.test.ts`).
-- [x] BD1:TST-5: the wrapper's `frame-src 'none'` is pinned to itself. **[tests]** Done: `WRAPPER_CSP` is asserted as the
-  directive list the docs state (`test/unit/host-page-policy.test.ts`).
 - [ ] BD1:TST-6: the RESIZE source filter and the view's own listeners against the egress table are unchecked. **[tests]**
   Half done: the RESIZE source filter (`test/unit/channel-guarantees.test.ts`). Left: the egress scan of the view's and the
   strict worker's listeners (`egress.test.ts` reads only the bootstraps'), which needs the view's rows keyed to its
   listeners and the generated `unheard` rows to fail on a contradicting row.
-- [x] BD1:TST-7: the Navigation API half of PD4 is tested for `back()` only (not `forward`, `traverseTo`). **[tests]** Done
-  (unit and e2e, all three traversals).
 - [ ] BD1:TST-8: docs gates: THREAT-MODEL markers and backticked refs, a third copy of the defaults in `@defaultValue`,
   HTML links, unregistered ID prefixes. **[tests]** Left: new gates in the docs generator, not a cheap test.
 - [ ] BD1:TST-9: the structural scans read esbuild text, not the shipped bundle; the `RpcFrame` brand is checked by
@@ -773,29 +733,13 @@ a finding").
   not in CI. **[tests]**
 
 *Newcomer*
-- [x] BD1:NEW-2: cooperative mode without `allow-scripts` reaches `ready` with no guest (the TSDoc says the frame's
-  load, README and API.md say the check-in). **[docs]** and TSDoc
-- [x] BD1:NEW-3: `viewScriptHash()` does not match the view when the package runs from source under Vite (fails
-  closed; `dist` matches). Done (BD3:NEW-1): `viewScriptHash()` warns, once, where the baked literal is absent; the
-  README and API.md say that only the built package has one hash (`test/unit/view-script-hash-sources.test.ts`).
 - [ ] BD1:NEW-4: some config refusals name no key (`origins.images: 'https://x'` gives "(TypeError)"); list options are
   dropped with a warning or terminate, inconsistently. Half done (BD3:NEW-3): an `origins` of the wrong type
   names the option in the reason (`(TypeError: origins.images is not a list)`); the other refusals and the
   inconsistency are left.
 - [ ] BD1:NEW-5: silent config typos (`watchdogTimout`, `unsafeCapablities`); `fetchBridge` without `allow` warns not.
-- [x] BD1:NEW-6: a looping `entry` spins the worker until `terminate()` with the watchdog off by default; the quickstart
-  does not say so. **[docs]**
-- [x] BD1:NEW-7: `registerFiles()` after a refused entry does not revive the sandbox (as documented); the message does
-  not say to `reset()`. Done: the element has no `registerFiles()`, and `start()` throws for an entry that names no
-  JavaScript file of the app's (design 01, step 1.5).
-- [x] BD1:NEW-8: the README fetch-bridge example has no `entry` or `mode`, so it does not run in the default strict
-  mode. **[docs]**
-- [x] BD1:NEW-9: `import 'web-sandbox'` fails while the package is private (D1); `bun run dev` hardcodes port 4444.
-  **[docs]**
-- [x] BD1:NEW-10: README says the element is block in one place and inline in another (`:host` is block). **[docs]**
 - [ ] BD1:NEW-11: the playground assigns to the frozen `sandbox-log` detail (`playground.ts`), a `TypeError` on every
   strict preset; that the detail is frozen is undocumented. **[docs]** and playground Docs half done (the `detail` is deeply frozen: `WebSandboxEventMap`); the playground fix is left.
-- [x] BD1:NEW-12: the library's own lines ("strict Ready") are logged with `source: 'guest'`. **[docs]** or code
 - [ ] BD1:NEW-13: tests under heavy load: S81.
 
 ### <a id="s83"></a>S83 · A rejected Symbol or BigInt is counted as 0 characters by the uncaught budget — ⏳ **open** (P2 · S · high, availability only)
