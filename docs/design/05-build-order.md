@@ -1,6 +1,6 @@
 # 05 · The order of the work
 
-**Status: steps 1 to 4 are built (each row says so), with step 3's row 3.9 measured on Chromium and Firefox; step 5, the review, is next.** Each step ends with the repository's gates passing on both builds and three engines
+**Status: steps 1 to 4 are built (each row says so), with step 3's row 3.9 measured on Chromium and Firefox; step 5, the review, is done (the S74 board's passes 8 to 13, [BACKLOG S74](../BACKLOG.md#s74)); of the rows under "Before anything is promised", the ones for Safari's popup blocker and the served document on Safari and Android are still open.** Each step ends with the repository's gates passing on both builds and three engines
 (CONTRIBUTING.md), and each brings the structural test of its invariant ([the folder's index](README.md)). The plan is
 the one after [review 1](REVIEW-1.md), the owner's [decisions on it](README.md#decided-after-review-1) and
 [review 2](REVIEW-2.md).
@@ -101,7 +101,7 @@ the served file, the popup blocker and autofill; a real browser profile; a revie
 
 | Promise | Needs first |
 | :--- | :--- |
-| `links` works at all | step 2.6's spec: research 30 measured a call from the worker in today's view, not the click as the request |
+| `links` works at all | **Built**: step 2.6's spec, `test/e2e/links.spec.ts` (research 30 measured a call from the worker in today's view, not the click as the request) |
 | `links` works in Safari | the popup blocker measured on a Mac (research 30's pages) |
 | `documentUrl` can default to the bundle's own copy | not promised: research 32 found that most bundlers do not serve the file unchanged |
 | A host page on `file:`, an extension's page or an app's own scheme can use sealed mode | with an `http(s)` copy of the file: measured ([research 34](../research/34_non_http_host/README.md)), and step 3.2's spec with the library. With the file beside the page, Electron's `file:` and an app shell's standard scheme only: 3.10 (built), measured on Electron 45 alone; Tauri, Capacitor and other shells are not |

@@ -1,8 +1,8 @@
 # Design: one app per element, the hand-offs, and the served document
 
-**Status: built, review next.** The code as it is: [API.md](../API.md), [THREAT-MODEL.md](../THREAT-MODEL.md),
+**Status: built, and reviewed by the S74 board's passes 8 to 13.** The code as it is: [API.md](../API.md), [THREAT-MODEL.md](../THREAT-MODEL.md),
 [ARCHITECTURE.md](../../ARCHITECTURE.md). Steps 1 to 4 of [05](05-build-order.md) are built, each row marked so, and the
-view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, the review, is next.
+view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, the review, is done (the board's passes 8 to 13, [BACKLOG S74](../BACKLOG.md#s74)).
 
 **Decided by the owner.** Sealed mode alone is the default build (D9, [ADR-009](../ADR-009-network-modes-build-flag.md)).
 Sealed mode's document becomes a static file the embedder serves, with its policy in a `<meta>` tag and no `srcdoc`
