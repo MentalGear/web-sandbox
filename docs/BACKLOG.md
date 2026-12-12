@@ -82,8 +82,8 @@ Tracked as a known limitation; see [ADR-001](ADR-001-continue-or-adopt.md).
 
 Structured clone keeps an own `__proto__` key (measured in all three engines), so call arguments, results and
 `sandbox-log` args from the guest can hold one. Reading such an object is safe, and it never changes
-`Object.prototype`; merging it with `Object.assign` sets the target's prototype. Documented next to `expose()` and
-`sandbox-log` in the README. The element merges no guest data into its own state: its configuration goes through the
+`Object.prototype`; merging it with `Object.assign` sets the target's prototype. Documented next to `bridge.expose()` and
+`sandbox-log` in the README ("Lifecycle" and "Calling between host and guest"). The element merges no guest data into its own state: its configuration goes through the
 config schema, which stores own data keys only (S20; `deepMerge` in `src/lib/utils.ts` is not used by the element). Asserted:
 `test/e2e/channel-isolation.spec.ts` ("B8").
 
@@ -95,7 +95,7 @@ Guest code takes focus from the host page and receives the user's keystrokes in 
 host page keeps focus) and, after a user's click in the guest, writes the clipboard (`writeText()` in Firefox and
 WebKit, `execCommand('copy')` in Chromium and Firefox): measured and asserted per engine
 (`FOCUS_AND_CLIPBOARD_FACTS`, `src/lib/engine-ledger.ts`). The
-guest can post messages to the host window; the playground now checks `event.source`, and README and API.md say so.
+guest can post messages to the host window; README and API.md say to act on a message only by `event.source`.
 
 ### <a id="s44"></a>S44 · Cooperative-mode limits, one frozen list — **documented** (limits)
 
