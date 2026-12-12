@@ -98,6 +98,11 @@ An amendment keeps its heading, so a link to `ADR-00N-history.md#amendment-…` 
 | [ADR-008](../ADR-008-sealed-mode.md) | [ADR-008-history.md](adr/ADR-008-history.md) | the amendment by the served document (ADR-010): the view's policy from a template, the host page's policy it inherited |
 | [ADR-009](../ADR-009-network-modes-build-flag.md) | [ADR-009-history.md](adr/ADR-009-history.md) | the amendment by the served document (ADR-010): one hashed bootstrap per build |
 
+## API migrations
+
+[The three tables](api-migrations.md) that told an embed written against an earlier shape of the API what to change (one
+app per element, sealed mode as the default, the served file): they were in docs/API.md while they were current.
+
 ## Backlog
 
 - [BACKLOG-done.md](backlog/BACKLOG-done.md): every finished item of the backlog (`S`, `T` and the `B`, `C`, `D`, `H`

@@ -24,6 +24,7 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 - [Host page policy](#host-page-policy)
 - [Exports](#exports)
 - [Examples](#examples)
+- [Measured figures](#measured-figures)
 
 ---
 
@@ -248,9 +249,7 @@ the page frames it.
   root, with no referrer and the flags of the app's grants; a second load of that frame ends the build. The view speaks
   first: the element posts its ports only to the window that announced itself from the first frame of its frame, so a
   page at `documentUrl` that is not the file receives none, and the build ends with `the document at documentUrl did not
-  answer …` within `LOAD_TIMEOUT_MS`. Start-up, from insertion to `ready` with the file in the browser's cache, measured
-  2026-11-19 on a shared 4-core machine (medians of 24 starts, two runs): Chromium 159 31 and 37 ms, Firefox 159 64 and 70 ms,
-  WebKit 27.2 36 and 37 ms, against 34, 64 and 33 ms with the view as a `srcdoc` document.
+  answer …` within `LOAD_TIMEOUT_MS`. Start-up, from insertion to `ready`, is once per build ([measured](#measured-start-up)).
 - **The check of the file.** Before it frames the file for the first time, the element requests `documentUrl` itself,
   where it can read the answer (the page's own origin, or a server that allows the read with CORS), and compares the
   whole file with the one the library was built with. A missing file or one that is not `text/html`, other bytes (a dev
@@ -276,12 +275,7 @@ the page frames it.
   wrapper leave `documentUrl` alone. A Service Worker of the page's whose scope holds `documentUrl` can answer the
   request, and what it answers is what is checked (a page of its own ended the build with the reason for other bytes).
   Its cost is one request and one SHA-256 of the file per page, before the first frame, bounded by `LOAD_TIMEOUT_MS`
-  (a check that has not answered by then ends the build as the document that did not answer). Measured 2026-11-20 on a
-  4-core machine, loopback, from insertion to `ready` (medians of 12, two runs, the second on an idle machine), a page's
-  first build with a cold and a warm cache against a later build, which makes no check: Chromium 159 41 and 42 ms against
-  35 ms, then 36 and 33 against 28; Firefox 159 74 and 77 against 67, then 56 and 50 against 45; WebKit 27.2 90 and 82
-  against 38, then 46 and 48 against 26. With a cacheable file, Chromium's frame took the check's response from the
-  cache (one request reached the server); Firefox and WebKit requested the file again for the frame (two).
+  (a check that has not answered by then ends the build as the document that did not answer). The measured cost is in [Measured figures](#measured-the-check-of-the-file).
 - **The start-up order and gates.** The view announces itself with the version its file states (the file's digest,
   which the check of the file compares too) and the verdicts of its start-up gates; a view of another version, or with a
   failed gate, is given nothing, and the build ends with its reason. The guest's worker runs gates of its own before the
@@ -294,10 +288,7 @@ the page frames it.
   read or silence: a sealed start shows four to seven such lines there (a `blob:` connection, a `data:` image, an
   inline style, a `<base>` to `http://gate.invalid/`, and on Firefox the code-from-string canaries), all naming the file's
   own policy. Their cost, and the wait
-  for the worker's verdicts, are once per build and bounded by `LOAD_TIMEOUT_MS`. Measured 2026-11-20 on a 4-core
-  machine (load average 3.9), loopback, from insertion to `ready` for a later build of a page (the file checked, the
-  check kept), medians of 12: Chromium 159 41 ms, Firefox 159 74 ms, WebKit 27.2 31 ms, against 35, 67 and 38 ms
-  before them on the same machine (the first run above).
+  for the worker's verdicts, are once per build and bounded by `LOAD_TIMEOUT_MS`. The measured cost is in [Measured figures](#measured-the-start-up-gates).
 - **The policy check.** A `Content-Security-Policy` or `Content-Security-Policy-Report-Only` header on the file's
   response (a site-wide one reaches it too) applies to the view and its worker beside the file's own policy, and would
   report the view's loads to its endpoint. So, before it announces itself, the view makes per directive of its policy a
@@ -327,11 +318,7 @@ the page frames it.
   one or two per refused canary (`script`, `style`, `image`, `font`, `media`, `connect`, `frame` and `base`,
   each to a `*.canary.invalid` host, and a `data:` worker), all naming the file's own policy, and on Firefox one for
   the check's own font, which its font sanitizer rejects. Its cost is once per
-  build, bounded by `LOAD_TIMEOUT_MS`, with no time limit of its own. Measured 2026-11-20 on a shared 4-core
-  machine, loopback, from insertion to `ready` on a new page each (medians of 24, alternating with a file whose check
-  provokes nothing; three runs): Chromium 159 98 to 105 ms against 103 to 113, Firefox 159 157 to 167 against 144 to
-  151, WebKit 27.2 88 to 108 against 103 to 126: on Firefox 10 to 16 ms, on the others within the spread of a first start.
-  With three cores kept busy, 200 starts per engine were all `ready`, and none dispatched a `violation`.
+  build, bounded by `LOAD_TIMEOUT_MS`, with no time limit of its own. The measured cost is in [Measured figures](#measured-the-policy-check).
 - **In the network build** it may be left out (`defineWebSandbox({})`): strict, cooperative and worker
   mode keep documents of their own, and `start()` of a sealed app on such an element throws.
 
@@ -2462,58 +2449,10 @@ refusal of it to the realm that tried and to your endpoint (see [Host page polic
 `'iframe'` is not a mode; it starts nothing, like any value that is not a mode. [ADR-005](ADR-005-strict-mode.md),
 [ADR-008](ADR-008-sealed-mode.md)
 
-### Migrating to one app per element
+### Embeds written for an earlier version
 
-What changes for an embed written against `setConfig()`:
-
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| `setConfig(config)`, with `registerFiles()` before or after it | [`start(app, grants)`](#startapp-grants), once per element. The app is its own content (`html`, `entry`, `files`); the grants are everything you decide (`mode` and its options, `methods`) | split the config: what the app's author wrote goes in the first argument, what you allow in the second |
-| `expose(name, fn)` and `unexpose()` | `grants.methods`, copied when `start()` is called | give every host method to `start()` |
-| a second `setConfig()`, a `load()`, or other files, on the same element | an element runs one app; `reset()` builds that app again, and a second `start()` throws | make a new element for another app or other grants; `started` says whether an element has its app |
-| a config the element could not take ended with `terminated` | `start()` throws a `TypeError` and nothing is stored | catch it where you call `start()` |
-| `execute(code)` | only in the network build ([Builds](#builds)) | call a method the app publishes with `bridge.expose()`, or use that build |
-| a listener for `sandbox-log`, `violation`, `fileswritten`, `fileschanged` or `fetch` on an ancestor or on `window` | these events do not bubble | listen on the element, or in the capture phase |
-| `commitGuestWrites(paths)` | [`commitGuestWrites(writes)`](#commitguestwriteswrites-options) takes the values `listGuestWrites()` returned and commits all of them or none; it answers `false` when one is stale | list, check and commit the values; on `false`, list again |
-| a pending write's `content` as a `Uint8Array`, or a write posted or cloned as it is | `content` is a `GuestBytes`, which is not cloneable | `content.bytes()` for the bytes (post these), `text()`, `image()` to show a raster image, `save()` to let the user keep the file |
-| in the guest, `sandboxFiles.write(path, { content, type })` | refused with `INVALID_FILE`: a write's type is its path's | name the file by the type it has |
-| a `Blob` or a `File` among the arguments or the result of `call()` or of a host method, in either direction | refused (`ARGS_NOT_TRANSFERABLE`, `RESULT_NOT_TRANSFERABLE`), and so is a resizable `ArrayBuffer` | send the bytes (`await blob.arrayBuffer()`) |
-| `call<T>()` and `callWithTimeout<T>()` | both answer `Promise<unknown>` | narrow the result in your code: it is the guest's data |
-
-### Migrating to sealed as the default
-
-What changes for an embed written when strict mode was the default:
-
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| no `mode`, and no `origins`, `fetchBridge`, `scriptUnsafe: true`, no `execute()` and `html` of at most 262144 characters | sealed mode: the same view, worker and API, nothing visible changes. A `<script>` or `on…` handler in `html` behaves as in strict mode: it never runs, and the one warning says `sealed mode (the default) runs no script in html; …`. A sealed guest has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), so a guest that calls `fetch()` throws a `ReferenceError` where it was refused before: read a file with `sandboxFiles.read()` or `text()`, and feature-detect the names rather than catching | an app that fetched its own files, or that tried the network and handled the refusal: read the files with `sandboxFiles`, drop the network code, or use `mode: 'strict'` in the network build |
-| no `mode`, with `origins` or `fetchBridge`, in a build with the network modes | refused: `start()` throws, nothing is stored, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``; in TypeScript, a type error | add `mode: 'strict'` |
-| no `mode`, with `origins` or `fetchBridge`, or any config with `mode: 'strict'`, `'cooperative'` or `'worker'`, in the default build (the package as built by default: [Builds](#builds)) | refused: `start()` throws, nothing is stored, with the message `strict, cooperative and worker mode, origins and fetchBridge are the network modes, which this build of the package does not have: build it with WEB_SANDBOX_NETWORK_MODES=1 (WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib)`; in TypeScript, a type error | build the package with the flag, or drop the network options and stay in sealed mode |
-| no `mode`, with `scriptUnsafe: true` (which `execute()` needs) | refused: `start()` throws, nothing is stored, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; in TypeScript, a type error. Sealed mode runs only the app's `entry`: without `scriptUnsafe`, `execute()` does nothing | add `mode: 'strict'`, in a build with the network modes |
-| no `mode` (or `mode: 'strict'`), with `html` longer than 262144 characters (`VIEW_RENDER_MAX_LENGTH`) | refused in both modes: `start()` throws, nothing is stored, with the message `html is longer than 262144 characters, the most the view renders at once: render the rest from the entry` | render the rest from the entry, in renders of at most that size |
-| no `mode` (or `mode: 'strict'`), with `links` that break one of its rules | refused in both modes: `start()` throws, nothing is stored, with the message `links is refused: …` and the rule (see [Links](#links)) | list each URL as `new URL(url).href` spells it, `https:` and without credentials, at most `MAX_LINKS` of them |
-| no `mode`, in the network build, on an element registered without `documentUrl` (`defineWebSandbox({})`) | refused: `start()` throws, nothing is stored, with the message `sealed mode's view is the served sealed-document.html, and this element was registered without documentUrl: pass it to defineWebSandbox() (see docs/API.md#registering-the-element)` | serve the file and pass its URL to `defineWebSandbox()`, or name a network mode |
-| `mode: 'strict'`, `'cooperative'` or `'worker'`, in the network build | unchanged | nothing |
-| TypeScript that types a config with no mode as `StrictSandboxConfig` | `mode` is required there | add `mode: 'strict'`, or type it `SealedSandboxConfig` |
-| a host page policy that lists origins for the sandbox in `img-src`, `connect-src` and so on | sealed mode needs none of them | keep `blob:`; drop the origins if nothing else of the page needs them |
-
-### Migrating to the served document
-
-What changes for an embed written when sealed mode's view was a document the element wrote into your page
-([Registering the element](#registering-the-element) has each rule in full):
-
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| `defineWebSandbox()`, or `defineWebSandbox('my-sandbox')` | `defineWebSandbox({ tagName, documentUrl })`: one object. In the default build `documentUrl` is required, and anything else throws a `TypeError` that names the rule ([the refusals](#define-refusals)) | serve the package's `sealed-document.html` (`web-sandbox/sealed-document.html`, `dist/sealed-document.html`) from your site, unchanged, and give its URL once: `defineWebSandbox({ documentUrl: '/static/sealed-document.html' })` |
-| nothing to serve for the sandbox | sealed mode's view is that file, framed by its URL. The element compares it with the digest the library was built with where it can read it, and the view states its version; a file of another version, or a changed one, ends the build with its own reason | copy the file with every version of the package, to a URL that changes with the version, served as `text/html` |
-| a site-wide `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header | on the file's response it ends the build: the view and its worker would run under it, and its endpoint would receive their refusals (`the file at documentUrl is served with …`, or `the view of the file at documentUrl runs under …`) | serve the file's path without those headers, and with no `frame-ancestors`, whatever its sources; on another origin, list them in `Access-Control-Expose-Headers` so that the check of the file names them |
-| for sealed mode, the view bootstrap's hash in your page's `script-src`, `blob:` in its `worker-src`, the library's style hashes | your page's policy does not reach sealed mode's view, which runs under the file's own policy. It must admit `documentUrl` in `frame-src`; admitting it in `connect-src` too lets the element check the file before it frames it | add `documentUrl` to `frame-src` (and `connect-src`); keep the hashes only for strict mode ([Host page policy](#host-page-policy)) |
-| the network build, registered with no argument | an element registered without `documentUrl` runs the network modes only: `start()` of a sealed app throws | pass `documentUrl` if the page starts sealed apps |
-| a host page that is not on `http:` or `https:` (a `file:` page, an extension's page, an app shell's own scheme) | `documentUrl` is `http(s)`, or a URL of the page's own origin where that origin is neither opaque nor an extension's | where the refusal says so, name an `http(s)` copy of the file |
-| a listener that waits for `ready` and then for `terminated` when the guest's worker cannot start (your page's policy refuses `blob:` workers, or the entry is refused) | such a build is never `ready`: it ends with `terminated` alone, since `ready` waits for the worker's start-up verdicts | listen for `terminated` from the start, not only after `ready` |
-| code that matches the reason of a strict view that reloaded (`the sandbox view stopped responding`, after the liveness budget) | it ends at once, with `the guest frame announced itself again (it reloaded or rewrote its document)` | match the new reason |
-| a quiet browser console on a sealed start | each sealed start logs the refusals of the library's own canaries (its start-up gates and its policy check), which no script can read or silence | nothing in production; a test that asserts a quiet console leaves out the lines that name `canary.invalid`, `gate.invalid` and the file's own policy |
-| a page with `Cross-Origin-Embedder-Policy: require-corp` and no `Cross-Origin-Opener-Policy: same-origin` | Chromium frames the file; Firefox and WebKit refuse the frame of a file whose response does not opt in | see [the row of that header](#host-page-policy) |
+<a id="migrating-to-one-app-per-element"></a><a id="migrating-to-sealed-as-the-default"></a><a id="migrating-to-the-served-document"></a>The three migration tables (to one app per element, to sealed mode as the default, and to the served file) are kept in
+[the archive](archive/api-migrations.md); the package is not published, so no released version needs them.
 
 The limits of the modes are in [Mode limits](#mode-limits).
 
@@ -3157,14 +3096,7 @@ strict view's figures are in [its own section](#the-views-cost-to-the-host-page)
 shared 4-core VM, 2026-11-19, `test/e2e/links.spec.ts`): a render of 262 075 characters of 4 765 links, every one
 looked up among 32 listed URLs and missing them all, parsed and cleaned in 20.9 ms against 20.4 ms with no list on
 Chromium, 23.3 ms against 23.7 ms on Firefox and 26.8 ms against 25.2 ms on WebKit, inside the view's time budget; the
-walk of a click from an element 256 deep to its link, 38 to 58 µs. The view's held-key listeners (a keydown's, a
-keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and
-0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to
-3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's
-builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns
-(Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and
-0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held growth
-keeps one height, the tallest, however many reports arrive.
+walk of a click from an element 256 deep to its link, 38 to 58 µs. The listeners' costs are in [Measured figures](#measured-listeners). A held growth keeps one height, the tallest, however many reports arrive.
 
 ---
 
@@ -3177,7 +3109,9 @@ engine CI runs, and `test/unit/view-bound.test.ts` keeps the constants named bel
 channels, with the other channels of guest activity, are in [Budgets](#budgets).
 
 Measured on headless Playwright 1.58.1 (Chromium's headless shell, Firefox, WebKit) on a shared 4-core VM, 2026-10-19,
-unless a row names another source. The shapes are what the statement rests on; the absolute numbers are that machine's.
+unless a row names another source. **These figures predate the served view:** they were taken before sealed mode's view
+became the served file ([ADR-010](ADR-010-served-document.md)), and the suite that asserts the bounds
+(`test/e2e/view-bound.spec.ts`) now runs on Playwright 1.65.1; they have not been taken again. The shapes are what the statement rests on; the absolute numbers are that machine's.
 Busy share is `1 − ticks / idle ticks` of a 10 ms interval on the host page, the idle baseline the best of 3 windows on
 the same page right before, the loaded figure the best of 2 windows once the flood is under way (the table below). The
 suite asserts with each loaded window between two such baselines, taken with the flood paused, against their mean, so
@@ -3779,3 +3713,31 @@ sandbox.addEventListener('terminated', (e) => console.warn(e.detail.reason));
 sandbox.addEventListener('sandbox-log', (e) => console.log(`[${e.detail.source}]`, e.detail.level, ...e.detail.args));
 sandbox.addEventListener('violation', (e) => console.warn('violation', e.detail.directive, e.detail.blockedURI));
 ```
+
+---
+
+## Measured figures
+
+<a id="measured-figures"></a>Examples that stand beside a bound, never part of it: each is dated, names its engines and machine, and no test pins it
+(the bounds themselves are stated where they apply, and each has its test). The figures of [the view's cost to the host
+page](#the-views-cost-to-the-host-page) and of [Budgets](#budgets) stay with their bounds.
+
+### Start-up
+
+<a id="measured-start-up"></a>Start-up of a sealed build ([Registering the element](#registering-the-element)), from insertion to `ready` with the file in the browser's cache, measured 2026-11-19 on a shared 4-core machine (medians of 24 starts, two runs): Chromium 159 31 and 37 ms, Firefox 159 64 and 70 ms, WebKit 27.2 36 and 37 ms, against 34, 64 and 33 ms with the view as a `srcdoc` document.
+
+### The check of the file
+
+<a id="measured-the-check-of-the-file"></a>The cost of [the check of the file](#registering-the-element). Measured 2026-11-20 on a 4-core machine, loopback, from insertion to `ready` (medians of 12, two runs, the second on an idle machine), a page's first build with a cold and a warm cache against a later build, which makes no check: Chromium 159 41 and 42 ms against 35 ms, then 36 and 33 against 28; Firefox 159 74 and 77 against 67, then 56 and 50 against 45; WebKit 27.2 90 and 82 against 38, then 46 and 48 against 26. With a cacheable file, Chromium's frame took the check's response from the cache (one request reached the server); Firefox and WebKit requested the file again for the frame (two).
+
+### The start-up gates
+
+<a id="measured-the-start-up-gates"></a>The cost of the start-up gates and the wait for the worker's verdicts. Measured 2026-11-20 on a 4-core machine (load average 3.9), loopback, from insertion to `ready` for a later build of a page (the file checked, the check kept), medians of 12: Chromium 159 41 ms, Firefox 159 74 ms, WebKit 27.2 31 ms, against 35, 67 and 38 ms before them on the same machine (the first run above).
+
+### The policy check
+
+<a id="measured-the-policy-check"></a>The cost of the policy check. Measured 2026-11-20 on a shared 4-core machine, loopback, from insertion to `ready` on a new page each (medians of 24, alternating with a file whose check provokes nothing; three runs): Chromium 159 98 to 105 ms against 103 to 113, Firefox 159 157 to 167 against 144 to 151, WebKit 27.2 88 to 108 against 103 to 126: on Firefox 10 to 16 ms, on the others within the spread of a first start. With three cores kept busy, 200 starts per engine were all `ready`, and none dispatched a `violation`.
+
+### Listeners
+
+<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held growth
