@@ -2637,7 +2637,7 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 ## Mode limits
 
-<!-- describes: mode-limits sig:aa03 -->
+<!-- describes: mode-limits sig:4ec5 -->
 <a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
 (`src/lib/mode-limits.ts`); the README and the threat model link here.
 
@@ -2663,7 +2663,7 @@ network, so the items about requests and cookies are strict mode's):
   Chromium's `<img>`, WebKit's 250 000-character textarea), memory, `:hover` restyles while the user's pointer
   moves, and Firefox's cost of unhandled rejections.
 
-  One gap is open in the bounds above, backlogged and not mitigated now (owner, 2026-10-21): on desktop Chromium
+  One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
   one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
   frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
   ([research 16](research/16_view_isolation/README.md)). `terminate()` ends such a flood, after the reports
@@ -2735,7 +2735,7 @@ the default, or in strict mode. Measured per engine and asserted by tests; worke
   `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14. On WebKit under your page's
   `Cross-Origin-Embedder-Policy: require-corp`, two of the guest's workers share memory, from which it can build a
   fine clock: a Spectre-style read of your page's process is a remote possibility ([the
-  warning](#warning-cooperative-shared-memory), BD12:REALM-1, owner 2026-12-12).
+  warning](#warning-cooperative-shared-memory), BD12:REALM-1, OR-2026-12-12-cooperative-shared-memory).
 - **WebKit's preconnect.**
   `<link rel=preconnect>` opens a connection to any origin.
 - **Requests the gate does not cover.**

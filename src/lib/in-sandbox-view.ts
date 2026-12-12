@@ -141,7 +141,7 @@ export const VIEW_APPLY_MS_PER_SECOND = 200;
 export const VIEW_MAX_OPERATION_MS = 2000;
 
 /**
- * The window of the repeated-overrun rule (S72, the owner's decision; class P, a budget that counts
+ * The window of the repeated-overrun rule (S72, OR-2026-10-19-repeated-overrun; class P, a budget that counts
  * a proxy): an overrun (an operation past VIEW_MAX_OPERATION_MS) ends the sandbox only when another overrun came at most
  * this long before it; the window runs from the first of the two. Not a public name (src/index.ts does not export it).
  *
@@ -1875,7 +1875,7 @@ export type ViewVerdict = 'within' | 'uncounted' | 'overrun' | 'second-overrun';
  *   owes(now)                             whether the time or the load budget is in debt: an operation waits until neither is;
  *   wait(characters, now)                 the ms until neither owes and the characters budget covers `characters`.
  *
- * The repeated-overrun rule (S72, the owner's decision; class P, a budget that counts a proxy). `ms`
+ * The repeated-overrun rule (S72, OR-2026-10-19-repeated-overrun; class P, a budget that counts a proxy). `ms`
  * is what this measure took (a flush, or the rendering update after one); `operation` the whole operation it belongs to,
  * as measured so far (the flush, plus its rendering update), or 0 when the caller has judged that operation already; and
  * `shown` false when the measure spans time in which the document was hidden. The verdict:

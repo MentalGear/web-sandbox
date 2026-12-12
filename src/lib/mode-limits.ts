@@ -42,7 +42,7 @@ the documented single-operation stalls (CSS filters, bidirectional text, small C
 Chromium's \`<img>\`, WebKit's 250 000-character textarea), memory, \`:hover\` restyles while the user's pointer
 moves, and Firefox's cost of unhandled rejections.
 
-One gap is open in the bounds above, backlogged and not mitigated now (owner, 2026-10-21): on desktop Chromium
+One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
 one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
 frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
 ([research 16](research/16_view_isolation/README.md)). \`terminate()\` ends such a flood, after the reports
@@ -124,7 +124,7 @@ from markup.`,
 \`EventSource\` and \`FontFace\` meet the policy on the engines measured on 2026-11-14. On WebKit under your page's
 \`Cross-Origin-Embedder-Policy: require-corp\`, two of the guest's workers share memory, from which it can build a
 fine clock: a Spectre-style read of your page's process is a remote possibility ([the
-warning](#warning-cooperative-shared-memory), BD12:REALM-1, owner 2026-12-12).`,
+warning](#warning-cooperative-shared-memory), BD12:REALM-1, OR-2026-12-12-cooperative-shared-memory).`,
     },
     preconnect: {
         scope: 'cooperative',

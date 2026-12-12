@@ -606,7 +606,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: hostWindowLazyRendering('chromium'),
         firefox: hostWindowLazyRendering('firefox'),
         webkit: hostWindowLazyRendering('webkit'),
-        why: "The engines' rule for what a frame defers, which any frame knows (an `IntersectionObserver`): which part of its own box the window comes near, with nothing of the host page's content. Documented, not handled (owner, 2026-12-05; the `hostWindow` row of INHERITED_CONTEXT, BD12:EMBEDDER-2, BD12:EMBEDDER-4)",
+        why: "The engines' rule for what a frame defers, which any frame knows (an `IntersectionObserver`): which part of its own box the window comes near, with nothing of the host page's content. Documented, not handled (OR-2026-12-05-host-window-box; the `hostWindow` row of INHERITED_CONTEXT, BD12:EMBEDDER-2, BD12:EMBEDDER-4)",
         tests: [`${E2E}sealed-host-window.spec.ts`],
     },
     'custom-cursor-image': {
@@ -614,7 +614,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "Shown only while the image lies wholly inside the frame; otherwise the next value of `cursor` (0 px outside the element; measured on a headed X server, 2026-12-04, Chromium 159, Playwright 1.65.1)",
         firefox: "Drawn across the edge: with the pointer 40 px inside the corner, 14 703 of a 128 × 128 image's 16 384 px were over the host page; 32 and 64 px images cross it too (measured on a headed X server, 2026-12-04, Firefox 159, Playwright 1.65.1)",
         webkit: 'As Chromium (WebKit GTK, WebKit 27.2, measured on a headed X server, 2026-12-04); Safari on macOS and the Windows builds are not measured',
-        why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (owner, 2026-12-05; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
+        why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (OR-2026-12-05-cursor-image; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
         tests: [`${E2E}sealed-host-window.spec.ts`],
     },
 } as const satisfies Record<string, EngineDifference>;

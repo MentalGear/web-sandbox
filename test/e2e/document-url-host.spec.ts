@@ -8,7 +8,7 @@ import { DOCUMENT_URL_RULES, OPAQUE_ORIGIN, type DocumentUrlRule } from '@src/li
 import { fixedDetail, reasonText } from '@src/lib/reasons';
 
 /**
- * `documentUrl` on host pages that are not on `http(s)`, on every engine (design 05, row 3.10; the owner's decision 3;
+ * `documentUrl` on host pages that are not on `http(s)`, on every engine (design 05, row 3.10; OR-2026-11-19-review-2-answers, 3;
  * research 34): off `http(s)`, a `documentUrl` is admitted only on the host page's own origin where that origin, as the
  * page reads it (`self.origin`), is neither opaque nor an extension's. What a browser can show of it:
  *
