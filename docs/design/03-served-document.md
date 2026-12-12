@@ -221,8 +221,13 @@ a report-only header no canary's report is ever sent.
   is refused all the same, as the file is served with no header that sets a policy on it). A `frame-ancestors` directive
   in either policy header is named first. Every other header passes: `Cross-Origin-Resource-Policy` and
   `Cross-Origin-Embedder-Policy`, which Firefox and WebKit may need on the file under a host page's embedder policy
-  (which ones, with the library, is not measured: [ADR-010](../ADR-010-served-document.md) has the nearest measurement), and `Permissions-Policy`, which can only narrow. Report-only headers of other kinds are not named (the
-  list above, "the check sees policies of the Content-Security-Policy kind").
+  (which ones, with the library, is not measured: [ADR-010](../ADR-010-served-document.md) has the nearest measurement), and `Permissions-Policy`, which can only narrow. Headers that open a report channel of another kind are not named, because no
+  report of the sealed view or its worker is filed under them: `Reporting-Endpoints`, `Report-To`, `NEL`,
+  `Cross-Origin-Embedder-Policy-Report-Only`, `Permissions-Policy` and its report-only twin, `Document-Policy-Report-Only`
+  and `Integrity-Policy-Report-Only` pass the check, and an opaque-origin document and its worker file no report under them
+  on any engine (the ledger row `reporting-opaque-origin`, pinned by `test/e2e/served-file-reporting.spec.ts`, which also
+  checks the Reporting API's queue on Chromium); report-only headers of the Content-Security-Policy kind are the policy
+  check's (the list above, "the check sees policies of the Content-Security-Policy kind").
 - **The order of the findings:** the status and the type, then the bytes, then the headers, so a fallback page that
   carries the site's policy is named as another page, the cause to fix first. Another origin with CORS: the bytes and
   the type are checked, and its headers only where it exposes them (`Access-Control-Expose-Headers`).

@@ -129,6 +129,14 @@ export const ENGINE_DIFFERENCES = {
         why: "A limit of the harness (Chromium) and an engine's default (Firefox); `report-uri` is delivered on every engine. The library's guarantee does not depend on it: the guest's worker reaches no refusing check of the host page's policy, so no endpoint of it has anything to receive (INHERITED_CONTEXT.cspReporting); the spec asserts it on `report-uri` on every engine, and on `report-to` where a report arrives",
         tests: [`${E2E}sealed-host-policy.spec.ts`],
     },
+    'reporting-opaque-origin': {
+        what: "Whether an opaque-origin (sandboxed) document and its worker file reports (deprecation reports with the guest's own line and column, CSS deprecations the guest triggers through the CSSOM) under `Reporting-Endpoints`, `Report-To`, `NEL`, `Cross-Origin-Embedder-Policy-Report-Only`, `Permissions-Policy`, `Permissions-Policy-Report-Only`, `Document-Policy-Report-Only` or `Integrity-Policy-Report-Only` on the served file's response",
+        chromium: "Queues none for the sealed view or its worker (DevTools protocol, `Network.enableReportingApi`), while a top-level page under the same header, doing the same acts, queues a deprecation report; delivery to an endpoint was never observed in the e2e harness, even from that page, so the evidence is the queue (Chromium 159)",
+        firefox: "Raises none, for the view or its worker, and a top-level page raises none either (Firefox 159)",
+        webkit: "Raises none, for the view or its worker, and a top-level page raises none either (WebKit 27.2)",
+        why: "The browser's Reporting API files a document's reports only for a document with an origin to report for; the sealed view and its worker are opaque-origin, so a header on the served file that names an endpoint has nothing to receive. The check of the file does not refuse these headers (design 03, \"The check of the file\"), so this row is the fact their safety rests on. The spec asserts it at the endpoint on every engine and at the queue on Chromium, where its control page queues",
+        tests: [`${E2E}served-file-reporting.spec.ts`],
+    },
     'entry-parse-detail': {
         what: "The guest line for a strict entry that does not parse (the reason, the host line and the state are the same on every engine)",
         chromium: "`Uncaught SyntaxError: <the engine's message>`",
