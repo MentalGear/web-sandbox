@@ -67,6 +67,20 @@ function rowKeys(text: string): string[] {
     return keys;
 }
 
+/** The names of the options the Configuration part has a subsection for: `#### Option \`name\``. */
+function optionKeys(text: string): string[] {
+    return [...text.matchAll(/^#### Option `([^`]+)`$/gm)].map(match => match[1]!);
+}
+
+/** The subsection of option `name` in `text`: from its heading to the next heading. */
+function optionSection(text: string, name: string): string {
+    const start = text.indexOf(`#### Option \`${name}\`\n`);
+    if (start < 0) throw new Error(`no subsection for option "${name}"`);
+    const body = text.slice(text.indexOf('\n', start) + 1);
+    const next = body.search(/^#{1,4} /m);
+    return next < 0 ? body : body.slice(0, next);
+}
+
 /** The table row in `text` whose first cell starts with `label`. */
 function row(text: string, label: string): string {
     const found = text.split('\n').find(line => line.startsWith(`| ${label}`));
@@ -141,17 +155,17 @@ describe('docs/API.md lists the public surface', () => {
         const declaredIn = (name: string) => (['SandboxConfigOptions', 'SealedSandboxConfig'].includes(name) ? 'src/host.ts' : 'src/lib/network-types.ts');
         const keys = ['SandboxConfigOptions', 'NetworkSandboxOptions', 'SealedSandboxConfig', 'CooperativeSandboxConfig', 'WorkerSandboxConfig', 'StrictSandboxConfig'].flatMap(name => interfaceKeys(declaredIn(name), name));
         expect(sorted(documented)).toEqual(sorted(keys));
-        expect(sorted(rowKeys(section('## Configuration', true)))).toEqual(sorted(keys));
+        expect(sorted(optionKeys(section('## Configuration')))).toEqual(sorted(keys));
     });
 
     it('the default mode, and the strict html warning, as the code has them', () => {
         const source = read('src/host.ts');
         const mode = CONFIG_SCHEMA.mode.default; // the config schema declares every default (S67)
-        const options = section('## Configuration', true);
-        expect(row(options, '`mode`').split(/(?<!\\)\|/)[3]!.trim()).toBe(`\`'${mode}'\``);
+        const options = section('## Configuration');
+        expect(optionSection(options, 'mode')).toContain(`- **Default:** \`'${mode}'\`\n`);
         for (const name of ['STRICT_HTML_SCRIPT_WARNING', 'SEALED_HTML_SCRIPT_WARNING']) {
             const warning = source.match(new RegExp(`const ${name} = "\\[Sandbox\\] ([^;]+);`))![1]!;
-            expect(row(options, '`html`'), name).toContain(`${warning};`);
+            expect(optionSection(options, 'html'), name).toContain(`${warning};`);
         }
     });
 

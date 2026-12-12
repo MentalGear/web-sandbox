@@ -318,25 +318,172 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
   may be the shorter.
 
 <!-- generated:begin configuration -->
-| Option | Type | Default | Modes | What it does |
-| :--- | :--- | :--- | :--- | :--- |
-| `mode` | `'strict' \| 'sealed' \| 'cooperative' \| 'worker'` | `'sealed'` | — | Where guest code runs; see [Modes](#modes). `'sealed'`, the default, is strict mode with no network: grants that name `origins` or `fetchBridge`, with the mode written or left out, make `start()` throw, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``. To open the network, name `mode: 'strict'`. Any other value makes `start()` throw a `TypeError`, with the message `unknown mode: not strict, sealed, cooperative or worker`; for `'iframe'` (the name of `'cooperative'` before) the message says so. |
-| `html` | `string` | `''` | strict, sealed, cooperative | The initial view (strict and sealed mode) or the guest document (cooperative mode). In strict and sealed mode its `<script>` elements and `on…` handler attributes never run, and markup that holds any warns once per element, once the view has rendered it: ``sealed mode (the default) runs no script in `html`; …`` (in strict mode ``strict mode runs no script in `html`; …``); and markup longer than `VIEW_RENDER_MAX_LENGTH` (262144) characters, the most one render takes,  makes `start()` throw a `TypeError` with its message, before anything reads it; so does a value that is not a string. Empty means `<div id="root"></div>`. Ignored in worker mode. |
-| `capabilities` | `SafeCapability[]` | `[]` | all | Sandbox flags that keep the guest inside the frame: `allow-orientation-lock`, `allow-scripts`. Anything else makes `start()` throw a `TypeError`. Worker mode always adds `allow-scripts`; strict and sealed mode always have `allow-scripts allow-forms` (listing either there changes nothing). |
-| `unsafeCapabilities` | `UnsafeCapability[]` | `[]` | cooperative, worker | Capabilities that act outside the frame: `allow-downloads`, `allow-forms`, `allow-modals`, `allow-pointer-lock`, `allow-popups`, `allow-presentation`, `fullscreen`. Each one enabled warns once. `allow-forms` lets guest forms submit: `form-action 'none'` refuses the submission inside the frame, but one opened in a new tab by a user's own modifier click is not checked against it in Chromium. `allow-pointer-lock` and `fullscreen` let a guest hide the cursor, capture relative input or draw over the whole screen, so each can imitate host or browser UI. `fullscreen` is granted as `allow="fullscreen *"` (a Permissions Policy feature), the rest as sandbox flags. Dropped with a warning in strict and sealed mode. Without `allow-popups` guest code opens no window, but in cooperative mode the user's own Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it in a new tab in Chromium and Firefox (platform behaviour of any sandboxed frame; see [Modes](#modes)). On Chromium the sandbox's frame is credentialless, so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though the page opens. |
-| `scriptUnsafe` | `boolean` | `false` | all | A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the build with the network modes, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'` ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`. |
-| `origins` | `SandboxOrigins` | none | strict, cooperative, worker (strict: no `scripts`) | The exact origins the guest may load each kind from: connections, images, styles, fonts, media, scripts. Not in sealed mode: sealed grants that name it make `start()` throw. See [below](#origins). |
-| `hostContentSecurityPolicy` | `string \| false` | none: `origins.connect` and `fetchBridge.allow` are dropped | all | Your page's Content-Security-Policy as text (one or more policies, as a header or `<meta>` carries them), so that the library drops the `origins.connect` and `fetchBridge.allow` entries it refuses, on every engine; `false` when your page sends none. Left out, every `origins.connect` and `fetchBridge.allow` entry is dropped, with one warning: the library never asks the page for its policy. A browser without Trusted Types (Firefox) applies your page's `require-trusted-types-for` and `trusted-types` only from the text you pass ([Trusted Types without the browser](#trusted-types-without-the-browser)). See [Host page policy](#host-page-policy). |
-| `entry` | `string` | none | strict, sealed | The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL. |
-| `watchdogTimeout` | `number` (ms) | `0` (off) | all | Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md) |
-| `workerExecutionTimeout` | `number` (ms) | `0` (off) | strict, worker | A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. |
-| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So a shrink cannot move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left. **Warning: the guest decides the height, so it can shift your page's layout, and the hold reduces that and does not prevent it** (a guest that sees the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is not protected). Put confirmations and permission prompts in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height ([Auto-sizing](../README.md#auto-sizing)). A page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out after the element can read the element's height changes and send them to its own server, so the height is a channel to it ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
-| `fetchBridge` | `FetchBridgeConfig` | off | strict, cooperative, worker | Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md) |
-| `callLimits` | `CallLimits` | 1000 calls and 64 MiB per second | all | The per-second budget of the calls the guest makes, per environment; see [below](#calllimits). |
-| `allowAnimations` | `boolean` | `false` | strict, sealed | Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
-| `allowAutoplay` | `boolean` | `false` | strict, sealed | Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (measured up to +6 points for 20 looping videos), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
-| `guestWrites` | `boolean` | `false` | all | A boolean (anything else makes `start()` throw a `TypeError`). The guest's [`sandboxFiles.write()` and `remove()`](#sandboxfiles) are recorded by the element as pending changes of this environment; they reach the files only through [`commitGuestWrites()`](#commitguestwriteswrites-options). See [Guest writes](#guest-writes). |
-| `links` | `readonly string[]` | `[]` (no link opens) | strict, sealed | The `https:` URLs the user's click on a link of the app's opens, each in a new tab with no opener and no referrer: the app writes `<a href="…">` with a listed URL, character for character, and the element opens its own copy. At most `MAX_LINKS` (32) URLs, each equal to its own serialisation and without credentials; a list that breaks a rule makes `start()` throw a `TypeError` that names the rule, in every mode. Ignored with a warning in other modes. See [Links](#links). |
+### Options of both builds
+
+The default build (sealed mode alone) and the build with the network modes accept these.
+
+| Option | Type | Default | Modes |
+| :--- | :--- | :--- | :--- |
+| [`mode`](#option-mode) | `'strict' \| 'sealed' \| 'cooperative' \| 'worker'` | `'sealed'` | — |
+| [`html`](#option-html) | `string` | `''` | strict, sealed, cooperative |
+| [`capabilities`](#option-capabilities) | `SafeCapability[]` | `[]` | all |
+| [`unsafeCapabilities`](#option-unsafecapabilities) | `UnsafeCapability[]` | `[]` | cooperative, worker |
+| [`scriptUnsafe`](#option-scriptunsafe) | `boolean` | `false` | all |
+| [`hostContentSecurityPolicy`](#option-hostcontentsecuritypolicy) | `string \| false` | none: `origins.connect` and `fetchBridge.allow` are dropped | all |
+| [`entry`](#option-entry) | `string` | none | strict, sealed |
+| [`watchdogTimeout`](#option-watchdogtimeout) | `number` (ms) | `0` (off) | all |
+| [`workerExecutionTimeout`](#option-workerexecutiontimeout) | `number` (ms) | `0` (off) | strict, worker |
+| [`autoResize`](#option-autoresize) | `boolean` | `false` | strict, sealed, cooperative |
+| [`callLimits`](#option-calllimits) | `CallLimits` | 1000 calls and 64 MiB per second | all |
+| [`allowAnimations`](#option-allowanimations) | `boolean` | `false` | strict, sealed |
+| [`allowAutoplay`](#option-allowautoplay) | `boolean` | `false` | strict, sealed |
+| [`guestWrites`](#option-guestwrites) | `boolean` | `false` | all |
+| [`links`](#option-links) | `readonly string[]` | `[]` (no link opens) | strict, sealed |
+
+#### Option `mode`
+
+- **Type:** `'strict' | 'sealed' | 'cooperative' | 'worker'`
+- **Default:** `'sealed'`
+- **Modes:** —
+
+Where guest code runs; see [Modes](#modes). `'sealed'`, the default, is strict mode with no network: grants that name `origins` or `fetchBridge`, with the mode written or left out, make `start()` throw, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``. To open the network, name `mode: 'strict'`. Any other value makes `start()` throw a `TypeError`, with the message `unknown mode: not strict, sealed, cooperative or worker`; for `'iframe'` (the name of `'cooperative'` before) the message says so.
+
+#### Option `html`
+
+- **Type:** `string`
+- **Default:** `''`
+- **Modes:** strict, sealed, cooperative
+
+The initial view (strict and sealed mode) or the guest document (cooperative mode). In strict and sealed mode its `<script>` elements and `on…` handler attributes never run, and markup that holds any warns once per element, once the view has rendered it: ``sealed mode (the default) runs no script in `html`; …`` (in strict mode ``strict mode runs no script in `html`; …``); and markup longer than `VIEW_RENDER_MAX_LENGTH` (262144) characters, the most one render takes,  makes `start()` throw a `TypeError` with its message, before anything reads it; so does a value that is not a string. Empty means `<div id="root"></div>`. Ignored in worker mode.
+
+#### Option `capabilities`
+
+- **Type:** `SafeCapability[]`
+- **Default:** `[]`
+- **Modes:** all
+
+Sandbox flags that keep the guest inside the frame: `allow-orientation-lock`, `allow-scripts`. Anything else makes `start()` throw a `TypeError`. Worker mode always adds `allow-scripts`; strict and sealed mode always have `allow-scripts allow-forms` (listing either there changes nothing).
+
+#### Option `unsafeCapabilities`
+
+- **Type:** `UnsafeCapability[]`
+- **Default:** `[]`
+- **Modes:** cooperative, worker
+
+Capabilities that act outside the frame: `allow-downloads`, `allow-forms`, `allow-modals`, `allow-pointer-lock`, `allow-popups`, `allow-presentation`, `fullscreen`. Each one enabled warns once. `allow-forms` lets guest forms submit: `form-action 'none'` refuses the submission inside the frame, but one opened in a new tab by a user's own modifier click is not checked against it in Chromium. `allow-pointer-lock` and `fullscreen` let a guest hide the cursor, capture relative input or draw over the whole screen, so each can imitate host or browser UI. `fullscreen` is granted as `allow="fullscreen *"` (a Permissions Policy feature), the rest as sandbox flags. Dropped with a warning in strict and sealed mode. Without `allow-popups` guest code opens no window, but in cooperative mode the user's own Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it in a new tab in Chromium and Firefox (platform behaviour of any sandboxed frame; see [Modes](#modes)). On Chromium the sandbox's frame is credentialless, so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though the page opens.
+
+#### Option `scriptUnsafe`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** all
+
+A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the build with the network modes, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'` ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`.
+
+#### Option `hostContentSecurityPolicy`
+
+- **Type:** `string | false`
+- **Default:** none: `origins.connect` and `fetchBridge.allow` are dropped
+- **Modes:** all
+
+Your page's Content-Security-Policy as text (one or more policies, as a header or `<meta>` carries them), so that the library drops the `origins.connect` and `fetchBridge.allow` entries it refuses, on every engine; `false` when your page sends none. Left out, every `origins.connect` and `fetchBridge.allow` entry is dropped, with one warning: the library never asks the page for its policy. A browser without Trusted Types (Firefox) applies your page's `require-trusted-types-for` and `trusted-types` only from the text you pass ([Trusted Types without the browser](#trusted-types-without-the-browser)). See [Host page policy](#host-page-policy).
+
+#### Option `entry`
+
+- **Type:** `string`
+- **Default:** none
+- **Modes:** strict, sealed
+
+The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL.
+
+#### Option `watchdogTimeout`
+
+- **Type:** `number` (ms)
+- **Default:** `0` (off)
+- **Modes:** all
+
+Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)
+
+#### Option `workerExecutionTimeout`
+
+- **Type:** `number` (ms)
+- **Default:** `0` (off)
+- **Modes:** strict, worker
+
+A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`.
+
+#### Option `autoResize`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed, cooperative
+
+A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So a shrink cannot move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left. **Warning: the guest decides the height, so it can shift your page's layout, and the hold reduces that and does not prevent it** (a guest that sees the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is not protected). Put confirmations and permission prompts in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height ([Auto-sizing](../README.md#auto-sizing)). A page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out after the element can read the element's height changes and send them to its own server, so the height is a channel to it ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS.
+
+#### Option `callLimits`
+
+- **Type:** `CallLimits`
+- **Default:** 1000 calls and 64 MiB per second
+- **Modes:** all
+
+The per-second budget of the calls the guest makes, per environment; see [below](#calllimits).
+
+#### Option `allowAnimations`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed
+
+Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `allowAutoplay`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed
+
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (measured up to +6 points for 20 looping videos), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `guestWrites`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** all
+
+A boolean (anything else makes `start()` throw a `TypeError`). The guest's [`sandboxFiles.write()` and `remove()`](#sandboxfiles) are recorded by the element as pending changes of this environment; they reach the files only through [`commitGuestWrites()`](#commitguestwriteswrites-options). See [Guest writes](#guest-writes).
+
+#### Option `links`
+
+- **Type:** `readonly string[]`
+- **Default:** `[]` (no link opens)
+- **Modes:** strict, sealed
+
+The `https:` URLs the user's click on a link of the app's opens, each in a new tab with no opener and no referrer: the app writes `<a href="…">` with a listed URL, character for character, and the element opens its own copy. At most `MAX_LINKS` (32) URLs, each equal to its own serialisation and without credentials; a list that breaks a rule makes `start()` throw a `TypeError` that names the rule, in every mode. Ignored with a warning in other modes. See [Links](#links).
+
+### Options only the build with the network modes accepts
+
+The default build refuses a config that names one of these ([Builds](#builds)).
+
+| Option | Type | Default | Modes |
+| :--- | :--- | :--- | :--- |
+| [`origins`](#option-origins) | `SandboxOrigins` | none | strict, cooperative, worker (strict: no `scripts`) |
+| [`fetchBridge`](#option-fetchbridge) | `FetchBridgeConfig` | off | strict, cooperative, worker |
+
+#### Option `origins`
+
+- **Type:** `SandboxOrigins`
+- **Default:** none
+- **Modes:** strict, cooperative, worker (strict: no `scripts`)
+
+The exact origins the guest may load each kind from: connections, images, styles, fonts, media, scripts. Not in sealed mode: sealed grants that name it make `start()` throw. See [below](#origins).
+
+#### Option `fetchBridge`
+
+- **Type:** `FetchBridgeConfig`
+- **Default:** off
+- **Modes:** strict, cooperative, worker
+
+Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md)
 <!-- generated:end -->
 
 ### `origins`
