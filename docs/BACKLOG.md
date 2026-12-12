@@ -882,7 +882,7 @@ webpack-dev-server's main branch adds `Cross-Origin-Resource-Policy: same-origin
 file accepts.
 
 **To do.** Measure two or three of them (the bytes served against the file on disk, the headers), then state the
-recipe's caveats in README "Serving the sealed document". Docs only; no code changes.
+recipe's caveats in README "Serving `sealed-document.html`". Docs only; no code changes.
 
 ### <a id="s94"></a>S94 · Refusing every origin off http(s) except those named, in place of a list of extension schemes — ⏸️ **decide** (P3 · S · low)
 

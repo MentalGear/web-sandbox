@@ -155,10 +155,10 @@ The documents of strict, cooperative and worker mode are `srcdoc` frames, so eac
 Service Worker's reach, whether it is a secure context and the browser's shared UI surfaces; an engine may answer a realm
 of the sandbox from the browser's per-origin records of the host page (its permission grants); the browser's autofill
 offers its stores, which are the user's across sites, in any document's form fields; and the library's own host code runs
-in the host page's realm. This table is the inventory of those channels (`INHERITED_CONTEXT`, `src/lib/inherited-context.ts`): one row for
-each, with what inherits it, how the library neutralises it or that it only documents it, the engines where it matters,
+in the host page's realm. Below is the inventory of those channels (`INHERITED_CONTEXT`, `src/lib/inherited-context.ts`): a table of every row,
+then a subsection for each, with what inherits it, how the library neutralises it or that it only documents it, the engines where it matters,
 what it is in sealed mode, and the tests that keep it closed. The bootstrap's environment check (the row "A library bootstrap runs only in the document the library built" above)
-covers the rows that name it. A finding that the sandbox inherited something the table does not list adds a row, with its test
+covers the rows that name it. A finding that the sandbox inherited something the inventory does not list adds a row, with its test
 and its sealed-mode standing ([CONTRIBUTING](../CONTRIBUTING.md#fixing-a-finding)). What a sealed guest still reaches of a
 row is one of the row's residuals, each stated with the test that pins it; the next section classifies every name a sealed
 guest can reach against every row.
@@ -506,7 +506,7 @@ The host page's thread and process: the strict view and the cooperative frame ca
 ### What a sealed guest can reach, row by row
 
 <!-- describes: sealed-reach sig:16f1 -->
-The table above lists the channels found so far; this one closes the class by enumeration
+The inventory above lists the channels found so far; this one closes the class by enumeration
 ([research 18](research/18_finding_classes/README.md#class-a-closed-by-enumeration)). In sealed mode guest code reaches the
 browser through two allowlists only: the worker's globals (`SEALED_WORKER_GLOBALS`, which has no `fetch`, `XMLHttpRequest` or
 `WebSocket`: sealed mode has no network, so those names are absent, and each is classified as such, from `WORKER_GLOBALS`, the list it derives from; with the library's own names `bridge`,
