@@ -140,7 +140,7 @@ applies in sealed or strict mode; worker mode shares only the reports item.
 - the host page's URL and origin: the pre-policy window of a `<meta>` policy over guest markup (S8), the host origin in
   `ancestorOrigins` and image `Referer` (S15), and WebKit's full host URL to same-site origins when asked (S18).
 
-What sealed and strict mode do not cover is listed once, in [the README](../README.md#what-strict-mode-does-not-cover) and
+What sealed and strict mode do not cover is listed once, in [the README](../README.md#what-sealed-and-strict-mode-do-not-cover) and
 [API.md](API.md#modes); this item keeps the cooperative list.
 
 Tests: `worker-globals-and-termination.spec.ts` ("V1 … residual", "V3", "H1"), `guest-realm-hardening.spec.ts` (PD2–PD8), `webrtc.spec.ts`,

@@ -2236,7 +2236,7 @@ What changes for an embed written when sealed mode's view was a document the ele
 | a quiet browser console on a sealed start | each sealed start logs the refusals of the library's own canaries (its start-up gates and its policy check), which no script can read or silence | nothing in production; a test that asserts a quiet console leaves out the lines that name `canary.invalid`, `gate.invalid` and the file's own policy |
 | a page with `Cross-Origin-Embedder-Policy: require-corp` and no `Cross-Origin-Opener-Policy: same-origin` | Chromium frames the file; Firefox and WebKit refuse the frame of a file whose response does not opt in | see [the row of that header](#host-page-policy) |
 
-**What strict mode does not cover**: the host page's availability wherever the view shares the host page's thread
+**What sealed and strict mode do not cover**: the host page's availability wherever the view shares the host page's thread
 (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation; desktop Chromium 127+ runs it in a
 process apart from the page's, which the page's other sandboxes can share): there the view's cost is the bound stated in [The view's cost to the host page](#the-views-cost-to-the-host-page),
 and what it lists as outside it. Cooperative mode is no better there. Also
@@ -2758,7 +2758,7 @@ keeps one height, the tallest, however many reports arrive.
 ## The view's cost to the host page
 
 Strict mode's one statement of what the view can cost the thread it runs on. Every other place that speaks
-of the view's cost (the [README's limits](../README.md#what-strict-mode-does-not-cover), [ADR-005](ADR-005-strict-mode.md),
+of the view's cost (the [README's limits](../README.md#what-sealed-and-strict-mode-do-not-cover), [ADR-005](ADR-005-strict-mode.md),
 the comments of `src/lib/in-sandbox-view.ts`) links here. `test/e2e/view-bound.spec.ts` measures (a) and (b) on every
 engine CI runs, and `test/unit/view-bound.test.ts` keeps the constants named below equal to the code's. The view's
 channels, with the other channels of guest activity, are in [Budgets](#budgets).

@@ -490,7 +490,7 @@ animations, a pointer moving over `:hover ~` rules, animated images, indetermina
 - **`allowAutoplay`** (strict mode, default `false`; a literal `true` enables it, any other non-boolean is `false` with one
   warning; ignored with a warning in the other modes; part of the equal-config comparison). While `false` the renderer removes
   `autoplay` from every element (only `<video>` and `<audio>` keep it at all).
-- **Not removed by the switch** (residuals, README "What strict mode does not cover"): `:hover` restyles over many elements
+- **Not removed by the switch** (residuals, README "What sealed and strict mode do not cover"): `:hover` restyles over many elements
   while the user's pointer moves (one operation's cost, driven by the user), animated images, indeterminate `<progress>`, and
   autoplaying media with `allowAutoplay: true`.
 

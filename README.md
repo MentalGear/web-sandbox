@@ -823,7 +823,7 @@ sandbox.start({ entry: 'main.js', files }, { mode: 'strict', watchdogTimeout: 20
     they run.** Left out, or `false`, the default, removes animations and transitions from the view (elements show their end
     state), which keeps the bound on every browser. `allowAutoplay` is `false` by default: media in the view plays only when the user
     starts it. [API.md](docs/API.md#allowanimations-and-allowautoplay)
-*   **What it does not**: [below](#what-strict-mode-does-not-cover), with the host page's availability first.
+*   **What it does not**: [below](#what-sealed-and-strict-mode-do-not-cover), with the host page's availability first.
 *   **Programming model**: no inline `<script>`, nested frames or the elements listed in API.md as unavailable (popovers,
     invoker commands, `canvas`, SVG `use`/filters/`image`) in rendered markup; files are named by path in
     `src`/`href`/`poster` (not `srcset` or inline styles; a registered stylesheet's own `url()` works), and
@@ -864,7 +864,7 @@ defense:
 
 One list, the same in [API.md](docs/API.md#modes) and the [backlog](docs/BACKLOG.md#s44--cooperative-mode-limits-one-frozen-list--documented-limits).
 
-### What strict mode does not cover
+### What sealed and strict mode do not cover
 
 What remains for strict mode and for sealed mode, the default, which shares its view and worker (sealed mode has no
 network, so the items about requests and cookies are strict mode's):

@@ -344,7 +344,7 @@ describe('docs/API.md lists the public surface', () => {
 
 describe('Migrating to sealed as the default', () => {
     const start = DOC.indexOf('### Migrating to sealed as the default');
-    const section = DOC.slice(start, DOC.indexOf('**What strict mode does not cover**', start));
+    const section = DOC.slice(start, DOC.indexOf('**What sealed and strict mode do not cover**', start));
 
     // A config with no mode is a sealed config, so every refusal of the config schema except the unknown mode is one a
     // no-mode embed can hit (BD7:DOC-2): each needs its row, with the reason's text, so the table cannot omit one.
