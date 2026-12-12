@@ -569,7 +569,7 @@ reproduced by the coordinator) and is fixed by construction (`d822177`): every f
 scroll, the user's press included. What no call of the view can prevent, a press on Chromium's date and time inputs and
 Firefox's drop of the guest's own text into a field, is documented under the owner's ruling of 2026-12-12: the guest
 keeps those controls, the view focuses none of them itself, and the reveal is the `scrollPosition` row's residual
-`unpreventableReveal`, bounded by the element's box; a select's picker stays the browser's, pending
+`unpreventableReveal`, bounded by the element's box (`88bcf3b`); a select's picker stays the browser's, pending
 [S111](#s111). BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
 tooltip on hover alone) is documented, not handled (owner, 2026-12-12); BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
 BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.
