@@ -50,6 +50,7 @@ describe('the history ratchet', () => {
     it('counts what it should, and the scanner reads only comments', () => {
         const sample = [
             '// the cap holds at 256 calls (R5:M-2)',
+            '// documented, not fixed (OR-2026-12-06-keys)',
             '// fixed in abc1234',
             '/* since PR C the budget is shared',
             ' * and it used to drop the frame (M-2, R3-6) */',
