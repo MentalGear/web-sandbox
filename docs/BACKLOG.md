@@ -17,7 +17,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | :--- | :--- | :--- |
 | [S49](#s49) | ⏳ open (P3 · M) | Fold worker mode into strict mode with `entry` |
 | [S60](#s60) | ⏸️ after we are done | Repository and docs clean-up (stale files and branches) |
-| [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented (owner, 2026-10-19) |
+| [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred)) |
 | [S70](#s70) | ⏸️ decide | For the owner: three edges the schema found |
 | [S74](#s74) | ⏸️ after every phase | The final independent adversarial review board |
 | [S76](#s76) | ⏸️ in progress | Self-explaining code and generated docs: steps 0 to 6 done; the owner reviews the outcome |
@@ -102,8 +102,8 @@ mode do not cover is on the same page, [API.md](API.md#what-sealed-and-strict-mo
 
 Where each limit of the cooperative list came from (the page keeps the limits, not their history): same-thread
 execution S6; a frame the guest creates S13 (WebRTC), S17 (WebKit's host URL as referrer) and S35 (Firefox's `keepalive`
-fetch, history traversal, a frame name the host targets); a worker the guest creates S43 and BD12:REALM-1 (owner,
-2026-12-12); WebKit's preconnect S35; requests the gate does not cover BD3:DOC-1 (the table is `COOKIE_CARRIERS`,
+fetch, history traversal, a frame name the host targets); a worker the guest creates S43 and BD12:REALM-1
+([`OR-2026-12-12-cooperative-shared-memory`](RULINGS.md#or-2026-12-12-cooperative-shared-memory)); WebKit's preconnect S35; requests the gate does not cover BD3:DOC-1 (the table is `COOKIE_CARRIERS`,
 `src/lib/cookie-facts.ts`); focus, the clipboard and messages S36; the user's link actions S53 and S54 (`allow-forms` is
 an unsafe capability); the Trusted Types requirement S50; guest-only stalls the CB3 class and S32; forgeable reports S5;
 the host page's URL and origin S8, S15 and S18.
@@ -128,14 +128,13 @@ Once the review rounds end: a proper clean-up of the repository and the docs:
 - the backlog compacted.
 
 The independent adversarial reviews by sub-agents of other model families (Sonnet and Haiku) are folded into the
-final review board (S74, owner, 2026-10-19), which reviews the cleaned-up repository and docs.
+final review board (S74, [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)), which reviews the cleaned-up repository and docs.
 
-### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** (owner, 2026-10-19: availability findings are documented)
+### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred))
 
 The relay closes the worker side of class E-cpu: it moves the cost of the guest's floods off the host page. Those
 floods are already bounded: the worker's own `postMessage()` is gone (round 4, M-1), and the uncaught budget ends the
-sandbox past its rate (`src/lib/egress.ts`). Under the owner's rule for availability findings (CONTRIBUTING.md,
-"Availability findings"), what remains is documented, and the relay is kept as a design to build if the bound is ever
+sandbox past its rate (`src/lib/egress.ts`). Under the rule for availability findings ([`OR-2026-10-20-availability`](RULINGS.md#or-2026-10-20-availability)), what remains is documented, and the relay is kept as a design to build if the bound is ever
 found not to hold.
 
 Research 19's plan:
@@ -162,19 +161,20 @@ This closes the worker side of E-cpu and G by construction ([research 18](resear
 
 ### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60**
 
-The owner's direction: code that mostly explains itself, with strong types and comments where they are needed, and the
+The owner's direction (2026-10-19): code that mostly explains itself, with strong types and comments where they are needed, and the
 reference docs generated from it.
 
 **State.** Steps 0 to 6 are done: the measurement report, the conventions and guards, the generated docs, the archive,
 the ADRs as they stand, the comments, and TSDoc with the generated API reference. **What remains is the owner's review
 of the outcome**, after which S60's clean-up applies it; the item stays open until then. The plan's steps, the step-0
 measurements and the owner's decisions on them (A to E) are in [the archive](archive/backlog/BACKLOG-history.md#s76-history);
-the standing ones are entered in [the rulings](RULINGS.md).
+the standing ones are rulings: [`OR-2026-10-19-current-state-docs`](RULINGS.md#or-2026-10-19-current-state-docs), [`OR-2026-10-19-values-first`](RULINGS.md#or-2026-10-19-values-first), [`OR-2026-10-19-measured-numbers`](RULINGS.md#or-2026-10-19-measured-numbers), [`OR-2026-10-19-budget-cost-column`](RULINGS.md#or-2026-10-19-budget-cost-column) and [`OR-2026-10-19-public-names`](RULINGS.md#or-2026-10-19-public-names).
 
 ### <a id="s74"></a>S74 · A final independent adversarial review board — ⏸️ **after every phase is done**
 
 Once S65, the rest of S61, S76 and S60 are merged: an independent adversarial review board of the whole repository and its
-docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in).
+docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in;
+[`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)).
 
 **Status (2026-12-12).** 13 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD13:`). The
 last, pass 13 on 2026-12-12, was not clean. The board stands at **0 of 2 consecutive clean passes**.
@@ -229,12 +229,8 @@ running a two-sandbox spec. Until then the docs state that every sandbox of the 
 
 **Until then** API.md "(b) The single-operation bound" and THREAT-MODEL.md state it.
 
-**Design constraint for a fix (owner, 2026-10-23).** The host decides liveness; nothing the view reports can extend a
-deadline indefinitely, since the view's thread is busy with renders the guest asks for. A design that meets it uses
-only what the host knows itself: while the host has a render in flight to its view, the per-operation rule applies
-instead of the ping; one registry on the host page, shared by every sandbox, records a render in flight anywhere on
-the page, so another sandbox's stall is told apart; and the host's own hard cap always holds. Availability-only and
-failing closed, so it stays here until the owner picks it up.
+**Design constraint for a fix** ([`OR-2026-10-23-host-decides-liveness`](RULINGS.md#or-2026-10-23-host-decides-liveness)): the host decides liveness, so a fix uses only what the host
+knows itself; the ruling says how. Availability-only and failing closed, so it stays here until the owner picks it up.
 
 ### <a id="s81"></a>S81 · Tests that fail under heavy machine load — ⏳ **open** (P3 · S · low)
 
@@ -532,8 +528,8 @@ browser adds would be admitted as an app's own origin until it gets a row. `docu
 a missing row is a wrong deployment, not a hole a guest opens: low.
 
 **By construction.** Admit off-http(s) origins only for `file:` (Electron) and for an app scheme the embedder names in a
-new definition key, and refuse the rest. The cost is a public name and a change to the owner's decision 3 (an app's own
-standard scheme is admitted without opt-in), so this needs the owner's decision before work starts.
+new definition key, and refuse the rest. The cost is a public name and a change to the owner's decision
+([`OR-2026-11-19-review-2-answers`](RULINGS.md#or-2026-11-19-review-2-answers), 3: an app's own standard scheme is admitted without opt-in), so this needs the owner's decision before work starts.
 
 ### <a id="s95"></a>S95 · `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox — ⏳ **open** (P3 · S · low)
 

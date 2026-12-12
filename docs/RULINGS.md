@@ -9,12 +9,15 @@ this page holds the decisions that procedure applies.
 An ID has the form `OR-<date>-<slug>` (`OR-2026-12-06-keys`) and resolves to its entry here (`docs/ids.ts`). **Rule** is
 the owner's text, kept as stated where it was first written down (the parenthesis that named the date and the findings
 is the **Date** and **Covers** fields); **Reason** is given only where the text gives one; **Documented for embedders
-in** says where an embedder reads the limit.
+in** says where an embedder reads the limit; **Recorded in** says where the text was first written down, for a ruling that is not CONTRIBUTING.md's.
 
 - [What counts as a finding](#what-counts-as-a-finding)
 - [Availability](#availability)
 - [The host page's scroll and overlap](#the-host-pages-scroll-and-overlap)
 - [What a guest never gets](#what-a-guest-never-gets)
+- [The modes and the builds](#the-modes-and-the-builds)
+- [The code and the docs](#the-code-and-the-docs)
+- [The public API and its design](#the-public-api-and-its-design)
 - [The scope of the board](#the-scope-of-the-board)
 
 ## What counts as a finding
@@ -54,6 +57,14 @@ in** says where an embedder reads the limit.
 - **Covers:** [BD12:EMBEDDER-2](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-2), [BD12:EMBEDDER-4](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-4)
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context) (the `hostWindow` column)
 
+### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
+
+- **Date:** 2026-10-21
+- **Rule:** fix only what leaks data now; every DoS or availability finding goes to this backlog, high ones included, rated as the verifiers confirmed them.
+- **Covers:** [S74](BACKLOG.md#s74), pass 1 (S77 to S82); the board's fix batches since
+- **Documented for embedders in:** [THREAT-MODEL, "Availability"](THREAT-MODEL.md#availability) and [the resource limits' open gaps](THREAT-MODEL.md#resource-limits)
+- **Recorded in:** the S74 entry of the backlog, on pass 1 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history)); THREAT-MODEL, "Availability" states it as "In the S74 review board's fix batches, a finding that leaks data is fixed; every denial-of-service or availability finding, including a budget that fails open with only an availability effect, is backlogged. Backlogged is not mitigated and not downgraded"
+
 ## Availability
 
 ### <a id="or-2026-10-20-availability"></a>`OR-2026-10-20-availability` · Slowing the host page is documented, not mitigated
@@ -63,6 +74,30 @@ in** says where an embedder reads the limit.
 - **Reason:** The view shares the host page's thread on Firefox, WebKit, Safari, Android WebView and Chromium's headless shell, so no budget of the library's removes that cost: past a stated bound, chasing it gives diminishing returns.
 - **Covers:** [S69](BACKLOG.md#s69)
 - **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page) and [the budgets table](API.md#budgets)
+
+### <a id="or-2026-10-19-relay-deferred"></a>`OR-2026-10-19-relay-deferred` · The relay worker is deferred
+
+- **Date:** 2026-10-19
+- **Rule:** deferred. The floods it would move are already bounded (the worker's `postMessage()` is gone; the uncaught budget ends the sandbox), so under the rule for availability findings (CONTRIBUTING.md) the remaining cost is documented. The design is kept for the case where a bound is found not to hold (backlog S69).
+- **Covers:** [S69](BACKLOG.md#s69)
+- **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page)
+- **Recorded in:** [research 19](research/19_relay_worker/README.md), "Decision (owner, 2026-10-19)", and the heading of S69. The rule it applies, [`OR-2026-10-20-availability`](#or-2026-10-20-availability), is dated a day later in CONTRIBUTING.md and the entry above
+
+### <a id="or-2026-10-19-repeated-overrun"></a>`OR-2026-10-19-repeated-overrun` · The sandbox ends only after repeated overruns
+
+- **Date:** 2026-10-19
+- **Rule:** the sandbox ends only after repeated overruns.
+- **Covers:** S72 ([archived](archive/backlog/BACKLOG-done.md#s72)): the view's 2 s operation limit (`VIEW_MAX_OPERATION_MS`, `VIEW_OVERRUN_WINDOW_MS`)
+- **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page)
+- **Recorded in:** S72, "The owner decided (2026-10-19) that the sandbox ends only after repeated overruns" ([archive](archive/backlog/BACKLOG-done.md#s72))
+
+### <a id="or-2026-10-23-host-decides-liveness"></a>`OR-2026-10-23-host-decides-liveness` · The host decides liveness
+
+- **Date:** 2026-10-23
+- **Rule:** The host decides liveness; nothing the view reports can extend a deadline indefinitely, since the view's thread is busy with renders the guest asks for. A design that meets it uses only what the host knows itself: while the host has a render in flight to its view, the per-operation rule applies instead of the ping; one registry on the host page, shared by every sandbox, records a render in flight anywhere on the page, so another sandbox's stall is told apart; and the host's own hard cap always holds. Availability-only and failing closed, so it stays here until the owner picks it up.
+- **Covers:** [S79](BACKLOG.md#s79)
+- **Documented for embedders in:** [API, "The single-operation bound"](API.md#b-the-single-operation-bound); [THREAT-MODEL, "Resource limits"](THREAT-MODEL.md#resource-limits)
+- **Recorded in:** the S79 entry of the backlog, "Design constraint for a fix (owner, 2026-10-23)"
 
 ## The host page's scroll and overlap
 
@@ -135,7 +170,206 @@ in** says where an embedder reads the limit.
 - **Covers:** [BD12:REALM-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-realm-1); the `coep` row of `INHERITED_CONTEXT` and the `isolated` row of the environment check (`src/lib/environment-check.ts`), which check the powers, not the flag alone
 - **Documented for embedders in:** [API, "Host page policy"](API.md#cross-origin-isolated-host)
 
+## The modes and the builds
+
+### <a id="or-2026-10-23-same-on-every-engine"></a>`OR-2026-10-23-same-on-every-engine` · The API behaves the same on every engine
+
+- **Date:** 2026-10-23
+- **Rule:** the API behaves the same on every engine.
+- **Covers:** the rows of [the capabilities clipped because of a finding](research/22_review_trajectory/clipped-capabilities.md) driven by it after board pass 2 (`upgrade-insecure-requests`, the host page's `connect-src` and `'self'`, loopback and private origins, the Blob type limit, the `allowAnimations` default); [`OR-2026-10-23-isolation`](#or-2026-10-23-isolation) applies it to cross-origin isolation
+- **Documented for embedders in:** [API, "Mode limits"](API.md#mode-limits)
+- **Recorded in:** [research 22, clipped-capabilities.md](research/22_review_trajectory/clipped-capabilities.md), as "the owner's 2026-10-23 ruling that the API behaves the same on every engine"; that sentence is the only text of it
+
+### <a id="or-2026-10-24-sealed-default"></a>`OR-2026-10-24-sealed-default` · Sealed mode is the default
+
+- **Date:** 2026-10-24
+- **Rule:** **A new mode, `mode: 'sealed'`, becomes the default**, and the review board's scope. It is strict with no network: the same view, worker, renderer and bootstrap, with a view policy whose every fetch directive is `blob:` or `'none'` and `connect-src 'none'`. The network (`origins`, the fetch bridge, the bridge frame, the host-site and host-policy decisions) is not on its path.
+- **Covers:** [research 24](research/24_sealed_mode/README.md); [ADR-008](ADR-008-sealed-mode.md); [`OR-2026-10-24-board-scope`](#or-2026-10-24-board-scope), which is this decision's rule for the board
+- **Documented for embedders in:** [API, "Modes"](API.md#modes)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Answer" (decided by the owner on 2026-10-24)
+
+### <a id="or-2026-10-24-mode-required-for-network"></a>`OR-2026-10-24-mode-required-for-network` · A config that names the network needs `mode: 'strict'`
+
+- **Date:** 2026-10-24
+- **Rule:** A config with no `mode` that names `origins` or `fetchBridge` is refused, with the reason of the API.
+- **Covers:** [research 24](research/24_sealed_mode/README.md), D1; the reason of the refusal names the fix (`mode: 'strict'`)
+- **Documented for embedders in:** [API, "Modes"](API.md#modes)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Decisions of the owner (2026-10-24)", D1
+
+### <a id="or-2026-10-24-no-webassembly"></a>`OR-2026-10-24-no-webassembly` · No WebAssembly in sealed v1
+
+- **Date:** 2026-10-24
+- **Rule:** No WebAssembly in sealed v1; an `allowWebAssembly` opt-in later. **Decision: (c) for sealed v1.** `WebAssembly` stays deleted.
+- **Reason:** The WebKit result breaks "the host can always stop the guest", and no library code repairs it short of instrumenting every module ([research 24](research/24_sealed_mode/README.md), M4).
+- **Covers:** [research 24](research/24_sealed_mode/README.md), D2 and §3.3
+- **Documented for embedders in:** [API, "What the guest has"](API.md#guest-globals)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), D2 (the table) and §3.3 ("Decision (owner, 2026-10-24): (c) for sealed v1")
+
+### <a id="or-2026-10-24-sealed-public-names"></a>`OR-2026-10-24-sealed-public-names` · `SealedSandboxConfig` and `NetworkSandboxOptions`
+
+- **Date:** 2026-10-24
+- **Rule:** New public names: `SealedSandboxConfig` and `NetworkSandboxOptions` (the interface that carries `fetchBridge` for strict, cooperative and worker).
+- **Covers:** [research 24](research/24_sealed_mode/README.md), D3; the public names are reviewed in [etc/web-sandbox.api.md](../etc/web-sandbox.api.md) (see [`OR-2026-10-19-public-names`](#or-2026-10-19-public-names))
+- **Documented for embedders in:** [API, "Configuration"](API.md#configuration)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), D3
+
+### <a id="or-2026-10-24-sandbox-fetch-sealed"></a>`OR-2026-10-24-sandbox-fetch-sealed` · `sandboxFetch` in sealed mode
+
+- **Date:** 2026-10-24
+- **Rule:** `sandboxFetch` exists in sealed and rejects with `FETCH_NOT_ALLOWED` in the guest's realm and sends nothing; the host's reserved method has no bridge and refuses a raw `bridge.call('sandbox:fetch')` the same way.
+- **Covers:** [research 24](research/24_sealed_mode/README.md), D4
+- **Documented for embedders in:** [API, "Modes"](API.md#modes)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), D4
+
+### <a id="or-2026-10-24-file-quota"></a>`OR-2026-10-24-file-quota` · The 8 MiB file quota stays
+
+- **Date:** 2026-10-24
+- **Rule:** The 8 MiB file quota stays for v1.
+- **Covers:** [research 24](research/24_sealed_mode/README.md), D7
+- **Documented for embedders in:** [API, "Files"](API.md#files)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), D7
+
+### <a id="or-2026-10-24-strict-no-cookie-carrier"></a>`OR-2026-10-24-strict-no-cookie-carrier` · Strict mode has no cookie carrier
+
+- **Date:** 2026-10-24
+- **Rule:** Strict mode has no cookie carrier at all: its worker opens no WebSocket, and the per-origin exception `origins.withoutCors` is removed.
+- **Covers:** [BD4:ISO-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-1), [BD4:ISO-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-3), [BD4:DOC-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-2), [BD4:DOC-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-3); `STRICT_COOKIE_CARRIERS`
+- **Documented for embedders in:** [THREAT-MODEL, "Isolation of the guest from the host"](THREAT-MODEL.md#isolation-of-the-guest-from-the-host)
+- **Recorded in:** the S74 entry of the backlog, on pass 4 ("After pass 4 (owner, 2026-10-24) strict mode has no cookie carrier at all", [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history))
+
+### <a id="or-2026-11-07-served-document"></a>`OR-2026-11-07-served-document` · Sealed mode's view is a served document
+
+- **Date:** 2026-11-07
+- **Rule:** Sealed mode switches to the served-document mode ([research 20](research/20_served_document_mode/README.md)) now, without waiting for a trigger: its documents start a policy of their own, so the host page's policy is no longer inherited ([research 22](research/22_review_trajectory/README.md)).
+- **Covers:** [ADR-010](ADR-010-served-document.md); [the design](design/README.md); supersedes the owner's decision to shelve the served-document mode (D6 of [research 24](research/24_sealed_mode/README.md): "The served-document mode is shelved: sealed answers research 22's trigger for the default")
+- **Documented for embedders in:** [API, "Registering the element"](API.md#registering-the-element)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Decisions of the owner (2026-11-07)", D8; the design's index and [ADR-010](ADR-010-served-document.md) cite it. Its refinement: the design's index says it with "no `srcdoc` fallback"
+
+### <a id="or-2026-11-07-network-modes-build-flag"></a>`OR-2026-11-07-network-modes-build-flag` · The network modes stay, behind a build flag
+
+- **Date:** 2026-11-07
+- **Rule:** Cooperative mode, worker mode and strict mode's network options (`origins`, `fetchBridge`) stay as they are, behind a build flag that is off by default.
+- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md); the default build is sealed mode alone
+- **Documented for embedders in:** [API, "Builds"](API.md#builds)
+- **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Decisions of the owner (2026-11-07)", D9
+
+### <a id="or-2026-12-12-cooperative-shared-memory"></a>`OR-2026-12-12-cooperative-shared-memory` · Shared memory of a cooperative guest's workers
+
+- **Date:** 2026-12-12
+- **Rule:** in cooperative mode it is a documented limit.
+- **Covers:** [BD12:REALM-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-realm-1) in cooperative mode (strict, sealed and worker mode closed it by construction)
+- **Documented for embedders in:** [API, the warning of cooperative shared memory](API.md#warning-cooperative-shared-memory) and [the mode limits](API.md#mode-limits)
+- **Recorded in:** the S74 entry of the backlog, on pass 12 ("in cooperative mode it is a documented limit (owner, 2026-12-12)", [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history))
+
+## The code and the docs
+
+### <a id="or-2026-10-18-no-lean"></a>`OR-2026-10-18-no-lean` · No Lean in the repository's checks
+
+- **Date:** 2026-10-18
+- **Rule:** No Lean in the repository's checks. This note and its proof of concept are kept as a record. The cheaper techniques it points to are planned for later (S61). The view's time budget is described as a long-run average, not a per-second bound.
+- **Covers:** [research 17](research/17_formal_methods/README.md); S59
+- **Documented for embedders in:** — (a decision about the repository's own checks)
+- **Recorded in:** [research 17](research/17_formal_methods/README.md), "Decision (owner, 2026-10-18)"
+
+### <a id="or-2026-10-18-finding-classes"></a>`OR-2026-10-18-finding-classes` · A fix names its class
+
+- **Date:** 2026-10-18
+- **Rule:** All recommendations adopted: round 5's fixes are made as the first slices of their classes' designs; every fix names its class and extends that class's list or structural test; the plan after round 5 is the order below (backlog S64–S69).
+- **Covers:** [research 18](research/18_finding_classes/README.md); CONTRIBUTING.md, "Fixing a finding"
+- **Documented for embedders in:** —
+- **Recorded in:** [research 18](research/18_finding_classes/README.md), "Decided (owner, 2026-10-18)"
+
+### <a id="or-2026-10-19-current-state-docs"></a>`OR-2026-10-19-current-state-docs` · The code and the docs state the current state only
+
+- **Date:** 2026-10-19
+- **Rule:** The code and the docs state the current state only; history is archived, and reached on demand through stable IDs. Four layers, each linking to the one below: **Code:** types, TSDoc and short comments. A comment says what holds now and why, plus a stable ID to the decision or finding (`ADR-005#…`, `R5:M-2`). Measured numbers stay only where they justify a constant today. **Reference:** generated. api-extractor and api-documenter for the public surface, with a checked-in API report that fails CI on an unreviewed public change. Tables rendered from code for config, limits, budgets, reasons and events. **Current docs:** handwritten prose, with generated regions. README, a new one-page ARCHITECTURE.md, the security and threat model, and ADRs that state each decision as it stands. **Archive:** `docs/archive/` holds review reports, finished research, done backlog items and superseded ADR text. Git history stays the final archive.
+- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
+- **Documented for embedders in:** —
+- **Recorded in:** the S76 entry of the backlog, "The plan (owner, 2026-10-19)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+
+### <a id="or-2026-10-19-values-first"></a>`OR-2026-10-19-values-first` · Values first, types derived
+
+- **Date:** 2026-10-19
+- **Rule:** **Single source of truth, by construction: values first, types derived from them.** Anything a doc renders exists as a runtime value: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS`, the egress table, and the new `FRAMES` table, realms registry and registries for limits, reasons and host lines. The types are derived from those values (`as const`, `typeof`, `satisfies`), so the generator imports values and needs no compiler.
+- **Covers:** [S76](BACKLOG.md#s76)
+- **Documented for embedders in:** —
+- **Recorded in:** the S76 entry of the backlog, "the owner's decisions on [step 0]", where the owner "adopted all of the report's recommendations" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+
+### <a id="or-2026-10-19-measured-numbers"></a>`OR-2026-10-19-measured-numbers` · A measured figure is an example, never a pin
+
+- **Date:** 2026-10-19
+- **Rule:** **B. Measured numbers.** A doc states each bound itself, rendered from code and checked by tests. A measured figure may stand beside the bound as an example, with its date and engine, but is never generated and never pinned by a test.
+- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Measured figures"
+- **Documented for embedders in:** —
+- **Recorded in:** the S76 entry of the backlog, decision B of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+
+### <a id="or-2026-10-19-budget-cost-column"></a>`OR-2026-10-19-budget-cost-column` · The budgets table's cost column states bounds only
+
+- **Date:** 2026-10-19
+- **Rule:** The column rendered from `CHANNEL_BUDGETS` states bounds only (a share, a cap, a constant). The measured figures move to a handwritten note under the table, dated and naming the engines.
+- **Covers:** [`OR-2026-10-19-measured-numbers`](#or-2026-10-19-measured-numbers), which it follows
+- **Documented for embedders in:** [API, "Budgets"](API.md#budgets)
+- **Recorded in:** the S76 entry of the backlog, "The budgets table's cost column (owner, 2026-10-19, following B)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+
+### <a id="or-2026-10-19-public-names"></a>`OR-2026-10-19-public-names` · Which names are public
+
+- **Date:** 2026-10-19
+- **Rule:** **C. Public names.** `StrictSandboxConfig`, `CooperativeSandboxConfig`, `WorkerSandboxConfig`, `WebSandboxEventMap` and `RpcLibraryCode` are exported as types. `ALLOWED_CAPABILITIES` is marked internal. `ElementBase` is hidden from the declaration files. **C, continued (owner, 2026-10-19).** `SandboxConfigOptions`, the base the three mode configs extend (the options every mode takes), is exported too, so the API report has no forgotten export.
+- **Covers:** [S76](BACKLOG.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
+- **Documented for embedders in:** [API, "Configuration"](API.md#configuration)
+- **Recorded in:** the S76 entry of the backlog, decision C of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+
+## The public API and its design
+
+### <a id="or-2026-11-18-method-name-start"></a>`OR-2026-11-18-method-name-start` · The binding method is named `start`
+
+- **Date:** 2026-11-18
+- **Rule:** The binding method is named `start`.
+- **Covers:** [the design](design/README.md); `WebSandbox.start`
+- **Documented for embedders in:** [API, "Registering the element"](API.md#registering-the-element)
+- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner"
+
+### <a id="or-2026-11-18-design-in-outline"></a>`OR-2026-11-18-design-in-outline` · The design is accepted in outline
+
+- **Date:** 2026-11-18
+- **Rule:** The owner accepted the rest of the design in outline on 2026-11-18, before its review.
+- **Covers:** [the design](design/README.md), files 01 to 05, as they stood before their review (the review's answers are the next two rulings)
+- **Documented for embedders in:** [API](API.md)
+- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner"
+
+### <a id="or-2026-11-18-review-1-answers"></a>`OR-2026-11-18-review-1-answers` · The five answers of the design's review 1
+
+- **Date:** 2026-11-18
+- **Rule:** Each changes a public name or a promise the owner had accepted. The owner approved all five as recommended, on 2026-11-18. (1) The app and the grants as two arguments: `start(app, grants)`, with the types `SandboxApp` and `SandboxGrants` in place of one value with a `config` (finding 6). (2) A read-only `started` on the element (finding 12). (3) `GuestBytes.download()` answers a `File` named by the library, in place of a `Blob` (finding 13); its replacement, `save()`, is [`OR-2026-11-19-review-2-answers`](#or-2026-11-19-review-2-answers), 1. (4) `documentUrl` optional, defaulting to the bundle's own copy (finding 2): yes, once the bundlers that matter are measured to serve it; until then it stays required. (5) Guest data as DOM events that do not bubble, with I5 as restated (finding 5): keep the events.
+- **Covers:** [the design's index](design/README.md#decided-after-review-1); `documentUrl` stays required because [research 32](research/32_document_asset/README.md) measured that most bundlers do not serve the file
+- **Documented for embedders in:** [API, "Registering the element"](API.md#registering-the-element)
+- **Recorded in:** [design/README.md](design/README.md), "Decided after review 1" (the table's Decision and Decided columns)
+
+### <a id="or-2026-11-19-review-2-answers"></a>`OR-2026-11-19-review-2-answers` · The six answers of the design's review 2 and the first two steps
+
+- **Date:** 2026-11-19
+- **Rule:** The owner approved each as recommended, on 2026-11-19. (1) `GuestBytes.save(): void` in place of `download()` (review 2, finding 3). (2) `commitGuestWrites()` commits all of its list or none, and answers `boolean` (review 2, finding 10). (3) A host page that is not on `http(s)` (review 2, finding 13; research 34): no `srcdoc` path. `documentUrl` is `http(s)`, or a URL of the host page's own origin where that origin is not opaque (Electron's `file:` and an app's own standard scheme, where the guard was measured to hold); a browser's `file:` page and an extension's page name an `http(s)` copy. (4) A `Blob` or a `File` crosses in neither direction, where the design asked for the guest's direction only: yes, the measure is one list for both directions. (5) `links` in strict mode as in sealed mode: yes, the mechanism is the view's, which both modes share. (6) Steps 1 and 2 are merged before step 3.2, and step 3 has a pull request of its own: yes.
+- **Covers:** [the design's index](design/README.md#decided-after-review-2-and-the-first-two-steps); `documentUrlRefusal` (answer 3)
+- **Documented for embedders in:** [API, "Registering the element"](API.md#registering-the-element)
+- **Recorded in:** [design/README.md](design/README.md), "Decided after review 2 and the first two steps" (the table's Decision and Decided columns)
+
+### <a id="or-2026-11-30-termination-holds"></a>`OR-2026-11-30-termination-holds` · A termination holds until `reset()`
+
+- **Date:** 2026-11-30
+- **Rule:** a termination holds until `reset()`, whatever the element's moves.
+- **Covers:** S107 ([archived](archive/backlog/BACKLOG-done.md#s107), "option 1"); [ADR-003](ADR-003-lifecycle-and-liveness.md)
+- **Documented for embedders in:** [API, "Lifecycle"](API.md#lifecycle)
+- **Recorded in:** [ADR-003](ADR-003-lifecycle-and-liveness.md)'s status line, and S107's "Done (owner, 2026-11-30): option 1, a termination holds until `reset()`"
+
 ## The scope of the board
+
+### <a id="or-2026-10-19-review-board"></a>`OR-2026-10-19-review-board` · A final independent review board
+
+- **Date:** 2026-10-19
+- **Rule:** an independent adversarial review board of the whole repository and its docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in), once S65, the rest of S61, S76 and S60 are merged.
+- **Covers:** [S74](BACKLOG.md#s74), [S60](BACKLOG.md#s60)
+- **Documented for embedders in:** [THREAT-MODEL, "Reporting and fixing a finding"](THREAT-MODEL.md#reporting-and-fixing-a-finding)
+- **Recorded in:** the heading and first paragraph of S74 in the backlog ("owner, 2026-10-19"), and S60
 
 ### <a id="or-2026-10-24-board-scope"></a>`OR-2026-10-24-board-scope` · The board's scope is sealed mode
 
