@@ -193,67 +193,37 @@ is measured.
 
 ### Availability findings (owner, 2026-10-20)
 
-A finding whose only effect is that the guest slows the host page (CPU share, stalls, memory) is **documented, not
-mitigated further**, when both hold:
-- the cost is bounded: by a documented limit, or by the caps on what the view and the guest can hold;
-- the embedder can end it: `terminate()`, or removing the element, gives the host page back.
+The owner's rulings on what counts as a finding and what is accepted as a documented limit are in
+[docs/RULINGS.md](docs/RULINGS.md), each with an ID (`OR-<date>-<slug>`) that code, tests and docs cite; this section
+keeps the procedure they apply.
 
-Such a finding is at most medium. Its fix is a bound in docs/API.md (with measured examples, as "Measured figures" below
-says), "The view's cost to the host page" (or
+A finding whose only effect is that the guest slows the host page is documented, not mitigated further, when its cost
+is bounded and the embedder can end it (`OR-2026-10-20-availability`). Such a finding is at most medium. Its fix is a
+bound in docs/API.md (with measured examples, as "Measured figures" below says), "The view's cost to the host page" (or
 the section of the surface it concerns), with what the embedder can do about it, and the bound in the cost column of
 its channel in the [budgets table](docs/API.md#budgets) (a share, a cap or a constant; a measured figure goes in the note
 under the table, dated, with its engines); `CHANNEL_BUDGETS` in `src/lib/egress.ts` is what the table is
-generated from. The view shares the host page's thread
-on Firefox, WebKit, Safari, Android WebView and Chromium's headless shell, so no budget of the library's removes that cost: past a stated bound, chasing it gives
-diminishing returns.
+generated from.
 
-**The review board's rule (owner, 2026-10-21):** a board pass is **clean** when none of its confirmed findings leaks data
+**The review board's rule:** a board pass is **clean** when none of its confirmed findings leaks data
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
-gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
-Whether a field of the user's autofill data holds a value is not a leak (owner, 2026-11-29); its values, and anything
-that reveals a value's content or length, are.
-Some leaks are low severity by their nature (owner, 2026-11-30): the state of a permission the user granted the host page's
-origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture
-on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or
-documented, as the board's rule says.
-A frame of another site on the host page that cooperates with the guest is outside the threat model (owner, 2026-12-01):
-a channel that needs one (the height of `autoResize` read by such a frame, timing) is stated in THREAT-MODEL and does not
-count.
-Which part of the sandbox's own box is inside the host window is the frame's own knowledge, not a leak (owner, 2026-12-05):
-any frame learns it from the browser, it carries nothing of the host page's content (a lazy image that loads, or
-`content-visibility: auto` that lays out, when the host page scrolls near it; BD12:EMBEDDER-2, BD12:EMBEDDER-4), and it
-does not count. A guest's cursor image drawn across the element's edge is documented, not handled (owner, 2026-12-05;
-BD12:EMBEDDER-6): its pixels reach at most 128 px outside the element's box and the click lands in the sandbox. The shift
-of the host page's layout by `autoResize` is a stated limit of that opt-in (owner, 2026-12-05; BD12:EMBEDDER-5,
-BD11:OPEN-1, BD10:EGRESS-1): the library offers no control of its own for expanding, the option's docs say to put
-confirmations in an overlay or to fix the height, and it does not count. Tab and the other keys that move focus to
-another control are the user's own navigation (owner, 2026-12-05): their reveal scrolls the host page as in any frame,
-wherever the guest placed the control, and does not count. A user's key in a field of the sandbox scrolls the host page
-to that field's caret, as in any frame (owner, 2026-12-06; BD12:EMBEDDER-1, BD12:EMBEDDER-3): the guest places the field
-and its caret anywhere in its own box, so it chooses the amount, within what brings a point of the element's box into
-the window, and the library does not check a key against where the field is, since a caret's place inside a field
-cannot be read. It is documented with the embedder's measures and does not count. A scroll of the host page with no act
-of the user's is not this, and is fixed.
-A field or a customizable select's picker the guest fixes outside the frame's viewport is revealed by its own offset,
-past the element's box, at the same acts of the user's. It is a bug of that bound, documented and not fixed because
-the fix costs more than the behaviour it corrects (owner, 2026-12-12; S111).
-The same holds for a user's act on a guest's control that the engine reveals with a scroll no call of the view can
-prevent (owner, 2026-12-12; BD13:EMBEDDER-1): a press on Chromium's date and time inputs, the opening of a customizable
-select's picker, Firefox's drop of the guest's own text into a field. The guest keeps these controls; the scroll is
-documented with the embedder's measures and does not count. The view still prevents every such scroll it can (it
-focuses a press itself, without a scroll), and the guest's own focus of such a control, which is no act of the user's,
-is refused. What the browser draws for a guest's control past the element's edge, a `title` tooltip on hover, a
-`<select>`'s drop-down or an `<input list>`'s suggestions, is documented, not handled (owner, 2026-12-12;
-BD13:EMBEDDER-2), as the cursor is, and does not count.
-A new finding whose only effect is that the guest scrolls the host page, or that a tooltip or a native control of the
-guest's draws over the host page, with no security implication besides, is documented by default and not fixed (owner,
-2026-12-12): a warning in docs/API.md where the embedder reads it, and the threat model's line. It does not count, and
-the owner is told of it and decides whether it is fixed. This applies to new findings; what is already fixed stays fixed.
-The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
-default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
-strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
+gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense
+(`OR-2026-10-21-board-clean`).
+
+What else does not count, or counts as low, is ruled and cited by ID: a field of the autofill data holding a value
+(`OR-2026-11-29-autofill-presence`), leaks that are low by their nature (`OR-2026-11-30-low-by-nature`), a cooperating
+frame of another site (`OR-2026-12-01-cooperating-frame`), the box's part inside the window
+(`OR-2026-12-05-host-window-box`), and the host page's scroll and overlap by the guest: the cursor image
+(`OR-2026-12-05-cursor-image`), `autoResize`'s layout shift (`OR-2026-12-05-autoresize-layout`), focus keys
+(`OR-2026-12-05-focus-navigation`), a key in a field (`OR-2026-12-06-keys`), a fixed field's or picker's reveal
+(`OR-2026-12-12-fixed-picker`), reveals no call of the view can prevent (`OR-2026-12-12-unpreventable-reveal`), a
+control drawn past the edge (`OR-2026-12-12-control-past-edge`), and the default for a new such finding
+(`OR-2026-12-12-scroll-overlap-default`).
+
+The board clears after two consecutive clean passes, and only findings that reach sealed mode count toward one
+(`OR-2026-10-24-board-scope`).
 In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/BACKLOG.md#s74)).
 
 These are **not** availability findings, and are fixed as any other:
@@ -301,6 +271,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |
 | `LM-<n>` | a finding of the lifecycle model (research 17) | `LM-2` |
+| `OR-<date>-<slug>` | a ruling of the owner's ([docs/RULINGS.md](docs/RULINGS.md)) | `OR-2026-12-06-keys` |
 
 A finding ID alone (`M-2`) names rows in several reports, so it resolves to none: write the prefixed form. A new report
 gets an entry in the registry and an anchor on each finding; once it is closed, it moves to `docs/archive/reviews/`, its

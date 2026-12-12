@@ -21,8 +21,8 @@ to a follow-up, a test changed to fit the code, the same class of problem coming
 
 A new finding whose only effect is that the guest scrolls the host page, or that a tooltip or a native control of the
 guest's draws over the host page, with no security implication besides, is documented, not fixed: a warning in
-docs/API.md and the threat model's line (CONTRIBUTING.md, the review board's rule). Do not fix one on your own. Tell the
-owner each time, plainly, in this form:
+docs/API.md and the threat model's line (`OR-2026-12-12-scroll-overlap-default`, [docs/RULINGS.md](docs/RULINGS.md)). Do
+not fix one on your own. Tell the owner each time, plainly, in this form:
 
 > **Low, no data effect.** The guest can scroll your page when … (or: draws … over your page). I documented it as a
 > warning in docs/API.md ("section"). Should it stay documented, or do you want it fixed?
