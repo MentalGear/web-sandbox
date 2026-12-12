@@ -2050,11 +2050,18 @@ const prompt = document.querySelector('dialog#camera-prompt');
 prompt.showModal(); // the page behind it, the sandbox element included, is inert
 ```
 
+[examples/modal-prompt/index.html](../examples/modal-prompt/index.html) is a page to open and try: a framed guest with a
+tooltip, a drop-down and a datalist, the prompt opened at once or on a timer, and a log of what the guest heard while
+it was open ([modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts) runs it on all three engines).
+
 Why it works is inertness, not stacking. What the browser draws for a tooltip, a drop-down or a suggestion list is drawn
 outside your page's rendering, so no `z-index` and no top layer covers it. While a modal dialog is open the element and
 its frame are inert: the user's hover over the element reaches the dialog's backdrop, so no tooltip of the app's shows,
 a click there lands on the backdrop, so no drop-down or suggestion list opens, and focus that was in the app has left it,
-so the app hears no key. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
+so the app hears no key. The app does learn when the prompt opened if the pointer was over the element: every engine
+sends its frame the pointer's leave events at the last point inside it, and WebKit also sends it the pointer's first move after
+that, at a point still inside the frame (probed 2026-12-12; [modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts));
+no engine sends it a point of your page, a click, a key or the focus. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
 Chromium 159, Firefox 159 and WebKit 27.2, with the prompt opened on a timer while a `<select>`'s drop-down or an
 `<input list>`'s suggestions were open, and with the prompt open before the click:
 
