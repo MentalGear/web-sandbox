@@ -115,7 +115,7 @@ in** says where an embedder reads the limit.
 - **Date:** 2026-12-12
 - **Rule:** What the browser draws for a guest's control past the element's edge, a `title` tooltip on hover, a `<select>`'s drop-down or an `<input list>`'s suggestions, is documented, not handled, as the cursor is ([OR-2026-12-05-cursor-image](#or-2026-12-05-cursor-image)), and does not count.
 - **Covers:** [BD13:EMBEDDER-2](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-2)
-- **Documented for embedders in:** [THREAT-MODEL, "Out of scope, and what the embedder must do"](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)
+- **Documented for embedders in:** [THREAT-MODEL, "Out of scope, and what the embedder must do"](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do); [API, "Ask for the user's trust in a modal dialog"](API.md#modal-prompts)
 
 ### <a id="or-2026-12-12-scroll-overlap-default"></a>`OR-2026-12-12-scroll-overlap-default` · A new scroll or overlap finding is documented by default
 

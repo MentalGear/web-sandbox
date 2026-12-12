@@ -380,6 +380,9 @@ user's pointer. Put confirmations and permission prompts in an overlay whose pos
 height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height. The protections
 below reduce the shift; they do not prevent it.
 
+Open such a prompt with `showModal()`: the modal makes the element inert, so the app's tooltips, drop-downs and suggestion
+lists cannot be drawn or opened over it ([API](docs/API.md#modal-prompts)).
+
 *   **How**: the guest bootstrap watches the guest's root element with a `ResizeObserver` and reports its
     height over the private port; the host sets the element's `style.height` in pixels (the element is a block, so
     the height applies).

@@ -634,7 +634,9 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   (Chromium 303 px, WebKit 260 px past the box); an `<input list>`'s suggestions after a click (Chromium the window's
   height, Firefox 224 px). Measured headed, 2026-12-12, Chromium 159, Firefox 159, WebKit 27.2. A click on a drop-down
   lands in the sandbox; a tooltip asks for no click, so its text can tell the user to click a control of the host page.
-  The embedder keeps its own instructions and confirmations away from the element.
+  The embedder puts its own instructions, confirmations and permission prompts in a modal `<dialog>`
+  (`showModal()`), which makes the element inert, so none of these can be drawn or opened while it is shown
+  ([API, "Ask for the user's trust in a modal dialog"](API.md#modal-prompts)).
 - **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
   [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after
