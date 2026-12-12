@@ -93,6 +93,7 @@ in** says where an embedder reads the limit.
 - **Reason:** A caret's place inside a field cannot be read, so a key cannot be checked against where the field is.
 - **Covers:** [BD12:EMBEDDER-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-1), [BD12:EMBEDDER-3](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-3)
 - **Documented for embedders in:** [API, "Warning: some acts of the user's on the app's controls scroll your page"](API.md#warning-acts-scroll)
+- **Limited by:** [`OR-2026-12-12-fixed-picker`](#or-2026-12-12-fixed-picker): a field the guest fixes outside the frame's viewport is revealed past the element's box.
 
 ### <a id="or-2026-12-12-fixed-picker"></a>`OR-2026-12-12-fixed-picker` · A fixed field or picker outside the frame's viewport
 

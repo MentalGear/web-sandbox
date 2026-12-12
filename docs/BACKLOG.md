@@ -569,7 +569,7 @@ reproduced by the coordinator) and is fixed by construction (`d822177`): every f
 scroll, the user's press included. What no call of the view can prevent, a press on Chromium's date and time inputs and
 on a customizable select, whose picker opens, and Firefox's drop of the guest's own text into a field, is documented
 under [`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal): the guest keeps those controls, the view focuses none of them itself, and the
-reveal is the `scrollPosition` row's residual `unpreventableReveal` (`a581bda`, `49563f9`); a picker or a fixed-position
+reveal is the `scrollPosition` row's residual `unpreventableReveal` (`a581bda`, `4215408`); a picker or a fixed-position
 field is revealed past the element's box, as far as the host page scrolls ([S111](#s111), [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)). BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
 tooltip on hover alone) is documented, not handled (owner, 2026-12-12); BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
 BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.

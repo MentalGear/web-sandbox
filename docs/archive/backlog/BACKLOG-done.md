@@ -2141,7 +2141,7 @@ browser's drop never runs, so it reveals nothing. The temporal types: kept where
 them, if the domain of `test/e2e/view-focus-scroll.spec.ts` holds there, at the cost of a guest whose field differs by
 engine; or nowhere, as now. Each is measured on three engines against the spec's domain before it ships.
 
-**Obsolete (owner, 2026-12-12).** A user's act on a guest's control that the engine reveals with a scroll no call of the
+**Obsolete (`OR-2026-12-12-unpreventable-reveal`).** A user's act on a guest's control that the engine reveals with a scroll no call of the
 view can prevent is documented as the user's keys are, and the guest keeps those controls (CONTRIBUTING.md, "The review
 board's rule"). The view admits a drop of its own drag again and keeps every temporal input type; it focuses no such
 input itself (the guest's `set({ focus })` of one is refused, `VIEW_FOCUS_SCROLLS`), and the scroll the user's own act
