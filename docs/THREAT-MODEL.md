@@ -592,7 +592,13 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the
   element's box; the click lands in the sandbox, never on the host page. Safari on macOS and Windows builds are not
   measured. The embedder keeps the controls that act more than 128 px from an edge of the element where Firefox users
-  matter, or does nothing.
+  matter, or does nothing. The bound is the cursor's alone.
+- **What the browser draws for a guest's control past the element's edge** (open: the owner's ruling on
+  [BD13:EMBEDDER-2](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-2)). A `title` tooltip is drawn on hover
+  alone, with the guest's text (Firefox: up to 503 px past the box); a `<select>`'s drop-down after the user's click
+  (Chromium 303 px, WebKit 260 px past the box); an `<input list>`'s suggestions after a click (Chromium the window's
+  height, Firefox 224 px). Measured headed, 2026-12-12, Chromium 159, Firefox 159, WebKit 27.2. A click on a drop-down
+  lands in the sandbox; a tooltip asks for no click, so its text can tell the user to click a control of the host page.
 - **A frame of another site on your page that cooperates with the guest** (owner, 2026-12-01;
   [BD11:EGRESS-2](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-egress-2)). What the guest changes of your page's layout, every other
   frame of the page can observe. With `autoResize` the element's height moves what follows it, and a frame laid out after

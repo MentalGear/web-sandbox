@@ -1962,7 +1962,11 @@ no URL the view did not mint). The pointer is then inside the element and the im
 refuse a 256 px one), so its pixels reach at most 128 px outside the element's box, and a click lands in the sandbox,
 never on your page. Firefox draws the image across the element's edge; Chromium and WebKit show an image cursor only
 while it lies wholly inside the frame (the `cursorImage` row of the [threat model](THREAT-MODEL.md#the-host-pages-context);
-BD12:EMBEDDER-6). Where Firefox users matter, keep controls that act more than 128 px from an edge of the element. The
+BD12:EMBEDDER-6). Where Firefox users matter, keep controls that act more than 128 px from an edge of the element. The 128 px are
+the cursor's: what the browser draws for a control of the app reaches further. A `title` tooltip, with the app's text,
+is drawn on hover (Firefox: up to 503 px past the element), and a `<select>`'s drop-down or an `<input list>`'s
+suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox
+(BD13:EMBEDDER-2, open). The
 app also learns which part of its own box your window shows or comes near, as any frame does: an image with
 `loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
 the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`

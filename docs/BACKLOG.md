@@ -559,7 +559,13 @@ host page to that field's caret, as in any frame, by an amount the guest chooses
 was removed, since a guest builds its residual (a rule that moves the caret inside an unmoved field) with one extra rule.
 A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:OPEN-1 is
 a stated limit of WebKit's and BD12:OPEN-3 is documented (`3688cd5`); BD12:REALM-1 is closed by construction in strict,
-sealed and worker mode (`ce699ca`), and cooperative mode awaits the owner's decision. The board stands at **0 of 2 consecutive clean passes**.
+sealed and worker mode (`ce699ca`), and cooperative mode awaits the owner's decision.
+
+Pass 13 ([report](archive/reviews/BOARD-PASS-13-2026-12-12.md), 2026-12-12, on `4d72459`, three members) is not clean:
+BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls the host page, on all three engines,
+reproduced by the coordinator) and is being fixed by construction. BD13:EMBEDDER-2 (browser-drawn popups of guest
+controls past the element's edge, a tooltip on hover alone) is the owner's to rule; BD13:REALM-1 (high by exception 1,
+no data effect) and BD13:EGRESS-1 (low) are being fixed. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 

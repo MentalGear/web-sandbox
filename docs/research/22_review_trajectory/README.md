@@ -45,6 +45,7 @@ board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports
 | BD10, board pass 10 | 2026-11-30 | `567ef28` | 4 (one on an open brief; every finding reproduced) | 1 | 2 | 6 | 4 | 0 | 5 | 4 (sealed) |
 | BD11, board pass 11 | 2026-12-01 | `6cccabd` | 6 (one on an open brief; every finding reproduced) | 0 | 3 | 3 | 2 | 1 | 3 | 2 (sealed) |
 | BD12, board pass 12 | 2026-12-04 | `8896c25` | 5 and a prior-work researcher (one on an open brief; every counted finding reproduced) | 0 | 4 | 7 | 6 | 0 | 5 | 6 (sealed) |
+| BD13, board pass 13 | 2026-12-12 | `4d72459` | 3 (capped by the owner; one on a limited budget; the counted finding reproduced) | 1 | 1 | 2 | 1 | 1 | 1 | 1 (sealed; 1 more for the owner to rule) |
 
 There was no critical finding in any round.
 
