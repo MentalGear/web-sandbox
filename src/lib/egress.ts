@@ -375,7 +375,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         test: 'test/unit/rpc-bounds-and-call-limits.test.ts (M-2, C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts' },
     { channel: "Answers to the host's calls (`bridge.expose`)",
         surfaces: [['port', 'message']],
-        count: "one a call the host made: the host's pending calls",
+        count: "one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open)",
         bytes: '{RPC_MAX_BYTES} an answer, measured by both ends; an error text cut at {MAX_TEXT_LENGTH} characters by both ends',
         time: "the host's call timeout (`callWithTimeout`; by default {DEFAULT_TIMEOUT_MS} ms)",
         cost: "none beyond the host's pending calls and the bytes",
