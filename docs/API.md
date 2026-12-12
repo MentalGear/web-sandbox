@@ -5,6 +5,7 @@ globals the guest gets in each mode. For an overview start with the [README](../
 is built the way it is, follow the links to the decision records (ADRs); for what the sandbox defends and what it
 leaves to you, read the [threat model](THREAT-MODEL.md).
 
+- [Glossary](#glossary)
 - [Registering the element](#registering-the-element)
 - [The element](#the-element)
 - [Builds](#builds)
@@ -21,6 +22,27 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 - [Host page policy](#host-page-policy)
 - [Exports](#exports)
 - [Examples](#examples)
+
+---
+
+## Glossary
+
+<a id="glossary"></a>The docs use one term for each of these, in headings too.
+
+| Term | Means |
+| :--- | :--- |
+| **embedder** | You: the developer of the page that embeds the sandbox. |
+| **host page** | The page the `<web-sandbox>` element is in, and its origin, policy, cookies and code. "Your page" is the host page, said to the embedder. |
+| **app** | What the element runs: the content you give `start()` as its first argument (`html`, `entry`, `files`). |
+| **guest** | The app's code while it runs, in its realm (a worker, or in cooperative mode a document), and what that code can reach. "Guest-chosen" is what only the guest decided. |
+| **grants** | What you allow the app: the second argument of `start()` (host methods, `guestWrites`, `origins`, the other options). |
+| **environment** | The frames and worker one build of the app makes. `reset()` makes a new one; the app's files and the grants stay. |
+| **view** | The library's own visible frame in sealed and strict mode. It runs only the library's script, admitted by its hash, and shows what the guest's worker renders. Sealed mode's view is the served file; strict mode's is a `srcdoc` document with the same bootstrap. |
+| **worker** | Where guest code runs in sealed and strict mode (and alone in worker mode). |
+| **served file** | `sealed-document.html`: the one static file you serve, which is sealed mode's view. Other names for it in older text ("served document", "sealed document") mean the same file. |
+| **network modes** | Strict, cooperative and worker mode, with the options `origins` and `fetchBridge`. |
+| **default build** | The package as built by default: sealed mode alone. |
+| **network build** | The package built with `WEB_SANDBOX_NETWORK_MODES=1`: sealed mode and the network modes ([Builds](#builds)). Text that is only true of it says so (**network build**). |
 
 ---
 
@@ -144,7 +166,7 @@ the page frames it.
   provokes nothing; three runs): Chromium 159 98 to 105 ms against 103 to 113, Firefox 159 157 to 167 against 144 to
   151, WebKit 27.2 88 to 108 against 103 to 126: on Firefox 10 to 16 ms, on the others within the spread of a first start.
   With three cores kept busy, 200 starts per engine were all `ready`, and none dispatched a `violation`.
-- **In the build with the network modes** it may be left out (`defineWebSandbox({})`): strict, cooperative and worker
+- **In the network build** it may be left out (`defineWebSandbox({})`): strict, cooperative and worker
   mode keep documents of their own, and `start()` of a sealed app on such an element throws.
 
 <a id="define-refusals"></a>**`defineWebSandbox()`'s refusals.** Each is a `TypeError` whose message is
@@ -192,7 +214,7 @@ a valid custom element name.
 The element has no observed attributes. An app is given to it once, with [`start(app, grants)`](#startapp-grants): the
 app's own content in the first argument, what you allow it in the second. No other member takes app content or a grant,
 and another app is another element. Until `start()` the element builds nothing: inserted, reset or terminated, it stays
-`idle`. In the build with the network modes it also has
+`idle`. In the network build it also has
 [`execute()`](#executecode). It has two properties:
 
 <!-- generated:begin api-element -->
@@ -2347,7 +2369,7 @@ What changes for an embed written against `setConfig()`:
 | `expose(name, fn)` and `unexpose()` | `grants.methods`, copied when `start()` is called | give every host method to `start()` |
 | a second `setConfig()`, a `load()`, or other files, on the same element | an element runs one app; `reset()` builds that app again, and a second `start()` throws | make a new element for another app or other grants; `started` says whether an element has its app |
 | a config the element could not take ended with `terminated` | `start()` throws a `TypeError` and nothing is stored | catch it where you call `start()` |
-| `execute(code)` | only in the build with the network modes ([Builds](#builds)) | call a method the app publishes with `bridge.expose()`, or use that build |
+| `execute(code)` | only in the network build ([Builds](#builds)) | call a method the app publishes with `bridge.expose()`, or use that build |
 | a listener for `sandbox-log`, `violation`, `fileswritten`, `fileschanged` or `fetch` on an ancestor or on `window` | these events do not bubble | listen on the element, or in the capture phase |
 | `commitGuestWrites(paths)` | [`commitGuestWrites(writes)`](#commitguestwriteswrites-options) takes the values `listGuestWrites()` returned and commits all of them or none; it answers `false` when one is stale | list, check and commit the values; on `false`, list again |
 | a pending write's `content` as a `Uint8Array`, or a write posted or cloned as it is | `content` is a `GuestBytes`, which is not cloneable | `content.bytes()` for the bytes (post these), `text()`, `image()` to show a raster image, `save()` to let the user keep the file |
@@ -2361,14 +2383,14 @@ What changes for an embed written when strict mode was the default:
 
 | You have | Now | What to do |
 | :--- | :--- | :--- |
-| no `mode`, and no `origins`, `fetchBridge`, `scriptUnsafe: true`, no `execute()` and `html` of at most 262144 characters | sealed mode: the same view, worker and API, nothing visible changes. A `<script>` or `on…` handler in `html` behaves as in strict mode: it never runs, and the one warning says `sealed mode (the default) runs no script in html; …`. A sealed guest has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), so a guest that calls `fetch()` throws a `ReferenceError` where it was refused before: read a file with `sandboxFiles.read()` or `text()`, and feature-detect the names rather than catching | an app that fetched its own files, or that tried the network and handled the refusal: read the files with `sandboxFiles`, drop the network code, or use `mode: 'strict'` in the build with the network modes |
+| no `mode`, and no `origins`, `fetchBridge`, `scriptUnsafe: true`, no `execute()` and `html` of at most 262144 characters | sealed mode: the same view, worker and API, nothing visible changes. A `<script>` or `on…` handler in `html` behaves as in strict mode: it never runs, and the one warning says `sealed mode (the default) runs no script in html; …`. A sealed guest has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), so a guest that calls `fetch()` throws a `ReferenceError` where it was refused before: read a file with `sandboxFiles.read()` or `text()`, and feature-detect the names rather than catching | an app that fetched its own files, or that tried the network and handled the refusal: read the files with `sandboxFiles`, drop the network code, or use `mode: 'strict'` in the network build |
 | no `mode`, with `origins` or `fetchBridge`, in a build with the network modes | refused: `start()` throws, nothing is stored, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``; in TypeScript, a type error | add `mode: 'strict'` |
 | no `mode`, with `origins` or `fetchBridge`, or any config with `mode: 'strict'`, `'cooperative'` or `'worker'`, in the default build (the package as built by default: [Builds](#builds)) | refused: `start()` throws, nothing is stored, with the message `strict, cooperative and worker mode, origins and fetchBridge are the network modes, which this build of the package does not have: build it with WEB_SANDBOX_NETWORK_MODES=1 (WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib)`; in TypeScript, a type error | build the package with the flag, or drop the network options and stay in sealed mode |
 | no `mode`, with `scriptUnsafe: true` (which `execute()` needs) | refused: `start()` throws, nothing is stored, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; in TypeScript, a type error. Sealed mode runs only the app's `entry`: without `scriptUnsafe`, `execute()` does nothing | add `mode: 'strict'`, in a build with the network modes |
 | no `mode` (or `mode: 'strict'`), with `html` longer than 262144 characters (`VIEW_RENDER_MAX_LENGTH`) | refused in both modes: `start()` throws, nothing is stored, with the message `html is longer than 262144 characters, the most the view renders at once: render the rest from the entry` | render the rest from the entry, in renders of at most that size |
 | no `mode` (or `mode: 'strict'`), with `links` that break one of its rules | refused in both modes: `start()` throws, nothing is stored, with the message `links is refused: …` and the rule (see [Links](#links)) | list each URL as `new URL(url).href` spells it, `https:` and without credentials, at most `MAX_LINKS` of them |
-| no `mode`, in a build with the network modes, on an element registered without `documentUrl` (`defineWebSandbox({})`) | refused: `start()` throws, nothing is stored, with the message `sealed mode's view is the served sealed-document.html, and this element was registered without documentUrl: pass it to defineWebSandbox() (see docs/API.md#registering-the-element)` | serve the file and pass its URL to `defineWebSandbox()`, or name a network mode |
-| `mode: 'strict'`, `'cooperative'` or `'worker'`, in a build with the network modes | unchanged | nothing |
+| no `mode`, in the network build, on an element registered without `documentUrl` (`defineWebSandbox({})`) | refused: `start()` throws, nothing is stored, with the message `sealed mode's view is the served sealed-document.html, and this element was registered without documentUrl: pass it to defineWebSandbox() (see docs/API.md#registering-the-element)` | serve the file and pass its URL to `defineWebSandbox()`, or name a network mode |
+| `mode: 'strict'`, `'cooperative'` or `'worker'`, in the network build | unchanged | nothing |
 | TypeScript that types a config with no mode as `StrictSandboxConfig` | `mode` is required there | add `mode: 'strict'`, or type it `SealedSandboxConfig` |
 | a host page policy that lists origins for the sandbox in `img-src`, `connect-src` and so on | sealed mode needs none of them | keep `blob:`; drop the origins if nothing else of the page needs them |
 
@@ -2383,7 +2405,7 @@ What changes for an embed written when sealed mode's view was a document the ele
 | nothing to serve for the sandbox | sealed mode's view is that file, framed by its URL. The element compares it with the digest the library was built with where it can read it, and the view states its version; a file of another version, or a changed one, ends the build with its own reason | copy the file with every version of the package, to a URL that changes with the version, served as `text/html` |
 | a site-wide `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header | on the file's response it ends the build: the view and its worker would run under it, and its endpoint would receive their refusals (`the file at documentUrl is served with …`, or `the view of the file at documentUrl runs under …`) | serve the file's path without those headers, and with no `frame-ancestors`, whatever its sources; on another origin, list them in `Access-Control-Expose-Headers` so that the check of the file names them |
 | for sealed mode, the view bootstrap's hash in your page's `script-src`, `blob:` in its `worker-src`, the library's style hashes | your page's policy does not reach sealed mode's view, which runs under the file's own policy. It must admit `documentUrl` in `frame-src`; admitting it in `connect-src` too lets the element check the file before it frames it | add `documentUrl` to `frame-src` (and `connect-src`); keep the hashes only for strict mode ([Host page policy](#host-page-policy)) |
-| a build with the network modes, registered with no argument | an element registered without `documentUrl` runs the network modes only: `start()` of a sealed app throws | pass `documentUrl` if the page starts sealed apps |
+| the network build, registered with no argument | an element registered without `documentUrl` runs the network modes only: `start()` of a sealed app throws | pass `documentUrl` if the page starts sealed apps |
 | a host page that is not on `http:` or `https:` (a `file:` page, an extension's page, an app shell's own scheme) | `documentUrl` is `http(s)`, or a URL of the page's own origin where that origin is neither opaque nor an extension's | where the refusal says so, name an `http(s)` copy of the file |
 | a listener that waits for `ready` and then for `terminated` when the guest's worker cannot start (your page's policy refuses `blob:` workers, or the entry is refused) | such a build is never `ready`: it ends with `terminated` alone, since `ready` waits for the worker's start-up verdicts | listen for `terminated` from the start, not only after `ready` |
 | code that matches the reason of a strict view that reloaded (`the sandbox view stopped responding`, after the liveness budget) | it ends at once, with `the guest frame announced itself again (it reloaded or rewrote its document)` | match the new reason |

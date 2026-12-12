@@ -111,7 +111,7 @@ first argument, and what you allow it (its host methods, `guestWrites`, the othe
 **Need the network? Build the package with the network modes, and use `mode: 'strict'`.** Sealed mode has no `origins`
 and no `fetchBridge`, and the package as built by default has no other mode: there grants that name either option, or
 a mode other than sealed, make `start()` throw, with a message that names the build flag,
-`WEB_SANDBOX_NETWORK_MODES=1` ([Modes](#modes)). In a build with the network modes grants that name either option
+`WEB_SANDBOX_NETWORK_MODES=1` ([Modes](#modes)). In the network build grants that name either option
 without `mode: 'strict'` make it throw with ``origins and fetchBridge open the network, which sealed mode (the
 default) does not have: set `mode: 'strict'` ``. An embed written when strict mode
 was the default: [Migrating to sealed as the default](docs/API.md#migrating-to-sealed-as-the-default).
@@ -123,7 +123,7 @@ and output: [Building an app in sealed mode](docs/API.md#building-an-app-in-seal
 Importing the module registers nothing, so you choose the tag name. The element is a block by default; give it a
 height. The package is not published yet, so `import … from 'web-sandbox'`
 resolves only in a project that links or packs a checkout; from a checkout, import `./src/index.ts` (`./src/network.ts`
-for the build with the network modes), or build the package
+for the network build), or build the package
 (`bun run build:lib`) and import `dist/index.js`: only the built package has the same `viewScriptHash()` in a build step and in
 the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` serves the playground on port 4444 only
 (`strictPort`).
@@ -139,7 +139,8 @@ your `style-src`, and nothing for the guest's own styles: the view applies them 
 `'unsafe-inline'` in your `script-src`, which browsers ignore next to a hash or a nonce: they cost a page its own nonce-
 or hash-based script policy, so prefer sealed mode (the default) or strict mode.
 
-### Serving the sealed document
+<a id="serving-the-sealed-document"></a>
+### Serving `sealed-document.html`
 
 Sealed mode's frame is `sealed-document.html`, one static file per version of the package: no backend, and no server
 configuration beyond serving it ([ADR-010](docs/ADR-010-served-document.md)). The file holds the view, an `<iframe srcdoc>`
@@ -222,7 +223,7 @@ may load each kind from in `origins` (`connect`, `images`, `styles`, `fonts`, `m
 its policy is fixed:
 
 ```js
-sandbox.start({ entry: 'main.js', files }, { // in a build with the network modes
+sandbox.start({ entry: 'main.js', files }, { // in the network build
     mode: 'strict', // the network options need it: without a mode the grants are sealed, and refused
     origins: { connect: ['https://api.example.com'], images: ['https://cdn.example.com'] },
     hostContentSecurityPolicy: false, // your page's Content-Security-Policy as text, or false if it sends none (below)
@@ -461,7 +462,7 @@ reason: a guest that holds the pointer lock can hide the cursor and capture rela
 `allow-same-origin` and the `allow-top-navigation*` flags are never accepted.
 
 **`scriptUnsafe` is for testing.** It adds `'unsafe-eval'` to the guest policy, so guest code can run
-strings as code (`eval`, `new Function`), and in the build with the network modes it enables `execute()`. The e2e suite and most playground
+strings as code (`eval`, `new Function`), and in the network build it enables `execute()`. The e2e suite and most playground
 presets turn it on; content you do not trust should run without it. Enabling it logs one warning per
 element. Sealed mode, the default, refuses it: its policy is the served file's constant one, which admits no string
 as code. Without it, the worker of strict and sealed mode refuses every string itself, before the browser sees it, so
@@ -537,7 +538,7 @@ In cooperative mode the same code can sit in a `<script>` of the guest's markup.
     direction: the guest sends bytes, and your page decides what they are.
 *   **No `scriptUnsafe` needed.** `call()` runs a function the other side registered and never
     evaluates code. A worker-mode guest has no markup, though, so it can only expose methods
-    through `execute()`, which does need `scriptUnsafe` (and the build with the network modes).
+    through `execute()`, which does need `scriptUnsafe` (and the network build).
 
 Why it is built this way: [ADR-002](docs/ADR-002-host-guest-broker.md).
 
