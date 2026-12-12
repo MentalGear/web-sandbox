@@ -5375,7 +5375,12 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
         for (let i = 0; i < options.eventTypes.length; i++) if (options.eventTypes[i] === type) return true;
         return false;
     };
-    type Handler = { type: string; id: string | null; handler: (detail: unknown) => void; active: boolean; flags: number };
+    // A handler's entry: what on() checked, frozen, with no prototype (BD13:REALM-1). VIEW_LISTEN's marks are built from
+    // these fields alone (syncListen), so they are always what on() accepted: a type of VIEW_EVENT_TYPES, an id of at most
+    // maxTarget characters or null, flags 1–7. Every guest function is called with no receiver (dispatch: `apply`, with
+    // `undefined`), so no handler reaches an entry; were one to reach it, it could change none of its fields. `active` is
+    // the one mutable state, in a box of its own.
+    type Handler = { readonly type: string; readonly id: string | null; readonly handler: (detail: unknown) => void; readonly flags: number; readonly state: { active: boolean } };
     const handlers = list<Handler>();
     let listened = '';
     const syncListen = () => {
@@ -5457,12 +5462,13 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
             }
             if (!known && marked >= options.maxMarks) throw new RangeErrorConstructor('sandboxView.on: at most ' + options.maxMarks + ' elements a type may have handlers with options');
         }
-        const entry: Handler = { type: type as string, id: target as string | null, handler: handler as (detail: unknown) => void, active: true, flags };
+        const state = setPrototype({ active: true }, null) as { active: boolean };
+        const entry: Handler = freeze(setPrototype({ type: type as string, id: target as string | null, handler: handler as (detail: unknown) => void, flags, state }, null) as Handler);
         handlers[handlers.length] = entry;
         syncListen();
         return () => {
-            if (!entry.active) return;
-            entry.active = false;
+            if (!state.active) return;
+            state.active = false;
             let kept = 0;
             for (let i = 0; i < handlers.length; i++) if (handlers[i] !== entry) handlers[kept++] = handlers[i]!;
             handlers.length = kept;
@@ -5497,14 +5503,15 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
         for (let i = 0; i < handlers.length; i++) current[i] = handlers[i]!;
         for (let i = 0; i < current.length; i++) {
             const entry = current[i]!;
-            if (!entry.active || entry.type !== fieldOf(detail, 'type')) continue;
+            if (!entry.state.active || entry.type !== fieldOf(detail, 'type')) continue;
             if (entry.id !== null) {
                 let found = false;
                 for (let k = 0; ids && k < ids.length; k++) if (ids[k] === entry.id) found = true;
                 if (!found) continue;
             }
             try {
-                entry.handler((entry.flags & RECT) !== 0 && entry.id !== null ? withRect(detail, rects, entry.id) : detail);
+                // with no receiver: a method call would hand the handler its entry as `this` (BD13:REALM-1)
+                apply(entry.handler, undefined, [(entry.flags & RECT) !== 0 && entry.id !== null ? withRect(detail, rects, entry.id) : detail]);
             } catch (error) {
                 // reported like any uncaught error (logged by the listener below), without stopping the others
                 if (reportUncaught) apply(reportUncaught, g, [error]);
