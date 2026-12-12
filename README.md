@@ -20,10 +20,9 @@ Web Sandbox provides a mechanism to run untrusted JavaScript code safely in the 
     strict mode carries a cookie, on any engine (its worker opens no WebSocket), and it admits no `origins` entry on the
     host page's site (see [Cookies](#limits)). [Cooperative mode](#modes) runs guest script in a document, for content
     that cooperates, with the [limits listed below](#limits).
-*   **Sealed mode alone, unless you build the others in:** the package as built by default holds sealed mode and
-    nothing of strict, cooperative or worker mode, `origins` or `fetchBridge`: their code is not in the bundle, and a
-    config that asks for one is refused with a reason that names the fix. They are behind one build flag,
-    `WEB_SANDBOX_NETWORK_MODES=1` ([Modes](#modes), [ADR-009](docs/ADR-009-network-modes-build-flag.md)).
+*   **Sealed mode alone, unless you build the others in:** the package as built by default holds sealed mode alone; strict,
+    cooperative and worker mode, `origins` and `fetchBridge` (the network modes) are behind one build flag
+    ([API.md, "Builds"](docs/API.md#builds)).
 *   **Unified:** Use the same "Preset" definitions for both manual testing (Playground) and automated regression testing.
 
 ## Getting Started
@@ -111,13 +110,10 @@ An element runs one app, given once with `start(app, grants)`: the app's own con
 first argument, and what you allow it (its host methods, `guestWrites`, the other options) as the second. A second
 `start()` on the element throws; another app is another element ([API](docs/API.md#startapp-grants)).
 
-**Need the network? Build the package with the network modes, and use `mode: 'strict'`.** Sealed mode has no `origins`
-and no `fetchBridge`, and the package as built by default has no other mode: there grants that name either option, or
-a mode other than sealed, make `start()` throw, with a message that names the build flag,
-`WEB_SANDBOX_NETWORK_MODES=1` ([Modes](#modes)). In the network build grants that name either option
-without `mode: 'strict'` make it throw with ``origins and fetchBridge open the network, which sealed mode (the
-default) does not have: set `mode: 'strict'` ``. An embed written when strict mode
-was the default: [Migrating to sealed as the default](docs/API.md#migrating-to-sealed-as-the-default).
+**Need the network? Build the package with the network modes, and use `mode: 'strict'`.** Sealed mode has no `origins` and no
+`fetchBridge`, and the package as built by default has no other mode: what each build refuses, and how to build the
+network build, is in [API.md, "Builds"](docs/API.md#builds). An embed written when strict mode was the default:
+[Migrating to sealed as the default](docs/archive/api-migrations.md#migrating-to-sealed-as-the-default).
 
 **Building an app that your page drives?** Saved HTML and CSS plus the app's JavaScript, with your page as its only input
 and output: [Building an app in sealed mode](docs/API.md#building-an-app-in-sealed-mode), with a runnable example in
@@ -201,12 +197,8 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 | `cooperative` (network build) | the guest document: its scripts, handlers and `execute()` | cooperative content: code that does not attack the page, such as your own, within the [cooperative-mode limits](docs/API.md#cooperative-mode-limits) |
 | `worker` (network build) | a worker inside a hidden frame; no markup, code through `execute()` | headless code; frozen, to be folded into strict mode |
 
-**Two builds.** `bun run build:lib` writes the default build: sealed mode alone. Strict, cooperative and worker mode,
-with `origins` and `fetchBridge`, are the **network modes**, and are in the package only when it is built with the flag
-`WEB_SANDBOX_NETWORK_MODES=1` (`WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib`). The default build's bundle holds none
-of their code and its types none of their configurations, and its element has no `execute()`; given grants that name
-one of those modes or options, `start()` throws, with a message that names the flag, and stores nothing. Everything below about those modes describes the
-network build ([API](docs/API.md#builds), [ADR-009](docs/ADR-009-network-modes-build-flag.md)).
+**Two builds.** The package is sealed mode alone unless it is built with the network modes' flag; everything below about
+the other modes describes the network build ([API.md, "Builds"](docs/API.md#builds)).
 
 In sealed and strict mode `html` is the initial view: its `<script>` elements and `on…` handlers never
 run, and the element says so once (`sealed mode (the default) runs no script in html; …`, or `strict mode …`). Put the
