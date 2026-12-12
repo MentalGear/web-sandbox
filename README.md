@@ -377,10 +377,11 @@ or the next `start()`.
 sandbox.start({ entry: 'main.js', files }, { autoResize: true });
 ```
 
-**Warning.** The guest decides the element's height, so it can shift the layout around and after the element under the
-user's pointer. Put confirmations and permission prompts in an overlay whose position does not depend on the element's
-height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height. The protections
-below reduce the shift; they do not prevent it.
+**Warning. Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the
+element's height decides its position.** The guest decides the element's height, so it can shift the layout around and
+after the element under the user's pointer. Put such a control in an overlay whose position does not depend on the
+element's height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height and leave
+`autoResize` off. The protections below reduce the shift; they do not prevent it ("A stated limit of this opt-in").
 
 Open such a prompt with `showModal()`: the modal makes the element inert, so the app's tooltips, drop-downs and suggestion
 lists cannot be drawn or opened over it ([API](docs/API.md#modal-prompts)).
@@ -414,10 +415,8 @@ lists cannot be drawn or opened over it ([API](docs/API.md#modal-prompts)).
     and a user who rests longer than the hold before clicking is not protected; a growth the hold does not hold, because
     your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
     Chromium and WebKit), can move the element itself in a layout where a taller element does not cover its former box
-    (a multi-column or wrapping container); and a guest can grow blindly, up to 30 times a second. **Do not put a
-    confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height decides
-    its position.** Put it in an overlay, whose position does not depend on the element's height (a modal `<dialog>`, a
-    popover, a fixed-position layer), or give the element a fixed height and leave `autoResize` off.
+    (a multi-column or wrapping container); and a guest can grow blindly, up to 30 times a second. The warning above is the
+    advice: an overlay, or a fixed height.
 *   **Lifecycle**: the height stays across `reset()` until the new guest reports; its first height then applies as it
     is, shorter or taller. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
