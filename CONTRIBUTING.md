@@ -254,19 +254,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | Form | Names | Example |
 | :--- | :--- | :--- |
 | `R1:`, `R2:`, `R3:`, `R4:`, `R5:` and the finding's own ID | a finding of that review round | `R5:M-2`, `R1:R3-6` |
-| `BD1:` and the finding's own ID | a finding of the S74 review board's pass 1 (ISO, CHL, LIM, DOC, TST, NEW, CO) | `BD1:ISO-1` |
-| `BD2:` and the finding's own ID | a finding of the S74 review board's pass 2 (ISO, CHL, LIM, DOC, TST, NEW) | `BD2:ISO-2` |
-| `BD3:` and the finding's own ID | a finding of the S74 review board's pass 3 (ISO, CHL, LIM, DOC, TST, NEW) | `BD3:ISO-2` |
-| `BD4:` and the finding's own ID | a finding of the S74 review board's pass 4 (ISO, CHL, LIM, DOC, TST, NEW) | `BD4:ISO-2` |
-| `BD5:` and the finding's own ID | a finding of the S74 review board's pass 5 (ISO, CHL, LIM, DOC, TST, NEW) | `BD5:ISO-1` |
-| `BD6:` and the finding's own ID | a finding of the S74 review board's pass 6 (ISO, CHL, LIM, DOC, TST, NEW) | `BD6:ISO-1` |
-| `BD7:` and the finding's own ID | a finding of the S74 review board's pass 7 (ISO, CHL, LIM, DOC, TST, NEW) | `BD7:ISO-1` |
-| `BD8:` and the finding's own ID | a finding of the S74 review board's pass 8 (ISO, CHL, LIM, DOC, TST, NEW) | `BD8:ISO-1` |
-| `BD9:` and the finding's own ID | a finding of the S74 review board's pass 9 (ISO, CHL, LIM, DOC, TST, NEW) | `BD9:ISO-1` |
-| `BD10:` and the finding's own ID | a finding of the S74 review board's pass 10 | `BD10:OPEN-1` |
-| `BD11:` and the finding's own ID | a finding of the S74 review board's pass 11 | `BD11:EMBEDDER-1` |
-| `BD12:` and the finding's own ID | a finding of the S74 review board's pass 12 | `BD12:EMBEDDER-1` |
-| `BD13:` and the finding's own ID | a finding of the S74 review board's pass 13 | `BD13:EMBEDDER-1` |
+| `BD<n>:` (1 to 13) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |
