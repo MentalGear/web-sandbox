@@ -6,7 +6,7 @@ import { HOST_WINDOW_FACTS } from '@src/lib/engine-ledger';
 import { covering } from './realistic-host';
 
 /**
- * Two rows of class A that are documented, not handled (the owner's rulings in CONTRIBUTING.md, "The review board's rule"; INHERITED_CONTEXT, SEALED_REACH):
+ * Two rows of class A that are documented, not handled (OR-2026-12-05-host-window-box and OR-2026-12-05-cursor-image; INHERITED_CONTEXT, SEALED_REACH):
  *
  *   - `hostWindow` (BD12:EMBEDDER-2, BD12:EMBEDDER-4): which part of the sandbox's own box is inside the window is the
  *     frame's own knowledge. A guest reads it back as layout, by a lazy image that loads or a `content-visibility: auto`
