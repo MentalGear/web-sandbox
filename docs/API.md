@@ -2044,19 +2044,19 @@ Why it works is inertness, not stacking. What the browser draws for a tooltip, a
 outside your page's rendering, so no `z-index` and no top layer covers it. While a modal dialog is open the element and
 its frame are inert: the user's hover over the element reaches the dialog's backdrop, so no tooltip of the app's shows,
 a click there lands on the backdrop, so no drop-down or suggestion list opens, and focus that was in the app has left it,
-so the app hears no key. A popup the app had already opened closes when the dialog opens. Measured headed, 2026-12-12,
+so the app hears no key. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
 Chromium 159, Firefox 159 and WebKit 27.2, with the prompt opened on a timer while a `<select>`'s drop-down or an
 `<input list>`'s suggestions were open, and with the prompt open before the click:
 
 | | Chromium | Firefox | WebKit |
 | :--- | :--- | :--- | :--- |
-| `<select>` drop-down open, prompt opens | closed | not drawn in the capture, before or after | closed |
-| `<input list>` suggestions open, prompt opens | closed | closed | no list drawn in the capture, before or after |
+| `<select>` drop-down open, prompt opens | closed | not drawn in the capture, before or after | not drawn in the capture when the prompt opened |
+| `<input list>` suggestions open, prompt opens | closed | not drawn in the capture when the prompt opened | no list drawn in the capture, before or after |
 | prompt open, click where the control is | nothing opens | nothing opens | nothing opens |
 | prompt open, hover a `title` | no tooltip drawn in the capture, with the prompt or without it | none (without the prompt it is shown) | no tooltip drawn in the capture, with the prompt or without it |
 
 A cell that says "not drawn in the capture" is a measure with no control: that engine's popup did not show in the
-screenshot without the prompt either, so it says nothing of the prompt. What holds on all three engines is asserted headless
+screenshot at that moment, so it says nothing of the prompt. What holds on all three engines is asserted headless
 ([host-overlay.spec.ts](../test/e2e/host-overlay.spec.ts)): with the dialog open, the hover and the click over the element
 reach nothing of the app's, the focus stays in the dialog, and opening the dialog takes the focus out of a focused
 field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
