@@ -236,6 +236,14 @@ and its caret anywhere in its own box, so it chooses the amount, within what bri
 the window, and the library does not check a key against where the field is, since a caret's place inside a field
 cannot be read. It is documented with the embedder's measures and does not count. A scroll of the host page with no act
 of the user's is not this, and is fixed.
+The same holds for a user's act on a guest's control that the engine reveals with a scroll no call of the view can
+prevent (owner, 2026-12-12; BD13:EMBEDDER-1): a press on Chromium's date and time inputs, the opening of a customizable
+select's picker, Firefox's drop of the guest's own text into a field. The guest keeps these controls; the scroll is
+documented with the embedder's measures and does not count. The view still prevents every such scroll it can (it
+focuses a press itself, without a scroll), and the guest's own focus of such a control, which is no act of the user's,
+is refused. What the browser draws for a guest's control past the element's edge, a `title` tooltip on hover, a
+`<select>`'s drop-down or an `<input list>`'s suggestions, is documented, not handled (owner, 2026-12-12;
+BD13:EMBEDDER-2), as the cursor is, and does not count.
 The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
 default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
 strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.

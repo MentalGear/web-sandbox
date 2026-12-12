@@ -566,7 +566,7 @@ Pass 13 ([report](archive/reviews/BOARD-PASS-13-2026-12-12.md), 2026-12-12, on `
 BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls the host page, on all three engines,
 reproduced by the coordinator) and is fixed by construction (`d822177`): every focus of the view is its own, without a
 scroll, the user's press included. BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
-tooltip on hover alone) is the owner's to rule; BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
+tooltip on hover alone) is documented, not handled (owner, 2026-12-12); BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
 BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)

@@ -1981,8 +1981,9 @@ while it lies wholly inside the frame (the `cursorImage` row of the [threat mode
 BD12:EMBEDDER-6). Where Firefox users matter, keep controls that act more than 128 px from an edge of the element. The 128 px are
 the cursor's: what the browser draws for a control of the app reaches further. A `title` tooltip, with the app's text,
 is drawn on hover (Firefox: up to 503 px past the element), and a `<select>`'s drop-down or an `<input list>`'s
-suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox
-(BD13:EMBEDDER-2, open). The
+suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox. The
+library does not restrict them (BD13:EMBEDDER-2): a tooltip's text is the app's, so keep your page's own instructions
+and confirmations away from the element, as you would beside any embedded frame. The
 app also learns which part of its own box your window shows or comes near, as any frame does: an image with
 `loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
 the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`
