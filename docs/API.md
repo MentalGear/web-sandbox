@@ -514,10 +514,11 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
 - Each option's default, accepted values, bounds, warnings and modes are declared once (`src/lib/config-schema.ts`), and
   so are the checks across options, which hold for every config: every call that `callLimits` can carry fits an empty
   window ([below](#calllimits)); a `fetchBridge` response of `maxBytes` fits one call result; a `fetchBridge` request
-  body of `maxBytes` bytes (a string body is measured at two bytes a character, so a string above about 16.5 MiB is refused
-  by the guest's broker: [S70](BACKLOG.md#s70)), and a guest write of the whole file quota, fit one call, unless a `maxBytesPerSecond` below
-  `RPC_MAX_BYTES` caps calls, which it says once. `watchdogTimeout` and `workerExecutionTimeout` are independent: either
-  may be the shorter.
+  body of `maxBytes` bytes (a string body is measured at two bytes a character with the rest of its call, so one longer
+  than `17301504` characters, half of `RPC_MAX_BYTES`, less half of what the rest measures, is refused
+  `ARGS_NOT_TRANSFERABLE` by the guest's broker whatever `maxBytes` allows: [`fetchBridge`](#fetchbridge)), and a guest
+  write of the whole file quota, fit one call, unless a `maxBytesPerSecond` below `RPC_MAX_BYTES` caps calls, which it
+  says once. `watchdogTimeout` and `workerExecutionTimeout` are independent: either may be the shorter.
 
 <!-- generated:begin configuration -->
 ### Options of both builds
@@ -934,7 +935,7 @@ See [ADR-006](ADR-006-fetch-bridge.md).
 | Field | Type | Default | What it does |
 | :--- | :--- | :--- | :--- |
 | `allow` | `string[]` | (required) | The exact origins the guest may reach: scheme, host and optional port, like `https://api.example` or `http://localhost:8080`. An entry with a path, query, fragment, credentials or `*` is dropped with a warning, and so is a value that is not a list. An empty list refuses everything. Listing the host page's own origin or a loopback, private or link-local host works, with one warning each. The host page's `connect-src`, as `hostContentSecurityPolicy` gives it, narrows the list on every engine: an origin it does not admit by its scheme and host (`'self'` admits nothing) is dropped with a warning; without that option the whole list is dropped ([Your connect src](#your-connect-src)). |
-| `maxBytes` | `number` | `1048576` (1 MiB) | Most bytes of one response body, and of one request body. At most `33554432` (32 MiB). |
+| `maxBytes` | `number` | `1048576` (1 MiB) | Most bytes of one response body, and of one request body. At most `33554432` (32 MiB). A string request body is measured in the guest at two bytes a character, with the rest of its call, against the most one call carries, `34603008` bytes: so one longer than `17301504` characters, less half of what the rest of the call measures (its URL and headers at two bytes a character, and a few hundred bytes), is refused `ARGS_NOT_TRANSFERABLE` by `sandboxFetch()` before it reaches the bridge, whatever `maxBytes` allows. This binds only with `maxBytes` above `17301504`; there, send a longer body as bytes (an `ArrayBuffer` or a typed array), which count one byte each. |
 | `timeoutMs` | `number` | `10000` | Most ms for one request, response body included. At most `120000`. |
 | `methods` | `string[]` | `['GET', 'HEAD', 'POST']` | The methods the guest may use, from `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`. Replaces the default list. |
 | `headers` | `string[]` | none | Header names the guest may set beyond `accept`, `accept-language`, `content-language` and `content-type`. `Authorization` only this way; `Cookie`, `Host`, `Origin`, `Referer`, `Sec-*`, `Proxy-*` and other forbidden names never. |
