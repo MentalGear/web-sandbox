@@ -46,6 +46,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
+| [S110](#s110) | ⏳ open (P3 · M) · low, compatibility | The view admits no drop, the drag of its own text included, and keeps no date or time input type: both taken out by BD13:EMBEDDER-1's fix, each with a construction that could give it back |
 | [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
@@ -563,9 +564,10 @@ sealed and worker mode (`ce699ca`), and cooperative mode awaits the owner's deci
 
 Pass 13 ([report](archive/reviews/BOARD-PASS-13-2026-12-12.md), 2026-12-12, on `4d72459`, three members) is not clean:
 BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls the host page, on all three engines,
-reproduced by the coordinator) and is being fixed by construction. BD13:EMBEDDER-2 (browser-drawn popups of guest
-controls past the element's edge, a tooltip on hover alone) is the owner's to rule; BD13:REALM-1 (high by exception 1,
-no data effect) and BD13:EGRESS-1 (low) are being fixed. The board stands at **0 of 2 consecutive clean passes**.
+reproduced by the coordinator) and is fixed by construction (`d822177`): every focus of the view is its own, without a
+scroll, the user's press included. BD13:EMBEDDER-2 (browser-drawn popups of guest controls past the element's edge, a
+tooltip on hover alone) is the owner's to rule; BD13:REALM-1 (high by exception 1, no data effect, `c63dedf`) and
+BD13:EGRESS-1 (low, `657de64`) are fixed. The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
@@ -827,6 +829,9 @@ rate.
 the 20 % time bound plus a margin): with options (`wheel`, `preventDefault`) Chromium 30 % best window, Firefox 41 %, WebKit
 36 %; without options Chromium 9 %, Firefox 32 %, WebKit 8 %. At load 7 to 10 Firefox reached 50 % and WebKit 76 %. The
 sandbox stayed `ready`.
+BD13:REALM-1's control (2026-12-12, headless, the view on the host page's thread): legitimate `on()`/`off()` churn with
+short ids held the host page 98 % busy on Chromium, 21 % on Firefox and 19 % on WebKit, with gaps up to 2.1 s on
+Chromium; the probe is the board's `board-REALM-listen-flood.spec.ts` (F1), uncommitted.
 
 **Fix, by construction.** Put `VIEW_LISTEN` under the render port's one-in-flight rule: the prelude's queue coalesces the
 subscription to its latest state, so at most one `VIEW_LISTEN` is queued, the view acknowledges it with the flush's
@@ -1129,6 +1134,22 @@ the app's files alone: the view mints a URL for a media element only from bytes 
 type (beside `VIEW_FILE_TYPES`, which already gives a file of a document's type no URL), so bytes that are not media
 reach no media load. It is a new cost on every registered media file, to be measured as such, and it does not cover a remote
 response in strict mode, which stays a stated limit of `origins.media`. Report the deadlock to WebKit and GStreamer.
+
+### <a id="s110"></a>S110 · The view admits no drop and keeps no date or time input — ⏳ **open** (P3 · M · low, compatibility)
+
+What [BD13:EMBEDDER-1](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-1)'s fix took out of the guest's
+reach, since no focus of the view could keep the engine from scrolling the host page there (`VIEW_INSERTION_KINDS`,
+`drag`; `RENDER_REFUSED_INPUT_TYPES`, `src/lib/in-sandbox-view.ts`). A drag of the view's own text into one of its fields
+(BD10:EMBEDDER-2's admitted case) no longer drops: Firefox's drop focuses the field and reveals its caret through the
+host page in the same task. A `date`, `month`, `week`, `time` or `datetime-local` input is a text field on every engine:
+Chromium focuses one with a scroll into view whatever `preventScroll` says.
+
+**Candidates by construction.** The drop: the view cancels every drop and performs one of its own drag itself (it holds
+the dragged text), focusing the field through `focusWithoutScroll`, inserting at the point's caret
+(`caretPositionFromPoint`) and recording the value as the user's, and deleting the source's selection for a move; the
+browser's drop never runs, so it reveals nothing. The temporal types: kept where the engine honours `preventScroll` for
+them, if the domain of `test/e2e/view-focus-scroll.spec.ts` holds there, at the cost of a guest whose field differs by
+engine; or nowhere, as now. Each is measured on three engines against the spec's domain before it ships.
 
 ---
 
