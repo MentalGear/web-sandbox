@@ -408,6 +408,12 @@ BD5 (D5). Highs are as the verifiers confirmed them. There were no criticals.
 | BD5 | 2026-10-25 | 10 | 10 (sealed) | 1 |
 | BD6 | 2026-11-07 | 5 | 5 (sealed) | 2 |
 | BD7 | 2026-11-07 | 3 | 3 (sealed) | 3 |
+| BD8 | 2026-11-28 | 1 | 1 (sealed) | 1 |
+| BD9 | 2026-11-29 | 3 | 3 (sealed) | 4 |
+| BD10 | 2026-11-30 | 4 | 4 (sealed) | 1 |
+| BD11 | 2026-12-01 | 2 | 2 (sealed) | 0 |
+| BD12 | 2026-12-04 | 6 | 6 (sealed) | 0 |
+| BD13 | 2026-12-12 | 1 | 1 (sealed) | 1 |
 
 The full counts per round, the analysis and the coordinator's evaluation after each pass are in
 [research 22](research/22_review_trajectory/README.md).
