@@ -103,7 +103,7 @@ guest can post messages to the host window; the playground now checks `event.sou
 
 **Policy**: cooperative mode is for cooperative content. No new guest-realm patch is made there; a new finding in
 cooperative mode is added to this list as a limit (the hardening already in the guest realm, S35, stays). None of these
-applies in strict mode, the default; worker mode shares only the reports item.
+applies in sealed or strict mode; worker mode shares only the reports item.
 
 - same-thread execution: where the frame shares the host page's thread (WebKit always, Chromium in some environments),
   a guest loop freezes the host page and no watchdog can stop it (S6);
@@ -138,10 +138,8 @@ applies in strict mode, the default; worker mode shares only the reports item.
 - the host page's URL and origin: the pre-policy window of a `<meta>` policy over guest markup (S8), the host origin in
   `ancestorOrigins` and image `Referer` (S15), and WebKit's full host URL to same-site origins when asked (S18).
 
-**What strict mode, the default, does not cover** (every default user; the same list in the README and API.md): host-page
-availability wherever the view shares the host page's thread (S42, S52), CSS within the policy, worker violation reports per engine and guest-influenced,
-a worker that closes itself (only the watchdog notices), memory, and the host site's cookies on requests to allowed
-origins that are same-site with the host page (Firefox and WebKit, observed by the verification; every mode).
+What sealed and strict mode do not cover is listed once, in [the README](../README.md#what-strict-mode-does-not-cover) and
+[API.md](API.md#modes); this item keeps the cooperative list.
 
 Tests: `worker-globals-and-termination.spec.ts` ("V1 … residual", "V3", "H1"), `guest-realm-hardening.spec.ts` (PD2–PD8), `webrtc.spec.ts`,
 `host-url.spec.ts`, `watchdog.spec.ts`.
