@@ -3,7 +3,7 @@ import { join, sep } from "node:path"
 import { E2E_ORIGIN, E2E_PORT, E2E_PROBE, E2E_ROOT } from "./test/e2e/server"
 import { NETWORK_MODES_FLAG } from "./src/lib/build-flag"
 
-// A run tests its own checkout, by construction (backlog T8; CONTRIBUTING.md, "End-to-end tests"):
+// A run tests its own checkout, by construction (backlog T8; CONTRIBUTING.md, "End-to-end tests", and test/e2e/README.md):
 // - the server: on E2E_PORT (4444 in CI; locally a port derived from this checkout's path, or WEB_SANDBOX_E2E_PORT), and
 //   reused only when its /__e2e-root answers that it serves E2E_ROOT, this checkout. Another checkout's server is never
 //   reused: Playwright starts this checkout's own, and if the port is taken the run stops with that error.

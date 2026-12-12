@@ -9,8 +9,8 @@ import { buildOfPage, expect, OFFSITE_ORIGIN, ORIGIN, type Build, type SandboxDr
 import { DOCUMENT_API_NAME, HOST_COOKIES, REALISTIC_HOST_PATH, type ApiHit, type PageHeader, type SessionRecord } from './realistic-host-server';
 
 /**
- * A host page that looks like a production application, for every test that wants one (S74, class A; CONTRIBUTING.md,
- * "End-to-end tests"). The sandbox's frames inherit what the host page has around them, so a spec on a bare harness
+ * A host page that looks like a production application, for every test that wants one (S74, class A; test/e2e/README.md,
+ * "A host page like a production app's"). The sandbox's frames inherit what the host page has around them, so a spec on a bare harness
  * cannot see a feature of the page that interacts with them; on this page the features are all there, none of them
  * written for the sandbox:
  *
