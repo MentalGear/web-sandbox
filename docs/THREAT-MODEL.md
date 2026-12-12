@@ -874,9 +874,12 @@ The open items of the [backlog](BACKLOG.md) that bear on this model:
 | [S70](BACKLOG.md#s70) | For the owner: with `fetchBridge.maxBytes` above about 16.5 MiB, a long string request body is refused by the guest's broker before the bridge; a tiny `watchdogTimeout` may end a healthy guest | every mode |
 | [S49](BACKLOG.md#s49) | Worker mode, frozen until folded into strict mode | worker |
 | [S109](BACKLOG.md#s109) | High on WebKit's GStreamer ports, availability only: two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page's with it | sealed; strict with `origins.media`; WebKit |
-| [S79](BACKLOG.md#s79) | Medium: on desktop Chromium the view's liveness ping ends a healthy sandbox on one documented stall (fails closed) | strict |
+| [S79](BACKLOG.md#s79) | Medium: on desktop Chromium the view's liveness ping ends a healthy sandbox on one documented stall (fails closed) | sealed; strict |
+| [S83](BACKLOG.md#s83), [S84](BACKLOG.md#s84), [S108](BACKLOG.md#s108) | Availability only: a rejected `Symbol` or `BigInt` counted as 0 characters by the uncaught budget; the strict view's `VIEW_LISTEN` with no flow control; the guest's `bridge` as the broker itself, so forged requests post unasked answers outside every budget | sealed; strict |
+| [S96](BACKLOG.md#s96), [S97](BACKLOG.md#s97) | Availability only, WebKit: a frame's memory kept after a `<track>` or a media element with `controls`; about 3.5 MB and one thread kept by each sealed start | sealed; WebKit |
+| [S111](BACKLOG.md#s111) | Documented, no data effect ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)): a fixed-position or top-layer control is revealed past the element's box | sealed; strict |
 | [S81](BACKLOG.md#s81), [S82](BACKLOG.md#s82) | Low: tests that fail under machine load; the other lows of the board's pass 1 | — |
-| [S74](BACKLOG.md#s74) | The final adversarial review board of the current state; a pass is clean when none of its findings leaks or can manipulate data (owner, 2026-10-21); passes 1 and 2 (2026-10-21) were not; its scope is sealed mode, the default (owner, 2026-10-24) | sealed |
+| [S74](BACKLOG.md#s74) | The final adversarial review board of the current state; a pass is clean when none of its findings leaks or can manipulate data (owner, 2026-10-21); thirteen passes so far; the last (2026-12-12) was not clean, so the board stands at 0 of 2 consecutive clean passes; its scope is sealed mode, the default (owner, 2026-10-24) | sealed |
 
 Residuals stated in the decisions rather than the backlog: DNS rebinding for the fetch bridge
 ([ADR-006](ADR-006-fetch-bridge.md#consequences)); CSS probing the view's own content, forgeable worker reports, a
