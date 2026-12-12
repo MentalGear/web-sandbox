@@ -214,74 +214,11 @@ refused if it contains any, or anything that would end or re-enter the script el
 
 ### The renderer
 
-- **An allowlist.** `RENDER_ELEMENTS` and `RENDER_ATTRIBUTES` (`src/lib/in-sandbox-view.ts`; the lists and what guests lose
-  are in [API.md](API.md#sandboxview-strict-mode)). A renderer that lists what to remove leaves open every mechanism the
-  list does not name (SMIL animation and SVG `<use>` both came from there); one that lists what is kept does not. Per
-  namespace: HTML flow, phrasing, sectioning, lists, tables, forms and their controls, details, dialog, media, `style` and
-  the minted `link`; SVG shapes, text, structure, gradients, clip paths, masks, patterns; MathML Core presentation elements.
-  Attributes: the global ones, `data-*`, `aria-*`, and per element what it needs; never a handler, a form target, an
-  invoker, or a URL attribute other than `src`, `srcset`, `poster` and the minted `link` `href`, which keep only `https:`,
-  `http:`, a URL the view minted or a relative one (no `data:`, no `javascript:`; a `poster` no `https:` or `http:`).
-- **No load of the view carries credentials** (S74; [research 21](research/21_crossorigin_loads/README.md)): every `img`, `video`, `audio` and `link` the renderer keeps gets
-  `crossorigin="anonymous"` in the inert template, before it is connected, so its loads are CORS requests without
-  cookies on every engine (a listed origin must answer with CORS; a failed load is reported); CSS keeps no `https:` or
-  `http:` URL (style attributes, `<style>`, registered stylesheets), since no attribute reaches a load CSS makes. There
-  is no exception, per origin or otherwise: an asset whose server does not answer CORS is registered as a file.
-- **No guest style is an inline style** (S74, class A: `INHERITED_CONTEXT.cspReporting`, BD6:ISO-2;
-  [research 25](research/25_cssom_styles/README.md)). The view inherits the host page's policy list, whose `style-src`
-  checks every `style` attribute and `<style>` element, refuses them where the page lists hashes, and reports each
-  refusal to the page's endpoint with the style's first characters. Chromium and WebKit check a `style` attribute as they
-  parse it, in the inert template too (Firefox on insertion). So the parser is never given one: the view encodes the markup first (`styleMarkup`,
-  `src/lib/style-markup.ts`), which renames every run of `style` the tokenizer could read as an attribute name, makes
-  every `<style>` a `noframes` (raw text the same way, ended by its renamed end tag) and every guest `noframes` an element
-  of another name, and the renderer reads the texts and values back without the insertions. A style attribute's text
-  becomes the element's CSSOM declaration (`cssText`), and a `<style>` stays an inert `noframes` holding its text, which
-  the view applies as a constructed stylesheet it adopts, in the tree order of the `<style>`s; no `style-src` governs
-  either, on any engine. The guest's stylesheets therefore cascade after every stylesheet `<link>`, take no `@import`
-  and form no alternative style sheet set. The library's own two styles stay inline (the wrapper's, which has no
-  script, and `VIEW_STILL_STYLE`, which must come before every document stylesheet, a `<link>` included, and so cannot be
-  an adopted one), each admitted by its constant hash. In sealed mode the view's policy is the served file's, which
-  admits no inline style either, and a header on the file can add a `style-src` of its own: the same encoding holds
-  there ([ADR-010](ADR-010-served-document.md)).
-- **Unknown HTML elements are unwrapped**: their children take their place and are checked in turn, so obsolete or unknown
-  wrappers (`center`, `font`, `marquee`) keep their text; nothing is serialised or reparsed, so unwrapping cannot change what
-  a child is. The elements that hold raw text, a template or a browsing context (`script`, `noscript`, `template`,
-  `iframe`, …) and **every SVG or MathML element outside the list are removed with their content** (an unknown SVG element
-  renders nothing anyway; `annotation-xml` can hold HTML). A hyphenated custom element name is kept: no script can define it
-  in the view, so it is an inert element. Move-not-clone (A2) and the captured primitives hold: the walk reads and changes
-  nodes only through prototype getters and methods captured when it starts.
-- **Left out by measurement**, beyond what a review listed: `marker` is out like `use` (markers instance their content per
-  vertex and nest), SVG filter primitives are out (their cost is what their parameters say, not what the markup weighs), and
-  SVG `image` is out (the HTML `img` covers it, under the same rules). Masks, clip paths and patterns nested the same way
-  measured flat, and stay, without `href` templates. SVG animation elements (`animate`, `set`, `animateMotion`,
-  `animateTransform`, `animateColor`, `discard`, `animation`) are not on the list: a `<set>` inside a rendered link could
-  animate its `href` back to the guest's URL after the renderer made it inert, and one inside an `<image>` could load a URL
-  the renderer never saw, so the renderer checks attributes once, before insertion, and nothing may change them afterwards.
-- **Linear, and no element whose layout is super-linear.** The walk takes each parent's children from the front and appends
-  the kept ones back (removing middle children one by one is quadratic). Runs of text are joined into one node, and comments
-  are dropped. `wbr`, `ruby`, `rt` and `rp` are unwrapped for what their layout costs; a scan of the other listed elements
-  found them linear.
-- **Links are inert.** The renderer replaces the value of every href that makes a hyperlink (HTML `a` and `area`, SVG `a` with
-  `href` and `xlink:href`, any MathML element) with one constant, `INERT_HREF = 'about:blank#'`, before insertion; no option
-  turns it off. The browser's own actions on a link — "copy link address", "open in new tab", dragging — need no page event,
-  so the view cannot cancel them, and they would carry the guest's URL; with the constant they carry none. The worker never had the URL
-  (event details carry ids), so routing is unchanged. An embedder who wants links that leave the sandbox lists their URLs
-  in `links` ([design 02](design/02-what-an-app-hands-over.md#links-the-users-click-on-a-listed-link-opens-it)): the
-  renderer marks an HTML `a` whose `href` is one of them, character for character, and still gives it the constant; the
-  user's trusted click on it sends the host page the link's index, and the host page opens its own copy of the URL. A host
-  method that the worker calls on click (`openExternal(key)`) lets the guest choose the moment instead, within the
-  browser's 5 seconds of any click ([research 30](research/30_links_popup/README.md)). `about:blank#` is absolute, so it means the same in any
-  document; every engine reports it unchanged as the link's URL and its drag data; and opening it loads the empty
-  `about:blank`, no request. `#` resolves to the same only through the view's inherited `about:blank` base; `""` differs per
-  engine; `about:invalid` and `javascript:` differ per engine; `data:,` opens a document. Removing `href` or rewriting to a
-  `span` would drop the element from the tab order, the role `link` and `:link`/`:any-link`; with the constant all three
-  hold, and clicks and Enter are still cancelled and delivered by id.
-- **Nothing the view shows opens as a document.** A user can open a shown image or video in a new tab, a navigation the
-  view cannot cancel; a registered SVG opened that way ran its script top-level, outside the policy. The view mints URLs
-  only for `VIEW_FILE_TYPES`, types that are never a document, through its own load-kind table derived from the cooperative
-  one ([ADR-004](ADR-004-files-as-blob-urls.md#strict-mode)). An image from an origin the embedder allowed opens as that
-  origin's document: a residual.
-- **Forcing off animations and autoplay, as switches.** See below.
+The view renders only an allowlist: `RENDER_ELEMENTS` and `RENDER_ATTRIBUTES` (`src/lib/in-sandbox-view.ts`; the lists and
+what guests lose are in [API.md](API.md#sandboxview-strict-mode)). A list of what to remove leaves open every mechanism it
+does not name, and one of what is kept does not. A URL attribute keeps only `https:`, `http:`, a URL the view minted or a
+relative one, and no load of the view carries credentials. The rest of the renderer (per-kind rules, the inert template,
+styles, SMIL and `<use>`) is in [the ADR's archive](archive/adr/ADR-005-history.md#the-renderer).
 
 ### Flow control, files, clobbering, liveness
 
@@ -409,90 +346,20 @@ to 1000 lines (in order with bridge frames) until the logic port exists.
 
 The view's cost to the thread it runs on is one statement, in
 [API.md, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page), per engine and process placement; the
-limits are in [Limits](API.md#limits). What the decision rests on:
-
-- **The document is bounded and the DOM an apply builds is linear in its markup.** The view's body holds at most
-  `VIEW_MAX_ELEMENTS` elements nested at most `VIEW_MAX_DEPTH` deep and `VIEW_MAX_CHARACTERS` (4 × `VIEW_RENDER_MAX_LENGTH`)
-  characters of serialization, counted over the document a render would leave (renders accumulate across targets, so a
-  per-render bound alone would not bound the document): past any, the render is refused before insertion, still
-  acknowledged, and the worker logs why. The view parses at most `VIEW_RENDER_CHARACTERS_PER_SECOND` characters per second,
-  refused renders included: a render past it waits, and flow control holds the worker meanwhile. One event detail carries at
-  most `VIEW_EVENT_LIMITS.maxTotal` characters in all, with `truncated: true` when anything was cut.
-- **Running counts.** The view keeps its body's serialized length and element count as running counts, updated from what each
-  operation changes (the target's old and new content, a value attribute), not by serializing the whole body per operation. A
-  `MutationObserver` on the body reports any change no operation made (the user opening a `<details>`, find-in-page, an
-  extension); the counts are then dropped and the next operation counts the whole body again. What an operation serializes is
-  charged to the per-second character budget on top of its own text.
-- **A time budget.** The view spends at most `VIEW_APPLY_MS_PER_SECOND` (200 ms) of its own time per second applying
-  operations: each flush is timed with its forced layout (by hit testing, `elementFromPoint`, which WebKit cannot answer
-  without laying out a textarea's text, unlike `offsetHeight`), and the rendering update that follows it is charged as
-  measured (the time from the end of a frame callback to the first task after it: the frame the flush ran in, or the next
-  frame for a flush the timer ran). An operation past the budget waits; nothing is dropped. At most one measurement is
-  outstanding, nothing is requested without a flush, and no wall time is charged in which no frame ran (a measure across
-  which the document's visibility changed is dropped), so a hidden or off-screen view neither stalls nor is charged for
-  rendering nothing. Every operation is charged all it took, so the budget is a long-run average, not a bound on each
-  second.
-- **One operation, and the repeated-overrun rule.** One operation, a flush and the rendering measured after it, is bounded by
-  `VIEW_MAX_OPERATION_MS` (2 s) and the repeated-overrun rule (the owner's decision, S72, class P): past it the operation is
-  an overrun, charged in full, and the view goes on; the second overrun within `VIEW_OVERRUN_WINDOW_MS` (5 minutes) stops the
-  view and ends the sandbox (`the view spent more than 2000 ms on one operation twice within 5 minutes`). The meter measures
-  wall time, so under machine load a single overrun ends nothing: a large initial view on a loaded CI runner, and WebKit's
-  first `set()` of a 250 000-character textarea, are overruns without a fault of the guest. A debt cap of one second would
-  charge an operation of 7.5 s only 1.2 s, and it would run again every 12.5 s (53% busy).
-- **URLs have budgets of their own**, because what the browser does with a URL after the render (fetching, decoding, laying
-  the image out, a refused one's violation processing) runs on the host page's thread and outside the time budget:
-  `VIEW_MAX_URLS`, `VIEW_URLS_PER_SECOND` and `VIEW_MAX_DISTINCT_URLS` (the last bounds a cumulative cost, which a rate
-  cannot).
-- **Stated once.** The long-run bound, the single-operation bound, the rates and caps that bound what the meter cannot see,
-  and the closed list of what is outside it are one statement in API.md. A cost of the view outside both the bound and its
-  list is a finding. README's limits link it instead of restating it.
-- **The guest's error texts.** The view cuts each `GUEST_ERROR` and `GUEST_UNCAUGHT` text to 2048 characters and sends at most
-  `LOG_EVENTS_PER_SECOND` of them per second before posting; the host cuts them again.
-
-**Rejected: a meter and an actuator** (measure the host's load, pause what animates). Pausing animations one by one
-(`getAnimations().forEach(a => a.pause())`) made it worse (Chromium reached 100% with a 9.7 s frame). A freeze stylesheet
-switched on by the meter held Chromium and Firefox only while the view was visible, held WebKit well above its target, and
-was blind to off-screen views in Firefox and to hidden or off-screen views in WebKit. A switch the embedder sets, in force
-from the first render, has neither problem.
+limits are in [Limits](API.md#limits). What the decision rests on: the document, the renders, the events and the URLs the
+view makes are each bounded by a constant of the registry, the view's time is a share of every second with a bound on one
+operation, and a view that overruns it twice in a window ends the build. **Rejected:** a meter of the host's load with an actuator
+(pausing animations, a freeze stylesheet), which held on no engine for a hidden or off-screen view; a switch the embedder sets,
+in force from the first render, has no such gap. The constants and their reasons are in
+[the ADR's archive](archive/adr/ADR-005-history.md#the-views-budgets).
 
 ### The switches: `allowAnimations` and `allowAutoplay`
 
-What runs without the view doing anything is outside the time budget: CSS animations and transitions, scroll-driven
-animations, a pointer moving over `:hover ~` rules, animated images, indeterminate `<progress>`, autoplaying media.
-
-- **`allowAnimations`** (strict mode, default `false`; only a literal `true` keeps animations, any other non-boolean is `false` with
-  one warning; ignored with a warning in the other modes; part of the equal-config comparison). **While `true`, CSS
-  animations and transitions in the view run on the host page's thread wherever the browser runs the view there, and the
-  time budget does not bound them: a guest can keep the host page busy for as long as they run.** `false`, the default, removes them,
-  and the bound holds on every engine:
-  - a stylesheet of the library's (`VIEW_STILL_STYLE`) becomes the view head's first element at `INIT_VIEW`, before anything
-    is rendered: one anonymous `@layer` with `animation:none!important;transition:none!important` on `*`. Its text is constant
-    (so is its hash); the view appends to the layer, through the CSSOM, a rule of its own for each pseudo-element of
-    `VIEW_STILL_PSEUDO_ELEMENTS` this engine supports, once guest CSS it is about to apply names it (an escape or an `@import`
-    names them all). Every rule costs style work for every element, and only a guest stylesheet can give a pseudo-element an
-    animation, so a guest pays for the pseudo-elements it names, in its own time budget. Pseudo-elements on which no animation
-    ran or only typographic properties apply (`::first-letter`, `::first-line`, the highlight pseudo-elements, `::column`,
-    the scrollbar parts) are not listed. A layered `!important` beats every later layer's and every unlayered one; the layer is
-    first because renders reach only the body; it is anonymous so no guest rule can join it;
-  - the renderer takes every `animation*` and `transition*` declaration, prefixed ones included, out of every kept `style`
-    attribute's declaration, which it applies through the element's own CSSOM declaration and then reads: an inline
-    `!important` beats any layer. Which are read is decided by their text alone: one without `animation`, `transition` or
-    a backslash is applied as written and never read, and one with a backslash goes whole; one that declares `all` goes
-    whole whatever the switch, since through the CSSOM `all` is hundreds of longhands set and serialized per element in
-    Firefox and WebKit;
-  - the view checks that the sheet is in force, from its CSSOM (the policy gave the `<style>` its sheet, and the engine kept
-    its anonymous layer), never from a computed style, which a document not laid out yet does not have on Firefox. A
-    host page whose `style-src` refuses it (neither `'unsafe-inline'` nor its constant hash, API.md "Host page policy") gets a
-    view that drops the guest's `<style>` and stylesheet `<link>` elements instead, and one warning with the hash.
-  Asserted on all three engines against unlayered `!important`, the guest's own anonymous and named layers, pseudo-elements
-  (form-control parts included), `@starting-style`, hover transitions, scroll-driven animations, `@property`, registered
-  stylesheets and their `@import`s, SVG `<style>` and `style`.
-- **`allowAutoplay`** (strict mode, default `false`; a literal `true` enables it, any other non-boolean is `false` with one
-  warning; ignored with a warning in the other modes; part of the equal-config comparison). While `false` the renderer removes
-  `autoplay` from every element (only `<video>` and `<audio>` keep it at all).
-- **Not removed by the switch** (residuals, README "What sealed and strict mode do not cover"): `:hover` restyles over many elements
-  while the user's pointer moves (one operation's cost, driven by the user), animated images, indeterminate `<progress>`, and
-  autoplaying media with `allowAutoplay: true`.
+What runs without the view doing anything is outside the time budget: CSS animations and transitions, animated images,
+indeterminate `<progress>`, autoplaying media. `allowAnimations` and `allowAutoplay` (strict mode, both default `false`)
+turn each on; while on, the browser runs it on the host page's thread wherever it runs the view there, and the bound does
+not hold. Off, the view removes them on every engine. The rules, the warnings and the
+measured costs are in [the ADR's archive](archive/adr/ADR-005-history.md#the-switches-allowanimations-and-allowautoplay).
 
 ### Where the view runs
 
