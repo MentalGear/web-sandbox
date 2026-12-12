@@ -107,6 +107,9 @@ app per element, sealed mode as the default, the served file): they were in docs
 
 - [BACKLOG-done.md](backlog/BACKLOG-done.md): every finished item of the backlog (`S`, `T` and the `B`, `C`, `D`, `H`
   series), verbatim with its anchor, and the capability snapshot as it stood on 2026-10-19.
+- [BACKLOG-history.md](backlog/BACKLOG-history.md): the narratives that open items carried before they were cut to their
+  current state: S8's first measurement, S76's plan, steps, step-0 measurements and decisions (A to E), and the S74
+  board's pass-by-pass narratives with the trajectory table. The items themselves stay in the backlog.
 
 ## Research
 
