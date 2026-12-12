@@ -893,9 +893,10 @@ network, so the items about requests and cookies are strict mode's):
 *   **A worker that closes itself** is noticed only by the watchdog; **memory** is not bounded.
 *   **The user's own keys scroll the host page**, as in any frame: their typing reveals the focused field's caret, and
     their Tab the control it lands on, by an amount the app chooses within the element's box; so do their press on a
-    date or time input on Chromium and their drop of the app's own text into a field on Firefox
-    ([API.md](docs/API.md#warning-acts-scroll)). A field the app fixes outside its frame is revealed past the element's
-    box on Firefox and WebKit ([S111](docs/BACKLOG.md#s111), open). Nothing of the view scrolls the host page without an act of the
+    date or time input or a customizable select on Chromium and their drop of the app's own text into a field on Firefox
+    ([API.md](docs/API.md#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a
+    customizable select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
+    ([S111](docs/BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the
     user's. Confirm a control with consequences in an overlay that does
     not move with the page ([API.md](docs/API.md#warning-keys-scroll)).
 *   **The pointer and the window**: on Firefox a cursor image of the app's is drawn up to 128 px outside the element,

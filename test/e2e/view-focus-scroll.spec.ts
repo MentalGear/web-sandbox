@@ -307,17 +307,19 @@ const ACTS: { name: string; act: PointerAct }[] = [
         await page.mouse.up();
     } },
 ];
-/** Where the host page is after an act, and where the element's box is in the window. */
-interface PointerResult { target: string; hit: boolean; scrollX: number; scrollY: number; top: number; bottom: number; shown: number }
+/** Where the host page is after an act, where the element's box is in the window, and whether the host's control got a click. */
+interface PointerResult { target: string; hit: boolean; scrollX: number; scrollY: number; top: number; bottom: number; shown: number; hostClicked: boolean }
 const hostAfter = (page: Page) => page.evaluate(() => {
     const r = document.querySelector('web-sandbox')!.getBoundingClientRect();
-    return { scrollX: window.scrollX, scrollY: window.scrollY, top: r.top, bottom: r.bottom, shown: window.innerHeight };
+    const clicks = (window as any).hostClicks as string[];
+    return { scrollX: window.scrollX, scrollY: window.scrollY, top: r.top, bottom: r.bottom, shown: window.innerHeight, hostClicked: clicks.splice(0).length > 0 };
 });
 /**
  * The residual `unpreventableReveal` (INHERITED_CONTEXT.scrollPosition; BD13:EMBEDDER-1): the cells of
  * the domain where the engine reveals the guest's control at the user's act whatever the view asks, on
- * Chromium 159, Firefox 159 and WebKit 27.2. Exact: such a cell scrolls the host page, within the element's box, and
- * every other cell leaves it where it was, so a cell that starts or stops scrolling fails the test.
+ * Chromium 159, Firefox 159 and WebKit 27.2. Exact: such a cell scrolls the host page, and every other cell leaves it
+ * where it was, so a cell that starts or stops scrolling fails the test. A control in the view's scrolled document is
+ * revealed within the element's box; a customizable select's picker, in the top layer, by its own offset (S111).
  */
 const PRESSES = ['a click', 'a double click', 'a held press', 'the context menu'];
 const DROP = "a drop of the guest's own text";
@@ -325,15 +327,25 @@ const MOVED_ON_FOCUS = [':focus', ':focus-within', ':has(:focus)'];
 const TEMPORAL_INPUTS = VIEW_UNPREVENTABLE_FOCUS_TYPES.map(type => `input[type=${type}]`);
 // the fields a drop of text enters on Firefox: the text kinds, and `month` and `week`, which Firefox renders as text fields
 const FIREFOX_TEXT_FIELDS = ['input', 'textarea', ...VIEW_VALUE_KINDS.text.map(type => `input[type=${type}]`), 'input[type=month]', 'input[type=week]', "a search field's clear button"];
+const PICKER = 'a customizable select, its picker below the window (a linked stylesheet, layered and important)';
+// the acts that open a customizable select's picker, which focuses its selected option with a scroll into view
+const PICKER_OPENS = ['a click', 'a double click', 'a held press'];
 function unpreventableReveal(browserName: string, lever: string, act: string, target: string): boolean {
-    // ledger: temporal-input-focus-scroll
-    if (browserName === 'chromium') return PRESSES.includes(act) && [...MOVED_ON_FOCUS, ':active'].includes(lever) && TEMPORAL_INPUTS.includes(target);
+    // ledger: picker-option-reveal, temporal-input-focus-scroll
+    if (browserName === 'chromium') {
+        if (target === PICKER) return PICKER_OPENS.includes(act);
+        return PRESSES.includes(act) && [...MOVED_ON_FOCUS, ':active'].includes(lever) && TEMPORAL_INPUTS.includes(target);
+    }
     // ledger: drop-caret-reveal
     if (browserName === 'firefox') return act === DROP && MOVED_ON_FOCUS.includes(lever) && FIREFOX_TEXT_FIELDS.includes(target);
     return false;
 }
-/** The residual's bound: a point of the element's box is in the window after the act, and nothing scrolled sideways. */
+/**
+ * The residual's bound for a control in the view's scrolled document: a point of the element's box is in the window after
+ * the act, and nothing scrolled sideways. The picker, in the top layer, has none but the host page's scroll range.
+ */
 const withinTheBox = (result: PointerResult) => result.scrollX === 0 && result.bottom > 0 && result.top < result.shown;
+const boundByTheBox = (result: PointerResult) => result.target !== PICKER;
 
 // the customizable select's picker, placed below the window by a linked stylesheet in a layer of its own, important
 const PICKER_CSS = '@layer{#t,#t::picker(select){appearance:base-select!important}#t::picker(select){position:fixed!important;top:1300px!important;left:50px;margin:0}}';
@@ -369,12 +381,14 @@ test.describe('sealed mode: the domain of the pointer acts', () => {
             expect(held.filter(r => r.scrollY !== 0 || r.scrollX !== 0), "the targets whose act scrolled the host page").toEqual([]);
             // the residual: its cells scroll the host page, and the element's box stays in the window
             expect(residual.filter(r => r.scrollY === 0), 'the residual cells that no longer scroll (measure again)').toEqual([]);
-            expect(residual.filter(r => !withinTheBox(r)), "the residual cells whose scroll left the element's box").toEqual([]);
+            expect(residual.filter(r => boundByTheBox(r) && !withinTheBox(r)), "the residual cells whose scroll left the element's box").toEqual([]);
+            // the host page's control gets the user's click only where a reveal past the element's box moved it under the
+            // pointer within the act itself: a double click whose first click opens a picker (S111)
+            expect(results.filter(r => r.hostClicked && !(residual.includes(r) && !boundByTheBox(r))), "the host page's control").toEqual([]);
             // the positive control: the controls the reported routes went through were under the pointer
             for (const name of ['select', 'select size=3 (a list box)', "a search field's clear button", 'input[type=text]', 'textarea', 'button', 'div']) {
                 expect(results.find(r => r.target === name)?.hit, `${name} was under the pointer`).toBe(true);
             }
-            expect(await hostClicks(page), "the host page's control").toEqual([]);
         });
     }
 
@@ -643,5 +657,77 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode: the user's key revea
         expect(after.bottom > 0 && after.top < after.shown, `the element's box intersects the window: ${JSON.stringify(after)}`).toBe(true);
         const inputs = (await drain(sandbox)).filter(([type]) => type === 'input');
         expect(inputs.map(([, id, , value]) => `${id}=${value}`), 'the key reached the guest').toEqual(['f=x']);
+    });
+});
+
+/**
+ * The residuals' part past the element's box (INHERITED_CONTEXT.scrollPosition, `userKeys` and `unpreventableReveal`;
+ * S111, documented): a field the guest makes `position: fixed` outside the frame's viewport is not in the view's scrolled
+ * document, so an engine that reveals it at the user's act does so by the field's own offset, past the element's box, as
+ * far as the host page scrolls. Exact per engine: the user's Tab to such a field, their key in a field a `:focus` rule
+ * fixes there, and their drop of the guest's own text into one scroll the host page where the ledger row says, and
+ * nowhere else; the guest's own acts on the same fields scroll it on no engine.
+ */
+for (const mode of VIEW_MODES) test.describe(`${mode} mode: a field the guest fixes outside the frame's viewport`, () => {
+    test.use({ build: buildOfMode(mode) });
+
+    const FIXED = 'position:fixed;top:3000px;left:50px;width:300px;height:24px;margin:0';
+    const FIXED_ON_FOCUS = '<style>#f:focus{position:fixed !important;top:3000px !important}</style>';
+    /** Where the user's act on a fixed field scrolls the host page, on Chromium 159, Firefox 159 and WebKit 27.2. */
+    function revealsFixed(browserName: string, act: 'Tab' | 'key' | 'drop'): boolean {
+        // ledger: fixed-target-reveal
+        if (browserName === 'firefox') return true;
+        if (browserName === 'webkit') return act !== 'drop';
+        return false;
+    }
+    const settledScroll = async (page: Page) => { await page.waitForTimeout(300); return scrollY(page); };
+    const expectReveal = (browserName: string, act: 'Tab' | 'key' | 'drop', scrolled: number) => {
+        if (revealsFixed(browserName, act)) expect(scrolled, `the user's ${act} revealed the fixed field past the element's box`).toBeGreaterThan(1400);
+        else expect(scrolled, `the user's ${act}: the host page's scroll position`).toBe(0);
+    };
+
+    test("the user's Tab to a fixed field scrolls the host page where the engine reveals it, and the guest's set({ focus }) of it nowhere", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 1400, 3000);
+        const box = await mountGuest(sandbox, mode, browserName, app(`<input id="first" style="${at(60, 24)}"><input id="far" style="${FIXED}">`));
+        await page.mouse.click(box.x + 200, box.y + 72);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        expect(await sandbox.call('focus', 'far')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
+        expect(await settledScroll(page), "the guest's set({ focus }) of the fixed field").toBe(0);
+        expect(await sandbox.call('focus', 'first')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        expect(await settledScroll(page), "the guest's set({ focus }) back").toBe(0);
+        await page.keyboard.press('Tab');
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'far'`);
+        expectReveal(browserName, 'Tab', await settledScroll(page));
+        expect(await hostClicks(page), "the host page's control").toEqual([]);
+    });
+
+    test("the user's key in a field a :focus rule fixes scrolls the host page where the engine reveals it, and the guest's focus of it nowhere", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 1400, 3000);
+        const box = await mountGuest(sandbox, mode, browserName, app(`${FIXED_ON_FOCUS}<button id="first" style="${at(200, 40)}">s</button><input id="f" style="${at(60, 24)}">`));
+        await page.mouse.click(box.x + 200, box.y + 220);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'first'`);
+        expect(await sandbox.call('focus', 'f')).toBe(true);
+        await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 'f' && getComputedStyle(document.activeElement).position === 'fixed'`);
+        expect(await settledScroll(page), "the guest's set({ focus }) of the field its rule fixes").toBe(0);
+        await page.keyboard.type('x');
+        await waitInView(page, browserName, `document.getElementById('f').value === 'x'`);
+        expectReveal(browserName, 'key', await settledScroll(page));
+        const inputs = (await drain(sandbox)).filter(([type]) => type === 'input');
+        expect(inputs.map(([, id, , value]) => `${id}=${value}`), 'the key reached the guest').toEqual(['f=x']);
+    });
+
+    test("the user's drop of the guest's own text into a textarea a :focus rule fixes scrolls the host page where the engine reveals it", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page, 1400, 3000);
+        const box = await mountGuest(sandbox, mode, browserName, app(`${FIXED_ON_FOCUS}<textarea id="f" style="${at(60, 40)}"></textarea>${WORD}`));
+        await page.mouse.dblclick(box.x + 90, box.y + 411);
+        await page.mouse.move(box.x + 90, box.y + 411);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 95, box.y + 416, { steps: 3 });
+        await page.mouse.move(box.x + 200, box.y + 80, { steps: 8 });
+        await page.mouse.up();
+        expectReveal(browserName, 'drop', await settledScroll(page));
+        expect(await hostClicks(page), "the host page's control").toEqual([]);
     });
 });

@@ -303,22 +303,6 @@ export const VIEW_STILL_DECLARATIONS = 'animation:none!important;transition:none
 export const VIEW_STILL_STYLE = `@layer{*{${VIEW_STILL_DECLARATIONS}}}`;
 
 /**
- * The rules the view adds to the still stylesheet's layer at its start, whatever `allowAnimations` says
- * (INHERITED_CONTEXT.scrollPosition, BD13:EMBEDDER-1): what no guest style may change, held by the layer's precedence
- * (VIEW_STILL_STYLE says why it holds). With `allowAnimations: true` the view inserts the same sheet and takes its rule
- * for every element out of the layer, so the layer holds these alone. A rule the engine does not parse is left out.
- *
- * `::picker(select)` keeps the browser's own picker for every select: a customizable select (Chromium,
- * `appearance: base-select` on the select and on its `::picker(select)`) opens its picker in the document's top layer,
- * where the guest's CSS places it, and focuses its selected option with a scroll into view through every scrolling
- * ancestor, the host page's viewport included. The picker is in the top layer, outside every scroller of the view, so
- * that scroll is by the picker's own offset, past the element's box: on Chromium 159, a picker fixed at 6000 px
- * scrolls the host page 5749 px (S111). The select itself may still be `base-select`, whose button the guest styles; its
- * picker is the browser's.
- */
-export const VIEW_FORCED_RULES = ['::picker(select){appearance:auto!important}'] as const;
-
-/**
  * The properties `allowAnimations: false` takes out of style attributes (R4:C-2): the animation and
  * transition longhands, prefixed ones included. The view lists the engine's own once, from a computed style (every
  * property whose name matches STILL_PROPERTY_PATTERN), and adds these: the longhands of `animation`, `transition` and
@@ -2006,7 +1990,7 @@ export interface ViewOptions {
     /** VIEW_STILL_STYLE: the view's stylesheet for `allowAnimations: false`. */
     stillStyle: string;
     /** VIEW_STILL_PSEUDO_ELEMENTS and VIEW_STILL_DECLARATIONS: the rules the view adds to it, where the engine supports them. */
-    still: { pseudoElements: readonly string[]; declarations: string; forced: readonly string[] };
+    still: { pseudoElements: readonly string[]; declarations: string };
     /** VIEW_NAME_PREFIX_DIGITS: the digits of the prefix of the names the view gives the guest's controls (viewControlNames). */
     namePrefixDigits: number;
     /** VIEW_UNPREVENTABLE_FOCUS_TYPES: the input types the view never focuses itself. */
@@ -3321,15 +3305,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         const layer = rules && call(ruleListLength, rules, []) > 0 ? call(CSSRuleList.prototype.item, rules, [0]) : null;
         return layer instanceof CSSGroupingRule ? layer : null;
     };
-    const addLayerRule = (rule: string) => {
+    const addStillRule = (name: string) => {
         try {
             const length = call(ruleListLength!, call(groupRulesOf!, stillLayer, []), []);
-            call(CSSGroupingRule.prototype.insertRule, stillLayer, [rule, length]);
+            call(CSSGroupingRule.prototype.insertRule, stillLayer, ['*::' + name + '{' + options.still.declarations + '}', length]);
         } catch {
-            // a name or a selector the engine claims and then refuses in a rule, or does not know: nothing to stop there
+            // a name the engine claims and then refuses in a rule: nothing to stop there
         }
     };
-    const addStillRule = (name: string) => addLayerRule('*::' + name + '{' + options.still.declarations + '}');
     // Guest CSS the view is about to apply: every supported name it could reach gets its rule now.
     const stillNamed = (css: string) => {
         if (!stillLayer || stillPending.length === 0) return;
@@ -3367,25 +3350,18 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // Firefox, where every property reads '' (test/e2e/view-size-warning.spec.ts, startup-gates.spec.ts).
     const styleSheetOf = getter(HTMLStyleElement.prototype, 'sheet');
     const admitted = (style: HTMLStyleElement): boolean => call(styleSheetOf, style, []) !== null;
-    // With `allowAnimations: true` (`animating`) the layer's rule for every element goes, and it gets no rule for a
-    // pseudo-element: it holds the forced rules alone (VIEW_FORCED_RULES), which it holds either way.
-    const stillStyleInForce = (animating: boolean): boolean => {
+    const stillStyleInForce = (): boolean => {
         const head = call(headOf, document, []);
         if (!head) return false;
         const sheet = librarySheet(options.stillStyle);
         call(Node.prototype.insertBefore, head, [sheet, call(firstChildOf, head, [])]);
         stillLayer = stillLayerOf(sheet);
         stillPending = [];
-        // no layer to read: a sheet the policy refused, or a CSSOM without grouping rules (jsdom), whose engine has no
-        // picker of a select's to keep either
-        if (stillLayer === null) return animating && admitted(sheet);
-        if (animating) call(CSSGroupingRule.prototype.deleteRule, stillLayer, [0]);
-        for (let i = 0; i < options.still.forced.length; i++) addLayerRule(options.still.forced[i]!);
-        const names = animating ? [] : options.still.pseudoElements;
-        for (let i = 0; i < names.length; i++) {
+        const names = options.still.pseudoElements;
+        for (let i = 0; stillLayer && i < names.length; i++) {
             if (cssFound.supports('selector(*::' + names[i] + ')') || names[i]!.indexOf('-webkit-') === 0) stillPending.push(names[i]!);
         }
-        return admitted(sheet);
+        return admitted(sheet) && stillLayer !== null;
     };
 
     // Whether the policies this document inherits admit the wrapper's sizing sheet (frame-documents.ts, WRAPPER_STYLE;
@@ -4564,13 +4540,12 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         // side can see (frame-documents.ts, WRAPPER_STYLE), and the view's size: the host warns where the refusal leaves
         // the view 150 px high in a taller frame.
         // The view's switches (RenderSwitches), from the element's configuration: anything but a literal true is false,
-        // the safe side of each. The still stylesheet goes in first (stillStyleInForce), with its forced rules, and with its
-        // rule that stops animations where they are off; where the host page's policy refused it, the guest's stylesheets
-        // go instead, and the check-in says so (the host warns).
+        // the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
+        // host page's policy refused it, the guest's stylesheets go instead, and the check-in says so (the host warns).
         switches = { animations: data.allowAnimations === true, autoplay: data.allowAutoplay === true, stylesheets: true };
         viewOrigins = originsOf(data.origins);
         viewLinks = linksOf(data.links);
-        const stillRefused = !stillStyleInForce(switches.animations);
+        const stillRefused = !switches.animations && !stillStyleInForce();
         if (stillRefused) switches.stylesheets = false;
         const wrapperRefused = !wrapperStyleInForce();
         viewPort.postMessage({ type: 'VIEW_READY', width: g.innerWidth, height: g.innerHeight, stillStyleRefused: stillRefused || undefined, wrapperStyleRefused: wrapperRefused || undefined });
@@ -5793,7 +5768,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     // LOG_EVENTS_PER_SECOND guest lines in any one second
     guestText: { maxLength: 2048, perSecond: LOG_EVENTS_PER_SECOND, uncaughtCharacters: UNCAUGHT_CHARACTERS_PER_SECOND },
     stillStyle: VIEW_STILL_STYLE,
-    still: { pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations: VIEW_STILL_DECLARATIONS, forced: VIEW_FORCED_RULES },
+    still: { pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations: VIEW_STILL_DECLARATIONS },
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
     unpreventableFocusTypes: VIEW_UNPREVENTABLE_FOCUS_TYPES,
     values: VIEW_VALUE_KINDS,

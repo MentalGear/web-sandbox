@@ -648,12 +648,10 @@ attribute whose text contains neither `animation` nor `transition` (in any case)
 written. One that does, and also has a backslash, is removed whole; any other loses only its animation and transition
 declarations. One that declares `all` is removed whole whatever the switch ([below](#guest-styles)). Nothing the guest declares overrides it: its own
 `!important`, its own layers, `@starting-style`, `@property`, scroll-driven animations, registered stylesheets and
-their `@import`s. The view puts the same stylesheet first with `true` too, without its rule for every element, for the
-rules it holds whatever the switch (`VIEW_FORCED_RULES`: a select's picker is the browser's; see
-[sandboxView](#sandboxview-strict-mode)). Your page's `style-src` must allow that stylesheet (`'unsafe-inline'`, or its
-hash: see [Host page policy](#host-page-policy)); where it does not, the view removes the guest's stylesheets instead
-(`<style>`, `<link rel="stylesheet">`), with either switch, so no guest animation runs and no guest style reaches a
-select's picker, and the element warns once with the hash to allow.
+their `@import`s. Your page's `style-src` must allow that stylesheet (`'unsafe-inline'`, or its hash: see
+[Host page policy](#host-page-policy)); where it does not, the view removes the guest's stylesheets instead
+(`<style>`, `<link rel="stylesheet">`), so no guest animation runs either way, and the element warns once with the
+hash to allow.
 
 **`allowAutoplay: false`, the default**: the renderer removes `autoplay` from `<video>` and `<audio>`, so media plays
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
@@ -1964,40 +1962,56 @@ can take one: measured 2026-12-12, headless, a press costs the view at most 0.05
 159 (the focus change itself, which the browser's press makes anyway) and 0.05 ms on WebKit 27.2, the pressed element
 250 deep or a text field. A click on a label whose control is a `date`, `month`, `week`, `time` or `datetime-local`
 input clicks the control without focusing it. The browser's form validation, the other focus of its own, does not run
-([Forms](#forms-and-the-browsers-autofill)). A select's picker is always the browser's: the view's first style layer
-keeps `::picker(select)` at `appearance: auto`, since a customizable select's picker, which the app's CSS places in the
-top layer, outside the sandbox's scrolled document, focuses its option with a scroll by its own offset, past the
-element's box (S111); the select's own button may still be `appearance: base-select`. So a focused element in the part
-of the sandbox that is outside the window stays there until the user scrolls your page.
+([Forms](#forms-and-the-browsers-autofill)). So a focused element in the part of the sandbox that is outside the window
+stays there until the user scrolls your page.
 <a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
-decides how far.** Two reveals of the browser's own that no call of the view can prevent, both the user's act on the
+decides how far.** Three reveals of the browser's own that no call of the view can prevent, each the user's act on the
 app's control (owner, 2026-12-12; the residual `unpreventableReveal` of the `scrollPosition` row in the
-[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1): on Chromium, a press on a `date`, `month`,
-`week`, `time` or `datetime-local` input focuses one of its fields with a scroll whatever the view asked; on Firefox,
-the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret. The app places the
-control or the field anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or `:active` too,
-so it chooses the amount: up to what brings a point of the element's box into the window, as for the user's keys below.
-Measured 2026-12-12, headless, with the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the
-control 1290 px as it takes the focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with
-an `:active` rule), and one drop into a text field 1010 px on Firefox 159; Firefox and WebKit 27.2 focus a date input
-without a scroll, and Chromium and WebKit reveal nothing at a drop. A control the app makes `position: fixed` outside
-the sandbox's window is revealed by its own offset, past the element's box, on Firefox's drop and, for the user's keys
-below, on Firefox and WebKit (S111, open). The same measures as for the keys apply: confirm a control with consequences
-in an overlay whose position does not move with your page, or by a confirmation of your page's own.
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1):
+- on Chromium, a press on a `date`, `month`, `week`, `time` or `datetime-local` input focuses one of its fields with a
+  scroll whatever the view asked;
+- on Chromium, a click, double click or held press on a customizable select (`appearance: base-select` on the select
+  and its `::picker(select)`) opens its picker and scrolls its selected option into view;
+- on Firefox, the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret.
+
+How far: the app places the control anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or
+`:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
+window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
+outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
+sets no bound but how far your page scrolls ([S111](BACKLOG.md#s111), documented). Measured 2026-12-12, headless, with
+the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
+focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
+into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
+into a field fixed at `top: 3000px` about 2660 px on Firefox. Firefox and WebKit 27.2 focus a date input without a
+scroll, and Chromium and WebKit reveal nothing at a drop. A reveal past the box can move your page within one act of
+the user's: on Chromium, a double click on a customizable select whose picker the app placed past the element's end
+landed its second click on the control after the element. Only the user's act starts such a scroll: nothing the app
+does on its own scrolls your page.
+
+What you can do: give the element a fixed height no taller than your page's window, and keep it wholly in the window
+while the user works in it, which leaves nothing of the sandbox's document to reveal. That does not stop a picker's or a
+fixed-position field's reveal, which the browser moves by its own offset (measured 2026-12-12, headless, a 400 × 600 px
+element wholly in a 1280 × 720 window: a picker at `top: 3000px` moved your page 2189 px on Chromium 159, a field fixed
+there 2655 px at a Tab and 2303 px at a key on Firefox 159, and nothing on WebKit 27.2); such a scroll stops only at the
+end of your page's scroll range. So confirm a control with consequences in an overlay whose position does not move with
+your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, never by a control
+beside or after the element.
 <a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
 or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
 included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
 (`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
 `padding-top`), so it chooses the amount: up to what brings a point of the element's box into the window, at the
-window's nearest edge on Chromium and Firefox and centred on WebKit; past it, by the field's own offset, for a field the
-app makes `position: fixed` outside the sandbox's window, on Firefox and WebKit (S111, open). The library does not check a key against where the
+window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
+sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
+past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
+2026-12-12 on Firefox 159 and WebKit 27.2; [S111](BACKLOG.md#s111), documented). The library does not check a key against where the
 field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
 400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
 of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromium 159, 557 px on Firefox 159 and 911 px on
-WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. Confirm a control with consequences in an overlay whose position
-does not move with your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, and
-do not place such a control beside or after the element.
+WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. The measures are those of [the warning above](#warning-acts-scroll):
+a fixed height no taller than the window, the element kept wholly in it, and a confirmation in an overlay that does not
+move with your page or of your page's own, never a control beside or after the element.
 
 <a id="the-pointer-and-the-window"></a>**The pointer and the window.** The app's CSS keeps `cursor`, and an image of the
 app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
@@ -2892,7 +2906,7 @@ sandboxes, never widens them. What your page's policy must allow:
 | :--- | :--- | :--- | :--- | :--- |
 | `script-src` | nothing: the view's script runs under the file's policy | the view bootstrap's hash, `'sha256-…'` (below), or `'unsafe-inline'`; `'unsafe-eval'` for `execute()` | `'unsafe-inline'` (the bootstrap and the guest's inline scripts; its hash changes with every build), plus what the guest loads | `'unsafe-inline'`, `'unsafe-eval'` for `execute()` |
 | `worker-src` (or `script-src` without it) | nothing | `blob:` | — (`blob:` for workers the guest makes) | `blob:` |
-| `style-src` | nothing: the file sizes the view with a stylesheet its own policy admits | `'unsafe-inline'`, or the wrapper style's hash `'sha256-jKvfmEYIGlm8DGk4pp05gJ0MwYdTY+NU6tSvyPZyDow='`; and the view's own stylesheet's hash `'sha256-+xgty2clGX4Uw4d4EP9TmDH+dSL1A5dfieXcAO96Zec='`, with either `allowAnimations` (it stops animations while `allowAnimations` is `false`, the default, and keeps a select's picker the browser's). Nothing for the guest's own styles: the view applies its `style` attributes, `<style>` elements and `set({ css })` through the CSSOM, which no `style-src` checks ([below](#your-report-endpoint)); `blob:` where the guest links a registered stylesheet | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet); `'unsafe-inline'` for the guest's own inline styles, which its document holds as written | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet) |
+| `style-src` | nothing: the file sizes the view with a stylesheet its own policy admits | `'unsafe-inline'`, or the wrapper style's hash `'sha256-jKvfmEYIGlm8DGk4pp05gJ0MwYdTY+NU6tSvyPZyDow='`; while `allowAnimations` is `false` (the default), also the view's animation stylesheet's hash `'sha256-+xgty2clGX4Uw4d4EP9TmDH+dSL1A5dfieXcAO96Zec='`. Nothing for the guest's own styles: the view applies its `style` attributes, `<style>` elements and `set({ css })` through the CSSOM, which no `style-src` checks ([below](#your-report-endpoint)); `blob:` where the guest links a registered stylesheet | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet); `'unsafe-inline'` for the guest's own inline styles, which its document holds as written | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet) |
 | `img-src`, `media-src`, `font-src`, `connect-src` | nothing: the view's loads are the file's policy's (`blob:` for registered files, `connect-src 'none'`) | `blob:` for registered files of that kind; every origin in `origins` (in `connect-src`, named by scheme and host, not `'self'`: [below](#your-connect-src)) | `blob:` for registered files of that kind; every origin in `origins` | the same |
 | `frame-src` / `child-src` | `documentUrl` (`'self'` when the file is on your page's origin); a policy that refuses it ends the build with `the document at documentUrl did not answer …` | nothing (a `srcdoc` frame loads no URL) | the same | the same |
 | `base-uri` | nothing: the file sets its own base | `about:` (for example `base-uri 'self' about:`), or omit the directive: the wrapper sets `<base href="about:blank">` so the guest never sees your page's URL, and a policy that refuses it (`'self'`, `'none'`) ends the build, because every bootstrap first checks its document's base URL | the same | the same |
@@ -2987,7 +3001,7 @@ sandboxes, never widens them. What your page's policy must allow:
   where it runs from the sources. From a checkout, build the package (`bun run build:lib`) and import `dist/index.js` in
   both places, or read the hash in the page that runs the sources.
 
-  The wrapper style's and the view's own stylesheet's hashes are constants of the library, listed in the table above.
+  The wrapper style's and the animation stylesheet's hashes are constants of the library, listed in the table above.
 
 ### Your `connect-src`
 

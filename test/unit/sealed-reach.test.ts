@@ -264,6 +264,9 @@ describe("scrollPosition: every surface of the view is classified on its own (BD
         }
         // the residual unpreventableReveal: an input's type, the date and time ones, which the user's press reveals on Chromium
         expect(reachCell('html:input@type', 'scrollPosition'), 'html:input@type').toMatchObject({ relation: 'remains', residuals: ['unpreventableReveal'] });
+        // and a customizable select's picker, whose option Chromium reveals at the user's press by the picker's own offset
+        expect(reachCell('html:option', 'scrollPosition'), 'html:option').toMatchObject({ relation: 'remains', residuals: ['unpreventableReveal'] });
+        expect(reachCell('html:select', 'scrollPosition'), 'html:select').toMatchObject({ relation: 'remains', residuals: ['userKeys', 'unpreventableReveal'] });
         for (const name of ['html:form', 'html:button']) expect(reachCell(name, 'scrollPosition')!.why, name).toMatch(/novalidate/);
         for (const name of ['html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
             const found = reachCell(name, 'scrollPosition')!;

@@ -2146,8 +2146,9 @@ view can prevent is documented as the user's keys are, and the guest keeps those
 board's rule"). The view admits a drop of its own drag again and keeps every temporal input type; it focuses no such
 input itself (the guest's `set({ focus })` of one is refused, `VIEW_FOCUS_SCROLLS`), and the scroll the user's own act
 causes is the `scrollPosition` row's residual `unpreventableReveal`, bounded by the element's box and tested in
-`test/e2e/view-focus-scroll.spec.ts`. A select's picker stays the browser's own (`VIEW_FORCED_RULES`): a customizable
-picker's reveal passes the element's box, which [S111](../../BACKLOG.md#s111) takes up.
+`test/e2e/view-focus-scroll.spec.ts`. The guest keeps the customizable select too, whose picker Chromium reveals at the
+user's press; a picker's and a fixed-position field's reveal pass the element's box, as far as the host page scrolls
+([S111](../../BACKLOG.md#s111), documented).
 
 ### <a id="t6"></a>T6 · Two CPU-heavy unit tests failed once on a loaded machine — ✅ **done**
 

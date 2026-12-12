@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keptCss } from '@src/lib/css-references';
-import { RENDER_ATTRIBUTES, RENDER_FORCED_ATTRIBUTES, RENDER_RULES, type RenderContext, sanitizeRender, VIEW_FORCED_RULES, VIEW_OPTIONS, VIEW_UNPREVENTABLE_FOCUS_TYPES, VIEW_VALUE_KINDS, viewBootstrapSource } from '@src/lib/in-sandbox-view';
+import { RENDER_ATTRIBUTES, RENDER_FORCED_ATTRIBUTES, RENDER_RULES, type RenderContext, sanitizeRender, VIEW_OPTIONS, VIEW_UNPREVENTABLE_FOCUS_TYPES, VIEW_VALUE_KINDS, viewBootstrapSource } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 
 /**
@@ -14,9 +14,8 @@ import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
  * gives every form `novalidate`, whatever the guest wrote, so the browser's validation, which focuses an invalid control,
  * never runs. An input type whose focus an engine scrolls whatever it asks (VIEW_UNPREVENTABLE_FOCUS_TYPES) is kept, and
  * the view never focuses one itself: the guest's `set({ focus })` of one is refused, and a label's activation clicks one
- * without focusing it; the user's own press on one is the residual `unpreventableReveal` (BD13:EMBEDDER-1). The view's
- * first layer keeps a select's picker the browser's (VIEW_FORCED_RULES): a customizable picker is revealed by its own
- * offset, past the element's box (S111).
+ * without focusing it; the user's own press on one is the residual `unpreventableReveal` (BD13:EMBEDDER-1), as is the
+ * opening of a customizable select's picker, which the guest keeps.
  * test/e2e/view-focus-scroll.spec.ts holds the routes, every element and input type the renderer keeps, each lever and
  * each pointer act, to the engines.
  */
@@ -55,12 +54,6 @@ describe("the view's bootstrap focuses only through focusInView, and never scrol
         // its callers: focusInView (set({ focus }), a label's activation) and focusUnder (the user's press, in capture)
         expect([...text.matchAll(/\bfocusWithoutScroll\(/g)]).toHaveLength(2);
         expect(text).toContain('addEventListener("mousedown", focusUnder, true);');
-    });
-
-    it('keeps a select\'s picker the browser\'s, in the first layer, with either allowAnimations', () => {
-        expect(VIEW_FORCED_RULES).toContain('::picker(select){appearance:auto!important}');
-        expect(VIEW_OPTIONS.still.forced).toBe(VIEW_FORCED_RULES);
-        expect(text).toMatch(/const stillRefused = !stillStyleInForce\(switches\.animations\);/);
     });
 
     it('never focuses an input of a type whose focus scrolls whatever it asks: both callers of focusInView ask first', () => {
