@@ -103,23 +103,39 @@ bundle, so those functions close over nothing, and the tests scan their text).
 
 <!-- describes: realms, channel:view-port, channel:render-port, channel:view-init sig:3c9db1be42cb49d7 -->
 
-Strict mode splits what a guest needs into two realms that cannot run each other's code. The **worker** has the guest's
-logic and no DOM; it keeps only the globals an allowlist names, so a network API an engine forgot to police does not exist
-there (sealed mode's has no `fetch`, `XMLHttpRequest` or `WebSocket` at all; strict mode keeps them behind the request gate). The **view** has the DOM and none of the guest's code: it cleans the markup the worker asks to render (whatever it
-keeps loads without credentials: [API.md](docs/API.md#the-views-loads)), moves it into its document, applies the guest's styles through the CSSOM (never as an inline style, which the host page's policy would check: [API.md](docs/API.md#guest-styles)), names the guest's form controls itself and forwards a control's value only as the user entered it, so the browser's autofill reaches no guest but as the user's own field, and its CSS as which fields hold a value, never a value ([API.md](docs/API.md#forms-and-the-browsers-autofill)), and enforces the view's budgets. They talk on the render port, which the host is not on, so the host's own code never
-carries a render (the view's work still runs on the host page's thread where the browser places the view there, and is
-bounded: [API.md](docs/API.md#the-views-cost-to-the-host-page)). The host talks to each on a port of its own, and watches the view for liveness always and
-the worker's with `watchdogTimeout`. The view speaks first: it announces itself to the host page with the version its
-document states and its start-up gates' verdicts (`src/lib/startup-gates.ts`), and, in sealed mode's served file, its
-policy check's (`src/lib/policy-check.ts`: whether a policy other than the file's own is in force; one found later is
-posted on the view port and ends the build then), and the host page hands it the ports and
-the app only if they are its own; the worker's prelude runs its own gates before the guest's entry and posts their
-verdicts as its first message, which the view hands on, and the build is `ready`, and what waited for it is sent, only
-after them ([design 03](docs/design/03-served-document.md#the-start-up-order)). The view's port also carries the user's click on a link the embedder listed
-(`links`): the link's index, which the host turns into its own copy of the URL and opens in a new tab
-([API.md](docs/API.md#links)). The guest can therefore draw but not script, and a flood of drawing is bounded where
-it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and, for the render path,
-[ADR-002](docs/ADR-002-host-guest-broker.md).
+Strict mode splits what a guest needs into two realms that cannot run each other's code.
+
+- **The worker** has the guest's logic and no DOM. It keeps only the globals an allowlist names, so a network API an
+  engine forgot to police does not exist there. Sealed mode's has no `fetch`, `XMLHttpRequest` or `WebSocket` at all;
+  strict mode keeps them behind the request gate.
+- **The view** has the DOM and none of the guest's code. It does four things:
+  - It cleans the markup the worker asks to render and moves it into its document. Whatever it keeps loads without
+    credentials ([API.md](docs/API.md#the-views-loads)).
+  - It applies the guest's styles through the CSSOM, never as an inline style, which the host page's policy would
+    check ([API.md](docs/API.md#guest-styles)).
+  - It names the guest's form controls itself and forwards a control's value only as the user entered it. The browser's
+    autofill therefore reaches no guest but as the user's own field, and its CSS learns which fields hold a value,
+    never a value ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
+  - It enforces the view's budgets.
+
+The worker and the view talk on the render port, which the host is not on, so the host's own code never carries a
+render. The view's work still runs on the host page's thread where the browser places the view there, and is bounded
+([API.md](docs/API.md#the-views-cost-to-the-host-page)). The host talks to each on a port of its own, and watches the
+view for liveness always and the worker's with `watchdogTimeout`.
+
+The view speaks first. It announces itself to the host page with the version its document states and its start-up
+gates' verdicts (`src/lib/startup-gates.ts`). In sealed mode's served file it adds its policy check's
+(`src/lib/policy-check.ts`: whether a policy other than the file's own is in force; one found later is posted on the
+view port and ends the build then). The host page hands it the ports and the app only if they are its own.
+
+The worker's prelude runs its own gates before the guest's entry and posts their verdicts as its first message, which
+the view hands on. The build is `ready`, and what waited for it is sent, only after them
+([design 03](docs/design/03-served-document.md#the-start-up-order)).
+
+The view's port also carries the user's click on a link the embedder listed (`links`): the link's index, which the host
+turns into its own copy of the URL and opens in a new tab ([API.md](docs/API.md#links)). The guest can therefore draw
+but not script, and a flood of drawing is bounded where it is applied. See [ADR-005](docs/ADR-005-strict-mode.md) and,
+for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
@@ -164,26 +180,30 @@ with its network options left empty: the sealed path never reaches the code that
   (`src/lib/entry-imports.ts`; the finding ends the build: `src/lib/build-findings.ts`), so nothing the worker does makes the browser check the policy it inherits from its view (the
   served file's, with any header on its response), with that policy's text and its report endpoints; a violation the
   browser still raises there is relayed and stopped before guest code hears it.
-- **The view.** `INIT_VIEW` carries no origins, the library's prelude of the worker's source and the app's files as
-  given: the view makes its files from them (the stylesheets' references to the app's files, and the URLs it cuts) and
-  joins the worker's source (`src/lib/view-passes.ts`), so the host page reads no text of the guest's
-  ([design 03](docs/design/03-served-document.md#a-thinner-host)). Every URL the guest writes, in markup, in CSS or in a registered
-  stylesheet, is kept only as the one rule for a URL in the view allows (`keepsUrl`, `src/lib/css-references.ts`): a
-  registered file's URL the view minted, or a fragment in an SVG reference, so what it shows loads from `blob:`. Its
-  parser is never given a `style` attribute or a `<style>` element (`src/lib/style-markup.ts`), and the guest's styles
-  are applied through the CSSOM, so the host page's `style-src` checks and reports none of them. Its form controls carry
-  names of the view's and `autocomplete="off"`, and it forwards a control's value only as the user entered it, so no store
-  of the browser's autofill reaches the guest from a field the user is not in. Its CSS may name the browser's states of a
-  field (`:autofill`, `:placeholder-shown`, `field-sizing`), so it can read which fields of the user's saved address or
-  card hold a value, never the values: not a leak, by the owner's decision (2026-11-29)
-  ([API.md](docs/API.md#forms-and-the-browsers-autofill)). What enters a control at all is an insertion the user's own
-  act in the view admits (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from
-  outside the view are cancelled before the browser applies them. With no act of the user's, nothing of the view scrolls the host
-  page: focus moves to an element that is not under the user's pointer only through the view's one focus function
-  (`focusInView`, with `preventScroll`, revealing its target inside the view), which `set({ focus })` and a label's
-  activation use, and every form has `novalidate`, so the browser's validation never focuses a field. The user's own keys
-  scroll it as in any frame, their Tab to the control it lands on and their typing to the field's caret, by an amount the
-  guest chooses within the element's box (the `scrollPosition` row's residual `userKeys`, a stated limit).
+- **The view.** It is built from `INIT_VIEW` and runs strict mode's code, so what holds of it is a list:
+  - *What it is given.* `INIT_VIEW` carries no origins, the library's prelude of the worker's source and the app's files
+    as given. The view makes its files from them (the stylesheets' references to the app's files, and the URLs it cuts)
+    and joins the worker's source (`src/lib/view-passes.ts`), so the host page reads no text of the guest's
+    ([design 03](docs/design/03-served-document.md#a-thinner-host)).
+  - *URLs.* Every URL the guest writes, in markup, in CSS or in a registered stylesheet, is kept only as the one rule
+    for a URL in the view allows (`keepsUrl`, `src/lib/css-references.ts`): a registered file's URL the view minted, or
+    a fragment in an SVG reference. What it shows therefore loads from `blob:`.
+  - *Styles.* Its parser is never given a `style` attribute or a `<style>` element (`src/lib/style-markup.ts`), and the
+    guest's styles are applied through the CSSOM, so the host page's `style-src` checks and reports none of them.
+  - *Form controls.* They carry names of the view's and `autocomplete="off"`, and the view forwards a control's value
+    only as the user entered it, so no store of the browser's autofill reaches the guest from a field the user is not
+    in. Its CSS may name the browser's states of a field (`:autofill`, `:placeholder-shown`, `field-sizing`), so it can
+    read which fields of the user's saved address or card hold a value, never the values: not a leak, by the owner's
+    decision (2026-11-29) ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
+  - *Insertions.* What enters a control at all is an insertion the user's own act in the view admits
+    (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from outside the view are
+    cancelled before the browser applies them.
+  - *Scroll.* With no act of the user's, nothing of the view scrolls the host page. Focus moves to an element that is not
+    under the user's pointer only through the view's one focus function (`focusInView`, with `preventScroll`, revealing
+    its target inside the view), which `set({ focus })` and a label's activation use, and every form has `novalidate`,
+    so the browser's validation never focuses a field. The user's own keys scroll it as in any frame, their Tab to the
+    control it lands on and their typing to the field's caret, by an amount the guest chooses within the element's box
+    (the `scrollPosition` row's residual `userKeys`, a stated limit).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host
