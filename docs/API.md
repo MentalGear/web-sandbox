@@ -10,6 +10,7 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 - [Registering the element](#registering-the-element)
 - [The element](#the-element)
 - [Builds](#builds)
+- [Browsers](#browsers)
 - [Configuration](#configuration)
 - [Methods](#methods)
 - [Events](#events)
@@ -451,6 +452,31 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib
   ([Host page policy](#host-page-policy)).
 - **Which build an export belongs to** is the Build column of [Exports](#exports), and which a mode or an option
   belongs to the Modes column below: an option of the network modes only is one whose modes do not include `sealed`.
+
+---
+
+## Browsers
+
+<a id="browsers"></a>What the library has been tested on, stated as a record and never as a promise of support: a browser not named under "Measured"
+is a browser nothing here was run on.
+
+- **CI runs** the whole e2e suite and the probes on every push, headless, on three engines (`playwright.config.ts`: the
+  projects `chromium`, `firefox` and `webkit`; `.github/workflows/ci.yml`): the Chromium, Firefox and WebKit that the
+  installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which headless is its headless shell,
+  Firefox 159.0 and WebKit 27.2). The suite refuses to run a browser of another version than the one the installed
+  Playwright expects (`test/e2e/browser-checked.ts`), so every result is of that version. The engines' differences that
+  change a guarantee are in [the engine ledger](THREAT-MODEL.md#engine-differences-that-change-a-guarantee).
+- **Measured beyond CI**, by hand or in a study, each where it is cited: headed Chromium 159, Firefox 159 and WebKit
+  27.2 (the browser-drawn popups and the modal prompt, 2026-12-12); desktop Chromium's full build for the process
+  isolation of the view ([S79](BACKLOG.md#s79) carries its probes) and for the popup blocker
+  ([research 30](research/30_links_popup/README.md)); Chromium 158 for the autofill state of a field
+  ([research 29](research/29_autofill/README.md): no CI job has a seeded profile); Electron 45.4.1 for the served file
+  on a `file:` page and on a custom scheme ([research 34](research/34_non_http_host/README.md)).
+- **Not measured:** Safari on macOS and iOS (its third-party cookie rule, the activation window of the popup blocker the
+  `links` request needs, the served file), Android (Chromium on Android and Android WebView: where the view runs there
+  is the browsers' documented process model, not a measurement), Edge, an Electron other than 45, and a browser with a
+  setting or an extension that blocks popups or changes what a page sees. A statement of the docs about such a browser
+  is the engine's documented behaviour, not a result here.
 
 ---
 

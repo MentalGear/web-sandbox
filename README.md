@@ -200,6 +200,9 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 **Two builds.** The package is sealed mode alone unless it is built with the network modes' flag; everything below about
 the other modes describes the network build ([API.md, "Builds"](docs/API.md#builds)).
 
+**Browsers.** CI runs the suite on Chromium, Firefox and WebKit, headless; what else was measured, and what was not (Safari,
+Android, Edge, …), is a record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
+
 In sealed and strict mode `html` is the initial view: its `<script>` elements and `on…` handlers never
 run, and the element says so once (`sealed mode (the default) runs no script in html; …`, or `strict mode …`). Put the
 code in a file of the app's named by `entry`, or choose `mode: 'cooperative'`. `mode: 'iframe'` is not a mode: `start()`
