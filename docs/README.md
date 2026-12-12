@@ -36,7 +36,7 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 - [**BACKLOG.md**](BACKLOG.md) — the open work: what is not done, is deferred or waits for the owner, and the
   limits documented as accepted. Finished items are in the archive.
 - [**design/**](design/README.md) — the design, built and reviewed: one app per element (`start(app)`), what an app hands
-  to the host page, and the served document (D8), with the order of the work (their invariants are in the [threat model](THREAT-MODEL.md#the-invariants-of-one-app-per-element)).
+  to the host page, and the served document (`OR-2026-11-07-served-document`), with the order of the work (their invariants are in the [threat model](THREAT-MODEL.md#the-invariants-of-one-app-per-element)).
   [05](design/05-build-order.md) says which rows are built, and each built row's "As built" note in its part says what
   the code does where the design left it open.
 
@@ -74,8 +74,8 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 - [**Research 24: sealed mode, and WebAssembly in it**](research/24_sealed_mode/README.md) — Every data finding of the board's passes that reached strict mode needed one of its two network options, `origins` or `fetchBridge` (research 22).
 - [**Research 25: the guest's styles under the host page's `style-src`**](research/25_cssom_styles/README.md) — The view of strict and sealed mode is a `srcdoc` document, so it inherits the host page's policy list (`INHERITED_CONTEXT.cspPolicyText`, `cspReporting`; BD6:ISO-2).
 - [**Research 26: an interpreter logic tier, probed before building**](research/26_interpreter_logic_tier/README.md) — In sealed mode the content's logic runs as native JavaScript in a worker whose globals are cut down to an allowlist (ADR-008, `worker-globals.ts`).
-- [**Research 27: the served document with no response headers**](research/27_served_document_headerless/README.md) — D8 (research 24) moves sealed mode to a served document: one static file the embedder serves, loaded in an `iframe[sandbox="allow-scripts"]`, with the view and the worker created inside it.
-- [**Research 28: the served topology, and what it can guarantee by construction**](research/28_served_topology/README.md) — D8 (research 24) moves sealed mode from `srcdoc` documents to a served document; research 27 measured that a header-less file with a `<meta>` policy, framed with `sandbox="allow-scripts"`, starts a…
+- [**Research 27: the served document with no response headers**](research/27_served_document_headerless/README.md) — `OR-2026-11-07-served-document` (research 24) moves sealed mode to a served document: one static file the embedder serves, loaded in an `iframe[sandbox="allow-scripts"]`, with the view and the worker…
+- [**Research 28: the served topology, and what it can guarantee by construction**](research/28_served_topology/README.md) — `OR-2026-11-07-served-document` (research 24) moves sealed mode from `srcdoc` documents to a served document; research 27 measured that a header-less file with a `<meta>` policy, framed with…
 - [**Research 29: the browser's autofill in forms a guest renders**](research/29_autofill/README.md) — In sealed mode (the default; research 24, docs/API.md "Building an app in sealed mode", `examples/sealed-app/`) the guest's UI is markup that the view's renderer admits into an opaque-origin frame,…
 - [**Research 30: the popup blocker and a host page that opens a link after the view's click**](research/30_links_popup/README.md) — A proposed option, not built: `config.links: Record<string, string>`, names mapped to exact `https:` URLs the embedder lists.
 - [**Research 31: the served document's start-up, measured as the design draws it**](research/31_served_startup/README.md) — 03 · The served document now draws the served file F as a static file with a `<meta>` policy and one synchronous guard, the view C as an element of F's markup…

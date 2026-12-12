@@ -12,7 +12,7 @@ Also the S-items of the backlog, the code at `60814b5`, and
 are counted in the tables below. Its limits measurement (M-1 to M-4) reported after the tables were written and is
 placed in [Round 5's limits measurement](#round-5s-limits-measurement).
 
-**Decided (owner, 2026-10-18).** All recommendations adopted: round 5's fixes are made as the first slices of their
+**Decided (owner, 2026-10-18; [`OR-2026-10-18-finding-classes`](../../RULINGS.md#or-2026-10-18-finding-classes)).** All recommendations adopted: round 5's fixes are made as the first slices of their
 classes' designs; every fix names its class and extends that class's list or structural test; the plan after round 5
 is the order below (backlog S64–S69).
 

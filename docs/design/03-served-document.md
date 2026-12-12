@@ -17,7 +17,7 @@ library's code that prepares guest content runs in the host page's realm. `INHER
 (`src/lib/inherited-context.ts`) lists what the sandbox inherits, row by row, and much of sealed mode's code exists to
 step around one row or another.
 
-The owner's decision (D8): the view's document is a static file the embedder serves, with its own policy in a `<meta>`
+The owner's decision ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)): the view's document is a static file the embedder serves, with its own policy in a `<meta>`
 tag. No response headers are needed, and there is no `srcdoc` fallback in the default build.
 
 ## The public surface
@@ -48,7 +48,7 @@ defineWebSandbox(options: { tagName?: string; documentUrl: string | URL }): type
   (`http:` on a name that is not loopback), `crypto.subtle` was undefined in the view on all three engines (research 31,
   Q1b).
 - **Schemes.** `documentUrl` is on `http:` or `https:`, or of the host page's own origin where that origin is neither
-  opaque nor an extension's (as built, below), and there is no `srcdoc` fallback (D8). A host page that is
+  opaque nor an extension's (as built, below), and there is no `srcdoc` fallback ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)). A host page that is
   not on `http(s)` itself (a `file:` page, a browser extension's own page, an app shell on a scheme of its own) names
   an `http(s)` copy of the file: with one, the design ran from every such host page tried, a `file:` page on all three
   engines, a Chromium extension's page and Electron ([research 34](../research/34_non_http_host/README.md), measured). With the file beside the host page instead:
@@ -63,9 +63,9 @@ defineWebSandbox(options: { tagName?: string; documentUrl: string | URL }): type
 
   Today's build, for comparison, runs sealed mode on a browser's `file:` page only as one classic script (the published
   module loads there on Firefox alone), on Electron, and in an extension only as a sandbox page with a narrowed policy.
-  The owner's decision: no `srcdoc` path, and `documentUrl` may also be a URL of the host page's own origin where that
+  The owner's decision ([`OR-2026-11-19-review-2-answers`](../RULINGS.md#or-2026-11-19-review-2-answers), 3): no `srcdoc` path, and `documentUrl` may also be a URL of the host page's own origin where that
   origin is not opaque, which admits Electron and no browser's `file:` page
-  ([index](README.md#decided-after-review-2-and-the-first-two-steps), 3; built as [05](05-build-order.md)'s 3.10).
+  (built as [05](05-build-order.md)'s 3.10).
 
   **As built (step 3.10).** One rule, `documentUrlRefusal` (`src/lib/document-url.ts`), in the function that reads
   `documentUrl` before anything is defined or stored: `http:` or `https:` on any host page; or else the URL's scheme,
@@ -115,7 +115,7 @@ with the app, exactly as the host that serves the library's own script is. A doc
 - **On the origin that serves the library's script, the file adds no one to trust.**
 - **A second hostname adds a host that is trusted with the app.** A name that later points somewhere else (a deleted
   bucket behind a CNAME, a CDN's copy) hands the app to whoever answers. [Below](#optional-the-file-on-a-second-hostname).
-- **`documentUrl` stays required.** The owner's decision ([index](README.md#decided-after-review-1), 4) made it optional,
+- **`documentUrl` stays required.** The owner's decision ([`OR-2026-11-18-review-1-answers`](../RULINGS.md#or-2026-11-18-review-1-answers), 4) made it optional,
   defaulting to the bundle's own copy (`new URL('./sealed-document.html', import.meta.url)`), once the bundlers were
   measured to serve it. Research 32 measured them: Vite's production build and Next.js serve the file unchanged by
   default; webpack's production build minifies it, Rollup, esbuild and Bun do not copy it, and Vite's dev server,

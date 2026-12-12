@@ -33,7 +33,7 @@ The invariant: the guest receives from a control only what the user entered into
 What remains by design: a value written into the field the user is in, while they are in it, is taken as theirs (one
 suggestion they pick for that field, or text an extension inserts where they type).
 
-What is not a leak (owner, 2026-11-29): whether a field of the user's saved data holds a value, one bit a field. The
+What is not a leak ([`OR-2026-11-29-autofill-presence`](../RULINGS.md#or-2026-11-29-autofill-presence)): whether a field of the user's saved data holds a value, one bit a field. The
 guest's CSS may name the browser's states of a field (`:autofill` on every field Chromium previews or fills,
 `:placeholder-shown`, which a preview turns off) and `field-sizing`, as any other CSS, and read the layout back (`rect`,
 scroll extents), so it learns which fields of the user's saved address or card hold a value (the `autofill` row's

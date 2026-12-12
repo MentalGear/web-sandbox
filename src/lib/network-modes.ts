@@ -1,5 +1,5 @@
 /**
- * The seam between the element and the network modes (research 24, D9; ADR-009): what strict, cooperative and worker
+ * The seam between the element and the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009): what strict, cooperative and worker
  * mode, `origins` and `fetchBridge` give the element, as one interface, and the one slot that holds it.
  *
  * The default build never fills the slot: its entry (src/index.ts) imports no module that could, so `networkModes()`

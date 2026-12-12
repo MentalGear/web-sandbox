@@ -172,8 +172,8 @@ export class ConfigRefusal extends Error {
 /**
  * In a build without the network modes (the default build: build-flag.ts), a config that asks for one of them (NETWORK_MODES)
  * or for an option that opens the network (NETWORK_OPTIONS, with any value but `undefined`) is refused whole, with a
- * reason that names the flag (`networkModesOff`): never read as sealed mode, and never stripped of the option (research
- * 24, D9; the mechanism of sealedNetworkRefusal). Decided before any option is read, so nothing of the config is applied.
+ * reason that names the flag (`networkModesOff`): never read as sealed mode, and never stripped of the option (OR-2026-11-07-network-modes-build-flag;
+ * the mechanism of sealedNetworkRefusal). Decided before any option is read, so nothing of the config is applied.
  */
 export function networkModesOffRefusal(mode: unknown, source: Record<string, unknown>): ConfigRefusal | null {
     if (networkModes() !== null) return null;

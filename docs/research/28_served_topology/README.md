@@ -1,9 +1,9 @@
 # Research 28: the served topology, and what it can guarantee by construction
 
-**Question (before D8 is built).** D8 ([research 24](../24_sealed_mode/README.md)) moves sealed mode from `srcdoc`
+**Question (before `OR-2026-11-07-served-document` is built).** `OR-2026-11-07-served-document` ([research 24](../24_sealed_mode/README.md)) moves sealed mode from `srcdoc`
 documents to a served document; [research 27](../27_served_document_headerless/README.md) measured that a header-less
 file with a `<meta>` policy, framed with `sandbox="allow-scripts"`, starts a policy of its own on all three engines, and
-that the file is opaque only when its embedder sets the attribute. This note measures five proposed tightenings of D8
+that the file is opaque only when its embedder sets the attribute. This note measures five proposed tightenings of `OR-2026-11-07-served-document`
 and one feasibility spike, each aimed one rung up the ladder "impossible to build > impossible to reach > a check > a
 documented limit":
 
@@ -437,7 +437,7 @@ view and presses Enter.
 - **What broke: nothing the app or the element could see**, on any engine. The element's own identity checks
   (`guestWindowOf`: the wrapper's `frames[0]`), the environment check (`about:srcdoc`, `null`, `about:blank`, not
   isolated), the ports in `INIT_VIEW`, the view's renderer, the worker, guest writes and the RPC all ran unchanged.
-- **What the spike does not show:** a design D8 can ship. The file here is the per-build wrapper (a new document per
+- **What the spike does not show:** a design `OR-2026-11-07-served-document` can ship. The file here is the per-build wrapper (a new document per
   build, written by the host page through a test-only endpoint); the shipped form is one static file per library version
   with the constant policy of Q2, which this spike did not run. The host page's Trusted Types (a `srcdoc` sink today) and
   a host policy that does not admit `frame-src 'self'` were not tried. Firefox printed its warning about the shim's
@@ -519,7 +519,7 @@ request of the top-level page) in any case.
   defence in depth. They cannot stand in for the construction: a gate that every mutant trips still only proves what it
   provokes.
 
-## What this means for D8
+## What this means for `OR-2026-11-07-served-document`
 
 Each tightening, what was measured for it, and the rung its guarantee then stands on. Facts as measured on the three
 engines named above; the choice is the owner's.

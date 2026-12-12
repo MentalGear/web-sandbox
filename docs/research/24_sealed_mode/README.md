@@ -4,7 +4,7 @@
 `origins` or `fetchBridge` (research 22). If the default mode had no network at all, what would leave its code, what
 would its policies be, and could it still run an app the host drives from outside, with WebAssembly?
 
-**Answer.** Decided by the owner on 2026-10-24, **built** (steps 1 to 5 below): `mode: 'sealed'` is the default mode,
+**Answer.** Decided by the owner on 2026-10-24 ([`OR-2026-10-24-sealed-default`](../../RULINGS.md#or-2026-10-24-sealed-default)), **built** (steps 1 to 5 below): `mode: 'sealed'` is the default mode,
 with its type, its schema rule, its view policy and a build path of its own that reaches no network code; strict mode is
 named with `mode: 'strict'` ([ADR-008](../../ADR-008-sealed-mode.md)). The decision:
 
@@ -42,20 +42,20 @@ engines.
 
 | # | Decision |
 | :---: | :--- |
-| D1 | A config with no `mode` that names `origins` or `fetchBridge` is refused, with the reason of the API. |
-| D2 | No WebAssembly in sealed v1; an `allowWebAssembly` opt-in later (§3.3). |
-| D3 | New public names: `SealedSandboxConfig` and `NetworkSandboxOptions` (the interface that carries `fetchBridge` for strict, cooperative and worker). |
-| D4 | `sandboxFetch` exists in sealed and rejects with `FETCH_NOT_ALLOWED` in the guest's realm and sends nothing; the host's reserved method has no bridge and refuses a raw `bridge.call('sandbox:fetch')` the same way. |
-| D5 | Data findings that reach only strict's network opt-ins do not count against a clean pass; they are fixed or documented as limits of those opt-ins. |
+| D1 | A config with no `mode` that names `origins` or `fetchBridge` is refused, with the reason of the API. Ruling: [`OR-2026-10-24-mode-required-for-network`](../../RULINGS.md#or-2026-10-24-mode-required-for-network). |
+| D2 | No WebAssembly in sealed v1; an `allowWebAssembly` opt-in later (§3.3). Ruling: [`OR-2026-10-24-no-webassembly`](../../RULINGS.md#or-2026-10-24-no-webassembly). |
+| D3 | New public names: `SealedSandboxConfig` and `NetworkSandboxOptions` (the interface that carries `fetchBridge` for strict, cooperative and worker). Ruling: [`OR-2026-10-24-sealed-public-names`](../../RULINGS.md#or-2026-10-24-sealed-public-names). |
+| D4 | `sandboxFetch` exists in sealed and rejects with `FETCH_NOT_ALLOWED` in the guest's realm and sends nothing; the host's reserved method has no bridge and refuses a raw `bridge.call('sandbox:fetch')` the same way. Ruling: [`OR-2026-10-24-sandbox-fetch-sealed`](../../RULINGS.md#or-2026-10-24-sandbox-fetch-sealed). |
+| D5 | Data findings that reach only strict's network opt-ins do not count against a clean pass; they are fixed or documented as limits of those opt-ins. Ruling: [`OR-2026-10-24-board-scope`](../../RULINGS.md#or-2026-10-24-board-scope). |
 | D6 | The served-document mode ([research 20](../20_served_document_mode/README.md)) is shelved: sealed answers research 22's trigger for the default. Superseded by D8. |
-| D7 | The 8 MiB file quota stays for v1. |
+| D7 | The 8 MiB file quota stays for v1. Ruling: [`OR-2026-10-24-file-quota`](../../RULINGS.md#or-2026-10-24-file-quota). |
 
 **Decisions of the owner (2026-11-07).**
 
 | # | Decision |
 | :---: | :--- |
-| D8 | Sealed mode switches to the served-document mode ([research 20](../20_served_document_mode/README.md)) now, without waiting for a trigger: its documents start a policy of their own, so the host page's policy is no longer inherited ([research 22](../22_review_trajectory/README.md)). Supersedes D6. Not built yet. [Research 27](../27_served_document_headerless/README.md) measured the file with no response headers: its `<meta>` policy is enough to leave the host page's policy behind, on all three engines. |
-| D9 | Cooperative mode, worker mode and strict mode's network options (`origins`, `fetchBridge`) stay as they are, behind a build flag that is off by default. **Built** ([ADR-009](../../ADR-009-network-modes-build-flag.md)): `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib`; the default build is sealed mode alone, by two entries and a classified module graph (`test/unit/default-build.test.ts`). Strict mode is behind the flag whole, which is the owner's to confirm. |
+| D8 | Sealed mode switches to the served-document mode ([research 20](../20_served_document_mode/README.md)) now, without waiting for a trigger: its documents start a policy of their own, so the host page's policy is no longer inherited ([research 22](../22_review_trajectory/README.md)). Supersedes D6. Not built yet. [Research 27](../27_served_document_headerless/README.md) measured the file with no response headers: its `<meta>` policy is enough to leave the host page's policy behind, on all three engines. Ruling: [`OR-2026-11-07-served-document`](../../RULINGS.md#or-2026-11-07-served-document). |
+| D9 | Cooperative mode, worker mode and strict mode's network options (`origins`, `fetchBridge`) stay as they are, behind a build flag that is off by default. **Built** ([ADR-009](../../ADR-009-network-modes-build-flag.md)): `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib`; the default build is sealed mode alone, by two entries and a classified module graph (`test/unit/default-build.test.ts`). Strict mode is behind the flag whole, which is the owner's to confirm. Ruling: [`OR-2026-11-07-network-modes-build-flag`](../../RULINGS.md#or-2026-11-07-network-modes-build-flag). |
 
 ## 1. What sealed removes (from the code)
 
@@ -226,7 +226,7 @@ not new.
 | Authoring | every toolchain works | a custom ABI; the usual JS glue does not fit; a large API to keep stable | compile to JS (`wasm2js`, Emscripten `-sWASM=0`), slower |
 | Size | S to M | L | none |
 
-**Decision (owner, 2026-10-24): (c) for sealed v1.** `WebAssembly` stays deleted.
+**Decision (owner, 2026-10-24; [`OR-2026-10-24-no-webassembly`](../../RULINGS.md#or-2026-10-24-no-webassembly)): (c) for sealed v1.** `WebAssembly` stays deleted.
 
 - The WebKit result (M4) breaks "the host can always stop the guest", and no library code repairs it short of
   instrumenting every module.

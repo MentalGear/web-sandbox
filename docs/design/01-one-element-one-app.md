@@ -90,7 +90,7 @@ the grants, has granted it.
   `networkModesOff`. `setConfig()` never threw and ended the sandbox with that reason instead; that promise ended with
   it.
 
-The name: `start`, the owner's choice over `run`. It says what happens once and pairs with the lifecycle's other verbs,
+The name: `start`, the owner's choice over `run` ([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)). It says what happens once and pairs with the lifecycle's other verbs,
 `reset()` (the same app again) and `terminate()`.
 
 ## What leaves the element
@@ -248,4 +248,4 @@ tree. Not chosen ([index](README.md#decided-after-review-1), 5): events are how 
 | Per-load scoping inside today's method names | It needs a comparison to decide what counts as different content, which is a check. Methods and files set before the first build still go to whichever app builds next |
 | Binding in the constructor only, `new WebSandbox(app)` | One rung stronger on paper: a second binding could not be written. But markup and frameworks create the element by its tag with no arguments, so an element without an app exists either way and needs a method to bind it. `start()` once, refused before anything is stored, gives the same guarantee for every way an element comes to exist |
 | One value, `start({ config, files, methods })` | The first shape of this design. The grants sat in the value an app bundle is stored as (review 1, finding 6) |
-| The name `run` | The owner found `start` clearer |
+| The name `run` | The owner found `start` clearer ([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)) |

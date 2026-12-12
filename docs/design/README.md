@@ -4,17 +4,18 @@
 [ARCHITECTURE.md](../../ARCHITECTURE.md). Steps 1 to 4 of [05](05-build-order.md) are built, each row marked so, and the
 view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, the review, is done (the board's passes 8 to 13, [BACKLOG S74](../BACKLOG.md#s74)).
 
-**Decided by the owner.** Sealed mode alone is the default build (D9, [ADR-009](../ADR-009-network-modes-build-flag.md)).
-Sealed mode's document becomes a static file the embedder serves, with its policy in a `<meta>` tag and no `srcdoc`
-fallback (D8, 2026-11-07). The binding method is named `start` (2026-11-18). The owner accepted the rest of the design
-in outline on 2026-11-18, before its review, and the five answers of the review that change a public name or an accepted
-promise on 2026-11-18, after it ([below](#decided-after-review-1)).
+**The owner's rulings** ([RULINGS.md](../RULINGS.md)). Sealed mode alone is the default build ([`OR-2026-11-07-network-modes-build-flag`](../RULINGS.md#or-2026-11-07-network-modes-build-flag),
+[ADR-009](../ADR-009-network-modes-build-flag.md)). Sealed mode's document becomes a static file the embedder serves,
+with its policy in a `<meta>` tag and no `srcdoc` fallback ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)). The binding method is named `start`
+([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)). The rest of the design was accepted in outline before its review ([`OR-2026-11-18-design-in-outline`](../RULINGS.md#or-2026-11-18-design-in-outline)), and the five
+answers of the review that change a public name or an accepted promise approved after it ([`OR-2026-11-18-review-1-answers`](../RULINGS.md#or-2026-11-18-review-1-answers);
+[below](#decided-after-review-1)).
 
 **Reviewed.** Three adversarial reviews of the design ([1](../archive/reviews/DESIGN-REVIEW-1.md),
 [2](../archive/reviews/DESIGN-REVIEW-2.md), [3](../archive/reviews/DESIGN-REVIEW-3.md), with their
 probes beside them) are archived, and so is what each changed ([the index as it stood then](../archive/design/INDEX-2026-11.md)).
-Three answers of review 2 change a public name or a decision the owner made: the owner approved all three on
-2026-11-19 ([decided after review 2](#decided-after-review-2-and-the-first-two-steps)).
+Three answers of review 2 change a public name or a decision the owner made: the owner approved all three
+([`OR-2026-11-19-review-2-answers`](../RULINGS.md#or-2026-11-19-review-2-answers); [decided after review 2](#decided-after-review-2-and-the-first-two-steps)).
 
 **Measured as drawn.** [Research 31](../research/31_served_startup/README.md) built the served document's shape and
 start-up order as a fixture on the three engines; [what it changed](../archive/design/INDEX-2026-11.md#what-research-31-changed).
@@ -46,8 +47,8 @@ That one is built ([04](04-forms-and-autofill.md)) and is here because the serve
 
 ## Decided after review 1
 
-Each changes a public name or a promise the owner had accepted. The owner approved all five as recommended, on
-2026-11-18.
+Each changes a public name or a promise the owner had accepted. The owner approved all five as recommended
+([`OR-2026-11-18-review-1-answers`](../RULINGS.md#or-2026-11-18-review-1-answers)); the table keeps the alternatives not chosen.
 
 | # | Decision | Decided | The alternative, not chosen |
 | :--- | :--- | :--- | :--- |
@@ -59,7 +60,7 @@ Each changes a public name or a promise the owner had accepted. The owner approv
 
 ## Decided after review 2 and the first two steps
 
-The owner approved each as recommended, on 2026-11-19.
+The owner approved each as recommended ([`OR-2026-11-19-review-2-answers`](../RULINGS.md#or-2026-11-19-review-2-answers)); the table keeps the alternatives not chosen.
 
 | # | Decision | Decided | The alternative, not chosen |
 | :--- | :--- | :--- | :--- |

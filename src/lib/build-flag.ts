@@ -1,5 +1,5 @@
 /**
- * The build flag of the network modes (research 24, D9; ADR-009): the one switch that decides which of the package's two
+ * The build flag of the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009): the one switch that decides which of the package's two
  * builds `bun run build:lib` writes. Declared once, here: the build reads it (scripts/build-lib.ts), the config schema
  * refuses with it, the tests pair every spec with its build from it, and the docs are rendered from it.
  *

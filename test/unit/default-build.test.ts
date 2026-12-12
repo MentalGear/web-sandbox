@@ -16,7 +16,7 @@ import { networkMethodNames } from './element-source';
 import { edgesOf, reachable, sourceModules } from './module-graph';
 
 /**
- * The default build (research 24, D9; ADR-009): the package with the build flag off, which is sealed mode alone. This
+ * The default build (OR-2026-11-07-network-modes-build-flag; ADR-009): the package with the build flag off, which is sealed mode alone. This
  * file imports the default build's entry and nothing of the network modes, so the element it mounts is that build's.
  *
  *  - The flag is one value, off by default, and the modes and options behind it are the config schema's.

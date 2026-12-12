@@ -1,7 +1,7 @@
 # ADR-010: Sealed mode's view is a static file the embedder serves — its policy in a `<meta>`, no `srcdoc`
 
-**Status**: Accepted · **Date**: 2026-11-28 · the owner's decision D8, 2026-11-07
-([research 24](research/24_sealed_mode/README.md)), which supersedes D6
+**Status**: Accepted · **Date**: 2026-11-28 · the owner's decision [`OR-2026-11-07-served-document`](RULINGS.md#or-2026-11-07-served-document)
+([research 24](research/24_sealed_mode/README.md)), which supersedes the decision to shelve the served document
 
 ## Context
 
@@ -11,8 +11,8 @@ reporting endpoints, its Trusted Types policy, and the realm of the library's co
 data findings in sealed mode came through those lists: guest code that made the browser check the host page's policy
 and report to its endpoint (BD6:ISO-1, BD6:ISO-2), and the host realm's own passes over guest content doing the same
 (BD7:LIM-1, BD7:ISO-1). Each was closed by a construction for its row of `INHERITED_CONTEXT`, and each pass found the
-next row ([research 22](research/22_review_trajectory/README.md)). D6 had shelved a served document
-([research 20](research/20_served_document_mode/README.md)); the owner's decision D8 takes it now: a document that
+next row ([research 22](research/22_review_trajectory/README.md)). The owner had shelved a served document
+([research 20](research/20_served_document_mode/README.md)); the owner's decision [`OR-2026-11-07-served-document`](RULINGS.md#or-2026-11-07-served-document) takes it now: a document that
 starts a policy of its own leaves the host page's policy behind for the view and its worker, whatever that policy is.
 
 Research 20 measured a served document with response headers. A header needs control over the embedder's server, which
@@ -65,8 +65,7 @@ document.createElement('web-sandbox').start({ entry: 'main.js', files }); // sea
 3. **`documentUrl`, given once, at registration** (`defineWebSandbox({ tagName?, documentUrl })`,
    `src/lib/document-url.ts`): required in the default build; resolved against the document's own URL, never its base
    URL; `http:` or `https:`, or else of the host page's own origin where the page reads that origin (`self.origin`) as
-   neither opaque nor an extension's (`documentUrlRefusal`; the owner's decision 3 of
-   [the design's index](design/README.md#decided-after-review-2-and-the-first-two-steps)); no user name, password or
+   neither opaque nor an extension's (`documentUrlRefusal`; [`OR-2026-11-19-review-2-answers`](RULINGS.md#or-2026-11-19-review-2-answers), 3); no user name, password or
    fragment. It is neither the app's nor the grants': data that describes an app never chooses the document that
    renders it. In the build with the network modes it may be left out, and then `start()` of a sealed app throws
    (`noDocumentUrl`).
@@ -106,17 +105,17 @@ document.createElement('web-sandbox').start({ entry: 'main.js', files }); // sea
 
 ## Alternatives considered
 
-- **Keep the `srcdoc` view (D6).** The view and the worker keep inheriting the host page's policy list, and each row of
+- **Keep the `srcdoc` view** (the decision to shelve the served document). The view and the worker keep inheriting the host page's policy list, and each row of
   `INHERITED_CONTEXT` it reaches needs a construction of its own: the class the board's passes kept finding.
 - **The policy in a response header** (research 20; [ADR-001](ADR-001-continue-or-adopt.md)'s CSP-delivery mode). It
   needs control over the embedder's headers, the file's policy would be the embedder's text rather than the library's
   constant, and the view could not tell it from a site-wide header. The `<meta>` is enough to start a policy of the
   file's own (research 27, Q1), and a header on the file is what the check refuses.
 - **A `srcdoc` fallback where the file cannot be served.** It keeps the inherited-policy path, and its review, for the
-  embedders least likely to notice which path they run. The owner's decision: none; a page of its own non-opaque origin
+  embedders least likely to notice which path they run. The owner's decision ([`OR-2026-11-19-review-2-answers`](RULINGS.md#or-2026-11-19-review-2-answers), 3): none; a page of its own non-opaque origin
   may use the file beside it.
 - **`documentUrl` defaulting to the bundle's own copy** (`new URL('./sealed-document.html', import.meta.url)`, the
-  owner's decision 4 of [the design's index](design/README.md#decided-after-review-1), conditional on the bundlers).
+  owner's decision, [`OR-2026-11-18-review-1-answers`](RULINGS.md#or-2026-11-18-review-1-answers), 4, conditional on the bundlers).
   Research 32 found that most do not serve the file unchanged, so it stays required.
 - **A script in F** that starts the worker, relays the ports or sizes C. F takes its real origin in seven of the twelve
   wrong ways of opening it (research 28, Q1), so any code of F's runs with the embedder's authority there. F runs only

@@ -1,5 +1,5 @@
 /**
- * Which build each module of src/ belongs to (research 24, D9; ADR-009): the allowlist of the default build, with its
+ * Which build each module of src/ belongs to (OR-2026-11-07-network-modes-build-flag; ADR-009): the allowlist of the default build, with its
  * domain enumerated. Every module is classified, by hand, as one of:
  *
  * - `sealed`: sealed mode's, which every build has. The default build's entry (src/index.ts) may import these and no

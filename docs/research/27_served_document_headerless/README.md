@@ -1,6 +1,6 @@
 # Research 27: the served document with no response headers
 
-**Question (before the owner chooses between D8 and the "no backend" promise).** D8
+**Question (before the owner chooses between `OR-2026-11-07-served-document` and the "no backend" promise).** `OR-2026-11-07-served-document`
 ([research 24](../24_sealed_mode/README.md)) moves sealed mode to a **served document**: one static file the embedder
 serves, loaded in an `iframe[sandbox="allow-scripts"]`, with the view and the worker created inside it.
 [Research 20](../20_served_document_mode/README.md) measured that design with response headers (`sandbox`,
@@ -310,7 +310,7 @@ and WebKit 27.2; a cell that differs on the old builds says so.
 - **Permissions do not follow the policy container.** The state an engine answers with is keyed to the top-level origin,
   so serving the frame changes nothing: Chromium's documents and WebKit's worker read the host origin's grants in the
   served topology exactly as in `srcdoc`. Sealed mode's construct for this row (no permission API in the worker) stays
-  needed; D8 does not replace it.
+  needed; `OR-2026-11-07-served-document` does not replace it.
 - **Secure context follows the top-level page in both topologies** (Chromium's worker is never secure); the served file
   is same-origin with the host page, so it cannot be "more secure" than its host either.
 - **COEP**: a header-less file cannot be framed by a cross-origin-isolated host on any engine, in 4 of 4 runs (research 20

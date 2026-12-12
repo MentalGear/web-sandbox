@@ -1,6 +1,6 @@
 # Research 31: the served document's start-up, measured as the design draws it
 
-**Question (before D8 is built).** [03 · The served document](../../design/03-served-document.md) now draws the
+**Question (before `OR-2026-11-07-served-document` is built).** [03 · The served document](../../design/03-served-document.md) now draws the
 served file F as a static file with a `<meta>` policy and one synchronous guard, the view C as an element of F's markup
 (`sandbox="allow-scripts allow-forms allow-orientation-lock"`, a hash-pinned `srcdoc` bootstrap) that starts a `blob:`
 worker, F framed by the host page with `sandbox="allow-scripts allow-forms"` inside a closed shadow root, and a start-up

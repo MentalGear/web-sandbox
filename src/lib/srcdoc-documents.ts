@@ -3,7 +3,7 @@ import { escapeAttribute, FRAME_REFERRER_POLICY, WRAPPER_BASE, WRAPPER_STYLE } f
 import { mintUncodedError } from './minted-errors';
 
 /**
- * The `srcdoc` documents of the network modes (research 24, D9; ADR-009), which the element writes through the one HTML
+ * The `srcdoc` documents of the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009), which the element writes through the one HTML
  * sink of the library's (html-sinks.ts, setLibrarySrcdoc):
  *
  *   host page

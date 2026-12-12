@@ -585,7 +585,7 @@
    "E-net"
   ],
   "class_basis": "Reviewer letters: ISO-1 and ISO-3 B (root class A: the host page's context; the browser decides a request's site from the top-level document, the library from the realm's origin), CHL-2 L with C (a page resource whose timeout outcome is cached), DOC-2 and DOC-3 A with E-net (the exception of #73 meets the readback of #74). Three of the five sit in code that #71 added (host-site.ts, host-csp.ts); two in the exception #73 added.",
-  "notes": "Result: not clean (5 data findings reach strict; 0 of 2). The evaluation rule triggered a second time: the count rose again (4 to 5) and the highs sit in #71's code. Owner, 2026-10-24: strict mode loses its cookie carriers (#75: no WebSocket, no withoutCors) and its policy read (#76); the same-site rule refuses when it cannot decide (#78); sealed mode becomes the default and the board's scope, and data findings that reach only strict's network opt-ins stop counting against a clean pass (D5). LIM-2 and TST-4 were findings of the exception that #75 removed.",
+  "notes": "Result: not clean (5 data findings reach strict; 0 of 2). The evaluation rule triggered a second time: the count rose again (4 to 5) and the highs sit in #71's code. Owner, 2026-10-24: strict mode loses its cookie carriers (#75: no WebSocket, no withoutCors) and its policy read (#76); the same-site rule refuses when it cannot decide (#78); sealed mode becomes the default and the board's scope, and data findings that reach only strict's network opt-ins stop counting against a clean pass (OR-2026-10-24-board-scope). LIM-2 and TST-4 were findings of the exception that #75 removed.",
   "unrated": 0,
   "unsplit_low_or_info": 0
  },
@@ -627,7 +627,7 @@
   ],
   "data_reaching_strict": null,
   "data_reaching_strict_of": null,
-  "strict_basis": "Not counted for this round. From BD5 the board's scope is sealed mode (D5, 2026-10-24), and a finding that reaches only strict's network opt-ins does not count; none of the BD5 findings needs `origins` or `fetchBridge`.",
+  "strict_basis": "Not counted for this round. From BD5 the board's scope is sealed mode (OR-2026-10-24-board-scope), and a finding that reaches only strict's network opt-ins does not count; none of the BD5 findings needs `origins` or `fetchBridge`.",
   "data_reaching_scope": 10,
   "data_reaching_scope_of": 10,
   "scope": "sealed",
@@ -674,7 +674,7 @@
   "availability_ids": [],
   "data_reaching_strict": null,
   "data_reaching_strict_of": null,
-  "strict_basis": "Not counted for this round. The board's scope is sealed mode (D5, 2026-10-24); none of the BD6 findings needs `origins` or `fetchBridge`.",
+  "strict_basis": "Not counted for this round. The board's scope is sealed mode (OR-2026-10-24-board-scope); none of the BD6 findings needs `origins` or `fetchBridge`.",
   "data_reaching_scope": 5,
   "data_reaching_scope_of": 5,
   "scope": "sealed",
@@ -721,7 +721,7 @@
   ],
   "data_reaching_strict": null,
   "data_reaching_strict_of": null,
-  "strict_basis": "Not counted for this round. The board's scope is sealed mode (D5, 2026-10-24); none of the BD7 findings needs `origins` or `fetchBridge`.",
+  "strict_basis": "Not counted for this round. The board's scope is sealed mode (OR-2026-10-24-board-scope); none of the BD7 findings needs `origins` or `fetchBridge`.",
   "data_reaching_scope": 3,
   "data_reaching_scope_of": 3,
   "scope": "sealed",
@@ -732,7 +732,7 @@
    "E-cpu"
   ],
   "class_basis": "Reviewer and verifier classes: LIM-1 A (the host page's context: the host realm parses guest content under the page's own policy), ISO-1 A with a class B side (the renderer predicts which CSS URLs reach a policy check; markup keeps an allowlist and CSS a denylist), CHL-2 P (what crosses is not what the API shows), LIM-2 and LIM-3 E-cpu (host-thread work on guest content outside a bounding chokepoint).",
-  "notes": "Result: not clean (3 data findings reach sealed; 0 of 2). The count fell from 5 (BD6) to 3, on the same sealed basis, a second fall in a row, so the first condition of the evaluation rule does not hold. The second form triggered for CHL-2 (the library's other errors, left by the fixed-text rule of #89) and for LIM-2, LIM-4 and LIM-5 (the code of #90 and #93). The enumeration of pass 6 held in the guest's realms: the worker's allowlist, the code-from-string refusal, the request gate and the frames found nothing. The findings are at its edges: the host realm's handling of guest content (LIM-1, LIM-2, LIM-3), a denylist of URL schemes in CSS (ISO-1) and the errors the fixed-text rule did not cover (CHL-2). Drift check: the architecture has held since sealed mode, src/ grew from 16.7k to 23.0k lines (+38%) since pass 1 with the largest growth in fix pull requests (#92 +893, #90 +384, #93 +311), and class A came back a fifth pass at a new boundary each time. Fixed by construction in four pull requests (the host-realm passes fix, the crossing-texts fix, the URL-rule fix, the docs fix) and a subtraction pass is planned before pass 8. Open: whether to keep D6 (the served-document mode shelved) with a trigger or switch now, pending the owner's answer.",
+  "notes": "Result: not clean (3 data findings reach sealed; 0 of 2). The count fell from 5 (BD6) to 3, on the same sealed basis, a second fall in a row, so the first condition of the evaluation rule does not hold. The second form triggered for CHL-2 (the library's other errors, left by the fixed-text rule of #89) and for LIM-2, LIM-4 and LIM-5 (the code of #90 and #93). The enumeration of pass 6 held in the guest's realms: the worker's allowlist, the code-from-string refusal, the request gate and the frames found nothing. The findings are at its edges: the host realm's handling of guest content (LIM-1, LIM-2, LIM-3), a denylist of URL schemes in CSS (ISO-1) and the errors the fixed-text rule did not cover (CHL-2). Drift check: the architecture has held since sealed mode, src/ grew from 16.7k to 23.0k lines (+38%) since pass 1 with the largest growth in fix pull requests (#92 +893, #90 +384, #93 +311), and class A came back a fifth pass at a new boundary each time. Fixed by construction in four pull requests (the host-realm passes fix, the crossing-texts fix, the URL-rule fix, the docs fix) and a subtraction pass is planned before pass 8. Open: whether to keep the served-document mode shelved with a trigger or switch now, pending the owner's answer.",
   "unrated": 0,
   "unsplit_low_or_info": 0
  },
@@ -764,7 +764,7 @@
    "LIM-3",
    "LIM-4"
   ],
-  "strict_basis": "Not counted for this round. The board's scope is sealed mode (D5, 2026-10-24); BD8:ISO-1 needs neither `origins` nor `fetchBridge`.",
+  "strict_basis": "Not counted for this round. The board's scope is sealed mode (OR-2026-10-24-board-scope); BD8:ISO-1 needs neither `origins` nor `fetchBridge`.",
   "data_reaching_scope": 1,
   "data_reaching_scope_of": 1,
   "scope_basis": "Sealed mode, the default, with its own opt-ins, as for BD5 to BD7. The one data finding reaches it at its defaults and is verified.",
@@ -812,7 +812,7 @@
    "LIM-3",
    "LIM-5"
   ],
-  "strict_basis": "Not counted for this round. The board's scope is sealed mode (D5, 2026-10-24); CHL-1 reaches sealed mode with no grant, ISO-1 and ISO-2 with `allowFieldContentStyles` left out or false.",
+  "strict_basis": "Not counted for this round. The board's scope is sealed mode (OR-2026-10-24-board-scope); CHL-1 reaches sealed mode with no grant, ISO-1 and ISO-2 with `allowFieldContentStyles` left out or false.",
   "data_reaching_scope": 3,
   "data_reaching_scope_of": 3,
   "scope_basis": "Sealed mode, the default, with its own opt-ins, as for BD5 to BD8. All 3 reach it and all 3 are verified by a test.",
@@ -857,7 +857,7 @@
    "EGRESS-1"
   ],
   "availability_ids": [],
-  "strict_basis": "Not counted for this round. The board's scope is sealed mode (D5, 2026-10-24); all four reach it, EGRESS-1 with the opt-in `autoResize`, and none needs `origins` or `fetchBridge`.",
+  "strict_basis": "Not counted for this round. The board's scope is sealed mode (OR-2026-10-24-board-scope); all four reach it, EGRESS-1 with the opt-in `autoResize`, and none needs `origins` or `fetchBridge`.",
   "data_reaching_scope": 4,
   "data_reaching_scope_of": 4,
   "scope_basis": "Sealed mode, the default, with its own opt-ins, as for BD5 to BD9. All 4 reach it and the coordinator reproduced all 4.",
