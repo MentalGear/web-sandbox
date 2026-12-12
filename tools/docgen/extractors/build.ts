@@ -24,7 +24,7 @@ export const build: Extractor = {
     items,
     regions: {
         builds: () => table(['Build', 'How it is built', 'Entry', 'Modes', 'What it has'], BUILDS.map(name => row([
-            name === 'default' ? 'default (the package as published)' : 'network',
+            name === 'default' ? 'default (the package as built by default)' : 'network',
             code(COMMANDS[name]),
             code(BUILD_ENTRIES[name]),
             codeList(MODES[name]),

@@ -111,7 +111,7 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
   (`_prepareViewFrame`), which only strict mode reaches. Cutting them means two
   versions of the guest's bootstrap, which is sealed mode's reviewed code. The default build's declarations also hold
   the fetch bridge's (`lib/fetch-bridge.d.ts`), reached for a type through the limits registry; no entry exports them.
-- **What an embedder sees.** The package as published has sealed mode alone; a config of another mode ends with a reason
+- **What an embedder sees.** The package as built by default has sealed mode alone; a config of another mode ends with a reason
   that says how to build with the flag ([Builds](API.md#builds)). The network build's API is what it was.
 - **Two public surfaces to review.** `bun run api:check` holds each build's against its own report:
   `etc/web-sandbox.api.md` (the default build) and `etc/web-sandbox.network.api.md`.

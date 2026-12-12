@@ -226,7 +226,7 @@ The package is built two ways, chosen by one flag that is off by default ([ADR-0
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 53 modules of `src/` |
+| default (the package as built by default) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 53 modules of `src/` |
 | network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 79 modules of `src/` |
 <!-- generated:end -->
 
@@ -490,7 +490,7 @@ the docs read) and the role its header comment gives.
 | `src/csp-directives.ts` | every build | The capabilities (sandbox flags and Permissions Policy features) an embedder can grant the guest |
 | `src/devtools.ts` | every build | Logs one sandbox's `sandbox-log` lines to the host page's console, safely |
 | `src/host.ts` | every build | The `<web-sandbox>` custom element |
-| `src/index.ts` | every build | Public entry point of the package, as published: the default build, which has sealed mode alone |
+| `src/index.ts` | every build | Public entry point of the package, as built by default: the default build, which has sealed mode alone |
 | `src/network.ts` | network | Public entry point of the package built with the network modes |
 | `src/sealed.ts` | every build | The public API of sealed mode: what every build of the package exports |
 | `src/lib/app-start.ts` | every build | The reading of `start(app, grants)`'s two arguments (design 01, "start(app, grants)"; I2, I17) |

@@ -2329,7 +2329,7 @@
         {
           "kind": "Interface",
           "canonicalReference": "web-sandbox!SandboxConfigByMode:interface",
-          "docComment": "/**\n * The configuration of each mode this build of the package has, by the mode's name.\n *\n * @remarks\n *\n * The package as published has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds\n * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build\n * takes and nothing else type-checks.\n */\n",
+          "docComment": "/**\n * The configuration of each mode this build of the package has, by the mode's name.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds\n * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build\n * takes and nothing else type-checks.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",
@@ -5710,7 +5710,7 @@
         {
           "kind": "Interface",
           "canonicalReference": "web-sandbox!WebSandboxDefinitionByBuild:interface",
-          "docComment": "/**\n * The definitions {@link defineWebSandbox} takes, by the build that takes them.\n *\n * @remarks\n *\n * The package as published has sealed mode alone, whose view is the served file, so its definition requires\n * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a\n * definition without it here, for an element that runs only those modes, which keep documents of their own.\n */\n",
+          "docComment": "/**\n * The definitions {@link defineWebSandbox} takes, by the build that takes them.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone, whose view is the served file, so its definition requires\n * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a\n * definition without it here, for an element that runs only those modes, which keep documents of their own.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",

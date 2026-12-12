@@ -62,7 +62,7 @@ export type SandboxConfig = SandboxConfigByMode[keyof SandboxConfigByMode];
  * The configuration of each mode this build of the package has, by the mode's name.
  *
  * @remarks
- * The package as published has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds
+ * The package as built by default has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds
  * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build
  * takes and nothing else type-checks.
  */
@@ -2439,7 +2439,7 @@ export type WebSandboxDefinition = WebSandboxDefinitionByBuild[keyof WebSandboxD
  * The definitions {@link defineWebSandbox} takes, by the build that takes them.
  *
  * @remarks
- * The package as published has sealed mode alone, whose view is the served file, so its definition requires
+ * The package as built by default has sealed mode alone, whose view is the served file, so its definition requires
  * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a
  * definition without it here, for an element that runs only those modes, which keep documents of their own.
  */
