@@ -1,13 +1,13 @@
 # 03 · The served document
 
-**Status: built in part**: of [step 3](05-build-order.md#step-3--the-served-document) the rows 3.1 to 3.6, 3.9 and
-3.10, each with an "As built" note here that says what holds; the rest is a design. [The folder's index](README.md) has the invariants (I11 to I15 and I18 are this file's)
-and what [review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here. The measurements are
-[research 27](../research/27_served_document_headerless/README.md) and
+**Status: built** (every row of [step 3](05-build-order.md#step-3--the-served-document), each with an "As built" note here
+that says what holds). This file is the mechanism of [ADR-010](../ADR-010-served-document.md), which holds the decision,
+its reasons and its consequences. [The invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I11 to I15 and I18 are this file's; the owner's
+decisions are in [the folder's index](README.md); what the reviews changed is [archived](../archive/design/INDEX-2026-11.md).
+The measurements are [research 27](../research/27_served_document_headerless/README.md) and
 [research 28](../research/28_served_topology/README.md), on Chromium 159, Firefox 159 and WebKit 27.2,
 [research 31](../research/31_served_startup/README.md), which built this file's shape and start-up as a fixture on the
-same three engines, [research 32](../research/32_document_asset/README.md) on the bundlers, and the probes of the two
-reviews.
+same three engines, and [research 32](../research/32_document_asset/README.md) on the bundlers.
 
 ## The root
 

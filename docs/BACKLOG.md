@@ -825,7 +825,7 @@ with the write rate; state the cost in the docs of `fileswritten`. Unit test: wi
 
 ### <a id="s89"></a>S89 · A resizable `ArrayBuffer`'s maximum is reserved by the browser before any receiver measures it — ⏳ **open** (P3 · S · low, availability only)
 
-*[REVIEW-3.md](design/REVIEW-3.md), finding 5, its probe 6 ([p6-output.txt](design/review-3/p6-output.txt)).* Class P,
+*[REVIEW-3.md](archive/reviews/DESIGN-REVIEW-3.md), finding 5, its probe 6 ([p6-output.txt](archive/reviews/design-review-3/p6-output.txt)).* Class P,
 the snapshot measure (a length counted for a buffer whose clone carries more; research 18), and E-cpu for the browser's work before it. Availability only: no data moves, the host page kept control in every run measured, and `terminate()` or
 removing the element ends it (CONTRIBUTING.md, "Availability findings").
 

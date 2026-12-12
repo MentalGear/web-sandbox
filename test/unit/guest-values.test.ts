@@ -107,7 +107,7 @@ function classified(): [string, GuestValue][] {
  * The values of the library's that hold one of the guest's beside them and do not say where they come from: in a
  * declaration with a member of the guest's (a type the guest fills), a property of the library's names the constant or
  * table it comes from (`from`). A number or a choice the library carries from the guest is the guest's, with its
- * `bound` (docs/design/REVIEW-3.md, finding 4: sizes and closed-set choices were filed as the library's, "counted by
+ * `bound` (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 4: sizes and closed-set choices were filed as the library's, "counted by
  * the library"); a value of the library's there has to say which of its own it is.
  */
 function libraryValuesWithoutSource(rows: Readonly<Record<string, GuestValueRow>>, build: Build): string[] {

@@ -227,7 +227,7 @@ describe("the click is the request (inSandboxView, run as stringified)", () => {
         expect(view.links()).toEqual([]);
     });
 
-    // A held key (docs/design/REVIEW-3.md, finding 1): Firefox raises a trusted click on the focused link for every
+    // A held key (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): Firefox raises a trusted click on the focused link for every
     // repeated keydown. The flag's every transition, as the platform raises the events: a keydown, its repeats, its keyup.
     describe('one request a user action: no click is a request while a key is held', () => {
         const press = (view: Awaited<ReturnType<typeof startView>>, target: Element | null, repeat: boolean, trusted = true) => view.fire('keydown', target, trusted, { repeat });

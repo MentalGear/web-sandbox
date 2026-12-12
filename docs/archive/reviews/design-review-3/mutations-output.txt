@@ -1,5 +1,5 @@
 Review 3: each mitigation reverted in the vulnerable form named, its named test run, the source restored
-(docs/design/review-3/mutate.py; the file is rewritten from its own text whatever the run does). At 7dfec16.
+(docs/archive/reviews/design-review-3/mutate.py; the file is rewritten from its own text whatever the run does). At 7dfec16.
 
 M1  I4  src/lib/guest-writes.ts, allCurrent: a value is current while its PATH has an entry (by path, not by identity)
         `if (overlay.get(entry.path) !== entry) return false;` -> `if (!overlay.has(entry.path)) return false;`
@@ -23,4 +23,4 @@ M9  I6  src/lib/in-sandbox-view.ts, markListed: an href that is not listed as wr
         test/unit/view-links.test.ts                        -> 1 failed | 106 passed  (caught)
 
 Command form (from the checkout's root):
-  python3 docs/design/review-3/mutate.py NAME FILE 'OLD' 'NEW' TEST...
+  python3 docs/archive/reviews/design-review-3/mutate.py NAME FILE 'OLD' 'NEW' TEST...

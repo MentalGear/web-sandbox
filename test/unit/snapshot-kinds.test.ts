@@ -60,7 +60,7 @@ const REFUSED_SAMPLES: Record<keyof typeof SNAPSHOT_REFUSED_KINDS, () => unknown
     DOMException: () => new DOMException('d', 'DataCloneError'),
     SharedArrayBuffer: () => new SharedMemory(8),
     'WebAssembly.Memory': () => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }),
-    // docs/design/REVIEW-3.md, finding 5: 8 bytes long, and its clone keeps a maximum of 1 GiB
+    // docs/archive/reviews/DESIGN-REVIEW-3.md, finding 5: 8 bytes long, and its clone keeps a maximum of 1 GiB
     'resizable ArrayBuffer': () => new ArrayBuffer(8, { maxByteLength: 2 ** 30 }),
 };
 

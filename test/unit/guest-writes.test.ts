@@ -264,7 +264,7 @@ describe('commitGuestWrites() and listGuestWrites() on the element', () => {
     });
 
     // The write-time quota counts the files and their bytes, without lexing; in strict mode a commit also counts what the
-    // rewrites add (docs/design/REVIEW-3.md, finding 3, its probe 3). A stylesheet of url() references fits the first and
+    // rewrites add (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 3, its probe 3). A stylesheet of url() references fits the first and
     // not the second: it is recorded and listed, every commit of it is refused, and the refusal tells the embedder so.
     // Sealed mode's quota counts the bytes given at the commit too (design 03, "A thinner host"): the case below.
     it('strict mode: a write whose rewrites pass the quota is recorded and listed; every commit of it is refused FILES_QUOTA_EXCEEDED and changes nothing; the rest commits alone', async () => {
@@ -319,7 +319,7 @@ describe('commitGuestWrites() and listGuestWrites() on the element', () => {
     });
 });
 
-// I4 (docs/design/README.md): a commit stores only bytes the embedder was handed, and only while they are still what is
+// I4 (docs/THREAT-MODEL.md, "The invariants of one app per element"): a commit stores only bytes the embedder was handed, and only while they are still what is
 // pending. The commit takes the values listGuestWrites() minted and looks each one's own entry up: a value whose entry
 // is not its path's pending entry now is stale, and one stale value commits nothing.
 describe("I4: a commit takes the listed values, by identity of their path's current pending entry, all or none", () => {

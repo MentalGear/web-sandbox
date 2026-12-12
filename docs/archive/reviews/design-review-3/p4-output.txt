@@ -17,12 +17,12 @@
 Running 4 tests using 1 worker
 
 [review-3] chromium: one held Enter (1 + 9 repeats): 1 window.open call(s), 1 tab(s) reached the listed URL
-  ✓  1 [chromium] › docs/design/review-3/links-key-repeat.spec.ts:73:1 › one held Enter on the marked link the guest focused: how many window.open calls, and how many tabs (9.8s)
+  ✓  1 [chromium] › docs/archive/reviews/design-review-3/links-key-repeat.spec.ts:73:1 › one held Enter on the marked link the guest focused: how many window.open calls, and how many tabs (9.8s)
 [review-3] chromium: one held Enter, two links: window.open of A; tabs reached A
-  ✓  2 [chromium] › docs/design/review-3/links-key-repeat.spec.ts:111:1 › one held Enter, two marked links: the guest chooses the listed URL of every repeat (10.1s)
+  ✓  2 [chromium] › docs/archive/reviews/design-review-3/links-key-repeat.spec.ts:111:1 › one held Enter, two marked links: the guest chooses the listed URL of every repeat (10.1s)
 [review-3] firefox: one held Enter (1 + 9 repeats): 10 window.open call(s), 10 tab(s) reached the listed URL
-  ✓  3 [firefox] › docs/design/review-3/links-key-repeat.spec.ts:73:1 › one held Enter on the marked link the guest focused: how many window.open calls, and how many tabs (11.9s)
+  ✓  3 [firefox] › docs/archive/reviews/design-review-3/links-key-repeat.spec.ts:73:1 › one held Enter on the marked link the guest focused: how many window.open calls, and how many tabs (11.9s)
 [review-3] firefox: one held Enter, two links: window.open of ABBBBBBBBB; tabs reached ABBBBBBBBB
-  ✓  4 [firefox] › docs/design/review-3/links-key-repeat.spec.ts:111:1 › one held Enter, two marked links: the guest chooses the listed URL of every repeat (12.2s)
+  ✓  4 [firefox] › docs/archive/reviews/design-review-3/links-key-repeat.spec.ts:111:1 › one held Enter, two marked links: the guest chooses the listed URL of every repeat (12.2s)
 
   4 passed (47.6s)

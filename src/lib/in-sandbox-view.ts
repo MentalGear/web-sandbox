@@ -2331,7 +2331,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         return -1;
     };
-    // One user action is one request, whatever the engine counts as an activation (docs/design/REVIEW-3.md, finding 1):
+    // One user action is one request, whatever the engine counts as an activation (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1):
     // Firefox raises a trusted click on the focused link for every auto-repeated keydown of a held Enter, and allows each
     // its tab, and the app can move the focus among its marked links between repeats. So while a key is held, no click
     // is a request: `keyHeld` is set by a trusted keydown that is a repeat (`repeat`, set by the platform on a

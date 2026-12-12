@@ -73,6 +73,13 @@ The reports and the history files name the test files as they were when written:
 | `test/e2e/verification.spec.ts` | `test/e2e/worker-globals-and-termination.spec.ts` |
 | `test/e2e/view-round-5.spec.ts` | `test/e2e/strict-view-budget.spec.ts` |
 
+The design's three adversarial reviews ([1](reviews/DESIGN-REVIEW-1.md), [2](reviews/DESIGN-REVIEW-2.md),
+[3](reviews/DESIGN-REVIEW-3.md)) have no finding prefix in the registry: code and docs cite them as "design
+review N, finding K". Their probes are in `reviews/design-review-1/`, `design-review-2/` and `design-review-3/`. Review 3's
+probes run from the checkout's root on their own configs: `bunx vitest run -c docs/archive/reviews/design-review-3/vitest.config.ts`
+and `bunx playwright test -c docs/archive/reviews/design-review-3/playwright.config.ts --project=chromium` (the main run
+does not list them). What the design's index said about the reviews is [design/INDEX-2026-11.md](design/INDEX-2026-11.md).
+
 ## ADRs
 
 The [ADRs](../README.md#decisions) state each decision as it stands. What they said before, and how each decision changed

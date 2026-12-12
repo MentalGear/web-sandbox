@@ -100,7 +100,7 @@ export function listedLink(links: readonly string[], index: unknown): string | n
  *
  * @remarks
  * The host page's own bound on `links`, beside the view's one request a user action: an engine may allow a tab for each
- * auto-repeated keydown of a held key (Firefox does, about 30 a second; docs/design/REVIEW-3.md, finding 1). Two, so that
+ * auto-repeated keydown of a held key (Firefox does, about 30 a second; docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1). Two, so that
  * what a user does on purpose still opens: a double click on a link (two clicks), or two links clicked one after the
  * other. Counted per element, for its life.
  */

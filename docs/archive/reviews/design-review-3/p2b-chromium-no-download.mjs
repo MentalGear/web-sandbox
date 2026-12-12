@@ -1,10 +1,10 @@
 // Probe 2b of review 3: the two names Chromium did not download in probe 2 (`.png.download`, `x.exe~.download`), each in a
 // fresh context and with a longer wait, beside a name it did download (control), five times each.
 //
-// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project bun docs/design/review-3/p2b-chromium-no-download.mjs
+// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project bun docs/archive/reviews/design-review-3/p2b-chromium-no-download.mjs
 import http from 'node:http';
 import { chromium } from 'playwright';
-import { savedName } from '../../../src/lib/guest-bytes.ts';
+import { savedName } from '../../../../src/lib/guest-bytes.ts';
 
 const page = `<!doctype html><title>host</title><body><script>
 window.saveAs = (name) => {

@@ -1,7 +1,6 @@
 # 02 · What an app hands to the host page
 
-**Status: a design, partly built:** no `Blob` or `File` from the guest, a guest write's type from its path, `GuestBytes`, `unknown` for guest values, the registry of guest values and `links` ([05](05-build-order.md), step 2, all built). [The folder's index](README.md) has the invariants (I6 to I10 are this file's) and
-what [review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here.
+**Status: a design, partly built:** no `Blob` or `File` from the guest, a guest write's type from its path, `GuestBytes`, `unknown` for guest values, the registry of guest values and `links` ([05](05-build-order.md), step 2, all built). [The invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I6 to I10 are this file's; the owner's decisions are in [the folder's index](README.md); what the reviews changed is [archived](../archive/design/INDEX-2026-11.md).
 
 ## The root
 
@@ -48,7 +47,7 @@ The app writes an ordinary link in its markup:
 - **One request a user action.** While a key is held, no click is a request: the view sets its flag on a trusted
   keydown that repeats, and clears it on a trusted keyup, on a trusted keydown that is a new press and when its window
   loses focus. Firefox raises a trusted click, and allows a tab, for every auto-repeated keydown of a held Enter on a
-  focused link ([REVIEW-3.md](REVIEW-3.md), finding 1); the first press is one request and its repeats none, whatever
+  focused link ([REVIEW-3.md](../archive/reviews/DESIGN-REVIEW-3.md), finding 1); the first press is one request and its repeats none, whatever
   link has the focus by then.
 - **The host page bounds what it opens, whatever the browser allows.** At most `LINK_TABS_PER_SECOND` (2) tabs for one
   element in any one-second window; a request past it opens nothing and is not queued.
@@ -79,7 +78,7 @@ link carries.
 **Measured** (research 30, popup blocker verifiably on, Chromium 159 and Firefox 159): a host page's `window.open` opened
 the tab in every run after a click in the view, across the ports and the worker, and in the library as it is today with
 the request as a call from the worker; one tab per click; no tab without a click. With this design's shape and a held
-Enter ([REVIEW-3.md](REVIEW-3.md), finding 1): Firefox opened a tab for each auto-repeat, and Chromium one; with the
+Enter ([REVIEW-3.md](../archive/reviews/DESIGN-REVIEW-3.md), finding 1): Firefox opened a tab for each auto-repeat, and Chromium one; with the
 held-key flag, one on both (`test/e2e/links-popup-blocker.spec.ts`). On a loaded machine Chromium blocked the tab of 5 of
 224 clicks, with `window.open` called for the listed URL: the view's message reached the host page before the browser
 had told it of the click, in another process. The element now asks for the tab once the page reads the activation
@@ -93,7 +92,7 @@ activation.
   whole box with one.
 - The app chooses which listed link is under the pointer or has the focus when the user acts: `set({ focus })` moves the
   focus to a marked link at any time, and the user's next Enter in the view, meant for anything, opens it
-  ([REVIEW-3.md](REVIEW-3.md), finding 2). A user's click or Enter in the view is a choice the app can steer among the
+  ([REVIEW-3.md](../archive/reviews/DESIGN-REVIEW-3.md), finding 2). A user's click or Enter in the view is a choice the app can steer among the
   listed URLs, one per user action, so the embedder lists only URLs it would let the app send the user to at any
   moment. The focus stays the app's to move: an app that moves it among its links with the arrow keys is a legitimate
   pattern, and the bound is per user action, not per focus.
@@ -189,7 +188,7 @@ embedder's own, or the guest's. A unit test enumerates the API report against it
 and the docs' lists of guest-chosen text are generated from it. A number or a choice the library carries from the guest
 (the length of its bytes, `'write'` or `'remove'`, a log level, the type row its path picks) is the guest's, with the
 bound that holds it (the quota, a closed set); a value of the library's in a type the guest fills names the constant or
-table it comes from, which the test checks ([REVIEW-3.md](REVIEW-3.md), finding 4). The list of such entry points was kept by hand, and four
+table it comes from, which the test checks ([REVIEW-3.md](../archive/reviews/DESIGN-REVIEW-3.md), finding 4). The list of such entry points was kept by hand, and four
 review passes each found a member missing from it.
 
 ## Stays a documented limit

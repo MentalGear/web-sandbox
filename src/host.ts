@@ -1636,7 +1636,7 @@ export class WebSandbox extends ElementBase {
      * the view is another process on Chromium, and its request can arrive before the browser has told this page of the
      * click), so the browser's popup blocker sees the click. `noopener` and `noreferrer` give the tab no handle on this page and no referrer;
      * `window.open` then answers null whether or not the browser opened the tab. At most LINK_TABS_PER_SECOND open in any
-     * one-second window, whatever the browser allows (docs/design/REVIEW-3.md, finding 1): a request past it opens nothing
+     * one-second window, whatever the browser allows (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): a request past it opens nothing
      * and is not queued.
      */
     private _openListedLink(viewPort: MessagePort, index: unknown) {

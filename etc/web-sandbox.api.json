@@ -983,7 +983,7 @@
         {
           "kind": "Variable",
           "canonicalReference": "web-sandbox!LINK_TABS_PER_SECOND:var",
-          "docComment": "/**\n * The most tabs one element opens for its listed links in any one-second window, whatever the browser counts as a user\n * activation. A request past it opens nothing and is not queued.\n *\n * @remarks\n *\n * The host page's own bound on `links`, beside the view's one request a user action: an engine may allow a tab for each\n * auto-repeated keydown of a held key (Firefox does, about 30 a second; docs/design/REVIEW-3.md, finding 1). Two, so that\n * what a user does on purpose still opens: a double click on a link (two clicks), or two links clicked one after the\n * other. Counted per element, for its life.\n */\n",
+          "docComment": "/**\n * The most tabs one element opens for its listed links in any one-second window, whatever the browser counts as a user\n * activation. A request past it opens nothing and is not queued.\n *\n * @remarks\n *\n * The host page's own bound on `links`, beside the view's one request a user action: an engine may allow a tab for each\n * auto-repeated keydown of a held key (Firefox does, about 30 a second; docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1). Two, so that\n * what a user does on purpose still opens: a double click on a link (two clicks), or two links clicked one after the\n * other. Counted per element, for its life.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",

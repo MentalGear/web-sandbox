@@ -192,7 +192,7 @@ describe("the view's request at the host (VIEW_LINK, listedLink)", () => {
         current.close();
     });
 
-    // The host page's own bound (docs/design/REVIEW-3.md, finding 1): whatever the browser counts as an activation, one
+    // The host page's own bound (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): whatever the browser counts as an activation, one
     // element opens at most LINK_TABS_PER_SECOND tabs in any one-second window; a request past it opens nothing, later.
     it(`at most LINK_TABS_PER_SECOND (${LINK_TABS_PER_SECOND}) tabs in any one-second window, by a fake clock; one past it opens nothing and is not queued`, () => {
         let now = 10_000;

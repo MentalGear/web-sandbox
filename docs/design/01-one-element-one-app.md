@@ -6,8 +6,7 @@ network modes only, `APP_SURFACE` (I1, I3) and `CONFIG_SCHEMA`'s owners (I17) wi
 that builds nothing (the lifecycle's rows below), and the events that carry guest data not bubbling (`ELEMENT_EVENTS`,
 I5; the network build's `fetch` is held to the same rule), and commits by identity of the current pending entry, all or
 none (I4). The code as it is:
-[API.md](../API.md). [The folder's index](README.md) has the invariants (I1 to I5 and I17 are this file's) and what
-[review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here.
+[API.md](../API.md). [The invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I1 to I5 and I17 are this file's; the owner's decisions are in [the folder's index](README.md); what the reviews changed is [archived](../archive/design/INDEX-2026-11.md).
 
 ## The root
 
