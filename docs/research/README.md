@@ -8,7 +8,7 @@ For the purposes of this research, a "Breakout" or "Vulnerability" is defined as
 
 1.  **Bypass Network Restrictions**: Successfully establishing a connection (fetch, XHR, WebSocket) to a domain not explicitly allowed in the sandbox configuration.
 2.  **Access Host Context**: Gaining access to the `window.parent` or `window.top` DOM or JavaScript objects in a way that violates the intended Same-Origin Policy isolation.
-3.  **Compromise Infrastructure**: Tampering with the sandbox control mechanisms (e.g., Service Workers, Shared Storage) to degrade security for the current or future sessions.
+3.  **Compromise Infrastructure**: Tampering with the sandbox's control mechanisms (its channel to the host, its budgets, its policy) to degrade security for the current or future environments.
 
 ## Backlog
 
@@ -44,16 +44,16 @@ closed by construction rather than by a fix.
 | [02](02_sw_tampering/README.md) | Unregistering the Service Worker | Closed by construction — an opaque origin cannot register one |
 | [03](03_storage_sharing/README.md) | Data leaking between instances via `localStorage` | Closed by construction — an opaque origin has no storage |
 | [04](04_websocket_bypass/README.md) | WebSockets bypass request logging | Bridge requests are logged — `fetch` events, `BL:B5`. **Remains:** a direct `WebSocket` or `fetch` to an origin in `origins.connect` is governed by the policy but not logged ([threat model](../THREAT-MODEL.md)) |
-| [05](05_outer_frame_tampering/README.md) | Reaching the outer frame's DOM | Closed by construction — no `allow-same-origin`; guarded by the deny-list test (backlog T2) |
+| [05](05_outer_frame_tampering/README.md) | Reaching the outer frame's DOM | Closed by construction — no `allow-same-origin`; guarded by the deny-list test (`T2`) |
 | [06](06_protocol_handlers/README.md) | `registerProtocolHandler` | Secure — browser refuses it in a sandboxed frame |
 | [07](07_data_uri_navigation/README.md) | Top-level navigation to a `data:` URI | Secure — no `allow-top-navigation` |
-| [08](08_session_exhaustion/README.md) | Unbounded server-side sessions | Not applicable — the local-first design has no server; see backlog E2 |
-| [09](09_monkey_patch_bypass/README.md) | Undoing monkey-patched `fetch` | **Open** — why observability needs a bridge, backlog B5 |
-| [10](10_base_tag_hijacking/README.md) | Injected `<base href>` | Fixed — `base-uri` now defaults to `'none'` (finding 12) |
-| [11](11_meta_csp_delivery/README.md) | Limits of delivering CSP via `<meta>` | Partial — 11.3 fixed (security block is prepended, backlog S2); 11.1 and 11.4 remain inherent to `<meta>` delivery (S7, S8) |
-| [12](12_non_fallback_directives/README.md) | Empty-array directives that do not fall back | Fixed — empty `base-uri` / `form-action` are emitted as `'none'` (backlog S9) |
-| [13](13_popup_exfiltration/README.md) | Popup to an attacker URL | Fixed by default — `allow-popups` needs the explicit `unsafeCapabilities` opt-in (backlog S12) |
-| [14](14_self_navigation/README.md) | Guest navigates itself; host re-sends the port | Fixed — wrapper frame with `frame-src 'none'`, one-shot channel (backlog S10, S11) |
+| [08](08_session_exhaustion/README.md) | Unbounded server-side sessions | Not applicable — the local-first design has no server |
+| [09](09_monkey_patch_bypass/README.md) | Undoing monkey-patched `fetch` | Not a breakout — the policy still holds, only the audit trail was at stake; requests are logged by the fetch bridge, not by patching `fetch` (`BL:B5`) |
+| [10](10_base_tag_hijacking/README.md) | Injected `<base href>` | Fixed — `base-uri` is `'none'` (finding 12) |
+| [11](11_meta_csp_delivery/README.md) | Limits of delivering CSP via `<meta>` | Partial — 11.3 fixed (security block is prepended, `S2`); 11.1 and 11.4 remain inherent to `<meta>` delivery (`S7`, `S8`) |
+| [12](12_non_fallback_directives/README.md) | Empty-array directives that do not fall back | Fixed — empty `base-uri` / `form-action` are emitted as `'none'` (`S9`) |
+| [13](13_popup_exfiltration/README.md) | Popup to an attacker URL | Fixed by default — `allow-popups` needs the explicit `unsafeCapabilities` opt-in (`S12`) |
+| [14](14_self_navigation/README.md) | Guest navigates itself; host re-sends the port | Fixed — wrapper frame with `frame-src 'none'`, one-shot channel (`S10`, `S11`) |
 
 Findings 11 and 12 include probe scripts and the environment they were measured in; see
 [`11_meta_csp_delivery/probes/METHOD.md`](11_meta_csp_delivery/probes/METHOD.md).

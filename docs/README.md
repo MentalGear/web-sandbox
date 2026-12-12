@@ -62,8 +62,9 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 
 ## Research
 
-- [research/](research/README.md) — fourteen documented attack vectors with reproductions, design probes (strict mode,
-  view isolation, the relay worker), the formal-methods evaluation and the finding classes. The reproductions run with
+- [research/](research/README.md) — the documented attack vectors 01 to 14 with reproductions, and the design probes, measurements and
+  evaluations 15 to 34 (strict mode, view isolation, the relay worker, the served document, sealed mode, autofill, links,
+  bundlers, non-http hosts), the formal-methods evaluation and the finding classes. The reproductions run with
   `bun run test:e2e`.
 
 ## Archive
