@@ -102,7 +102,7 @@ export const CHOKEPOINTS = {
         token: "reason: 'environmentBase'",
     },
     isolationRefusal: {
-        what: 'the element refuses to build on a host page that is cross-origin isolated, before any frame exists',
+        what: 'the element refuses to build on a host page that has what cross-origin isolation unlocks (it reads `crossOriginIsolated === true`, or it offers a `SharedArrayBuffer` constructor, whatever its flag reads), before any frame exists; each frame\'s bootstrap checks the same of its own realm',
         file: 'src/host.ts',
         token: 'private _buildRefusal(): string | null {',
     },
@@ -840,9 +840,9 @@ export const SEALED_REACH = {
         rest: 'reads nothing cross-origin isolation changes, and loads nothing an embedder policy checks (a `blob:` load is not cross-origin)',
         cells: {
             host: HOST_NOTHING,
-            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on an isolated host page; on one that is not, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts)"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on a host page, or in a frame, that has what isolation unlocks, whatever its `crossOriginIsolated` reads (WebKit's frame of an isolated page reads false with the powers granted: the engine ledger's `nested-isolation-flag`); on one that has neither, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts, test/e2e/nested-isolation.spec.ts)"),
             ...AGENT_MESSAGING_CELLS,
-            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs on an isolated host page, and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated: the guest's smallest step is the same with the served file's `require-corp` as without it on every engine, WebKit's isolated worker keeping its 1 ms step (probe: test/e2e/worker-isolation.spec.ts)"),
+            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs where the page or its frames have what isolation unlocks, whatever the flag reads, the isolated clock among it (WebKit's frame of an isolated page reads not isolated with a 0.02 ms step: refused by its `SharedArrayBuffer`), and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated: the guest's smallest step is the same with the served file's `require-corp` as without it on every engine, WebKit's isolated worker keeping its 1 ms step (probes: test/e2e/worker-isolation.spec.ts, test/e2e/nested-isolation.spec.ts)"),
         },
     },
     referrer: {

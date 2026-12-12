@@ -2,7 +2,7 @@
  * The environment check (S74, class B): the first statement of every bootstrap that runs inside a sandbox document
  * (the hashed view and bridge bootstrap, the cooperative guest's, worker mode's frame's) confirms that the document is
  * the one the library built. The library predicts three facts of its documents (the wrapper's inert base URL, the frames'
- * opaque origin, the srcdoc load) and requires a fourth (the document is not cross-origin isolated); the host page's policy
+ * opaque origin, the srcdoc load) and requires a fourth (the document has nothing cross-origin isolation unlocks); the host page's policy
  * and the browser decide them. A bootstrap that finds one different stays inert: it registers nothing, runs no guest code, tells the host page (a portless refusal, below) and
  * the element ends the sandbox with the row's reason. A copy of the bootstrap anywhere else (the host page, a frame
  * the library did not build) finds the origin or the URL different and does nothing.
@@ -47,14 +47,31 @@ export const ENVIRONMENT_CHECKS = {
         reason: 'environmentBase',
     },
     isolated: {
-        checks: "whether the document is cross-origin isolated (`crossOriginIsolated`, read as `=== true`)",
-        why: "a guest never gets what cross-origin isolation unlocks (owner decision, 2026-10-23): memory shared with another agent (`SharedArrayBuffer`), the precise timers built on it and other powers the library's policies do not account for. The host page's COOP and COEP headers are what make a document isolated (whether its opaque-origin frames read isolated is the engine's), so a host page that sets both is not one a sandbox runs in: the element reads the same value of the host page before it creates a frame (host.ts, `_buildRefusal`), the outcome is the same on every engine, and this row is defence in depth. A worker can read isolated where its document does not (WebKit, under the document's `Cross-Origin-Embedder-Policy: require-corp` alone; BD12:REALM-1): strict, sealed and worker mode run the guest's code in that one worker, with no agent of its own to share memory with (worker-globals.ts, ONE_AGENT_ABSENT), and the library's channel carries no shared memory, by its measure (structured-size.ts). Cooperative mode's guest document can start workers of its own, which then read isolated (docs/API.md#host-page-policy)",
+        checks: "whether the document has what cross-origin isolation unlocks: it reads `crossOriginIsolated === true`, or it offers a `SharedArrayBuffer` constructor (`holdsIsolationPowers`)",
+        why: "a guest never gets what cross-origin isolation unlocks (owner decision, 2026-10-23): memory shared with another agent (`SharedArrayBuffer`), the precise timers built on it and other powers the library's policies do not account for. The power is checked, not the flag alone: no engine offers `SharedArrayBuffer` in a document it does not isolate, while the flag can read false where the powers are granted (WebKit, in a cross-origin frame that sends COEP `require-corp` inside an isolated page: the engine ledger's `nested-isolation-flag`), and an isolation that needs no COOP (Chromium's `Document-Isolation-Policy`) reads the same way. A document that offers its own `SharedArrayBuffer` (a polyfill) is refused as well: the check fails closed. The element reads the same of the host page, as its module found it when it was evaluated, before it creates a frame (host.ts, `_buildRefusal`); this row reads each frame's own realm, which no script of the host page's has touched, so a host page that hid its own flag and constructor before the library was evaluated is still refused where its frames have the powers. A worker can read isolated where its document does not (WebKit, under the document's `Cross-Origin-Embedder-Policy: require-corp` alone; BD12:REALM-1), with no `SharedArrayBuffer` and a coarse clock: strict, sealed and worker mode run the guest's code in that one worker, with no agent of its own to share memory with (worker-globals.ts, ONE_AGENT_ABSENT), and the library's channel carries no shared memory, by its measure (structured-size.ts). Cooperative mode's guest document can start workers of its own, which then read isolated (docs/API.md#host-page-policy)",
         expected: 'false',
         reason: 'environmentIsolated',
     },
 } as const satisfies Record<string, EnvironmentCheckRow>;
 
 export type EnvironmentCheckId = keyof typeof ENVIRONMENT_CHECKS;
+
+/** What `holdsIsolationPowers` reads of a realm's global object. */
+export interface IsolationFacts {
+    readonly crossOriginIsolated?: unknown;
+    readonly SharedArrayBuffer?: unknown;
+}
+
+/**
+ * Whether a realm has what cross-origin isolation unlocks (the `isolated` row): it reads `crossOriginIsolated === true`,
+ * or it offers a `SharedArrayBuffer` constructor, which no engine offers a realm it does not isolate (the engine ledger's
+ * `nested-isolation-flag`: WebKit grants the powers to a frame whose flag reads false). Any constructor counts, a
+ * polyfill's too: the check fails closed. `checkSandboxEnvironment`, which closes over nothing, spells the same expression
+ * out; test/unit/environment-check.test.ts keeps the two equal over every pair of values.
+ */
+export function holdsIsolationPowers(realm: IsolationFacts): boolean {
+    return realm.crossOriginIsolated === true || typeof realm.SharedArrayBuffer === 'function';
+}
 
 /** The values a library document reads, by row, in table order: the one literal the check is given. */
 export type EnvironmentExpectation = { readonly [K in EnvironmentCheckId]: (typeof ENVIRONMENT_CHECKS)[K]['expected'] };
@@ -83,7 +100,8 @@ export const ENVIRONMENT_REFUSED_TYPE = 'ENVIRONMENT_REFUSED' satisfies FrameTyp
  * every row holds, and the bootstrap goes on.
  */
 export function checkSandboxEnvironment(expected: EnvironmentExpectation, host: Window | null, stopParsing: boolean): EnvironmentCheckId | null {
-    const actual: Record<EnvironmentCheckId, string> = { origin: self.origin, url: location.href, base: document.baseURI, isolated: String(self.crossOriginIsolated === true) };
+    // isolated: holdsIsolationPowers(self), spelled out (this function closes over nothing)
+    const actual: Record<EnvironmentCheckId, string> = { origin: self.origin, url: location.href, base: document.baseURI, isolated: String(self.crossOriginIsolated === true || typeof self.SharedArrayBuffer === 'function') };
     // A document that reads the opaque origin and the srcdoc URL is a frame of the library's (or poses as one); its parser
     // is the library's to stop. Any other document is not.
     const frame = actual.origin === expected.origin && actual.url === expected.url;

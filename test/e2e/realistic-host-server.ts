@@ -6,6 +6,9 @@
  *                          the host page: the headers a production app sends (the Content-Security-Policy the spec
  *                          names, a Permissions-Policy, a Referrer-Policy, nosniff, and the PAGE_HEADERS a spec sets) and, unless cookies=0, the host site's cookies with SameSite None, Lax and Strict.
  *                          Its one script is external (realistic-host-page.ts), so a policy without 'unsafe-inline' runs it.
+ *   GET  /platform?isolated=0|1&src=URL
+ *                          a platform's top page that frames the host page at URL (on another site, as an app inside a
+ *                          platform is), and nothing else: with isolated=1 it sends COOP same-origin and COEP require-corp
  *   GET  /sw.js            the host app's Service Worker: cache-first for its API, reporting what it handled
  *   GET  /api/S/sealed-document.html
  *                          sealed mode's file (the default build's), served as a name of the API (`?doc=api` on the page
@@ -81,7 +84,7 @@ self.addEventListener('fetch', (event) => {
 `;
 
 /** The headers of the page that a spec can set or replace (`h-<name>` in the query). */
-export const PAGE_HEADERS = ['cross-origin-opener-policy', 'cross-origin-embedder-policy', 'referrer-policy', 'permissions-policy', 'reporting-endpoints'] as const;
+export const PAGE_HEADERS = ['cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy', 'referrer-policy', 'permissions-policy', 'reporting-endpoints'] as const;
 export type PageHeader = (typeof PAGE_HEADERS)[number];
 
 const PAGE = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Realistic host</title>'
@@ -125,6 +128,18 @@ export function realisticHostMiddleware() {
             }
             if (query.get('cookies') !== '0') res.setHeader('set-cookie', HOST_COOKIES.map(cookie => `${cookie.name}=${cookie.value}; Path=/; ${cookie.attributes}`));
             res.end(PAGE);
+            return;
+        }
+        if (route === 'platform') {
+            const src = url.searchParams.get('src') ?? '';
+            if (!/^https?:\/\//.test(src)) { res.statusCode = 400; res.end(); return; }
+            res.setHeader('content-type', 'text/html; charset=utf-8');
+            res.setHeader('cache-control', 'no-store');
+            if (url.searchParams.get('isolated') === '1') {
+                res.setHeader('cross-origin-opener-policy', 'same-origin');
+                res.setHeader('cross-origin-embedder-policy', 'require-corp');
+            }
+            res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Platform</title></head><body><iframe id="app" width="600" height="400" src="${src.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe></body></html>`);
             return;
         }
         if (route === 'sw.js') {

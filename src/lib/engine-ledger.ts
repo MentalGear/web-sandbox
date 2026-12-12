@@ -198,8 +198,16 @@ export const ENGINE_DIFFERENCES = {
         chromium: "COOP `same-origin` isolates the page with `require-corp` or `credentialless`",
         firefox: "Isolates the page with `require-corp` or `credentialless`",
         webkit: "Isolates it with `require-corp` only; with `credentialless` the page is not isolated and the sandbox runs",
-        why: "Which pairs isolate a page is the browser's. The library reads `crossOriginIsolated` of the page, so the outcome follows the page's isolation, never the engine",
+        why: "Which pairs isolate a page is the browser's. The library reads the page's isolation by its powers (`crossOriginIsolated`, or a `SharedArrayBuffer` constructor: the row `nested-isolation-flag`), so the outcome follows the page's isolation, never the engine",
         tests: [`${E2E}directive-matrix.ts`],
+    },
+    'nested-isolation-flag': {
+        what: "What a page reads of its own isolation, and which powers it has, when it is a cross-site frame that sends COEP `require-corp` and CORP `cross-origin` inside a page that is cross-origin isolated (COOP `same-origin`, COEP `require-corp`), with no `allow=\"cross-origin-isolated\"`; and what a sandboxed `srcdoc` frame of it reads",
+        chromium: "The frame reads `crossOriginIsolated` false, has no `SharedArrayBuffer`, and its smallest `performance.now()` step is 0.1 ms, as its sandboxed frame's: no power (with `allow=\"cross-origin-isolated\"` it reads true, with `SharedArrayBuffer` and a 5 µs step). Every mode is ready, its guest with no `SharedArrayBuffer` and a 0.1 ms step; a page that hid its own flag and constructor is ready too, its frames having no power (measured 2026-12-12, Chromium 159, Playwright 1.65.1)",
+        firefox: "The frame and its sandboxed frame read `crossOriginIsolated` true, with `SharedArrayBuffer` and a 0.02 ms step, as an isolated top page does: the element refuses the page by the flag (measured 2026-12-12, Firefox 159, Playwright 1.65.1, with a page that reports through the platform page's console: Playwright's Firefox does not reach a cross-origin frame of an isolated page, so the spec skips its two isolated cases there, and an isolated top page's refusal is test/e2e/realistic-host.spec.ts's)",
+        webkit: "The frame and its sandboxed `srcdoc` frame read `crossOriginIsolated` false, yet have `SharedArrayBuffer` (it constructs) and a 0.02 ms step, against 1 ms in a page that is not isolated: the flag says no while the powers are granted. The element refuses the page by its `SharedArrayBuffer`, and a page that hid its own is refused by its frames' check (measured 2026-12-12, WebKit 27.2, Playwright 1.65.1)",
+        why: "Which frames of an isolated page an engine isolates is the browser's, and WebKit's flag does not say it. The library checks the powers, not the flag alone: a realm that reads `crossOriginIsolated === true` or offers a `SharedArrayBuffer` constructor is refused (environment-check.ts, `holdsIsolationPowers`), in the host page before any frame and in each frame's own realm, so the outcome follows the powers on every engine",
+        tests: [`${E2E}nested-isolation.spec.ts`],
     },
     'ancestor-origins': {
         what: "`location.ancestorOrigins` in a cooperative guest",

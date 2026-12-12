@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fc from 'fast-check';
 import { createSizeOf } from '@src/lib/structured-size';
 import { LOG_MAX_BYTES } from '@src/lib/sandbox-log';
+import { SharedMemory } from './shared-memory';
 
 /**
  * The byte measure counts what is delivered (S77, class P): for every kind a sender may post, the measured size of its
@@ -103,10 +104,10 @@ describe('the measure is exact, not only a bound from below (BD3:TST-4, class P)
 
     it('a SharedArrayBuffer is never small, bare or as the buffer of a view: Infinity, its kind named', () => {
         const bare = { kind: '' };
-        expect(sizeOf(new SharedArrayBuffer(8), LOG_MAX_BYTES, undefined, bare)).toBe(Infinity);
+        expect(sizeOf(new SharedMemory(8), LOG_MAX_BYTES, undefined, bare)).toBe(Infinity);
         expect(bare.kind).toBe('SharedArrayBuffer');
         const viewed = { kind: '' };
-        expect(sizeOf(new Uint8Array(new SharedArrayBuffer(8)), LOG_MAX_BYTES, undefined, viewed)).toBe(Infinity);
+        expect(sizeOf(new Uint8Array(new SharedMemory(8)), LOG_MAX_BYTES, undefined, viewed)).toBe(Infinity);
         expect(viewed.kind).toBe('SharedArrayBuffer');
     });
 });

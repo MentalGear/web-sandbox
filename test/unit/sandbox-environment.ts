@@ -49,6 +49,8 @@ export function inSandboxDocument<T>(run: (record: SandboxEnvironmentRecord) => 
     define(globalThis, 'origin', { value: expected.origin });
     define(globalThis, 'location', { value: { href: expected.url } });
     define(globalThis, 'crossOriginIsolated', { value: expected.isolated === 'true' });
+    // a document that is not isolated has no SharedArrayBuffer (the unit environment's global has none either)
+    define(globalThis, 'SharedArrayBuffer', { value: undefined });
     define(document, 'baseURI', { get: () => expected.base });
     if (options.captureRefusals) define(globalThis, 'parent', { value: { ...hostVia('parent'), parent: hostVia('parent.parent') } });
     if (options.currentScript) define(document, 'currentScript', { get: () => options.currentScript });

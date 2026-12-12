@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkSandboxEnvironment, ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE, type EnvironmentCheckId } from '@src/lib/environment-check';
+import { checkSandboxEnvironment, ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE, holdsIsolationPowers, type EnvironmentCheckId } from '@src/lib/environment-check';
 import { TERMINATION_REASONS } from '@src/lib/reasons';
 import { inSandboxDocument } from './sandbox-environment';
+import { SharedMemory } from './shared-memory';
 
 const IDS = Object.keys(ENVIRONMENT_CHECKS) as EnvironmentCheckId[];
 const hostWindow = () => (globalThis as any).parent.parent;
@@ -65,6 +66,46 @@ describe('the environment check (S74, class B): one table, one function', () => 
             expect(checkSandboxEnvironment(ENVIRONMENT_EXPECTED, hostWindow(), true)).toBe('isolated');
             expect(record.stops).toBe(1);
         }, { overrides: { isolated: 'true' }, captureRefusals: true });
+    });
+
+    // The values a realm's `crossOriginIsolated` and `SharedArrayBuffer` can hold: the engine's, a page's redefinition, none.
+    const FLAGS = [undefined, false, true, 'true', 1, null];
+    function polyfill() {}
+    const CONSTRUCTORS = [undefined, SharedMemory, polyfill, null, {}, 'function'];
+
+    it('isolated: the powers, not the flag alone: `crossOriginIsolated === true`, or a SharedArrayBuffer constructor of any origin (a polyfill fails closed)', () => {
+        expect(holdsIsolationPowers({ crossOriginIsolated: true }), 'the flag').toBe(true);
+        expect(holdsIsolationPowers({ crossOriginIsolated: false, SharedArrayBuffer: SharedMemory }), "WebKit's frame of an isolated page (the engine ledger's nested-isolation-flag)").toBe(true);
+        expect(holdsIsolationPowers({ crossOriginIsolated: false, SharedArrayBuffer: polyfill }), 'a polyfill').toBe(true);
+        expect(holdsIsolationPowers({ crossOriginIsolated: false }), 'neither').toBe(false);
+        expect(holdsIsolationPowers({}), 'a realm without either name').toBe(false);
+        for (const flag of FLAGS) {
+            for (const constructor of CONSTRUCTORS) {
+                expect(holdsIsolationPowers({ crossOriginIsolated: flag, SharedArrayBuffer: constructor }), `${String(flag)} / ${typeof constructor}`).toBe(flag === true || typeof constructor === 'function');
+            }
+        }
+    });
+
+    it("isolated: the stringified check reads a document's own realm exactly as holdsIsolationPowers reads the host page's, over every pair of values", () => {
+        for (const flag of FLAGS) {
+            for (const constructor of CONSTRUCTORS) {
+                inSandboxDocument(() => {
+                    Object.defineProperty(globalThis, 'crossOriginIsolated', { value: flag, configurable: true });
+                    Object.defineProperty(globalThis, 'SharedArrayBuffer', { value: constructor, configurable: true });
+                    const refused = holdsIsolationPowers({ crossOriginIsolated: flag, SharedArrayBuffer: constructor });
+                    expect(checkSandboxEnvironment(ENVIRONMENT_EXPECTED, null, false), `${String(flag)} / ${typeof constructor}`).toBe(refused ? 'isolated' : null);
+                });
+            }
+        }
+    });
+
+    it("isolated: a frame that reads not isolated but offers SharedArrayBuffer is refused, with the portless refusal and its parser stopped", () => {
+        inSandboxDocument(record => {
+            Object.defineProperty(globalThis, 'SharedArrayBuffer', { value: SharedMemory, configurable: true });
+            expect(checkSandboxEnvironment(ENVIRONMENT_EXPECTED, hostWindow(), true)).toBe('isolated');
+            expect(record.posted).toEqual([{ data: { type: ENVIRONMENT_REFUSED_TYPE, refused: 'isolated' }, targetOrigin: '*', transferred: 0, via: 'parent.parent' }]);
+            expect(record.stops).toBe(1);
+        }, { captureRefusals: true });
     });
 
     it("it stops no parser of a document that does not read like a frame of the library's (a copy elsewhere), whatever it is asked", () => {

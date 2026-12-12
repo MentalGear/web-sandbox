@@ -181,7 +181,9 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
     and Firefox and WebKit refuse the frame of a file whose response does not opt in (Firefox under `credentialless`
     too), so the build ends with `the document at documentUrl did not answer …`. Which header on the file makes them
     frame it is not measured with the library ([ADR-010](docs/ADR-010-served-document.md) has the nearest measurement).
-    A page that is cross-origin isolated (both headers) is not supported in any mode.
+    A page that is cross-origin isolated (both headers), or that has what isolation unlocks without its flag (on
+    WebKit, a cross-site frame that sends `require-corp` inside an isolated page has `SharedArrayBuffer` while it reads
+    not isolated), is not supported in any mode.
 
 ### Modes
 
@@ -294,7 +296,7 @@ sandbox.reset();                         // a fresh frame and opaque origin, fro
     documentUrl did not answer …`). A guest that reloads or
     rewrites its own document ends its environment (`the guest frame announced itself again …`).
 *   **A build that is refused** (an entry that calls `import()`, one the files no longer hold, a host page that is
-    cross-origin isolated) sets `state` to `terminated` at once and dispatches `terminated` in a task, like `ready`, so
+    cross-origin isolated or has its powers) sets `state` to `terminated` at once and dispatches `terminated` in a task, like `ready`, so
     a listener added right after the call hears it.
 *   **Events** are dispatched on the element: listen on it. The ones that carry the guest's data (`sandbox-log`,
     `violation`, `fileswritten`, `fileschanged`) do not bubble, so a bubbling listener on a shared ancestor or on `window`

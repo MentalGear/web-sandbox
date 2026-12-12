@@ -4,6 +4,7 @@ import { scriptHashSource } from '@src/lib/csp/script-hash';
 import { WRAPPER_STYLE } from '@src/lib/frame-documents';
 import { VIEW_STILL_STYLE } from '@src/lib/in-sandbox-view';
 import type { InheritedContextId } from '@src/lib/inherited-context';
+import type { Frame, Page } from '@playwright/test';
 import { buildOfPage, expect, OFFSITE_ORIGIN, ORIGIN, type Build, type SandboxDriver } from './fixture';
 import { DOCUMENT_API_NAME, HOST_COOKIES, REALISTIC_HOST_PATH, type ApiHit, type PageHeader, type SessionRecord } from './realistic-host-server';
 
@@ -22,7 +23,8 @@ import { DOCUMENT_API_NAME, HOST_COOKIES, REALISTIC_HOST_PATH, type ApiHit, type
  *   - cookies on the host site with SameSite None, Lax and Strict, a token in localStorage, a Permissions-Policy and a
  *     Referrer-Policy;
  *   - an error reporter, and listeners for focus and the page's lifecycle;
- *   - optionally cross-origin isolation (COOP `same-origin` with COEP `require-corp`).
+ *   - optionally cross-origin isolation (COOP `same-origin` with COEP `require-corp`), or a frame of a platform's page
+ *     on another site (`framedBy`).
  *
  * The test server plays the application's backend (realistic-host-server.ts) and records, per session, every request that
  * reaches the API with all its headers, every request the Service Worker handled, and every CSP report: `hits()`.
@@ -78,6 +80,14 @@ export interface HostOptions {
     fileHeaders?: Record<string, string>;
     /** Edits the policy the page would send (the directive matrix sets one directive; a test adds the origins it lists to connect-src). */
     directives?: (base: Directives) => Directives;
+    /**
+     * The page is an app inside a platform's page (`'isolated'`: the platform's page sends COOP `same-origin` and COEP
+     * `require-corp`; `'plain'`: neither): it is served from OFFSITE_ORIGIN, another site, with COEP `require-corp` and
+     * CORP `cross-origin` (what an isolated platform requires of its frames), without the host site's cookies or the
+     * Service Worker (a cross-site frame's storage is partitioned), and its `frame-ancestors` admits the platform. The
+     * element is driven in that frame: `sandbox` and `target` are the frame's.
+     */
+    framedBy?: 'isolated' | 'plain';
     /**
      * The origin the page is served from, where a test reaches the e2e server under another name through a proxy of its own
      * (a URL that is not potentially trustworthy, for one); default the e2e server's. The test's backend records are the same.
@@ -178,7 +188,11 @@ export class RealisticHost {
     private options!: HostOptions;
     private guestCount = 0;
 
-    constructor(readonly sandbox: SandboxDriver) {
+    private driver: SandboxDriver;
+    private frame: Frame | null = null;
+
+    constructor(sandbox: SandboxDriver) {
+        this.driver = sandbox;
         const { page } = sandbox;
         // (the Chromium line about a first build that runs no script is not a policy violation of the library's)
         page.on('console', (message) => {
@@ -188,7 +202,14 @@ export class RealisticHost {
         page.on('pageerror', (error) => { this.pageErrors.push(String(error)); });
     }
 
-    get page() { return this.sandbox.page; }
+    /** The driver of the element on the host page (in the platform's frame with `framedBy`). */
+    get sandbox(): SandboxDriver { return this.driver; }
+
+    /** The test's page: the host page, or with `framedBy` the platform's page that frames it. */
+    get page() { return this.driver.page; }
+
+    /** The host page's document as a test evaluates in it: the page, or with `framedBy` the frame. */
+    get target(): Page | Frame { return this.frame ?? this.page; }
 
     /** The policy the page was sent with. */
     csp!: string;
@@ -214,7 +235,6 @@ export class RealisticHost {
     }
 
     async open(options: HostOptions) {
-        this.options = options;
         const { page } = this;
         // the host page's securitypolicyviolation events, from before its own scripts run (a violation the library causes
         // is reported to the page, even when the library catches the refusal)
@@ -224,7 +244,12 @@ export class RealisticHost {
             Object.defineProperty(window, 'hostViolations', { value: seen });
             document.addEventListener('securitypolicyviolation', (event) => { seen.push(`${event.violatedDirective} ${event.blockedURI} ${event.sample}`); });
         });
-        this.csp = serializeCsp(hostDirectives({ ...options, session: this.session, viewHash: await this.viewHash() }));
+        const framed = options.framedBy !== undefined;
+        if (framed) options = { ...options, cookies: false, serviceWorker: false, origin: OFFSITE_ORIGIN, headers: { 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'cross-origin', ...options.headers } };
+        this.options = options;
+        const directives = hostDirectives({ ...options, session: this.session, viewHash: await this.viewHash() });
+        if (framed) directives['frame-ancestors'] = ["'self'", ORIGIN];
+        this.csp = serializeCsp(directives);
         const query = new URLSearchParams({ session: this.session, csp: this.csp });
         if (options.isolation) { query.set('h-cross-origin-opener-policy', 'same-origin'); query.set('h-cross-origin-embedder-policy', 'require-corp'); }
         for (const [header, value] of Object.entries(options.headers ?? {})) query.set(`h-${header}`, value);
@@ -233,12 +258,24 @@ export class RealisticHost {
         if (options.documentAt === 'api') query.set('doc', 'api');
         if (options.fileHeaders) query.set('docUrl', this.headedFile(options.fileHeaders));
         if (options.guestCode !== 'execute' && options.ttDefault !== false) query.set('tt-default', '1');
-        await page.goto(`${options.origin ?? ORIGIN}${REALISTIC_HOST_PATH}/page?${query}`);
-        await page.waitForFunction(() => (window as any).harnessReady === true);
+        const url = `${options.origin ?? ORIGIN}${REALISTIC_HOST_PATH}/page?${query}`;
+        if (framed) {
+            await page.goto(`${HOST_BASE}/platform?${new URLSearchParams({ isolated: options.framedBy === 'isolated' ? '1' : '0', src: url })}`);
+            // the frame found by its URL: Playwright's Firefox cannot describe a cross-origin frame's element of an isolated page
+            const isHostPage = (candidate: Frame) => candidate.url().startsWith(`${OFFSITE_ORIGIN}${REALISTIC_HOST_PATH}/page?session=${this.session}&`);
+            await expect.poll(() => page.frames().some(isHostPage), { message: 'the platform page frames the host page' }).toBe(true);
+            const frame = page.frames().find(isHostPage)!;
+            this.frame = frame;
+            this.driver = this.driver.framed(frame);
+        } else {
+            await page.goto(url);
+        }
+        const { target } = this;
+        await target.waitForFunction(() => (window as any).harnessReady === true);
         // the element's first build (no script to run) has finished, or it has none (the default build's element has no app
         // and stays idle): its 'ready' is not a later build's (a host policy can end the network build's already: a
         // Trusted Types list that does not name the library's policy)
-        await page.waitForFunction(() => ['idle', 'ready', 'terminated'].includes((document.querySelector('web-sandbox') as any).state));
+        await target.waitForFunction(() => ['idle', 'ready', 'terminated'].includes((document.querySelector('web-sandbox') as any).state));
         // The host site's cookies. An engine that refuses a `Secure` cookie on an http page (WebKit) is given it by the
         // context instead: the page is a test server's, a production page is https.
         if (options.cookies !== false) {
@@ -275,12 +312,12 @@ export class RealisticHost {
 
     /** The host application's own request to its API: through its fetch wrapper, with its cookies, through its Service Worker. */
     async hostFetch(name: string): Promise<{ status: number; body: string }> {
-        return this.page.evaluate((n) => (window as any).hostFetch(n), name);
+        return this.target.evaluate((n) => (window as any).hostFetch(n), name);
     }
 
     /** Puts a response in the cache the host's Service Worker answers from (what a runtime-caching worker has cached for a credentialed API response). */
     async seedCache(name: string, body: string) {
-        await this.page.evaluate(async ({ url, body }) => {
+        await this.target.evaluate(async ({ url, body }) => {
             const cache = await caches.open('host-api');
             await cache.put(url, new Response(body, { headers: { 'content-type': 'text/plain' } }));
         }, { url: this.api(name), body });
@@ -288,31 +325,31 @@ export class RealisticHost {
 
     /** Whether the host's Service Worker controls the page (Playwright's Firefox never lets one control the harness). */
     async serviceWorker(): Promise<{ registered: boolean; controlled: boolean; error?: string }> {
-        return this.page.evaluate(() => (window as any).hostServiceWorker);
+        return this.target.evaluate(() => (window as any).hostServiceWorker);
     }
 
     /** The host page's securitypolicyviolation events so far (library writes must add none). */
     async cspViolations(): Promise<string[]> {
-        return this.page.evaluate(() => [...((window as any).hostViolations ?? [])]);
+        return this.target.evaluate(() => [...((window as any).hostViolations ?? [])]);
     }
 
     /** The strings the host's Trusted Types default policy was asked about so far. */
     async ttDefaultCalls(): Promise<string[]> {
-        return this.page.evaluate(() => [...((window as any).hostTtDefaultCalls ?? [])]);
+        return this.target.evaluate(() => [...((window as any).hostTtDefaultCalls ?? [])]);
     }
 
     /** What the host's error reporter saw (`error` and `unhandledrejection`). */
     async reportedErrors(): Promise<string[]> {
-        return this.page.evaluate(() => [...((window as any).hostErrors ?? [])]);
+        return this.target.evaluate(() => [...((window as any).hostErrors ?? [])]);
     }
 
     /** start() on a fresh element in the place of the last one (startFresh()), and its lifecycle events, once it settled. */
     async configure(config: object): Promise<HostEvent[]> {
-        const { page } = this;
-        await page.evaluate(() => { (window as any).sandboxEvents.length = 0; });
-        await page.evaluate((c) => startFresh(c), config as any);
+        const { page, target } = this;
+        await target.evaluate(() => { (window as any).sandboxEvents.length = 0; });
+        await target.evaluate((c) => startFresh(c), config as any);
         await page.waitForTimeout(300); // a termination right after 'ready' would show here
-        return page.evaluate(() => [...(window as any).sandboxEvents]);
+        return target.evaluate(() => [...(window as any).sandboxEvents]);
     }
 
     /**
@@ -353,7 +390,7 @@ export class RealisticHost {
 
     /** The number of frames the element holds in its shadow root. */
     frames(): Promise<number> {
-        return this.page.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).shadowRoot?.querySelectorAll('iframe').length ?? 0);
+        return this.target.evaluate(() => (document.querySelector('web-sandbox') as HTMLElement).shadowRoot?.querySelectorAll('iframe').length ?? 0);
     }
 }
 

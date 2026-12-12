@@ -41,7 +41,8 @@ hidden, with an opaque origin and no guest code, which makes each request the ho
 
 Every bootstrap that runs in a document of the library's (the view's and the bridge frame's, the cooperative guest's,
 worker mode's frame's) first checks that the document is the one the library built: an opaque origin, `about:srcdoc`,
-the base `about:blank`, and not cross-origin isolated (`src/lib/environment-check.ts`, S74). If a check fails the bootstrap stays inert, tells the host
+the base `about:blank`, and nothing cross-origin isolation unlocks (`crossOriginIsolated` is not `true` and there is no
+`SharedArrayBuffer`; `src/lib/environment-check.ts`, S74). If a check fails the bootstrap stays inert, tells the host
 page, and the element ends the sandbox with the reason of that check.
 
 Each realm is declared once, with the functions the library stringifies into it (a realm cannot import from the host's
@@ -188,8 +189,8 @@ with its network options left empty: the sealed path never reaches the code that
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host
   page opens its own copy of that URL in a new tab, with no opener and no referrer. Nothing of the guest's is part of
   the URL, and the guest's worker has nothing to call.
-- **The host page.** The one value of the page's a sealed build reads is `crossOriginIsolated`, only to refuse (as in
-  every mode); it reads nothing of `hostContentSecurityPolicy`, since it writes no HTML sink of the host page's and
+- **The host page.** The one fact of the page's a sealed build reads is whether it has what cross-origin isolation
+  unlocks (`crossOriginIsolated`, or a `SharedArrayBuffer` constructor), only to refuse (as in every mode); it reads nothing of `hostContentSecurityPolicy`, since it writes no HTML sink of the host page's and
   applies no list of the page's policy. Which inherited channels
   remain in sealed mode is the sealed column of the [host page's context](docs/THREAT-MODEL.md#the-host-pages-context),
   and what each channel of guest activity reaches of the network, the sealed column of [Budgets](docs/API.md#budgets).

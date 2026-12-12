@@ -458,10 +458,11 @@ test.describe('worker mode', () => {
 
 test.describe('cross-origin isolation (COOP same-origin, COEP require-corp): not supported on any engine', () => {
     // docs/API.md#host-page-policy: a host page that is cross-origin isolated (COOP and COEP) is not supported, on any engine and
-    // in every mode. The element reads the host page's `crossOriginIsolated` before it creates a frame (host.ts, `_buildRefusal`)
-    // and ends the sandbox with `environmentIsolated`; the frames' bootstraps read the same row as defence in depth (what an
-    // engine's opaque-origin frames read of the page's isolation does not matter: Chromium's read false, Firefox's and WebKit's
-    // true). The outcome is the same on all three engines: no frame, nothing of the guest ran.
+    // in every mode. The element reads the host page's powers (`crossOriginIsolated`, or a `SharedArrayBuffer` constructor)
+    // before it creates a frame (host.ts, `_buildRefusal`) and ends the sandbox with `environmentIsolated`; the frames'
+    // bootstraps check the same of their own realms (an isolated page's opaque-origin frames: Chromium's have neither power,
+    // Firefox's read isolated, WebKit's read not isolated yet have `SharedArrayBuffer`; test/e2e/nested-isolation.spec.ts).
+    // The outcome is the same on all three engines: no frame, nothing of the guest ran.
     const ISOLATED = TERMINATION_REASONS.environmentIsolated.text;
 
     for (const mode of [...VIEW_MODES, 'cooperative', 'worker'] as const) {

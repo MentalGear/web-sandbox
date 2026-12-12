@@ -14,6 +14,7 @@ import { SyntaxKind, tokenize, type Token } from '../../scripts/js-tokens';
 import { runBootstrap } from './sandbox-environment';
 import { commitAt } from './guest-commit';
 import { startWith, type AppSetup } from './start-app';
+import { SharedMemory } from './shared-memory';
 
 /**
  * Findings of R3 where the library's own logic decides, each reproduced here first against the code it names.
@@ -293,7 +294,7 @@ describe('C-3: a value the measure does not know is named as such; a byte budget
         const log = relay();
         let nested: unknown = new Error('deep');
         for (let i = 0; i < 200; i++) nested = [nested]; // past the walk's depth: the error stays, and is named
-        log.log('log', [{ shared: new SharedArrayBuffer(8) }, nested, 'after']);
+        log.log('log', [{ shared: new SharedMemory(8) }, nested, 'after']);
         expect(lastLine().args).toEqual(['[unsupported value: SharedArrayBuffer]', '[unsupported value: Error]', 'after']);
     });
 
