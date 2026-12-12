@@ -416,7 +416,9 @@ lists cannot be drawn or opened over it ([API](docs/API.md#modal-prompts)).
     your page heard of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press,
     Chromium and WebKit), can move the element itself in a layout where a taller element does not cover its former box
     (a multi-column or wrapping container); and a guest can grow blindly, up to 30 times a second. The warning above is the
-    advice: an overlay, or a fixed height.
+    advice: an overlay, or a fixed height. And a page that hands a sealed app data that must not leave shows no frame of a
+    site it does not trust: a frame laid out after the element reads the height's changes and can send them to its own
+    server ([threat model](docs/THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)).
 *   **Lifecycle**: the height stays across `reset()` until the new guest reports; its first height then applies as it
     is, shorter or taller. Like the bridge, it needs the
     bootstrap to run (`allow-scripts`, inline `script-src`). In worker mode it does nothing, with one warning.
