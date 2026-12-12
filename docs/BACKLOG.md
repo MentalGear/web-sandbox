@@ -111,7 +111,8 @@ applies in strict mode, the default; worker mode shares only the reports item.
   keepalive fetch (S35), history traversal (S35), a frame name the host targets (S35); `frame-src 'none'` refuses
   frames that load a URL, not frames made from markup;
 - a worker the guest creates (from its document or a frame it creates): Firefox sends its `EventSource` and loads its
-  `FontFace` past the policy (S43);
+  `FontFace` past the policy (S43); on WebKit under the host page's `require-corp` two of them share memory, a fine clock
+  for a Spectre-style read of the host page's process, a remote possibility (BD12:REALM-1, owner 2026-12-12);
 - WebKit opens a connection for `<link rel=preconnect>` (S35);
 - requests the gate does not cover carry the browser's cookies where the engine sends them: `sendBeacon()`, `EventSource`
   with `withCredentials`, an `<a ping>` click (Firefox sends none) and the requests of a frame the guest creates
@@ -560,7 +561,7 @@ host page to that field's caret, as in any frame, by an amount the guest chooses
 was removed, since a guest builds its residual (a rule that moves the caret inside an unmoved field) with one extra rule.
 A scroll of the host page with no act of the user's stays closed (BD11:EMBEDDER-1). Of the five with no data effect, BD12:EGRESS-1 and BD12:OPEN-2 are fixed; BD12:OPEN-1 is
 a stated limit of WebKit's and BD12:OPEN-3 is documented (`3688cd5`); BD12:REALM-1 is closed by construction in strict,
-sealed and worker mode (`ce699ca`), and cooperative mode awaits the owner's decision.
+sealed and worker mode (`ce699ca`), and in cooperative mode it is a documented limit (owner, 2026-12-12).
 
 Pass 13 ([report](archive/reviews/BOARD-PASS-13-2026-12-12.md), 2026-12-12, on `4d72459`, three members) is not clean:
 BD13:EMBEDDER-1 counts (a pointer or drag act alone on a guest control scrolls the host page, on all three engines,

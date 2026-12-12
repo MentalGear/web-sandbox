@@ -927,7 +927,10 @@ the default, or in strict mode. Measured per engine and asserted by tests; worke
     host page in Firefox and WebKit) and naming (do not use named targets on a host page that embeds sandboxes); in
     WebKit it reads the host page URL as its referrer. `frame-src 'none'` refuses only frames that load a URL.
 *   **A worker the guest creates** (from the guest document or a frame it creates): a realm of its own, which the library
-    never reaches; its `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14.
+    never reaches; its `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14. On WebKit
+    under your page's `Cross-Origin-Embedder-Policy: require-corp`, two of the guest's workers share memory, from which
+    it can build a fine clock: a Spectre-style read of your page's process is a remote possibility
+    ([the warning](docs/API.md#warning-cooperative-shared-memory)).
 *   **WebKit's preconnect**: `<link rel=preconnect>` opens a connection to any origin.
 *   **Requests the gate does not cover** carry the browser's cookies where the engine sends them: `navigator.sendBeacon()`,
     `new EventSource(url, { withCredentials: true })`, an `<a ping>` click (a POST; Firefox sends none) and the requests of

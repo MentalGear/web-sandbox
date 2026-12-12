@@ -1478,6 +1478,15 @@ learn that you send it, by posting the memory on a channel of its own; no call, 
 memory out of the worker, on any engine. Cooperative mode keeps `Worker`: under that header on WebKit, the workers its
 guest document starts read as isolated and can share memory with one another.
 
+<a id="warning-cooperative-shared-memory"></a>**Warning: in cooperative mode on WebKit, under your page's `Cross-Origin-Embedder-Policy: require-corp`, a Spectre-style read of your page's process is a remote possibility.** Two
+workers of the same guest share memory, so the guest can build a clock far finer than the 1 ms timer WebKit gives it
+(one worker counts while another reads the count). A clock that fine is the tool of Spectre-style attacks, which time
+the CPU's cache to read memory of the same process, and WebKit runs the guest's frame in your page's process. Reading
+your page's memory this way is a remote possibility, not a demonstrated attack, and it needs all three conditions.
+Where WebKit users matter and the content is not your own, do not combine cooperative mode with `require-corp`: use
+sealed or strict mode, whose guest runs in one agent and has no shared memory to build such a clock (above). Different
+sandboxes on your page never share memory with each other: each guest's opaque origin is an agent cluster of its own.
+
 **The same on every engine, whatever your page's URL** (strict and sealed mode's worker): a worker is a secure context
 when its page's top-level URL is `https:` or a loopback host, and on Firefox and WebKit the guest's worker follows your
 page, which would tell the guest which kind of URL your page has and give it a different API on each engine. So it keeps
