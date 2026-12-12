@@ -2957,6 +2957,37 @@ sandboxes, never widens them. What your page's policy must allow:
 | `Cross-Origin-Embedder-Policy: require-corp` (without `Cross-Origin-Opener-Policy: same-origin`) | Chromium frames the file (the element's frame is `credentialless`); Firefox and WebKit refuse the frame of a file whose response does not opt in, and the build ends with `the document at documentUrl did not answer …` (measured 2026-11-19, Chromium 159, Firefox 159, WebKit 27.2); with `credentialless` instead, Firefox refuses it the same way | works on every engine measured on 2026-11-14 (Chromium 159, Firefox 159, WebKit 27.2); an engine that applies a CORP check to the view's `blob:` worker refuses it. WebKit's `blob:` workers then read as cross-origin isolated (the page and the view do not); the guest's code runs in its one worker, which has no `crossOriginIsolated`, `Worker` or `SharedWorker`, and no call, result, log line or write carries shared memory out of it: the library refuses a `SharedArrayBuffer` and a `WebAssembly.Memory` by kind, whatever the engine's copy would do. With `scriptUnsafe` the guest can still tell that you send the header, on WebKit, by posting a shared memory on a channel of its own | works; resources from `origins` need CORP or CORS headers. On WebKit the workers your guest's document starts read as cross-origin isolated and can share memory with one another (WebAssembly's shared memory), as they could on an isolated page | as strict |
 | `Cross-Origin-Opener-Policy: same-origin` with `Cross-Origin-Embedder-Policy` (`require-corp` or `credentialless`), when the browser makes the page cross-origin isolated; any other isolation (Chromium's `Document-Isolation-Policy`); and your page as a cross-site frame that sends `require-corp` inside an isolated page | not supported (as strict mode: the element builds no frame) | **not supported, on any engine**: no sandbox runs on a page that has what cross-origin isolation unlocks. The element reads your page as its module was evaluated, before it creates a frame: when it reads `crossOriginIsolated === true` or offers a `SharedArrayBuffer` constructor, it ends the build with `the host page is cross-origin isolated or has its powers …`; no frame exists and nothing of the guest runs. The powers are checked, not the flag alone: WebKit's frame of an isolated page reads `crossOriginIsolated` false yet has `SharedArrayBuffer` and the isolated clock, and is refused by it; Firefox's reads true; Chromium's has neither and runs. A `SharedArrayBuffer` polyfill your page loads before the library is refused the same way (the check fails closed). The outcome follows your page's isolation, not the engine (which pairs isolate a page is the browser's: COOP with `require-corp` does everywhere, and with `credentialless` in Chromium and Firefox but not in WebKit, where the sandbox then runs). The library's own bootstraps check the same in their documents as well, so a page that hides its own flag and constructor is still refused where its frames have the powers | not supported (the same) | not supported (the same) |
 
+- <a id="cross-origin-isolated-host"></a>**A cross-origin isolated host page: why it is refused, and what to do.** No mode gives the guest a
+  `SharedArrayBuffer` shared with another agent, or WebAssembly threads: the guest's worker is one agent, with no
+  `Worker`, `SharedWorker`, `crossOriginIsolated` or `SharedArrayBuffer` (["One agent"](#guest-globals)); sealed mode
+  has no `WebAssembly` at all; the library's port refuses a `SharedArrayBuffer` and a `WebAssembly.Memory` by kind, so
+  with `scriptUnsafe` none crosses it. A host page that is cross-origin isolated, or that has the powers
+  isolation unlocks (`SharedArrayBuffer`, a fine clock built on it), is refused in every mode, on every engine, with
+  `the host page is cross-origin isolated or has its powers …`: the guest's frame would share a process with a
+  high-resolution clock and shared memory, the tools of a Spectre-class read of your page's memory, and on Firefox
+  and WebKit the guest's frame runs in your page's own process
+  ([The view's cost to the host page](#the-views-cost-to-the-host-page)). The reasoning is the `coep` row of the
+  [host page's context](THREAT-MODEL.md#the-host-pages-context) (`INHERITED_CONTEXT`, `BD12:REALM-1`). There is no
+  option that lifts the refusal, and hiding the flag or the constructor does not work: the library checks the powers,
+  not the flag, in the page and in its own frames. What an embedder on an isolated page can do is **run the sandbox from
+  a page that is not isolated**:
+  - *A cross-origin frame.* Serve the embedding page from another origin that sends no `Cross-Origin-Opener-Policy`
+    and frame it from your isolated page without `allow="cross-origin-isolated"` on the `<iframe>`. To be framed under
+    your page's `Cross-Origin-Embedder-Policy`, the frame sends its own COEP and `Cross-Origin-Resource-Policy:
+    cross-origin`, and `crossOriginIsolated` is `false` in it for want of that permission. **Chromium only**: on
+    Chromium such a frame has no `SharedArrayBuffer` and a 0.1 ms clock, and the sandbox runs in it; on Firefox it
+    reads isolated and on WebKit it reads `crossOriginIsolated` false yet has `SharedArrayBuffer` and the isolated
+    clock, so both refuse it too (the engine ledger's [`nested-isolation-flag`](THREAT-MODEL.md#engine-nested-isolation-flag):
+    measured 2026-12-12 on Chromium 159, Firefox 159 and WebKit 27.2). Test the pair you ship on each engine you support.
+  - *A popup, or another tab.* Open the sandbox page as a top-level page with no COOP and no COEP: a page that sends
+    neither is not isolated. A page that sends `Cross-Origin-Opener-Policy: same-origin` severs `window.opener` to
+    the page it opened, so the two pages talk through a channel of your own, not through the opener.
+  - *Without `Document-Isolation-Policy`.* Chromium's `Document-Isolation-Policy` (Chromium only) isolates a document
+    with no COOP, so it is refused like the pair: the page that embeds a sandbox sends none.
+  - *What does not work.* A frame of the sandbox's own page inside the isolated page that sends `require-corp` is the
+    nested case above; a page that sends only `Cross-Origin-Embedder-Policy` is not isolated and is supported
+    ([the row above](#host-page-policy)).
+  The page that embeds the sandbox is the one that must not be isolated: the app around it may be.
 - **What a refusal looks like**: in sealed mode, a `frame-src` that refuses `documentUrl` ends the build with `the
   document at documentUrl did not answer …`, whose text lists the other causes that look the same from outside the
   frame. In the other modes the build ends with a reason that names your page's policy: `the sandbox's startup

@@ -183,7 +183,10 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
     frame it is not measured with the library ([ADR-010](docs/ADR-010-served-document.md) has the nearest measurement).
     A page that is cross-origin isolated (both headers), or that has what isolation unlocks without its flag (on
     WebKit, a cross-site frame that sends `require-corp` inside an isolated page has `SharedArrayBuffer` while it reads
-    not isolated), is not supported in any mode.
+    not isolated), is not supported in any mode, because no mode gives a guest `SharedArrayBuffer` or WebAssembly threads,
+    and a guest that shared a process with a fine clock and shared memory could read your page's memory (a Spectre-class
+    read). If your app is isolated, run the sandbox from a page that is not: a cross-origin frame (Chromium only) or a
+    popup without COOP and COEP ([API.md](docs/API.md#cross-origin-isolated-host)).
 
 ### Modes
 
