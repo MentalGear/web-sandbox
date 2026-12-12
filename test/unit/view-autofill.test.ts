@@ -434,7 +434,7 @@ describe("the view: names map back, and the value model forwards only what the u
             }
         });
 
-        it("a drop is admitted only of a drag the view's own document started, until it ends; a drop from outside is cancelled and makes no control the user's (BD10:EMBEDDER-2)", async () => {
+        it("no drop is admitted, whatever started the drag, and none makes a control the user's (BD10:EMBEDDER-2, BD13:EMBEDDER-1)", async () => {
             const { fire, details, $, submit } = await startView();
             const dropOn = (target: Element) => ['dragenter', 'dragover', 'drop'].map(type => fire(type, target).defaultPrevented)
                 .concat(fire('beforeinput', target, { inputType: 'insertFromDrop' }).defaultPrevented);
@@ -442,19 +442,12 @@ describe("the view: names map back, and the value model forwards only what the u
             $('other').focus();
             $('other').value = 'HOST-DRAG';
             fire('input', $('other'), { inputType: 'insertFromDrop' });
-            // the view's own drag: a trusted dragstart nothing cancelled, until its dragend, or the next press
+            // a drag the view's own document started, after the user's press: refused all the same
             fire('pointerdown', $('email'));
             fire('dragstart', $('email'));
-            expect(dropOn($('bare'))).toEqual([false, false, false, false]);
+            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
+            expect(fire('beforeinput', $('email'), { inputType: 'deleteByDrag' }).defaultPrevented).toBe(true);
             fire('dragend', $('email'));
-            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
-            fire('dragstart', $('email'));
-            fire('pointerdown', $('email'));
-            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
-            fire('dragstart', $('email'), { isTrusted: false });
-            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
-            fire('dragstart', $('email'), { defaultPrevented: true });
-            expect(dropOn($('bare'))).toEqual([true, true, true, true]);
             submit();
             await until(() => details().some(d => d.type === 'submit'));
             expect($('other').value).toBe('');

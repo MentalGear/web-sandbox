@@ -558,7 +558,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: "Playwright's mouse drag of the host page reaches no sandboxed frame; the DevTools protocol's `Input.dispatchDragEvent` is an external drag, which no document of the page started, and reaches the view's control",
         firefox: "Playwright's mouse drag of the host page's item, link or selection reaches the view's control under the pointer",
         webkit: "Playwright's mouse drag reaches no sandboxed frame, and the driver has no external drag: the evidence is the view's cancel of a dispatched `dragover` and `drop`",
-        why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and each engine's spec drives the drag its driver has",
+        why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag on every engine, from outside the view or of its own text (VIEW_INSERTIONS; BD10:EMBEDDER-2, BD13:EMBEDDER-1), and each engine's spec drives the drag its driver has",
         tests: [`${E2E}view-insertions.spec.ts`],
     },
     'host-window-lazy-rendering': {

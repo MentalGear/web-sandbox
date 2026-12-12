@@ -1,6 +1,6 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { inSandboxView, RENDER_RULES, sanitizeRender, VIEW_OPTIONS, VIEW_STILL_PSEUDO_ELEMENTS, VIEW_STILL_STYLE, viewBootstrapSource, type RenderSwitches } from '@src/lib/in-sandbox-view';
+import { inSandboxView, RENDER_RULES, sanitizeRender, VIEW_OPTIONS, VIEW_FORCED_RULES, VIEW_STILL_PSEUDO_ELEMENTS, VIEW_STILL_STYLE, viewBootstrapSource, type RenderSwitches } from '@src/lib/in-sandbox-view';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { scriptHashSource } from '@src/lib/csp/script-hash';
 import { runBootstrap } from './sandbox-environment';
@@ -88,7 +88,7 @@ describe('the still stylesheet (VIEW_STILL_STYLE)', () => {
     it('one anonymous layer: no animation and no transition, !important, on every element; the view adds a rule of its own per pseudo-element its engine supports', () => {
         const declarations = 'animation:none!important;transition:none!important';
         expect(VIEW_STILL_STYLE).toBe(`@layer{*{${declarations}}}`); // constant, so its hash is (R5:M-1: the rules per engine are added through the CSSOM)
-        expect(VIEW_OPTIONS.still).toEqual({ pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations });
+        expect(VIEW_OPTIONS.still).toEqual({ pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations, forced: VIEW_FORCED_RULES });
         for (const name of ['before', 'after', 'marker', 'placeholder', 'backdrop', 'file-selector-button', '-webkit-slider-thumb', '-moz-range-thumb']) {
             expect(VIEW_STILL_PSEUDO_ELEMENTS as readonly string[]).toContain(name);
         }
@@ -126,9 +126,13 @@ describe('the view bootstrap: the switches from INIT_VIEW', () => {
     }
     const stillSheets = () => Array.from(document.head.querySelectorAll('style')).filter(style => style.textContent === VIEW_STILL_STYLE);
 
-    it('allowAnimations true, allowAutoplay true: no still stylesheet; inline animations, <style> and autoplay stay', async () => {
+    // the still stylesheet goes in with either switch, for its forced rules (VIEW_FORCED_RULES; BD13:EMBEDDER-1); with
+    // animations on, its rule for every element goes from its layer (stillStyleInForce, which a browser runs: jsdom's CSSOM has
+    // no layer to take it from, and the sheet in force there is what keeps the guest's stylesheets)
+    it('allowAnimations true, allowAutoplay true: the still stylesheet first, for its forced rules; inline animations, <style> and autoplay stay', async () => {
         const { ready } = await startView({ allowAnimations: true, allowAutoplay: true });
-        expect(stillSheets()).toHaveLength(0);
+        expect(stillSheets()).toHaveLength(1);
+        expect(document.head.firstElementChild).toBe(stillSheets()[0]);
         expect(ready.stillStyleRefused).toBeUndefined();
         expect(document.getElementById('p')!.getAttribute('style')).toMatch(/animation/);
         expect(document.getElementById('s')).not.toBeNull();
@@ -230,7 +234,7 @@ describe('the configuration: allowAnimations and allowAutoplay', () => {
         el._lc = { ...el._lc, state: 'loading' };
         el._onViewMessage(port1, { type: 'VIEW_READY', width: 400, height: 300, stillStyleRefused: true });
         const said = warn.mock.calls.map(call => String(call[0])).filter(message => message.includes('stops animations'));
-        expect(said).toEqual([`[Sandbox] allowAnimations is false, and the host page's style-src refuses the view's stylesheet that stops animations, so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${scriptHashSource(VIEW_STILL_STYLE)} in style-src (see docs/API.md#host-page-policy).`]);
+        expect(said).toEqual([`[Sandbox] The host page's style-src refuses the view's own stylesheet (it stops animations unless allowAnimations, and keeps the browser's own picker for every select), so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${scriptHashSource(VIEW_STILL_STYLE)} in style-src (see docs/API.md#host-page-policy).`]);
         port1.close();
     });
 });

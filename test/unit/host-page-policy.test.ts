@@ -47,8 +47,8 @@ describe('the wrapper style and the animation stylesheet: the hashes docs/API.md
     });
 
     it("the animation stylesheet's hash, computed from VIEW_STILL_STYLE, is the one the style-src row lists", () => {
-        const listed = /animation stylesheet's hash `('sha256-[^`']+')`/.exec(row('style-src'));
-        expect(listed, 'the style-src row names the animation stylesheet hash').not.toBeNull();
+        const listed = /the view's own stylesheet's hash `('sha256-[^`']+')`/.exec(row('style-src'));
+        expect(listed, "the style-src row names the view's own stylesheet's hash").not.toBeNull();
         expect(listed![1]).toBe(scriptHashSource(VIEW_STILL_STYLE));
     });
 });

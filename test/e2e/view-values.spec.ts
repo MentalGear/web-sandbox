@@ -13,7 +13,8 @@ test.use({ build: 'network' });
  * into it. A value put into a control of the view without the user (by script in the view, here the harness reaching
  * into the view frame: with and without events of its own, into the focused field and into others, a checkbox by a
  * script's click(), a field the script focused) is undone and never reaches the worker; what the user types, deletes,
- * pastes, cuts, undoes, composes and drops, and the controls they click and press, reach it unchanged. The controls carry
+ * pastes, cuts, undoes and composes, and the controls they click and press, reach it unchanged (a drop enters nothing:
+ * BD13:EMBEDDER-1). The controls carry
  * the view's names and `autocomplete="off"`, and the guest sees its own names.
  * The residual (INHERITED_CONTEXT.autofill.residuals.userField): text inserted where the user is typing, with a trusted
  * input event, is taken as theirs.
@@ -124,7 +125,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         expect(form).toEqual([['a', 'A0'], ['b', 'from the guest'], ['c', ''], ['t', ''], ['r', '1'], ['s', before.s], ['rg', '50'], ['h', 'H0'], ['go', '1']]);
     });
 
-    test('what the user does to a field reaches the worker unchanged: typing, deleting, pasting, cutting, undoing, composing, dropping, and the controls they click and press', async ({ sandbox, page, browserName }) => {
+    test('what the user does to a field reaches the worker unchanged: typing, deleting, pasting, cutting, undoing, composing, and the controls they click and press; a drop enters nothing', async ({ sandbox, page, browserName }) => {
         await mountForm(mode, sandbox, browserName);
         const mod = 'Control';
         await clickOn(page, browserName, 'a');
@@ -145,7 +146,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         await waitInView(page, browserName, `document.activeElement && document.activeElement.id === 't'`);
         await page.keyboard.insertText('日本'); // an input method's commit (a composition on Firefox)
         await waitInView(page, browserName, `document.getElementById('t').value === '日本'`);
-        // a word of #src dragged into #c, which is not focused
+        // a word of #src dragged into #c, which is not focused: no drop is admitted (BD13:EMBEDDER-1)
         const box = await boxOf(page);
         await page.mouse.dblclick(box.x + 20, box.y + 13);
         await page.mouse.move(box.x + 20, box.y + 13);
@@ -153,7 +154,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         await page.mouse.move(box.x + 40, box.y + 16, { steps: 4 });
         await page.mouse.move(box.x + 60, box.y + 53, { steps: 10 });
         await page.mouse.up();
-        await waitInView(page, browserName, `document.getElementById('c').value === 'dragword'`);
+        await sleep(300);
         await clickOn(page, browserName, 'ck');
         await clickOn(page, browserName, 'r2');
         await clickOn(page, browserName, 'lck2'); // a checkbox by its label (WebKit and Safari focus neither)
@@ -164,14 +165,15 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
         await sleep(300);
         const shown = await shownValues(page, browserName);
         if (shown === 'no-context') throw new Error('no view');
-        expect(shown).toMatchObject({ a: 'A0b', b: 'A0b', c: 'dragword', t: '日本', ck: true, r2: true, ck2: true });
+        expect(shown).toMatchObject({ a: 'A0b', b: 'A0b', c: '', t: '日本', ck: true, r2: true, ck2: true });
         expect(shown.rg).not.toBe('50');
         const { kept, form } = await submitted(page, sandbox, browserName);
-        expect(form).toEqual([['a', 'A0b'], ['b', 'A0b'], ['c', 'dragword'], ['t', shown.t], ['ck', 'yes'], ['r', '2'], ['s', shown.s], ['rg', shown.rg], ['h', 'H0'], ['go', '1'], ['ck2', 'on']]);
+        expect(form).toEqual([['a', 'A0b'], ['b', 'A0b'], ['c', ''], ['t', shown.t], ['ck', 'yes'], ['r', '2'], ['s', shown.s], ['rg', shown.rg], ['h', 'H0'], ['go', '1'], ['ck2', 'on']]);
         expect(await shownValues(page, browserName)).toEqual(shown); // nothing the user did was undone
         // each input detail carried what the field held then: its last one, what it holds now
         const lastInput = (id: string) => kept.filter(k => k.label === 'input' && k.detail.target.id === id).pop();
-        for (const id of ['c', 't']) expect(lastInput(id)!.detail.target.value, id).toBe(shown[id]);
+        expect(lastInput('t')!.detail.target.value).toBe(shown.t);
+        expect(lastInput('c'), 'no input of the refused drop').toBeUndefined();
     });
 
     test("text inserted where the user is typing, with a trusted input event, is taken as theirs (the residual: one value, in the field they are in)", async ({ sandbox, page, browserName }) => {

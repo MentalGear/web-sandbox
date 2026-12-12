@@ -648,10 +648,12 @@ attribute whose text contains neither `animation` nor `transition` (in any case)
 written. One that does, and also has a backslash, is removed whole; any other loses only its animation and transition
 declarations. One that declares `all` is removed whole whatever the switch ([below](#guest-styles)). Nothing the guest declares overrides it: its own
 `!important`, its own layers, `@starting-style`, `@property`, scroll-driven animations, registered stylesheets and
-their `@import`s. Your page's `style-src` must allow that stylesheet (`'unsafe-inline'`, or its hash: see
-[Host page policy](#host-page-policy)); where it does not, the view removes the guest's stylesheets instead
-(`<style>`, `<link rel="stylesheet">`), so no guest animation runs either way, and the element warns once with the
-hash to allow.
+their `@import`s. The view puts the same stylesheet first with `true` too, without its rule for every element, for the
+rules it holds whatever the switch (`VIEW_FORCED_RULES`: a select's picker is the browser's; see
+[sandboxView](#sandboxview-strict-mode)). Your page's `style-src` must allow that stylesheet (`'unsafe-inline'`, or its
+hash: see [Host page policy](#host-page-policy)); where it does not, the view removes the guest's stylesheets instead
+(`<style>`, `<link rel="stylesheet">`), with either switch, so no guest animation runs and no guest style reaches a
+select's picker, and the element warns once with the hash to allow.
 
 **`allowAutoplay: false`, the default**: the renderer removes `autoplay` from `<video>` and `<audio>`, so media plays
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
@@ -1913,8 +1915,8 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   user's, so a guest that answers its own scroll events does so at most once a frame.
 - **Touch**: pinch and rotation come from two pointer ids. Give the element `touch-action: none` (or `pan-y`) in the
   guest's CSS, or the browser takes the gesture for panning and sends `pointercancel`.
-- **Not available**: native drag-and-drop with data from outside the view (files, a selection or a link of your page's,
-  an app's drag item): the view cancels a drag it did not start before it is dropped, so it drops nothing
+- **Not available**: native drag-and-drop with data (files, a selection or a link of your page's, an app's drag item, the
+  app's own text): the view cancels every drag before it is dropped, so it drops nothing
   ([Forms](#forms-and-the-browsers-autofill), "What enters a control"); no drag event is subscribable; `pointerrawupdate`, coalesced and predicted point lists, tilt, twist and contact size; `touch*`
   and `gesture*` events; `keyup`.
 
@@ -1933,15 +1935,29 @@ says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `che
 non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
-A focus the guest or the view causes never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
-the host page's included, so a guest whose box is partly outside the window could move your page under the user's
-resting pointer, and their next click would land on a control of yours. In the view, focus moves to an element that is
-not under the user's pointer only through one function of the view's, which focuses without scrolling and then brings
-the element into view inside the sandbox only (the sandbox's own scrolled boxes and its document; the least movement
-that shows it): `set({ focus })`, and a click on a `<label>`, whose activation the view runs itself (the control is
-focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
-before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
-So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
+A focus the guest, the view or the user's pointer causes never scrolls your page. A browser scrolls an element it focuses
+into view through every scrolling ancestor, the host page's included, so a guest whose box is partly outside the window
+could move your page under the user's resting pointer, and their next click would land on a control of yours. In the
+view, focus moves only through one function of the view's, which focuses without scrolling. `set({ focus })` and a click
+on a `<label>`, whose activation the view runs itself (the control is focused and clicked, and the guest hears the
+label's click, then the control's `click`, `input` and `change`, as before), then bring the element into view inside the
+sandbox only (the sandbox's own scrolled boxes and its document; the least movement that shows it). On the user's press
+(a mouse button, a pen, a tap), before the browser's own default action, the view focuses the element the browser would
+focus (the nearest one under the pointer that takes the focus; a select for anything inside it), so the browser's focus,
+and the one a select, a list box or a search field's clear button gives again on a press, finds it focused and scrolls
+nothing, whatever the app's CSS does on `:focus`, `:focus-within`, `:has(:focus)` or `:active`, and however tall the
+control (BD13:EMBEDDER-1). That focus is one walk up from the pressed element, a focus tried only on an element that
+can take one: measured 2026-12-12, headless, a press costs the view at most 0.05 ms on Chromium 159, 0.9 ms on Firefox
+159 (the focus change itself, which the browser's press makes anyway) and 0.05 ms on WebKit 27.2, the pressed element
+250 deep or a text field. The browser's form validation, the other focus of its own, does not run
+([Forms](#forms-and-the-browsers-autofill)). Three things the browser would otherwise scroll your page by are not in the
+view: a `date`, `month`, `week`, `time` or `datetime-local` input is a text field (Chromium focuses one of its fields
+with a scroll whatever a focus asks, so the renderer drops those types: the app brings its own picker, `pattern` or
+`inputmode`); a select's picker is always the browser's (the view's first style layer keeps `::picker(select)` at
+`appearance: auto`: a customizable select's picker, which the app's CSS places, focuses its option with a scroll; the
+select's own button may still be `appearance: base-select`); and no drop enters a field
+([Forms](#forms-and-the-browsers-autofill)). So a focused element in the part of the sandbox that is outside the window
+stays there until the user scrolls your page.
 <a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
 or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
 included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
@@ -1976,7 +1992,7 @@ row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:537870287ce5 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53787c177ce5 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -1997,10 +2013,9 @@ see included.
   browser offers no history, address, card, login or one-time code in a guest's form, and saves nothing typed into one.
 - **The values are the user's.** A control's value reaches the worker only as the guest set it (`render()`, `text()`,
   `set()`, a form's reset) or as the user entered it into that control: a text field while it is focused and the user's
-  latest press of a pointer's primary button, key, composition, context menu or drop of the view's own drag was on it; a
-  `select`, range, colour, date or time input the user pressed or keyed; a checkbox or radio by the user's click on it or
-  on its label. What the user types, deletes, pastes, cuts, undoes, composes with an input method or drags within the
-  view reaches the worker unchanged. Any other change (a field filled while the
+  latest press of a pointer's primary button, key, composition or context menu was on it; a `select`, range or colour
+  input the user pressed or keyed; a checkbox or radio by the user's click on it or on its label. What the user types,
+  deletes, pastes, cuts, undoes or composes with an input method reaches the worker unchanged. Any other change (a field filled while the
   user is in another one, a value set by script with or without events of its own, as an extension sets one) is undone
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
@@ -2013,10 +2028,12 @@ see included.
   user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the
   [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
   replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
-  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
-  drag that started in the view's own document. Every other insertion is cancelled before the browser applies it: a
-  middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
-  outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
+  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press. No drop: a drag
+  is refused while it is over the sandbox (no drop effect), whatever started it, so nothing of it is dropped; a drag
+  from outside the view would put what the user did not choose for the app into its field, and a drop focuses the field
+  under the pointer and reveals its caret through your page in the same act, after the app's CSS moved the field
+  (BD13:EMBEDDER-1). The user copies and pastes instead. Every other insertion is cancelled before the browser applies
+  it too: a middle-click (any press but the primary button's) pastes nothing and makes no field the user's. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
 - **The browser's validation does not run.** Every `form` has `novalidate`, and the guest's own `novalidate` and
@@ -2847,7 +2864,7 @@ sandboxes, never widens them. What your page's policy must allow:
 | :--- | :--- | :--- | :--- | :--- |
 | `script-src` | nothing: the view's script runs under the file's policy | the view bootstrap's hash, `'sha256-…'` (below), or `'unsafe-inline'`; `'unsafe-eval'` for `execute()` | `'unsafe-inline'` (the bootstrap and the guest's inline scripts; its hash changes with every build), plus what the guest loads | `'unsafe-inline'`, `'unsafe-eval'` for `execute()` |
 | `worker-src` (or `script-src` without it) | nothing | `blob:` | — (`blob:` for workers the guest makes) | `blob:` |
-| `style-src` | nothing: the file sizes the view with a stylesheet its own policy admits | `'unsafe-inline'`, or the wrapper style's hash `'sha256-jKvfmEYIGlm8DGk4pp05gJ0MwYdTY+NU6tSvyPZyDow='`; while `allowAnimations` is `false` (the default), also the view's animation stylesheet's hash `'sha256-+xgty2clGX4Uw4d4EP9TmDH+dSL1A5dfieXcAO96Zec='`. Nothing for the guest's own styles: the view applies its `style` attributes, `<style>` elements and `set({ css })` through the CSSOM, which no `style-src` checks ([below](#your-report-endpoint)); `blob:` where the guest links a registered stylesheet | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet); `'unsafe-inline'` for the guest's own inline styles, which its document holds as written | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet) |
+| `style-src` | nothing: the file sizes the view with a stylesheet its own policy admits | `'unsafe-inline'`, or the wrapper style's hash `'sha256-jKvfmEYIGlm8DGk4pp05gJ0MwYdTY+NU6tSvyPZyDow='`; and the view's own stylesheet's hash `'sha256-+xgty2clGX4Uw4d4EP9TmDH+dSL1A5dfieXcAO96Zec='`, with either `allowAnimations` (it stops animations while `allowAnimations` is `false`, the default, and keeps a select's picker the browser's). Nothing for the guest's own styles: the view applies its `style` attributes, `<style>` elements and `set({ css })` through the CSSOM, which no `style-src` checks ([below](#your-report-endpoint)); `blob:` where the guest links a registered stylesheet | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet); `'unsafe-inline'` for the guest's own inline styles, which its document holds as written | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet) |
 | `img-src`, `media-src`, `font-src`, `connect-src` | nothing: the view's loads are the file's policy's (`blob:` for registered files, `connect-src 'none'`) | `blob:` for registered files of that kind; every origin in `origins` (in `connect-src`, named by scheme and host, not `'self'`: [below](#your-connect-src)) | `blob:` for registered files of that kind; every origin in `origins` | the same |
 | `frame-src` / `child-src` | `documentUrl` (`'self'` when the file is on your page's origin); a policy that refuses it ends the build with `the document at documentUrl did not answer …` | nothing (a `srcdoc` frame loads no URL) | the same | the same |
 | `base-uri` | nothing: the file sets its own base | `about:` (for example `base-uri 'self' about:`), or omit the directive: the wrapper sets `<base href="about:blank">` so the guest never sees your page's URL, and a policy that refuses it (`'self'`, `'none'`) ends the build, because every bootstrap first checks its document's base URL | the same | the same |
@@ -2942,7 +2959,7 @@ sandboxes, never widens them. What your page's policy must allow:
   where it runs from the sources. From a checkout, build the package (`bun run build:lib`) and import `dist/index.js` in
   both places, or read the hash in the page that runs the sources.
 
-  The wrapper style's and the animation stylesheet's hashes are constants of the library, listed in the table above.
+  The wrapper style's and the view's own stylesheet's hashes are constants of the library, listed in the table above.
 
 ### Your `connect-src`
 

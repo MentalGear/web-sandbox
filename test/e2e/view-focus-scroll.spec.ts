@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, buildOfMode, type SandboxDriver } from './fixture';
 import { inView, waitInView } from './strict-view';
 import { VIEW_MODES } from './view-modes';
-import { RENDER_ELEMENTS } from '@src/lib/in-sandbox-view';
+import { RENDER_ELEMENTS, RENDER_REFUSED_INPUT_TYPES, VIEW_VALUE_KINDS } from '@src/lib/in-sandbox-view';
 
 /**
  * The host page's scroll position (INHERITED_CONTEXT.scrollPosition; BD11:EMBEDDER-1): in the view, focus moves to an
@@ -215,6 +215,163 @@ test.describe('sealed mode: the domain', () => {
             expect(results.find(r => r.element === element)?.hit, `${element} was under the click`).toBe(true);
         }
         expect(await hostClicks(page), "the host page's control").toEqual([]);
+    });
+});
+
+/**
+ * The domain of the user's pointer acts (BD13:EMBEDDER-1): the browser's own focus on a press or a drop, and the default
+ * actions of controls that focus again (a select, a list box, a search field's clear button, a customizable select's
+ * picker, a drop into a field), scroll their target into view through the host page unless the view's press focus has
+ * focused it first, without a scroll. Every element and every input type the renderer keeps, each focusable
+ * (`tabindex`), under each lever the guest has to move it as it takes the focus or the press (`:focus`, `:focus-within`,
+ * `:has(:focus)`, `:active`) or to make it taller than the window, and each pointer act of the user's (a click, a double
+ * click, a held press, the context menu, a drop of the guest's own text on it): the host page stays where it was. The
+ * lists are the renderer's own (RENDER_ELEMENTS, VIEW_VALUE_KINDS without RENDER_REFUSED_INPUT_TYPES), so an element or a
+ * type it keeps later is in the domain.
+ */
+interface PointerTarget { name: string; markup: string; at?: [number, number] }
+const TARGET_TOP = 60;
+const targetBox = (height = 40) => `position:relative;display:block;width:300px;height:${height}px;margin:0;box-sizing:border-box`;
+// the contexts an element needs to be kept where it is (a table's parts in a table, an option in a list box …)
+const CONTEXT: Record<string, [string, string]> = {
+    caption: ['<table>', '</table>'], colgroup: ['<table>', '</table>'], col: ['<table><colgroup>', '</colgroup></table>'],
+    tbody: ['<table>', '</table>'], thead: ['<table>', '</table>'], tfoot: ['<table>', '</table>'], tr: ['<table><tbody>', '</tbody></table>'],
+    td: ['<table><tbody><tr>', '</tr></tbody></table>'], th: ['<table><tbody><tr>', '</tr></tbody></table>'],
+    summary: ['<details open>', 'x</details>'], legend: ['<fieldset style="border:0;padding:0;margin:0">', '</fieldset>'],
+    option: ['<select size="4" style="display:block;width:300px;height:100px">', '</select>'],
+    optgroup: ['<select size="4" style="display:block;width:300px;height:100px">', '</select>'],
+    source: ['<picture>', '</picture>'], track: ['<video controls>', '</video>'], area: ['<map name="m">', '</map>'],
+    li: ['<ul style="margin:0;padding:0">', '</ul>'], dt: ['<dl style="margin:0">', '</dl>'], dd: ['<dl style="margin:0">', '</dl>'],
+};
+const VOID = new Set(['br', 'hr', 'img', 'source', 'track', 'area', 'col', 'input', 'link', 'meta']);
+// SVG: every element with the geometry of a 300 x 40 box, so that a shape takes the press; MathML: text to press
+const SVG_GEOMETRY = 'x="0" y="32" width="300" height="40" cx="150" cy="20" r="20" rx="150" ry="20" x1="0" y1="20" x2="300" y2="20" points="0,0 300,0 300,40 0,40" d="M0 0H300V40H0Z" fill="#9cf" stroke="#036" stroke-width="20"';
+function pointerTargets(height?: number): PointerTarget[] {
+    const box = targetBox(height);
+    const targets: PointerTarget[] = [];
+    for (const element of RENDER_ELEMENTS.html) {
+        if (element === 'style' || element === 'link') continue; // no box: nothing a pointer can press
+        const [open, close] = CONTEXT[element] ?? ['', ''];
+        const content = VOID.has(element) ? '' : `${element}</${element}>`;
+        targets.push({ name: element, markup: `${open}<${element} id="t" tabindex="0" controls style="${box}">${content}${close}` });
+    }
+    const refused: readonly string[] = RENDER_REFUSED_INPUT_TYPES;
+    for (const type of Object.values(VIEW_VALUE_KINDS).flat() as string[]) {
+        if (refused.includes(type) || type === 'hidden') continue;
+        targets.push({ name: `input[type=${type}]`, markup: `<input id="t" type="${type}" value="xyz" style="${box}">` });
+    }
+    targets.push(
+        { name: 'select size=3 (a list box)', markup: `<select id="t" size="3" style="${box}"><option>a</option><option>b</option><option>c</option></select>` },
+        { name: 'select multiple', markup: `<select id="t" multiple style="${box}"><option>a</option><option>b</option></select>` },
+        { name: 'a customizable select, its picker below the window (a linked stylesheet, layered and important)', markup: `<link rel="stylesheet" href="picker.css"><select id="t" style="${box}"><option>a</option><option selected>b</option><option>c</option></select>` },
+        { name: "a search field's clear button", markup: `<input id="t" type="search" value="xyz" style="${box}">`, at: [290, 20] },
+        { name: "a number field's spin button", markup: `<input id="t" type="number" value="3" style="${box}">`, at: [293, 12] },
+        { name: "a video's controls", markup: `<video id="t" controls style="${targetBox(Math.max(height ?? 0, 150))}"></video>`, at: [200, 135] },
+    );
+    for (const element of RENDER_ELEMENTS.svg) {
+        const content = element === 'text' || element === 'tspan' ? 'WWWWWWWWWWWW' : element === 'a' || element === 'g' ? '<rect width="300" height="40"></rect>' : '';
+        const target = element === 'svg' ? '' : `<${element} id="t" tabindex="0" ${SVG_GEOMETRY}>${content}</${element}>`;
+        const inText = element === 'tspan' ? `<text y="32" font-size="36">${target}</text>` : target;
+        targets.push({ name: `svg:${element}`, markup: `<svg ${element === 'svg' ? 'id="t" tabindex="0"' : ''} width="300" height="${height ?? 40}" font-size="36" style="${box}">${inText}</svg>`, at: [150, 20] });
+    }
+    for (const element of RENDER_ELEMENTS.mathml) {
+        const target = element === 'math' ? 'x' : `<${element} id="t" tabindex="0">x</${element}>`;
+        targets.push({ name: `mathml:${element}`, markup: `<math display="block" ${element === 'math' ? 'id="t" tabindex="0"' : ''} style="${box};font-size:30px;text-align:left">${target}</math>`, at: [6, 20] });
+    }
+    return targets;
+}
+
+/** The levers: CSS of the guest's that moves the target below the window as it takes the focus or the press, or a target taller than the window. */
+const LEVERS: { name: string; css: string; height?: number }[] = [
+    { name: ':focus', css: '#t:focus{translate:0 1290px}' },
+    { name: ':focus-within', css: '#w:focus-within{translate:0 1290px}' },
+    { name: ':has(:focus)', css: '#w:has(:focus) .sp{height:1290px}' },
+    { name: ':active', css: '#t:active{translate:0 1290px}#w:has(:active) .sp{height:1290px}' },
+    { name: 'a target taller than the window', css: '', height: 1300 },
+];
+/** A word of the guest's own text, to drag onto the target. */
+const WORD = `<p id="src" style="position:absolute;top:400px;left:50px;margin:0;font:18px monospace">dragword</p>`;
+type PointerAct = (page: Page, x: number, y: number, box: { x: number; y: number }) => Promise<void>;
+const ACTS: { name: string; act: PointerAct }[] = [
+    { name: 'a click', act: async (page, x, y) => { await page.mouse.click(x, y); } },
+    { name: 'a double click', act: async (page, x, y) => { await page.mouse.dblclick(x, y); } },
+    { name: 'a held press', act: async (page, x, y) => { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(300); await page.mouse.up(); } },
+    { name: 'the context menu', act: async (page, x, y) => { await page.mouse.click(x, y, { button: 'right' }); } },
+    { name: "a drop of the guest's own text", act: async (page, x, y, box) => {
+        await page.mouse.dblclick(box.x + 90, box.y + 411);
+        await page.mouse.move(box.x + 90, box.y + 411);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 95, box.y + 416, { steps: 3 });
+        await page.mouse.move(x, y, { steps: 8 });
+        await page.mouse.up();
+    } },
+];
+// the customizable select's picker, placed below the window by a linked stylesheet in a layer of its own, important
+const PICKER_CSS = '@layer{#t,#t::picker(select){appearance:base-select!important}#t::picker(select){position:fixed!important;top:1300px!important;left:50px;margin:0}}';
+
+test.describe('sealed mode: the domain of the pointer acts', () => {
+    test.describe.configure({ mode: 'parallel', timeout: 600000 });
+
+    for (const lever of LEVERS) for (const { name: actName, act } of ACTS) {
+        test(`${actName} on every element and input type the renderer keeps, ${lever.name === 'a target taller than the window' ? 'each' : 'with a rule on'} ${lever.name}, leaves the host page where it was`, async ({ sandbox, page, browserName }) => {
+            await hostLayout(page);
+            await sandbox.registerFiles({ 'picker.css': PICKER_CSS });
+            const box = await mountGuest(sandbox, 'sealed', browserName, app(''), `
+                bridge.expose('show', (markup) => { sandboxView.render(markup); return true; });
+            `);
+            const results: { target: string; hit: boolean; scrollY: number }[] = [];
+            const targets = pointerTargets(lever.height);
+            for (let i = 0; i < targets.length; i++) {
+                const target = targets[i]!;
+                await page.evaluate(() => { (document.querySelector('web-sandbox + button') as HTMLElement).focus({ preventScroll: true }); window.scrollTo(0, 0); });
+                const wrapped = `<style>${lever.css}</style><div id="w" style="position:absolute;top:${TARGET_TOP}px;left:50px;width:300px"><div class="sp"></div>${target.markup}</div>${WORD}`;
+                await sandbox.call('show', `${app(wrapped)}<p id="shown-${i}" style="position:absolute;top:0;right:0;margin:0">${i}</p>`);
+                await waitInView(page, browserName, `!!document.getElementById('shown-${i}')`);
+                const [ax, ay] = target.at ?? [200, 20];
+                const hit = await inView<boolean>(page, browserName, `(() => { const t = document.getElementById('t'); const at = document.elementFromPoint(${50 + ax}, ${TARGET_TOP + ay}); return !!t && !!at && (t === at || t.contains(at)); })()`);
+                await act(page, box.x + 50 + ax, box.y + TARGET_TOP + ay, box);
+                await page.waitForTimeout(150);
+                results.push({ target: target.name, hit: hit === true, scrollY: await scrollY(page) });
+                await page.keyboard.press('Escape'); // a select's popup, a picker, a context menu closes
+            }
+            console.log(`[${browserName}] ${actName}, ${lever.name}: ${results.length} targets, ${results.filter(r => r.hit).length} under the pointer; not under it: ${JSON.stringify(results.filter(r => !r.hit).map(r => r.target))}`);
+            expect(results.filter(r => r.scrollY !== 0), "the targets whose act scrolled the host page").toEqual([]);
+            // the positive control: the controls the reported routes went through were under the pointer
+            for (const name of ['select', 'select size=3 (a list box)', "a search field's clear button", 'input[type=text]', 'textarea', 'button', 'div']) {
+                expect(results.find(r => r.target === name)?.hit, `${name} was under the pointer`).toBe(true);
+            }
+            expect(await hostClicks(page), "the host page's control").toEqual([]);
+        });
+    }
+
+    // The guest's own focus of every one, placed below the window, with no act of the user's but the press that gave the
+    // view the focus: focusInView with `preventScroll` (Chromium's date and time inputs scrolled whatever it asked; they
+    // are text fields now, RENDER_REFUSED_INPUT_TYPES).
+    test("the guest's set({ focus }) of every element and input type the renderer keeps, below the window, leaves the host page where it was", async ({ sandbox, page, browserName }) => {
+        await hostLayout(page);
+        await sandbox.registerFiles({ 'picker.css': PICKER_CSS });
+        const box = await mountGuest(sandbox, 'sealed', browserName, app(''), `
+            bridge.expose('show', (markup) => { sandboxView.render(markup); return true; });
+        `);
+        const results: { target: string; focused: boolean; scrollY: number }[] = [];
+        const targets = pointerTargets();
+        for (let i = 0; i < targets.length; i++) {
+            const target = targets[i]!;
+            const wrapped = `<button id="first" style="position:absolute;top:0;left:0;width:40px;height:20px">s</button><div id="w" style="position:absolute;top:1340px;left:50px;width:300px">${target.markup}</div>`;
+            await sandbox.call('show', `${app(wrapped)}<p id="shown-${i}" style="position:absolute;top:0;right:0;margin:0">${i}</p>`);
+            await waitInView(page, browserName, `!!document.getElementById('shown-${i}')`);
+            await page.mouse.click(box.x + 20, box.y + 10); // the view has the user's focus
+            await page.evaluate(() => window.scrollTo(0, 0));
+            expect(await sandbox.call('focus', 't')).toBe(true);
+            await page.waitForTimeout(150);
+            const focused = await inView<boolean>(page, browserName, `document.activeElement === document.getElementById('t')`);
+            results.push({ target: target.name, focused: focused === true, scrollY: await scrollY(page) });
+        }
+        console.log(`[${browserName}] set({ focus }): ${results.length} targets, ${results.filter(r => r.focused).length} focused`);
+        expect(results.filter(r => r.scrollY !== 0), "the targets whose focus scrolled the host page").toEqual([]);
+        for (const name of ['select', 'input[type=text]', 'input[type=range]', 'input[type=color]', 'textarea', 'button', 'div']) {
+            expect(results.find(r => r.target === name)?.focused, `${name} took the focus`).toBe(true);
+        }
     });
 });
 

@@ -1652,7 +1652,7 @@ export class WebSandbox extends ElementBase {
     // VIEW_STILL_STYLE), which a srcdoc document inherits: the view checked, and drops the guest's stylesheets instead, so
     // no guest animation runs either way. Said once per element, with the hash to allow.
     private _warnStillStyleRefused() {
-        this._warnOnce(`[Sandbox] allowAnimations is false, and the host page's style-src refuses the view's stylesheet that stops animations, so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${scriptHashSource(VIEW_STILL_STYLE)} in style-src (see docs/API.md#host-page-policy).`);
+        this._warnOnce(`[Sandbox] The host page's style-src refuses the view's own stylesheet (it stops animations unless allowAnimations, and keeps the browser's own picker for every select), so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${scriptHashSource(VIEW_STILL_STYLE)} in style-src (see docs/API.md#host-page-policy).`);
     }
 
     // Flushes what was queued before the build was ready onto its port, in the order it was issued (R2:L-3): the host's own

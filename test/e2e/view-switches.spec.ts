@@ -256,7 +256,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
                 expect(await inView(page, browserName, `document.querySelectorAll('link[rel=stylesheet]').length`)).toBe(inForce ? 1 : 0);
                 expect(await animationsInView(page, browserName)).toEqual([]);
                 const said = warnings.filter(text => text.includes('stops animations'));
-                expect(said).toEqual(inForce ? [] : [`[Sandbox] allowAnimations is false, and the host page's style-src refuses the view's stylesheet that stops animations, so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${still} in style-src (see docs/API.md#host-page-policy).`]);
+                expect(said).toEqual(inForce ? [] : [`[Sandbox] The host page's style-src refuses the view's own stylesheet (it stops animations unless allowAnimations, and keeps the browser's own picker for every select), so the view shows no guest stylesheet (<style>, <link rel="stylesheet">). Allow 'unsafe-inline' or ${still} in style-src (see docs/API.md#host-page-policy).`]);
             });
         }
     });

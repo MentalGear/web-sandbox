@@ -53,10 +53,9 @@ describe('VIEW_INSERTIONS', () => {
         }
     });
 
-    it("admits a drop, and the deletion a move makes at its source, only by a drag the view's own document started, and that drag nothing else", () => {
-        const byDrag = Object.entries(kinds).filter(([, acts]) => acts.includes('drag')).map(([kind]) => kind);
-        expect(byDrag).toEqual(['drag']);
-        expect(kinds.drag).toEqual(['drag']);
+    it('admits no drop, and no deletion a move makes at its source, whatever the drag (BD10:EMBEDDER-2, BD13:EMBEDDER-1)', () => {
+        expect(kinds.drag).toEqual([]);
+        expect(VIEW_INSERTION_ACTS as readonly string[]).not.toContain('drag');
         const dragged = [...Object.entries(inputTypes), ...Object.entries(events)].filter(([, kind]) => kind === 'drag').map(([name]) => name);
         expect(dragged.sort()).toEqual(['deleteByDrag', 'dragenter', 'dragover', 'drop', 'insertFromDrop']);
     });

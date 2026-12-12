@@ -16,8 +16,9 @@ import { VIEW_INSERTIONS } from '@src/lib/in-sandbox-view';
  *     into the view; on Chromium the same is an external drag (the DevTools protocol's `Input.dispatchDragEvent`, which is
  *     a drag no document of the page started); WebKit's driver reaches no sandboxed frame with a drag, so there the
  *     evidence is the dispatch: the view cancels a `dragover` and a `drop` of a drag it did not start, with no drop effect.
- *   - What the user does in the view still reaches the guest: typing, the clipboard pasted by a key, and a drag of the view's
- *     own text into its textarea.
+ *   - What the user does in the view still reaches the guest: typing, and the clipboard pasted by a key; a drag of the
+ *     view's own text into its textarea is refused too (BD13:EMBEDDER-1: a drop focuses the field and reveals its caret
+ *     through the host page in the same act).
  * Every `inputType` the view sees in these tests is one VIEW_INSERTIONS lists.
  */
 
@@ -99,7 +100,7 @@ test("a middle-click in the sandbox pastes nothing of the user's selection on th
     await expectListedInputTypes(page, browserName);
 });
 
-test('what the user does in the view reaches the guest: typing, the clipboard pasted by a key after a refused middle-click, a drag of the view\'s own text', async ({ sandbox, page, browserName }) => {
+test('what the user does in the view reaches the guest: typing, the clipboard pasted by a key after a refused middle-click; a drag of the view\'s own text drops nothing', async ({ sandbox, page, browserName }) => {
     await mountGuest(sandbox, page, browserName, OWN);
     await hostControls(page);
     const box = await boxOf(page);
@@ -116,17 +117,18 @@ test('what the user does in the view reaches the guest: typing, the clipboard pa
     await page.keyboard.press('End');
     await page.keyboard.press('Control+V'); // the user's own paste, by a key
     await waitInView(page, browserName, `document.getElementById('t').value === 'abab'`);
-    // a word of #src dragged into the textarea: a drag the view's own document started
+    // a word of #src dragged into the textarea: a drag the view's own document started, refused all the same
     await page.mouse.dblclick(box.x + 20, box.y + 13);
     await page.mouse.move(box.x + 20, box.y + 13);
     await page.mouse.down();
     await page.mouse.move(box.x + 40, box.y + 30, { steps: 4 });
     await page.mouse.move(box.x + 150, box.y + 110, { steps: 10 });
     await page.mouse.up();
-    await waitInView(page, browserName, `document.getElementById('t').value.includes('dragword')`);
+    await sleep(400);
     const { values, shown } = await guestSaw(sandbox, page, browserName);
-    expect(shown.replace('dragword', '')).toBe('abab');
-    expect(values).toEqual(expect.arrayContaining(['input a', 'input ab', 'input abab', `input ${shown}`]));
+    expect(shown).toBe('abab');
+    expect(values).toEqual(expect.arrayContaining(['input a', 'input ab', 'input abab']));
+    expect(values.join('\n')).not.toContain('dragword');
     expect(values.join('\n')).not.toContain('HOST-API-KEY');
     await expectListedInputTypes(page, browserName);
 });

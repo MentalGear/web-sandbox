@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import fc from 'fast-check';
-import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, sanitizeRender, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox, type RenderContext, type RenderSwitches, type ViewOptions } from '@src/lib/in-sandbox-view';
+import { cssLoadBound, inSandboxView, isStyleProperty, RENDER_RULES, sanitizeRender, VIEW_OPTIONS, viewBudget, viewControlNames, viewInputOutbox, VIEW_STILL_STYLE, type RenderContext, type RenderSwitches, type ViewOptions } from '@src/lib/in-sandbox-view';
 import { inSandboxFiles } from '@src/lib/in-sandbox-files';
 import { cssReferences, keepsUrl, keptCss, withKeptReferences } from '@src/lib/css-references';
 import { styleMarkup, type StyleMarkup } from '@src/lib/style-markup';
@@ -317,7 +317,8 @@ describe('the view: its parser is given encoded markup only', () => {
         const renders = parsed.filter(text => text !== '');
         expect(renders.length).toBeGreaterThanOrEqual(4); // the first render, and the three after it
         for (const text of renders) expect(stylesIn(parse(text)), text).toEqual([]);
-        expect(document.querySelectorAll('style').length).toBe(0);
+        // the one <style> is the library's own, the still stylesheet in the head (VIEW_STILL_STYLE), with either allowAnimations
+        expect([...document.querySelectorAll('style')].map(style => [style.parentNode === document.head, style.textContent])).toEqual([[true, VIEW_STILL_STYLE]]);
         expect(document.body.querySelector('p')!.getAttribute('title')).toBe('no style here');
         render.close(); view.port2.close(); logic.port2.close();
     });
