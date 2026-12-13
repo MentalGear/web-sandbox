@@ -437,7 +437,9 @@ The package has two builds, chosen by one build flag that is off by default
   `strict, cooperative and worker mode, origins and fetchBridge are the network modes, which this build of the package does not have: build it with WEB_SANDBOX_NETWORK_MODES=1 (WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib)`
   ([`start()`'s refusals](#start-refusals)). Nothing of the app is stored, the element still has no app, and a sealed
   app can be started on it. The grants are never read as sealed mode, and the option is never dropped.
-- **The network build has every mode**, as this reference describes them. Build the package with the flag:
+- **The network build has every mode**, as this reference describes them. Its network modes are outside the review
+  board's scope ([`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope)): the board's passes review sealed
+  mode, and a network mode's guarantees are this reference's and its tests', not a pass's. Build the package with the flag:
 
 <!-- generated:begin build-flag-command -->
 ```sh
