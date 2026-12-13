@@ -291,7 +291,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** The code and the docs state the current state only; history is archived, and reached on demand through stable IDs. Four layers, each linking to the one below: **Code:** types, TSDoc and short comments. A comment says what holds now and why, plus a stable ID to the decision or finding (`ADR-005#…`, `R5:M-2`). Measured numbers stay only where they justify a constant today. **Reference:** generated. api-extractor and api-documenter for the public surface, with a checked-in API report that fails CI on an unreviewed public change. Tables rendered from code for config, limits, budgets, reasons and events. **Current docs:** handwritten prose, with generated regions. README, a new one-page ARCHITECTURE.md, the security and threat model, and ADRs that state each decision as it stands. **Archive:** `docs/archive/` holds review reports, finished research, done backlog items and superseded ADR text. Git history stays the final archive.
-- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, "The plan (owner, 2026-10-19)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -299,7 +299,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **Single source of truth, by construction: values first, types derived from them.** Anything a doc renders exists as a runtime value: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS`, the egress table, and the new `FRAMES` table, realms registry and registries for limits, reasons and host lines. The types are derived from those values (`as const`, `typeof`, `satisfies`), so the generator imports values and needs no compiler.
-- **Covers:** [S76](BACKLOG.md#s76)
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76)
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, "the owner's decisions on [step 0]", where the owner "adopted all of the report's recommendations" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -307,7 +307,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **B. Measured numbers.** A doc states each bound itself, rendered from code and checked by tests. A measured figure may stand beside the bound as an example, with its date and engine, but is never generated and never pinned by a test.
-- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Measured figures"
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Measured figures"
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, decision B of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -323,7 +323,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **C. Public names.** `StrictSandboxConfig`, `CooperativeSandboxConfig`, `WorkerSandboxConfig`, `WebSandboxEventMap` and `RpcLibraryCode` are exported as types. `ALLOWED_CAPABILITIES` is marked internal. `ElementBase` is hidden from the declaration files. **C, continued (owner, 2026-10-19).** `SandboxConfigOptions`, the base the three mode configs extend (the options every mode takes), is exported too, so the API report has no forgotten export.
-- **Covers:** [S76](BACKLOG.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
 - **Documented for embedders in:** [API, "Configuration"](API.md#configuration)
 - **Recorded in:** the S76 entry of the backlog, decision C of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 

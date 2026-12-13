@@ -19,7 +19,6 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S60](#s60) | ⏸️ after we are done | Repository and docs clean-up (stale files and branches) |
 | [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred)) |
 | [S74](#s74) | ⏸️ after every phase | The final independent adversarial review board |
-| [S76](#s76) | ⏸️ in progress | Self-explaining code and generated docs: steps 0 to 6 done; the owner reviews the outcome |
 | [S79](#s79) | ⏳ open (P2 · M) · medium | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall (S74 board BD1:LIM-2) |
 | [S81](#s81) | ⏳ open (P3 · S) · low | Tests that fail under heavy machine load (S74 board BD1:CO-1, BD1:NEW-13) |
 | [S82](#s82) | ⏳ open (P3 · M) · low | The S74 pass 1 lows, as one checklist; the docs-only ones are marked |
@@ -45,6 +44,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S108](#s108) | ⏳ open (P2 · S) · medium, availability only | The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget (S74 board BD11:CHANNEL2-1) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
 | [S111](#s111) | documented ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)); a fix only if the owner asks | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed at the user's act by its own offset, past the element's box, as far as the host page scrolls |
+| [S112](#s112) | ⏳ open (P3 · M) · style | The S76 review's proposals: frame fields typed per frame, host.ts and in-sandbox-view.ts split, test titles' bare IDs, two tables generated |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [T11](#t11) | ⏳ open (P1 · M) · test gap in the default mode | The sealed variants of the e2e suite and the lifecycle model run in sealed mode; one Chromium overrun run does not yet |
 | [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
@@ -146,17 +146,6 @@ Research 19's plan:
 8. The floods as e2e tests, plus a test that a guest which subverts its prelude still cannot exceed a budget.
 
 This closes the worker side of E-cpu and G by construction ([research 18](research/18_finding_classes/README.md)).
-
-### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60**
-
-The owner's direction (2026-10-19): code that mostly explains itself, with strong types and comments where they are needed, and the
-reference docs generated from it.
-
-**State.** Steps 0 to 6 are done: the measurement report, the conventions and guards, the generated docs, the archive,
-the ADRs as they stand, the comments, and TSDoc with the generated API reference. **What remains is the owner's review
-of the outcome**, after which S60's clean-up applies it; the item stays open until then. The plan's steps, the step-0
-measurements and the owner's decisions on them (A to E) are in [the archive](archive/backlog/BACKLOG-history.md#s76-history);
-the standing ones are rulings: [`OR-2026-10-19-current-state-docs`](RULINGS.md#or-2026-10-19-current-state-docs), [`OR-2026-10-19-values-first`](RULINGS.md#or-2026-10-19-values-first), [`OR-2026-10-19-measured-numbers`](RULINGS.md#or-2026-10-19-measured-numbers), [`OR-2026-10-19-budget-cost-column`](RULINGS.md#or-2026-10-19-budget-cost-column) and [`OR-2026-10-19-public-names`](RULINGS.md#or-2026-10-19-public-names).
 
 ### <a id="s74"></a>S74 · A final independent adversarial review board — ⏸️ **after every phase is done**
 
@@ -713,6 +702,23 @@ against the domain of `test/e2e/view-focus-scroll.spec.ts`, with a `position: fi
 ships.
 
 ---
+
+### <a id="s112"></a>S112 · The S76 review's proposals — ⏳ **open** (P3 · M · style, no data effect)
+
+The owner's review of [S76](archive/backlog/BACKLOG-done.md#s76) fixed what was stale or local and left these, none a
+public name or a documented promise:
+1. **Frame fields typed per frame.** The host's two handlers tell frames apart by `FrameOn<C>` but read `data: any`
+   fields. A parsed type per frame derived from `FRAMES`' fields, with a handler table per channel, types every field.
+2. **Split by concern** `src/host.ts` and `src/lib/in-sandbox-view.ts` (the renderer's sanitizer, budgets and style
+   passes), with 1.
+3. **Test titles.** About 130 titles cite finding IDs without their prefix (`C-5`, `B3`, `ST2`), which resolve to
+   nothing. Prefix them, then let the history ratchet count titles too, at a baseline of the remaining count.
+4. **Generated regions** for docs/API.md's Modes table and the Files section's load kinds (from `CONFIG_SCHEMA`'s modes
+   and `LOAD_KINDS`); `describes:` markers hold them meanwhile.
+5. **Smaller.** `src/lib/css-references.ts`'s token switch made exhaustive over a token-kind union; `FieldBound`
+   (`src/lib/config-schema.ts`) derived from the schema's rules; the served `test/model/runner.ts`'s literal 67108864
+   read from the code once a served import path exists; `autoResize`'s WebKit figure (110 to 214 ms) given its date and
+   engine; the engine versions in `hostContentSecurityPolicy`'s generated prose moved to a dated note.
 
 ## T · Tests
 
