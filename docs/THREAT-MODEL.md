@@ -1173,12 +1173,15 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   page: its log lines, violation details, guest writes and auto-resize height arrive there too, and are the app's data.
 - **Exposed methods are the attack surface** the embedder adds: validate every argument, copy objects with spread, never
   `Object.assign` or `for…in` ([S25](BACKLOG.md#s25)), and throw only errors whose message the guest may see.
-- **Opt-ins widen the model**, each with a warning: `scriptUnsafe` (`execute()` and `eval` in the guest's realm;
+- **Opt-ins widen the model**: `scriptUnsafe` (`execute()` and `eval` in the guest's realm;
   `WebAssembly` in the worker; strings the host page's policy checks, and reports with its text to the guest and with
   the string to the page's endpoint; refused in sealed mode), `unsafeCapabilities` (popups, modals, downloads, forms, presentation, pointer lock, fullscreen), `fetchBridge`
   (requests made from an opaque origin: the target sees `Origin: null` and no credentials, so it must not treat `null` as
   trusted, [API.md, `fetchBridge`](API.md#fetchbridge)), `origins` (each listed origin receives whatever the
-  guest sends it, with no cookie in strict mode), `allowAutoplay`.
+  guest sends it, with no cookie in strict mode), `allowAutoplay`. Not every one warns: `scriptUnsafe` warns once per
+  element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop,
+  a loopback, private or link-local host they keep, or (`fetchBridge.allow`) the host page's own origin; enabling
+  `fetchBridge` or `allowAutoplay` warns nothing.
 - **Cooperative mode**: check `event.source` in the host page's own `message` listeners, and do not target named frames
   or windows on a page that embeds sandboxes ([S36](BACKLOG.md#s36), [S44](BACKLOG.md#s44)).
 - **A same-site origin** listed in `origins` (on the host page's site: the site of the page's own origin, of its
