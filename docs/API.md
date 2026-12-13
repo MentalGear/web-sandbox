@@ -642,7 +642,7 @@ The per-second budget of the calls the guest makes, per environment; see [below]
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy** (measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)). `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page busy for as long as they run** (the measured figures: [the view's cost, (d)](#d-outside-the-bound)). Left out or `false` removes them: elements show their end state. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
 
 #### Option `allowAutoplay`
 
@@ -650,7 +650,7 @@ Whether CSS animations and transitions run in the view. **While `true`, they run
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (up to +6 points for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
 
 #### Option `guestWrites`
 
