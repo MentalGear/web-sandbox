@@ -79,6 +79,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
+| <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, and whether your page is fullscreen**, through the media features its CSS evaluates. Documented, not handled (`OR-2026-12-13-host-presentation`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox. | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). | [The warning](#warning-presentation) |
 
 ### The warnings
 
@@ -212,6 +213,36 @@ screenshot at that moment, so it says nothing of the prompt. What holds on all t
 reach nothing of the app's, the focus stays in the dialog, and opening the dialog takes the focus out of a focused
 field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
 leaves the element interactive, and the popups stay possible.
+
+<a id="warning-presentation"></a>**Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox).**
+The app's CSS evaluates the media features of the view's document (`@media` rules, a `media` or `sizes` attribute, a
+`srcset`'s density), and it reads the layout they give back (`rect`, the scroll extents of a scroller of its own), as
+any frame reads its media features with `matchMedia`. Most of them are the user's: reduced motion, contrast, forced
+colours, pointer and hover. Three carry your page's own state on some engines, as they do for any frame of your page.
+This is documented, not handled ([`OR-2026-12-13-host-presentation`](RULINGS.md#or-2026-12-13-host-presentation)): the
+residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresentation` row in the
+[threat model](THREAT-MODEL.md#channel-hostpresentation).
+- on Firefox, the view prefers the colour scheme the frame inherits from your page: a `color-scheme` on your page's
+  root, on the element or on an ancestor, or your page's `<meta name="color-scheme">`, at the mount and whenever it
+  changes, so the app learns a dark or light theme your page keeps for its user. Where your page states none, and on
+  Chromium and WebKit always, the view prefers the user's scheme;
+- on Chromium, a CSS `zoom` on the element or any ancestor scales the view's `resolution` and `devicePixelRatio`, so
+  the app learns the factor, as finely as its rules are written: a zoom setting your page keeps for its user, say.
+  Firefox and WebKit leave the view's resolution at the device's;
+- on Chromium and Firefox, while your page shows an element of its own fullscreen, the view matches
+  `display-mode: fullscreen`: one bit, which the user's act started, and which any frame of your page reads. WebKit
+  does not match it.
+
+Measured 2026-12-13, headless, Chromium 159, Firefox 159 and WebKit 27.2
+([host-presentation.spec.ts](../test/e2e/host-presentation.spec.ts) records each engine's cells): with the user
+preferring light, `color-scheme: dark` on your page's root, on the element or in its `<meta>` made the app read dark on
+Firefox and light on the other two; `zoom: 2` on the element or on the body made the view's `devicePixelRatio` 2 on
+Chromium and left it at the device's on the other two.
+
+**What to do:** where one of these is a setting of your page's that must stay its own, keep it off the element's
+path: state no `color-scheme` on your page's root, the element or its ancestors and no `<meta name="color-scheme">`
+(style your page's theme by a class of its own instead), and set no CSS `zoom` on the element or its ancestors (the
+browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing.
 
 ---
 
@@ -2237,7 +2268,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f959347ce5 -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934d71a -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -2470,8 +2501,10 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
 - **`rect`**: the worker cannot read layout, so the view gives a handler that asks its element's rectangle,
   `rect: { x, y, width, height }` in view CSS px, read once per frame of events. Layout also tells the guest the view's
   rendering environment: a `@media` rule in its CSS changes an element's size, and `rect` or `set({ scroll })` reads it,
-  so the guest can learn the colour scheme, reduced motion, contrast, forced colours, pointer, hover and resolution media
-  features of the view's document, as an opaque iframe does with `matchMedia`. A worker has no `matchMedia`, `screen` or
+  so the guest can learn the colour scheme, reduced motion, contrast, forced colours, pointer, hover, resolution and
+  display mode media features of the view's document, as an opaque iframe does with `matchMedia`. The colour scheme
+  follows your page's on Firefox, the resolution a CSS `zoom` on the element or an ancestor on Chromium, and the
+  display mode your page's fullscreen on Chromium and Firefox ([the warning](#warning-presentation)). A worker has no `matchMedia`, `screen` or
   `devicePixelRatio` of its own.
 - **`preventDefault`**: the view cancels the wheel's default (scrolling) inside the element, or anywhere with `null`.
   While such a subscription exists, scrolling over the sandbox waits for the view's thread, as over any frame with a
@@ -2539,7 +2572,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:537870287ce5 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53787028d71a -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved

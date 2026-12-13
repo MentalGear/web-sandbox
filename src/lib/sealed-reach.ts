@@ -575,11 +575,11 @@ export const SURFACES = {
             html:*@id html:*@class html:*@title html:*@lang html:*@dir html:*@hidden html:*@role html:*@translate html:*@inert
             html:*@spellcheck html:*@inputmode html:*@enterkeyhint html:*@autocapitalize
             html:a@rel html:a@hreflang html:a@type html:area@rel html:area@alt html:area@shape html:area@coords
-            html:img@sizes html:img@alt html:img@width html:img@height html:img@loading html:img@decoding html:img@fetchpriority
-            html:img@usemap html:img@ismap html:source@sizes html:source@media html:source@type html:source@width
+            html:img@alt html:img@width html:img@height html:img@loading html:img@decoding html:img@fetchpriority
+            html:img@usemap html:img@ismap html:source@type html:source@width
             html:source@height html:video@loop html:video@muted html:video@playsinline html:video@preload html:video@width
             html:video@height html:audio@loop html:audio@muted html:audio@preload html:track@kind html:track@srclang
-            html:track@label html:track@default html:map@name html:link@type html:link@media html:link@sizes html:style@media
+            html:track@label html:track@default html:map@name html:link@type html:link@sizes
             html:ol@reversed html:ol@start html:ol@type html:li@value html:td@colspan html:td@rowspan html:td@headers
             html:th@colspan html:th@rowspan html:th@headers html:th@scope html:th@abbr html:col@span html:colgroup@span
             html:time@datetime html:data@value html:del@datetime html:ins@datetime html:form@name
@@ -609,7 +609,7 @@ export const SURFACES = {
             svg:*@color-interpolation svg:*@shape-rendering svg:*@text-rendering svg:*@vector-effect svg:*@paint-order
             svg:*@pointer-events svg:*@mix-blend-mode svg:*@isolation svg:*@gradientUnits svg:*@gradientTransform
             svg:*@spreadMethod svg:*@fx svg:*@fy svg:*@fr svg:*@offset svg:*@clipPathUnits svg:*@maskUnits
-            svg:*@maskContentUnits svg:*@patternUnits svg:*@patternContentUnits svg:*@patternTransform svg:*@media svg:*@type
+            svg:*@maskContentUnits svg:*@patternUnits svg:*@patternContentUnits svg:*@patternTransform svg:*@type
             svg:a@rel
             mathml:*@id mathml:*@class mathml:*@dir mathml:*@xmlns mathml:*@displaystyle mathml:*@mathbackground
             mathml:*@mathcolor mathml:*@mathsize mathml:*@mathvariant mathml:*@scriptlevel mathml:*@display mathml:*@alttext
@@ -617,6 +617,11 @@ export const SURFACES = {
             mathml:*@movablelimits mathml:*@rspace mathml:*@separator mathml:*@stretchy mathml:*@symmetric mathml:*@accent
             mathml:*@accentunder mathml:*@linethickness mathml:*@depth mathml:*@height mathml:*@width mathml:*@voffset
             mathml:*@columnspan mathml:*@rowspan mathml:*@encoding`),
+    },
+    mediaQuery: {
+        side: 'view',
+        what: "a media query or condition the view evaluates against its own media features (the colour scheme, the resolution, the display mode and the rest): which source, stylesheet or slot size applies",
+        names: words('html:source@media html:link@media html:style@media svg:*@media html:img@sizes html:source@sizes'),
     },
 
     // ---- the view: load kinds
@@ -677,6 +682,9 @@ const TEXT_CONTROL_CARET = "a press on it is focused by the view first, without 
 const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the directive of its kind of a policy on the served file's response");
 const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load that a policy on the served file's response refuses raises its violation in the view, which runs no guest code and relays no policy text");
 const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
+// What the guest's CSS reads of the host page's presentation through the view's media features (hostPresentation).
+const MEDIA_RULES = remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its `@media` rules evaluate the view's media features, and the guest reads the layout they give back: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox");
+const SRCSET_DENSITY = remains(['hostZoom'], "a density descriptor (`2x`) chooses a registered image by the view's device pixel ratio, which the host page's zoom scales on Chromium; the guest reads the image it got back as layout");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
 // page's policy; and none of them starts, loads or reads anything the other rows govern.
@@ -1040,6 +1048,7 @@ export const SEALED_REACH = {
             autoplay: none('media that starts: it moves no focus'),
             svgReference: none('a paint, clip or mask reference: it moves no focus'),
             presentation: none('how an element renders, what it means or how a control behaves: it moves no focus (a label\'s `for` and a control\'s constraints have cells of their own)'),
+            mediaQuery: none('a media query: it chooses a source, a stylesheet or a size, and moves no focus'),
             loadKind: none('a load of a registered file: it moves no focus'),
         },
     },
@@ -1074,6 +1083,20 @@ export const SEALED_REACH = {
             styleAttribute: NO_CURSOR_IMAGE_OF_ITS_OWN,
             linkRelation: remains(['imageAcrossEdge'], "a registered stylesheet the guest links may set `cursor: url(<a registered image>)`: the view mints the image's URL for it"),
             'load:image': remains(['imageAcrossEdge'], "the image a `cursor` names is a load of a registered file of the image kind"),
+        },
+    },
+    hostPresentation: {
+        rest: "evaluates no media feature: only the view's CSS and the attributes that hold a media query do",
+        cells: {
+            host: HOST_NOTHING,
+            styleAttribute: none("a declaration holds no media query; a colour it resolves by the colour scheme (`light-dark()`) is paint, which the guest reads no layout of"),
+            styleElement: MEDIA_RULES,
+            linkRelation: MEDIA_RULES,
+            'load:style': MEDIA_RULES,
+            mediaQuery: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its query chooses a source, a stylesheet or a size by the view's media features, which the guest reads back as layout: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox"),
+            'html:img@srcset': SRCSET_DENSITY,
+            'html:source@srcset': SRCSET_DENSITY,
+            viewApi: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "what it renders (its `<style>`s, linked stylesheets, `media` and `sizes` attributes, a `srcset`'s densities) evaluates the view's media features, and it reads the layout back (`rect`, scroll extents)"),
         },
     },
     thread: {

@@ -390,6 +390,29 @@ export const INHERITED_CONTEXT = {
             },
         },
     },
+    hostPresentation: {
+        channel: "The host page's own presentation state, which an engine hands an embedded document through the media features it evaluates: its colour scheme (`color-scheme` is inherited, so a frame that states none takes the host page's, from its root, the element or an ancestor, or its `<meta name=\"color-scheme\">` through `normal`; Firefox makes the frame's document prefer the frame's used scheme: `prefers-color-scheme`), its CSS `zoom` on the element or an ancestor (Chromium scales the frame's `resolution` and `devicePixelRatio`), and whether it shows an element fullscreen (Chromium and Firefox match `display-mode: fullscreen` in every frame of the page)",
+        inheritedBy: "every frame of the sandbox: strict and sealed mode's view, whose CSS the guest writes (`@media` rules, the `media` and `sizes` attributes, a `srcset`'s density) and whose layout it reads back (`rect`, the scroll extents of a scroller of its own); cooperative mode's guest document, which reads them with `matchMedia`",
+        how: "Documented, not handled (OR-2026-12-13-host-presentation): the frame's style states none of the three, so each engine hands them on as any frame of the page receives them, the residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` (each engine's cells are the ledger row `host-presentation`, which test/e2e/host-presentation.spec.ts records)",
+        by: ['documented'],
+        engines: ['chromium', 'firefox'],
+        tests: ['test/e2e/host-presentation.spec.ts', 'test/unit/sealed-reach.test.ts'],
+        sealed: { standing: 'remains', note: "the view is a frame of the host page's as any other: the guest's CSS reads the host page's colour scheme on Firefox, its zoom on Chromium and its fullscreen on Chromium and Firefox, one fact each, as any frame of the page reads them" },
+        residuals: {
+            hostColorScheme: {
+                what: "on Firefox the view prefers the colour scheme the frame inherits from the host page (a `color-scheme` on its root, the element or an ancestor, or its `<meta name=\"color-scheme\">`), before and after the mount, and the guest reads it back as layout through `prefers-color-scheme`: one fact of the host page's presentation, such as a dark theme the page keeps for its user. Chromium and WebKit make the view prefer the user's scheme (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
+            },
+            hostZoom: {
+                what: "the host page's CSS `zoom` on the element or an ancestor scales the view's `resolution` (and `devicePixelRatio`) on Chromium, and the guest reads the factor back as layout, as finely as its rules are written (a `min-resolution` query, a `srcset`'s density): one fact of the host page's presentation, such as a zoom setting the page keeps for its user. Firefox and WebKit leave the view's resolution at the device's (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
+            },
+            hostFullscreen: {
+                what: "while the host page shows an element of its own fullscreen, the view matches `display-mode: fullscreen` on Chromium and Firefox, and the guest reads that back as layout: one bit, whether the host page is fullscreen, which the user's act started and which any frame of the page reads the same way. WebKit does not match it (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
+            },
+        },
+    },
     thread: {
         channel: "The host page's thread and process: the strict view and the cooperative frame can share them",
         inheritedBy: 'strict mode on Firefox, WebKit, Android and the headless shell; cooperative mode on WebKit and in some Chromium environments',

@@ -57,6 +57,14 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Covers:** [BD12:EMBEDDER-2](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-2), [BD12:EMBEDDER-4](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-4)
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context) (the `hostWindow` column)
 
+### <a id="or-2026-12-13-host-presentation"></a>`OR-2026-12-13-host-presentation` · The host page's presentation state
+
+- **Date:** 2026-12-13
+- **Rule:** The host page's presentation state a frame receives from the browser (its color-scheme, its zoom, its fullscreen display mode) is not relevant: documented, not handled, and it does not count against a board pass.
+- **Covers:** the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox)"](API.md#warning-presentation)
+- **Recorded in:** the owner's answer in the session that documented the row
+
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
 
 - **Date:** 2026-10-21

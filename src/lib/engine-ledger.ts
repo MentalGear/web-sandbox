@@ -77,6 +77,30 @@ const hostWindowLazyRendering = (engine: keyof typeof HOST_WINDOW_FACTS) => {
     return `${image}; ${layout}`;
 };
 
+/**
+ * What each engine hands the view of the host page's own presentation state, which a guest reads back as layout through
+ * the media features its CSS evaluates (the row `host-presentation`, whose cells are rendered from these values;
+ * test/e2e/host-presentation.spec.ts expects exactly them). `colorSchemeFollowsHost`: the view prefers the colour scheme
+ * the frame inherits from the host page (its root, the element or an ancestor, or its `<meta name="color-scheme">`), not
+ * the user's; `zoomScalesResolution`: the host page's CSS `zoom` on the element or an ancestor scales the view's
+ * `resolution` and `devicePixelRatio`; `fullscreenDisplayMode`: while the host page shows an element of its own
+ * fullscreen, the view matches `display-mode: fullscreen`. Values of Chromium 159, Firefox 159 and WebKit 27.2
+ * (Playwright 1.65.1).
+ */
+export const HOST_PRESENTATION_FACTS = {
+    chromium: { colorSchemeFollowsHost: false, zoomScalesResolution: true, fullscreenDisplayMode: true },
+    firefox: { colorSchemeFollowsHost: true, zoomScalesResolution: false, fullscreenDisplayMode: true },
+    webkit: { colorSchemeFollowsHost: false, zoomScalesResolution: false, fullscreenDisplayMode: false },
+} as const;
+
+const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
+    const facts = HOST_PRESENTATION_FACTS[engine];
+    const scheme = facts.colorSchemeFollowsHost ? "the view's `prefers-color-scheme` follows the host page's `color-scheme`" : "the view's `prefers-color-scheme` is the user's, whatever the host page's `color-scheme`";
+    const zoom = facts.zoomScalesResolution ? "the host page's `zoom` on the element or an ancestor scales the view's `resolution`" : "the host page's `zoom` leaves the view's `resolution` as it is";
+    const fullscreen = facts.fullscreenDisplayMode ? 'the view matches `display-mode: fullscreen` while the host page is fullscreen' : 'the view does not match `display-mode: fullscreen` while the host page is fullscreen';
+    return `${scheme}; ${zoom}; ${fullscreen}`;
+};
+
 const E2E = 'test/e2e/';
 
 /** The ledger, by row id. */
@@ -616,6 +640,14 @@ export const ENGINE_DIFFERENCES = {
         webkit: 'As Chromium (WebKit GTK, WebKit 27.2, measured on a headed X server, 2026-12-04); Safari on macOS and the Windows builds are not measured',
         why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (OR-2026-12-05-cursor-image; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
         tests: [`${E2E}sealed-host-window.spec.ts`],
+    },
+    'host-presentation': {
+        what: "Which of the host page's own presentation state the view's media features follow, which a guest reads back as layout: the host page's colour scheme (`prefers-color-scheme`), its CSS `zoom` (`resolution`) and its fullscreen (`display-mode`)",
+        chromium: hostPresentation('chromium'),
+        firefox: hostPresentation('firefox'),
+        webkit: hostPresentation('webkit'),
+        why: "The engines' evaluation of a frame's media features from the frame's presentation, which the frame inherits from the host page. Documented, not handled (OR-2026-12-13-host-presentation): the residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresentation` row of INHERITED_CONTEXT",
+        tests: [`${E2E}host-presentation.spec.ts`],
     },
 } as const satisfies Record<string, EngineDifference>;
 
