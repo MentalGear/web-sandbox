@@ -1483,7 +1483,7 @@ the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within th
 
 <a id="guest-text-in-the-console"></a>**Guest text in your console.** The library's own `console.warn` lines on your page can
 hold text the guest chose, each inside a line that starts with the library's own text, which the registry above does not
-list (it classifies what the API hands you, and a console line is none of that). Four kinds of line quote it:
+list (it classifies what the API hands you, and a console line is none of that). Three kinds of line quote it:
 - a guest write or removal the element refused, when its message names the path: the path, JSON-quoted and cut at 80
   characters, in at most `GUEST_WRITES_PER_SECOND` such lines a second (past that the lines say `FILES_BUSY` and quote
   nothing). It needs `guestWrites`;
