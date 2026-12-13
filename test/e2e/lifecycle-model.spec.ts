@@ -131,7 +131,7 @@ test.describe('the lifecycle model, sealed mode', () => {
 // R4:L-1: a frame's load must not complete a build inside the embedder's own appendChild() or remove(). The property:
 // remove the element, or move it (within its document, or to a foreign one and back), 12–30 ms into a rebuild, at least
 // 100 times per mode, and no `ready` is ever dispatched inside a DOM operation (the model checks every event as usual).
-test.describe("round 4's L-1 as a property: no `ready` inside a DOM operation", () => {
+test.describe("R4:L-1 as a property: no `ready` inside a DOM operation", () => {
     const modes = ['cooperative', 'strict', 'worker', 'sealed'] as const;
     for (const mode of modes) test.describe(() => {
         useBuildOf(mode);

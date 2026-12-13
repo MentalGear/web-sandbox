@@ -77,7 +77,7 @@ describe('the style-src hints are sources a policy can take', () => {
         port1.close();
     });
 
-    it('the reader rejects the doubled form the hints used to give, so the check above can fail', () => {
+    it('the reader rejects a hash source quoted twice, so the check above can fail', () => {
         const hash = scriptHashSource(WRAPPER_STYLE);
         expect(() => expectsAHashSource(`'${hash}'`, hash)).toThrow();
         expect(HASH_SOURCE.test(`'${hash}'`)).toBe(false);

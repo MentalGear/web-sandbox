@@ -89,7 +89,7 @@ test.describe('3. a report is a guest claim', () => {
         expect((await sandbox.violations()).map(v => v.blockedURI)).toEqual([`${ATTACKER}/real`]);
     });
 
-    test('guest code cannot reach the port (review B2), nor bend what the bootstrap reads: getters it puts on the event\'s prototype answer nothing, the reports are the browser\'s (review round 5, N-6)', async ({ sandbox }) => {
+    test('guest code cannot reach the port (AR:B2), nor bend what the bootstrap reads: getters it puts on the event\'s prototype answer nothing, the reports are the browser\'s (R5:N-6)', async ({ sandbox }) => {
         expect(await sandbox.mount()).toBe('ready');
         // Guest code cannot take the port by patching MessagePort.prototype.postMessage to post VIOLATION frames of
         // its own (AR:B2): the bootstrap calls only primitives captured before guest code ran, so that yields nothing (asserted at length in channel-isolation.spec.ts). The bootstrap reads a violation event

@@ -20,7 +20,7 @@ const MODES: Record<string, MountConfig> = {
 const PAST_BUDGET = 18_000_000;
 // (A RegExp is measured by its source too, unit-tested: WebKit refuses a pattern this long before it is ever returned.)
 
-test.describe("Review round 2, L-1 and L-5: in another window's document", () => {
+test.describe("R2:L-1 and R2:L-5: in another window's document", () => {
     test('the element keeps its methods (Firefox too), builds nothing whatever starts a build, and refuses calls at once', async ({ sandbox, page }) => {
         expect(await sandbox.mount({ mode: 'cooperative' })).toBe('ready');
         const result = await page.evaluate(async () => {

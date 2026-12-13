@@ -174,7 +174,7 @@ describe("L-4: a 'terminated' listener that builds again to the same answer hear
     });
 });
 
-describe('L-6: a load of a frame that is no longer in the document completes nothing', () => {
+describe('R2:L-6: a load of a frame that has left the document completes nothing', () => {
     it("the wrapper's load while the element is being removed (before disconnectedCallback) dispatches no 'ready'", () => {
         const { el, events } = element({ mode: 'cooperative' }); // no allow-scripts: the build completes on the frame's load
         const iframe = el.shadowRoot.querySelector('iframe');

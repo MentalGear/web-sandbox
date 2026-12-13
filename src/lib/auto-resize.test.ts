@@ -465,7 +465,7 @@ describe('startAutoResize: the pointer hold', () => {
         expect(heights()).toEqual([100, 1976]);
     });
 
-    it('a stopped resizer is no longer woken by a leave', () => {
+    it('a stopped resizer is not woken by a leave', () => {
         const { clock, presence, resizer, heights } = started();
         presence.enter(MOUSE);
         resizer.report({ height: 400 });

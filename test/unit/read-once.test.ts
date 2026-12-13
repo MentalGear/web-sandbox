@@ -75,7 +75,7 @@ describe('class G: a property of a guest value is read once per function', () =>
         });
     }
 
-    it('the scan finds what round 4\'s missed: a property read to test it and again to use it, in one function, in any statements', () => {
+    it('the scan finds a property read to test it and again to use it, in one function, in any statements (R4:C-1)', () => {
         const source = `function f(init) { const options = init || {}; const method = options.method === undefined ? 'GET' : String(options.method); return method; }`;
         expect(repeatedReads(source)).toEqual([{ read: 'options.method', count: 2 }]);
         const event = `function g(event) { if (!event.isTrusted) return; const a = event.message; queueMicrotask(() => event.message); }`;

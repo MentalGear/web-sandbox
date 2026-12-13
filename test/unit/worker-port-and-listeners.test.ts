@@ -224,7 +224,7 @@ describe('C-5: an inbound request whose arguments cannot be carried is answered 
         ]);
     });
 
-    it('the caller rejects with ARGS_NOT_TRANSFERABLE when the other side reports it (no longer read as HANDLER_ERROR); local-only codes still are', async () => {
+    it('the caller rejects with ARGS_NOT_TRANSFERABLE when the other side reports it (not read as HANDLER_ERROR); local-only codes still are', async () => {
         const { broker, frames } = capturedBroker();
         const first = broker.call('m');
         const second = broker.call('m');

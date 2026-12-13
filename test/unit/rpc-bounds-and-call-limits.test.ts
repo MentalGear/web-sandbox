@@ -440,7 +440,7 @@ describe("L-4: guest lines the host's window drops are announced in 'sandbox-log
 });
 
 describe('L-1: re-inserted from a terminated listener after a refused build, the element is terminated, not idle', () => {
-    it('an entry the files no longer hold', async () => {
+    it('an entry the files do not hold', async () => {
         realPlatform();
         defineWebSandbox({ documentUrl: '/sealed-document.html' });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -708,7 +708,7 @@ describe("C-2 and M-5: the view's time budget charges only the rendering it meas
         return () => clearInterval(timer);
     };
 
-    it('hidden 5 s with a render applied meanwhile: the next render after showing applies at once (18.3 s at 16c545b)', { timeout: 60000 }, async () => {
+    it('hidden 5 s with a render applied meanwhile: the next render after showing applies at once', { timeout: 60000 }, async () => {
         const { send, text, shown, close } = startView();
         await tasks();
         expect(await text('1')).toBe(true); // applied while hidden: by the timer that stands in for frames

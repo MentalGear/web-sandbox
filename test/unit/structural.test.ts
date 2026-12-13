@@ -67,7 +67,7 @@ function bodyOf(tokens: Token[], name: string): [number, number] {
     return [i, skip(i, SyntaxKind.OpenBraceToken, SyntaxKind.CloseBraceToken) - 1];
 }
 
-describe('the RPC frame: a branded type only the builders mint (class P; review round 3, C-1)', () => {
+describe('the RPC frame: a branded type only the builders mint (class P; R3:C-1)', () => {
     it('a broker posts an RpcFrame only: an object literal is refused by the type checker', () => {
         const posted: unknown[] = [];
         const send: RpcSend = (frame) => { posted.push(frame); };

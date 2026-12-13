@@ -58,13 +58,13 @@ describe('the strict view policy: exact strings', () => {
         expect(policyOf(el)).not.toMatch(/script-src[^;]*blob:/);
     });
 
-    it('broad review ST1: a file of a type the view mints no URL for (SVG, HTML, XML, any +xml) adds blob: only to connect-src (the worker reads it), and is not given to the view', async () => {
+    it('BR:ST1: a file of a type the view mints no URL for (SVG, HTML, XML, any +xml) adds blob: only to connect-src (the worker reads it), and is not given to the view', async () => {
         const el = await mount({ mode: 'strict' }, { 'img/logo.svg': '<svg/>', 'page.html': '<p>', 'data.xml': '<x/>' });
         expect(policyOf(el)).toBe(STRICT(H(), { connect: 'blob:' }));
         if (el._strictInit) expect(el._strictInit.viewFiles).toEqual([]);
     });
 
-    it('broad review ST1: data: cannot be configured for any kind (ADR-007): dropped with one warning each, the kind stays as listed', async () => {
+    it('BR:ST1: data: cannot be configured for any kind (ADR-007): dropped with one warning each, the kind stays as listed', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = await mount({ mode: 'strict', origins: { images: ['data:', 'https://img.example'], fonts: ['data:'], media: ['DATA:'] } });
         expect(policyOf(el)).toBe(STRICT(H(), { img: 'https://img.example' }));
@@ -130,7 +130,7 @@ describe('the strict documents', () => {
     });
 });
 
-describe('review C2: the worker source runs the entry in its own scope, after the scope check', () => {
+describe('AR:C2: the worker source runs the entry in its own scope, after the scope check', () => {
     it('scope check first, then the prelude, then the entry inside (function () { … }).call(this), then the marker', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = await mount({ mode: 'strict', entry: 'main.js' }, { 'main.js': 'function Worker() {} var x = 1;' });
@@ -156,7 +156,7 @@ describe('review C2: the worker source runs the entry in its own scope, after th
         }
     });
 
-    it('broad review ST4: the marker the line after the entry calls has a name drawn per build, which the prelude defines', async () => {
+    it('BR:ST4: the marker the line after the entry calls has a name drawn per build, which the prelude defines', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = await mount({ mode: 'strict' });
         const names = new Set<string>();

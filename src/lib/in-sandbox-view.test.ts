@@ -115,7 +115,7 @@ describe('the renderer (A1): every listed element type is removed, with its subt
         expect(left).toEqual(['svg', 'math']); // foreignObject and annotation-xml are not on the allowlist: gone with their content
     });
 
-    it('removes every SVG animation element in its own namespace and case (focused review F1): nothing can change a checked attribute after the renderer ran', () => {
+    it('removes every SVG animation element in its own namespace and case (FR:F1): nothing can change a checked attribute after the renderer ran', () => {
         const fragment = sanitize('<svg><a href="https://guest.example/a"><set attributeName="href" to="https://guest.example/b"/><animate attributeName="href" values="x"/><text>t</text></a>'
             + '<image href="x.png"><animateMotion dur="1s"><mpath href="#p"/></animateMotion><animateTransform attributeName="transform"/><animateColor/><discard/><animation/></image></svg>');
         const left = Array.from(fragment.querySelectorAll('*')).map(e => e.localName);
@@ -309,7 +309,7 @@ describe('the view bootstrap', () => {
         document.body.replaceChildren();
     });
 
-    it("revokes the worker's source URL on the first message the worker sends on the render port, and not before (review C1)", async () => {
+    it("revokes the worker's source URL on the first message the worker sends on the render port, and not before (AR:C1)", async () => {
         const workers: { url: string; transfer: MessagePort[] }[] = [];
         (globalThis as any).Worker = class {
             onerror: unknown = null;
@@ -375,7 +375,7 @@ describe('the strict worker prelude (unit; the e2e specs cover it in real worker
     });
 });
 
-describe('review C2 and C3: the strict worker prelude against hostile globals', () => {
+describe('AR:C2 and AR:C3: the strict worker prelude against hostile globals', () => {
     const start = (w: any) => {
         const run = new Function('globalThis', `return (${inStrictWorker.toString()})`)(w);
         run({ attach: () => {} }, { maxRender: 100, maxTarget: 5, maxElements: 100, maxDepth: 10, entryDoneName: '__testEntryDone', eventTypes: ['click', 'keydown'] });
@@ -467,7 +467,7 @@ describe('review C2 and C3: the strict worker prelude against hostile globals', 
     });
 });
 
-describe('broad review 2026-10-14: the renderer is an allowlist', () => {
+describe('the renderer is an allowlist (BR:ST1 to BR:ST4)', () => {
     const HTML = 'http://www.w3.org/1999/xhtml';
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const MATHML = 'http://www.w3.org/1998/Math/MathML';
@@ -595,7 +595,7 @@ describe('broad review 2026-10-14: the renderer is an allowlist', () => {
     });
 });
 
-describe('broad review ST2: the renderer counts what it keeps against the room it is given', () => {
+describe('BR:ST2: the renderer counts what it keeps against the room it is given', () => {
     it('throws VIEW_MAX_ELEMENTS past the element room and VIEW_MAX_DEPTH past the depth room, before the caller inserts anything; unwrapped and removed elements are not counted', () => {
         const run = (html: string, room: { elements: number; depth: number }) => {
             const template = document.createElement('template');
@@ -613,7 +613,7 @@ describe('broad review ST2: the renderer counts what it keeps against the room i
     });
 });
 
-describe('the view bootstrap: budgets (broad review ST2, ST3)', () => {
+describe('the view bootstrap: budgets (BR:ST2, BR:ST3)', () => {
     const originalWorker = (globalThis as any).Worker;
     afterEach(() => {
         (globalThis as any).Worker = originalWorker;
@@ -691,7 +691,7 @@ describe('the view bootstrap: budgets (broad review ST2, ST3)', () => {
     });
 });
 
-describe('review round 1: R1-2, the renderer is linear and keeps no element whose layout is super-linear', () => {
+describe('R1:R1-2: the renderer is linear and keeps no element whose layout is super-linear', () => {
     it('wbr, ruby, rt and rp are unwrapped: their text stays, joined into one text node per run', () => {
         const fragment = sanitize('<p id="p">' + 'x<wbr>'.repeat(5) + '<ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby></p>');
         const p = fragment.querySelector('#p')!;

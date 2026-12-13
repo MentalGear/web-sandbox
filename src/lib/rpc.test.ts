@@ -700,7 +700,7 @@ describe('reserved methods and library codes (backlog B5; guarantee: the library
     });
 });
 
-describe('inbound calls in flight are capped per channel (review B7)', () => {
+describe('inbound calls in flight are capped per channel (AR:B7)', () => {
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
     it('the stringified cap equals the exported one', () => {

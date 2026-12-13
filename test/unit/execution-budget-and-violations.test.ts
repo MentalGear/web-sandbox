@@ -32,7 +32,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-describe('B8, focused review F2: workerExecutionTimeout requires a free event loop at each deadline', () => {
+describe('BL:B8, FR:F2: workerExecutionTimeout requires a free event loop at each deadline', () => {
     const REASON = 'the executed code ran longer than workerExecutionTimeout';
     const start = async (mode: string, budget: unknown = 50) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});

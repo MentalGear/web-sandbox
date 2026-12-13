@@ -303,7 +303,7 @@ describe('B5: a listener that resets or terminates the sandbox is never undone',
     });
 });
 
-describe('B6: the platform validates a request before the bridge records it (follow-up audit 2026-10-14)', () => {
+describe('AR:B6: the platform validates a request before the bridge records it', () => {
     const policy = toFetchPolicy({ allow: ['https://api.example'] }, () => {})!;
     const bridgeWith = () => {
         const records: any[] = [];

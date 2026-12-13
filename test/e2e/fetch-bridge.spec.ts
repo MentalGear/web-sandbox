@@ -289,7 +289,7 @@ test('the guest policy is unchanged: with the bridge on, a direct fetch and WebS
     expect(recorder.paths('allowed')).toEqual(['/bridged']);
 });
 
-test('off by default: sandboxFetch, and calling the reserved method directly, are refused without a request (review round 1, R4-8: sandboxFetch exists in every environment)', async ({ sandbox }) => {
+test('off by default: sandboxFetch, and calling the reserved method directly, are refused without a request (R1:R4-8: sandboxFetch exists in every environment)', async ({ sandbox }) => {
     expect(await sandbox.mount()).toBe('ready');
 
     expect(await sandbox.guestOutcome(`sandboxFetch('${recorder.blocked}/via-global')`)).toMatchObject({ status: 'rejected', code: 'FETCH_NOT_ALLOWED' });

@@ -153,7 +153,7 @@ test('the built package imports in Node without a DOM, and its viewScriptHash() 
 // asserted here. Every variant of the bootstrap is built: cooperative mode with files, the module graph, markup
 // references, the fetch bridge and auto-sizing, and worker mode, each an element of its own. A text that failed the
 // assertion would end the build and never reach 'ready'.
-test('the built package passes the parser-safety assertion for every default bootstrap variant (review A8)', async ({ page }) => {
+test('the built package passes the parser-safety assertion for every default bootstrap variant (AR:A8)', async ({ page }) => {
     await page.goto(`${ORIGIN}/test/e2e/package-harness.html`);
     await page.waitForFunction(() => (window as any).harnessReady === true);
     const files = { 'app.js': 'import "./lib.js"; console.log("module ran")', 'lib.js': 'export {}', 'a.css': 'p { color: red }', 'i.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' };
