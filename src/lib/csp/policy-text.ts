@@ -13,5 +13,6 @@
  */
 export function splitPolicies(text: string | readonly string[]): string[] {
     const policies = typeof text === 'string' ? text.split(',') : text;
-    return policies.map(policy => policy.trim()).filter(policy => policy !== '');
+    const trimmed = policies.map(policy => policy.trim());
+    return trimmed.filter(policy => policy !== '');
 }

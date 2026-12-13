@@ -351,7 +351,8 @@ export class NetworkMethods {
 
         // The module graph maps only files a script load admits (load-kinds.ts, through isJavaScriptType): an import
         // of any other file names nothing in the import map and fails closed, as a <script src> of one does (FR:W1).
-        const javascript = files.filter(entry => isJavaScriptType(entry[1])).map(entry => entry[0]);
+        const javascriptEntries = files.filter(entry => isJavaScriptType(entry[1]));
+        const javascript = javascriptEntries.map(entry => entry[0]);
         const markup = rewriteGuestMarkup(html, new Map(files.map(entry => [entry[0], entry[1]])), {
             modules: javascript.length > 0,
             onModuleFailure: (index) => this._warnOnce(`[Sandbox] inline module script #${index + 1} in the guest markup could not be lexed, so its relative imports were not rewritten and will fail.`),

@@ -80,7 +80,8 @@ export interface InheritedContextRow {
 const ALL = CONTEXT_ENGINES;
 
 // the engines whose cookie facts say they honour the wrapper's `credentialless` attribute (cookie-facts.ts)
-const CREDENTIALLESS_ENGINES = COOKIE_ENGINES.filter(engine => COOKIE_ENGINE_FACTS[engine].credentialless).map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
+const credentiallessEngines = COOKIE_ENGINES.filter(engine => COOKIE_ENGINE_FACTS[engine].credentialless);
+const CREDENTIALLESS_ENGINES = credentiallessEngines.map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
 
 export const INHERITED_CONTEXT = {
     cspScript: {

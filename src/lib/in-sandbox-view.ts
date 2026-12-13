@@ -930,7 +930,8 @@ export const VIEW_VALUE_KINDS = {
 } as const;
 
 /** The elements the renderer always gives `crossorigin="anonymous"`: the crossorigin rows of RENDER_FORCED_ATTRIBUTES. */
-export const RENDER_CROSSORIGIN_ELEMENTS: readonly string[] = RENDER_FORCED_ATTRIBUTES.filter(([, attribute]) => attribute === 'crossorigin').map(([element]) => element);
+const CROSSORIGIN_ROWS = RENDER_FORCED_ATTRIBUTES.filter(([, attribute]) => attribute === 'crossorigin');
+export const RENDER_CROSSORIGIN_ELEMENTS: readonly string[] = CROSSORIGIN_ROWS.map(([element]) => element);
 
 /**
  * The [element, attribute] pairs of RENDER_URL_ATTRIBUTES whose http(s) URL the renderer drops, reported like a URL the

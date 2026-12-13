@@ -216,7 +216,10 @@ export const carrierModes = (carrier: CookieCarrier): string =>
  * cooperative mode alone.
  */
 export function carrierClause(code: (text: string) => string = text => text): string {
-    const named = (only: boolean) => COOKIE_CARRIER_IDS.filter(id => (COOKIE_CARRIERS[id].modes.length === 1) === only).map(id => withCode(COOKIE_CARRIERS[id].short, code));
+    const named = (only: boolean) => {
+        const ids = COOKIE_CARRIER_IDS.filter(id => (COOKIE_CARRIERS[id].modes.length === 1) === only);
+        return ids.map(id => withCode(COOKIE_CARRIERS[id].short, code));
+    };
     const cooperative = named(true);
     return `${named(false).join(', or ')} in cooperative and worker mode; in cooperative mode also ${cooperative.slice(0, -1).join(', ')} and ${cooperative[cooperative.length - 1]}`;
 }
@@ -250,7 +253,10 @@ export const sameSiteCookieClause = (code?: (text: string) => string): string =>
     `a guest's WebSocket handshake in cooperative or worker mode, or in cooperative mode a load of its markup or CSS, to the host page's site can carry the host site's cookies (${engineClauses('sameSite', code)}; fetch(), XMLHttpRequest and every request of strict mode carry none)`;
 
 /** The engines without `location.ancestorOrigins`, as a sentence names them. */
-const enginesWithout = (): string => COOKIE_ENGINES.filter(engine => !COOKIE_ENGINE_FACTS[engine].hasAncestorOrigins).map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
+function enginesWithout(): string {
+    const engines = COOKIE_ENGINES.filter(engine => !COOKIE_ENGINE_FACTS[engine].hasAncestorOrigins);
+    return engines.map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
+}
 
 /**
  * What "the host page's site" is, and what the library drops for it (host-site.ts; limitHostReach, config-schema.ts):
@@ -263,7 +269,8 @@ export const hostSiteSentence = (code: (text: string) => string = text => text):
 export function reachedEntries(mode: SandboxMode, code: (text: string) => string = text => text): string {
     const carriers = cookieCarriersIn(mode);
     const lists = ORIGIN_KINDS.flatMap(kind => {
-        const reaching = carriers.map(id => COOKIE_CARRIERS[id].reaches as CookieCarrier['reaches']).filter(reach => reach.kinds.includes(kind));
+        const reaches = carriers.map(id => COOKIE_CARRIERS[id].reaches as CookieCarrier['reaches']);
+        const reaching = reaches.filter(reach => reach.kinds.includes(kind));
         if (reaching.length === 0) return [];
         const schemes = reaching.some(reach => reach.schemes === null) ? null : [...new Set(reaching.flatMap(reach => reach.schemes!))];
         return [{ kind, schemes }];

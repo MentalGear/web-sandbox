@@ -262,7 +262,8 @@ const own: EgressRow[] = [
 
 // The listeners a realm's own window has and nothing of the library hears: one row per event type, so a new type an
 // engine adds is a missing row (above).
-const heardInView = new Set(own.filter(row => row.realm === 'view').map(row => row.surface));
+const viewRows = own.filter(row => row.realm === 'view');
+const heardInView = new Set(viewRows.map(row => row.surface));
 const windowRows: EgressRow[] = [];
 for (const type of WINDOW_EVENT_TYPES) {
     windowRows.push({ realm: 'frame', surface: type, modes: ['worker'], owner: 'worker-bootstrap', handling: ['unreachable'],
