@@ -131,7 +131,7 @@ final review board (S74, [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19
 ### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred))
 
 The relay closes the worker side of class E-cpu: it moves the cost of the guest's floods off the host page. Those
-floods are already bounded: the worker's own `postMessage()` is gone (round 4, M-1), and the uncaught budget ends the
+floods are already bounded: the worker's own `postMessage()` is gone (R4:M-1), and the uncaught budget ends the
 sandbox past its rate (`src/lib/egress.ts`). Under the rule for availability findings ([`OR-2026-10-20-availability`](RULINGS.md#or-2026-10-20-availability)), what remains is documented, and the relay is kept as a design to build if the bound is ever
 found not to hold.
 
@@ -477,7 +477,8 @@ reading, not a run.
 **Candidate.** A stock Firefox (125 or later) driven over WebDriver BiDi: `browsingContext.activate` and `create` hide the
 previous tab (Bugzilla [1876604](https://bugzilla.mozilla.org/show_bug.cgi?id=1876604),
 [1877469](https://bugzilla.mozilla.org/show_bug.cgi?id=1877469); the pref `browser.tabs.remote.unloadDelayMs`). WebKit:
-no known way to hide a page under automation. Safari belongs to step 5's Safari pass ([S76](#s76)).
+no known way to hide a page under automation. Safari belongs with the Safari rows still open under the build order's
+["Before anything is promised"](design/05-build-order.md#before-anything-is-promised).
 
 **Measure first.** That the hidden tab really reports `document.hidden`, then part 4c's start on it.
 
@@ -814,7 +815,7 @@ default build's bundle.
 - view-bound.spec.ts's soak measurement, (d), is registered only with `WEB_SANDBOX_SOAK` set, so a run without it does not
   list it.
 - **The lifecycle model has sealed mode** (`test/model/lifecycle-model.ts`, `Mode`), run on the default build in a
-  describe of its own (`lifecycle-model.spec.ts`, a third as many sequences as the network modes have, and the L-1
+  describe of its own (`lifecycle-model.spec.ts`, a third as many sequences as the network modes have, and the R4:L-1
   property). The model states sealed mode's refusals (`scriptUnsafe: true`, `origins`, `fetchBridge`, a network mode's
   grants: `networkModesOff`), its unread `workerExecutionTimeout`, the default build's missing `execute()`, its
   `sandboxFetch()` refused in the guest with no `fetch` record, the served file's check, and its entry that calls
@@ -826,7 +827,7 @@ default build's bundle.
 **Left.**
 
 - **The repeated-overrun rule has no Chromium run on a fast machine.** `view-bound.spec.ts` (b) and
-  `strict-view-budget.spec.ts`'s M-2 overrun run only where the heaviest operation of their family takes 3000 ms; this
+  `strict-view-budget.spec.ts`'s R5:M-2 overrun run only where the heaviest operation of their family takes 3000 ms; this
   machine's Chromium took under 2000 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`. A CPU throttle through
   Chromium's DevTools protocol would have to slow the view's renderer, which may be out of process, and the calibration's
   page alike, or it changes what the test measures.
