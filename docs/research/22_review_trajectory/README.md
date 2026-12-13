@@ -402,7 +402,7 @@ is a stated limit, bounded by the element's box.
 ## What capability it has cost
 
 54 capabilities were removed or restricted because of a finding, and one more by [ADR-009](../../ADR-009-network-modes-build-flag.md), which builds the owner's
-decision `OR-2026-11-07-network-modes-build-flag` (strict mode whole behind the flag is its reading, awaiting the owner's confirmation): the package as
+decision `OR-2026-11-07-network-modes-build-flag` (strict mode whole behind the flag: `OR-2026-12-13-strict-behind-flag`): the package as
 built by default holds sealed mode alone, and the other modes need its build flag ([the table](clipped-capabilities.md)). What a UI author
 notices most: the strict view renders an allowlist (no `canvas`, SVG filters or animation, popovers or `contenteditable`;
 links and forms navigate nowhere); CSS animations and transitions and autoplay are opt-ins; the network is typed exact

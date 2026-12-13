@@ -18,7 +18,7 @@ import { edgesOf, reachable, sourceModules } from './module-graph';
 /**
  * The default build (ADR-009): the package with the build flag off, which is sealed mode alone.
  * OR-2026-11-07-network-modes-build-flag puts cooperative mode, worker mode and strict mode's network options behind the
- * flag; strict mode whole is ADR-009's reading of it, awaiting the owner's confirmation. This file imports the default
+ * flag, and OR-2026-12-13-strict-behind-flag strict mode whole. This file imports the default
  * build's entry and nothing of the network modes, so the element it mounts is that build's.
  *
  *  - The flag is one value, off by default, and the modes and options behind it are the config schema's.

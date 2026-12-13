@@ -6,8 +6,8 @@ view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, t
 
 **The owner's rulings** ([RULINGS.md](../RULINGS.md)). Sealed mode alone is the default build ([ADR-009](../ADR-009-network-modes-build-flag.md)):
 the ruling puts cooperative mode, worker mode and strict mode's network options behind the build flag
-([`OR-2026-11-07-network-modes-build-flag`](../RULINGS.md#or-2026-11-07-network-modes-build-flag)), and strict mode whole is ADR-009's reading of
-it, awaiting the owner's confirmation. Sealed mode's document becomes a static file the embedder serves,
+([`OR-2026-11-07-network-modes-build-flag`](../RULINGS.md#or-2026-11-07-network-modes-build-flag)), and strict mode whole
+([`OR-2026-12-13-strict-behind-flag`](../RULINGS.md#or-2026-12-13-strict-behind-flag)). Sealed mode's document becomes a static file the embedder serves,
 with its policy in a `<meta>` tag and no `srcdoc` fallback ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)). The binding method is named `start`
 ([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)). The rest of the design was accepted in outline before its review ([`OR-2026-11-18-design-in-outline`](../RULINGS.md#or-2026-11-18-design-in-outline)), and the five
 answers of the review that change a public name or an accepted promise approved after it ([`OR-2026-11-18-review-1-answers`](../RULINGS.md#or-2026-11-18-review-1-answers);

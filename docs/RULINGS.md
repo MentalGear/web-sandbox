@@ -249,9 +249,17 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-11-07
 - **Rule:** Cooperative mode, worker mode and strict mode's network options (`origins`, `fetchBridge`) stay as they are, behind a build flag that is off by default.
-- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md); that strict mode is behind the flag whole, so that the default build is sealed mode alone, is ADR-009's reading, awaiting the owner's confirmation
+- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md); that strict mode is behind the flag whole, so that the default build is sealed mode alone, is [`OR-2026-12-13-strict-behind-flag`](#or-2026-12-13-strict-behind-flag)
 - **Documented for embedders in:** [API, "Builds"](API.md#builds)
 - **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Decisions of the owner (2026-11-07)", D9
+
+### <a id="or-2026-12-13-strict-behind-flag"></a>`OR-2026-12-13-strict-behind-flag` · Strict mode is behind the build flag whole
+
+- **Date:** 2026-12-13
+- **Rule:** yes, strict behind flag
+- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md), decision 4: strict mode is behind the flag whole, not only its network options, so the default build is sealed mode alone; it confirms ADR-009's reading of [`OR-2026-11-07-network-modes-build-flag`](#or-2026-11-07-network-modes-build-flag)
+- **Documented for embedders in:** [API, "Builds"](API.md#builds)
+- **Recorded in:** the owner's answer in the session of pull request 103, to the question whether strict mode as a whole stays behind the build flag
 
 ### <a id="or-2026-12-12-cooperative-shared-memory"></a>`OR-2026-12-12-cooperative-shared-memory` · Shared memory of a cooperative guest's workers
 

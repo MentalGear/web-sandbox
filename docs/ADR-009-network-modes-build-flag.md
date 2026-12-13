@@ -52,7 +52,7 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
    Strict mode without them differs from sealed mode by `scriptUnsafe`, `execute()` and its deadline, and
    `connect-src blob:`: the testing switches that sealed mode refuses because a string run as code is checked against
    the host page's policy (BD6:ISO-1). Keeping that mode in the default build would ship exactly the code the board does
-   not review, so the default build has one mode. This reading of [`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag) is the owner's to confirm.
+   not review, so the default build has one mode. The owner confirmed this reading of [`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag): [`OR-2026-12-13-strict-behind-flag`](RULINGS.md#or-2026-12-13-strict-behind-flag).
 5. **Fail closed, in the config schema.** In the default build a config that names a network mode, or `origins` or
    `fetchBridge` with any value but `undefined`, is refused whole before any option is read
    (`networkModesOffRefusal`, the mechanism of ADR-008's refusal): nothing of it is applied, and the sandbox terminates
