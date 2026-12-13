@@ -2397,7 +2397,7 @@ const LINKS = new Map([ // every address the app may open, written by you
 const openExternal = (name) => {
     const href = typeof name === 'string' ? LINKS.get(name) : undefined;
     if (href === undefined) throw new Error('openExternal: unknown link');
-    window.open(href, '_blank', 'noopener');
+    window.open(href, '_blank', 'noopener,noreferrer');
 };
 sandbox.start(app, { methods: { openExternal } });
 // in the worker: sandboxView.on('click', 'docs', () => bridge.call('openExternal', 'docs'));

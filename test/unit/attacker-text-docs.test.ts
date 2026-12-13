@@ -123,10 +123,10 @@ describe("the docs' openExternal example opens only an address the host holds, a
     })();
     const ADDRESSES = new Set(table.values());
 
-    it('a listed key opens exactly its fixed address, in a new tab, with noopener', () => {
+    it('a listed key opens exactly its fixed address, in a new tab, with noopener and noreferrer', () => {
         const { call, open } = run();
         for (const [key, href] of table) expect(call(key), key).toBe('opened');
-        expect(open.mock.calls).toEqual([...table.values()].map(href => [href, '_blank', 'noopener']));
+        expect(open.mock.calls).toEqual([...table.values()].map(href => [href, '_blank', 'noopener,noreferrer']));
         expect([...table.values()]).toEqual(['https://example.com/docs', 'https://example.com/help']);
     });
 
