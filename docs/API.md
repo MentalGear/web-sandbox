@@ -3426,6 +3426,7 @@ operation is applied, and the next operation waits until the load budget has rep
 
 The first three rows are (a)'s and (b)'s; the rest bound what the view's meter cannot see.
 
+<!-- generated:begin view-cost-caps -->
 | Constant | Value | Bounds |
 | :--- | :--- | :--- |
 | `VIEW_APPLY_MS_PER_SECOND` | 200 | (a): milliseconds of the view's own time per second, on average; an operation past it waits. |
@@ -3433,10 +3434,10 @@ The first three rows are (a)'s and (b)'s; the rest bound what the view's meter c
 | `VIEW_OVERRUN_WINDOW_MS` | 300000 | (b): the second overrun within this many milliseconds of the one before it ends the sandbox. |
 | `VIEW_URLS_PER_SECOND` | 200 | Loads per second, each charged before it can start: every URL-bearing attribute a render keeps, and what the CSS an operation applies can load (its `url(`, `image-set(`, `image(`, `cross-fade(` and `src(` tokens, and a second's worth per `@import` and stylesheet `<link>`), when the operation is applied. A load the document's resource timing reports, or a violation the view observes, that no URL attribute charged takes from that prepayment (at most a second's worth is kept), and is charged once it is spent. An operation past it applies; the next one waits. The bound over any interval: (a). |
 | `VIEW_MAX_URLS` | 1000 | URL-bearing attributes the view's body holds: what one render can make the browser load. |
-| `VIEW_MAX_DISTINCT_URLS` | 10000 | Distinct URLs one view loads over its life: what stays in the engine's caches (WebKit's stalls grew with it: 1.2 s near 8 000, 8.8 s near 43 000). |
+| `VIEW_MAX_DISTINCT_URLS` | 10000 | Distinct URLs one view loads over its life: what stays in the engine's caches (WebKit's stalls grow with it; below the table). |
 | `VIEW_MAX_ELEMENTS` | 50000 | Elements the body holds: what any restyle, relayout or repaint, seen or not, covers. |
 | `VIEW_MAX_DEPTH` | 256 | Nesting below the body. |
-| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through, which ended a renderer past 5 000 levels; an app whose CSS nests deeper is refused (`cssTooDeep`), so no such text reaches a parser ([guest styles](#guest-styles)). |
+| `VIEW_MAX_CSS_DEPTH` | 256 | Nesting of blocks and functions in a CSS text of the guest's: what an engine's parser recurses through (below the table); an app whose CSS nests deeper is refused (`cssTooDeep`), so no such text reaches a parser ([guest styles](#guest-styles)). |
 | `VIEW_MAX_CHARACTERS` | 1048576 | Characters the body holds (its serialization: text, attributes and markup). |
 | `VIEW_RENDER_CHARACTERS_PER_SECOND` | 1048576 | Characters of markup the view parses per second, refused renders included, counted as its parser is given them: with each `<style>` and `style` attribute renamed (the view applies them through the CSSOM), which makes such markup longer than the guest wrote it. |
 | `VIEW_RENDER_MAX_LENGTH` | 262144 | Characters of one operation. |
@@ -3445,6 +3446,10 @@ The first three rows are (a)'s and (b)'s; the rest bound what the view's meter c
 | `VIOLATION_EVENT_LIMIT` | 100 | `violation` events the host page dispatches from the view, per directive; every refusal is charged to `VIEW_URLS_PER_SECOND` all the same. |
 | `UNCAUGHT_PER_SECOND` | 1000 | Uncaught errors and unhandled rejections of the guest's worker per second, which Firefox reports on the view's thread; past it the sandbox ends. |
 | `UNCAUGHT_CHARACTERS_PER_SECOND` | 1048576 | Their characters per second; past it the sandbox ends (the `name` and `message` of any object are counted, whatever it says it is). |
+<!-- generated:end -->
+
+Why two of the caps: WebKit's stalls grew with the distinct URLs one view loads (1.2 s near 8 000, 8.8 s near 43 000), and an
+engine's CSS parser ended a renderer past 5 000 levels of nesting.
 
 The call budgets (`callLimits`) and the worker's log budget do not touch the view: calls and log lines go between the
 host page and the worker over the logic port, never through the view.

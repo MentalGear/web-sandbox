@@ -2,17 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as view from '@src/lib/in-sandbox-view';
-import { LOG_EVENTS_PER_SECOND } from '@src/lib/sandbox-log';
-import { VIOLATION_EVENT_LIMIT } from '@src/lib/violation';
-import { UNCAUGHT_CHARACTERS_PER_SECOND, UNCAUGHT_PER_SECOND } from '@src/lib/egress';
+import { LIMITS } from '@src/lib/limits';
+import { VIEW_COST_CAPS } from '../../tools/docgen/extractors/limits';
 import { hostLine, reasonText } from '@src/lib/reasons';
 
 /**
  * The view's cost bound (backlog S68): docs/API.md states it once, in "The view's cost to the host page", and
  * test/e2e/view-bound.spec.ts measures it. This keeps the statement and the code in step: every constant the section
- * names exists, and its table gives each one's value as the code has it. A constant renamed, removed or changed fails
- * here until the statement says so.
+ * names exists, and has a row of its table, which docs:gen renders with each one's value as the code has it. A constant
+ * renamed or removed fails here until the statement says so.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -27,26 +25,9 @@ function section(doc: string, heading: string): string {
     return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
 }
 
-// Every constant the statement may name, from the code.
-const CONSTANTS: Record<string, unknown> = {
-    VIEW_APPLY_MS_PER_SECOND: view.VIEW_APPLY_MS_PER_SECOND,
-    VIEW_MAX_OPERATION_MS: view.VIEW_MAX_OPERATION_MS,
-    VIEW_OVERRUN_WINDOW_MS: view.VIEW_OVERRUN_WINDOW_MS,
-    VIEW_URLS_PER_SECOND: view.VIEW_URLS_PER_SECOND,
-    VIEW_MAX_URLS: view.VIEW_MAX_URLS,
-    VIEW_MAX_DISTINCT_URLS: view.VIEW_MAX_DISTINCT_URLS,
-    VIEW_MAX_ELEMENTS: view.VIEW_MAX_ELEMENTS,
-    VIEW_MAX_DEPTH: view.VIEW_MAX_DEPTH,
-    VIEW_MAX_CSS_DEPTH: view.VIEW_MAX_CSS_DEPTH,
-    VIEW_MAX_CHARACTERS: view.VIEW_MAX_CHARACTERS,
-    VIEW_RENDER_CHARACTERS_PER_SECOND: view.VIEW_RENDER_CHARACTERS_PER_SECOND,
-    VIEW_RENDER_MAX_LENGTH: view.VIEW_RENDER_MAX_LENGTH,
-    VIEW_INPUT_IN_FLIGHT: view.VIEW_INPUT_IN_FLIGHT,
-    LOG_EVENTS_PER_SECOND,
-    VIOLATION_EVENT_LIMIT,
-    UNCAUGHT_PER_SECOND,
-    UNCAUGHT_CHARACTERS_PER_SECOND,
-};
+// Every constant the statement may name: the rows of its table (c), which docs:gen renders from the limits registry
+// (tools/docgen/extractors/limits.ts, VIEW_COST_CAPS), each with the value the code has.
+const CONSTANTS: Record<string, unknown> = Object.fromEntries(VIEW_COST_CAPS.map(([name]) => [name, LIMITS[name].value]));
 
 const SECTION = section(read('docs/API.md'), HEADING);
 
