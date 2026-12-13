@@ -2501,8 +2501,8 @@ log says `[Sandbox] sandboxView.set: the view refused focus: it focuses no date,
 input, …`, the rest of the call applied; the user's own press focuses one. A non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
-A focus the guest or the view causes never scrolls your page, nor does the user's pointer but for the acts the warning
-below names. A browser scrolls an element it focuses
+A focus the guest or the view causes never scrolls your page, nor does the user's pointer but for the acts
+[the warning](#warning-acts-scroll) names. A browser scrolls an element it focuses
 into view through every scrolling ancestor, the host page's included, so a guest whose box is partly outside the window
 could move your page under the user's resting pointer, and their next click would land on a control of yours. In the
 view, focus moves only through one function of the view's, which focuses without scrolling. `set({ focus })` and a click
