@@ -94,8 +94,8 @@ export interface FetchBridgeConfig {
      * most one call carries, `34603008` bytes: so one longer than `17301504` characters, less half of what the rest of
      * the call measures (its URL and headers at two bytes a character, and a few hundred bytes), is refused
      * `ARGS_NOT_TRANSFERABLE` by `sandboxFetch()` before it reaches the bridge, whatever `maxBytes` allows. This binds
-     * only with `maxBytes` above `17301504`; there, send a longer body as bytes (an `ArrayBuffer` or a typed array),
-     * which count one byte each.
+     * with `maxBytes` above `17301504` less half of what the rest of the call measures; there, send a longer body as
+     * bytes (an `ArrayBuffer` or a typed array), which count one byte each.
      *
      * @defaultValue `1048576` (1 MiB)
      */
