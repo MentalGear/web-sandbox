@@ -2583,7 +2583,7 @@ see included.
   preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
   label, a field that grows with what it holds), so it can lay a field out by whether the user's saved address or card
   holds a value for it, and read that back (`rect`, scroll extents): one bit a field. That is not a leak, by the owner's
-  decision (2026-11-29): the values and their lengths do not reach the guest. The value model above forwards no value of
+  decision ([`OR-2026-11-29-autofill-presence`](RULINGS.md#or-2026-11-29-autofill-presence)): the values and their lengths do not reach the guest. The value model above forwards no value of
   a field the user is not in, and Chromium lays a `field-sizing: content` field it previews or fills out at the fixed
   size, not by the suggestion's text (210 px wide against 10 px unfilled, measured on Chromium 158.0.8127.36 on
   2026-11-29, [research 29](research/29_autofill/README.md); no CI job has a seeded profile, so a new Chromium is measured
