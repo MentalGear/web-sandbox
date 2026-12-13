@@ -87,7 +87,9 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
     headers only if that server lists them in `Access-Control-Expose-Headers` (`content-security-policy`,
     `content-security-policy-report-only`, `x-frame-options`): expose them. Without that, a policy header is ended
     by the view's own policy check, and `X-Frame-Options` or `frame-ancestors` stop the frame, which ends the build
-    with `the document at documentUrl did not answer …`. Where it cannot read the file at all, the build ends with `the document at documentUrl did not answer …`, whose text lists the causes
+    with `the document at documentUrl did not answer …`. Where it cannot read the file at all (another origin without
+    CORS, a `connect-src` that refuses it, a network failure) there is no check and the build goes on; a frame that then
+    never announces its view ends with `the document at documentUrl did not answer …`, whose text lists the causes
     ([`terminated` reasons](docs/API.md#terminated-reasons)).
 *   **Whoever answers `documentUrl` is trusted with the app**: it receives the app's files, its ports and, through them,
     the reach of your host methods, as the host that serves the library's script does. On that same origin the file adds
