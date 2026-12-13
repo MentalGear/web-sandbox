@@ -343,8 +343,8 @@ function unreadablePosts(text: string, name: string): { posts: number; unreadabl
 
 /**
  * Every frame literal in src/'s code (comments and strings aside), by where it stands: posted (`type: 'X'` in an object
- * literal or a type), compared (`.type === 'X'`, `type !== 'X'`), or a constant declared as a frame type
- * (`'X' satisfies FrameType`). "file: TYPE" for each.
+ * literal or a type), compared (`.type === 'X'`, `type !== 'X'`, or the host's `isFrame('X')`, typed by the channel), or
+ * a constant declared as a frame type (`'X' satisfies FrameType`). "file: TYPE" for each.
  */
 function frameLiteralsInSource(): { posted: Set<string>; compared: Set<string>; all: string[] } {
     const posted = new Set<string>();
@@ -363,6 +363,7 @@ function frameLiteralsInSource(): { posted: Set<string>; compared: Set<string>; 
             const before = tokens[first - 1], named = tokens[first - 2];
             if (before?.kind === SyntaxKind.ColonToken && named?.text === 'type') posted.add(type);
             else if (before && COMPARE.has(before.kind) && named?.text === 'type') compared.add(type);
+            else if (before?.kind === SyntaxKind.OpenParenToken && named?.text === 'isFrame') compared.add(type);
             else if (tokens[i + 1]?.kind === SyntaxKind.SatisfiesKeyword && tokens[i + 2]?.text === 'FrameType') compared.add(type);
             else continue;
             all.push(`${file}: ${type}`);

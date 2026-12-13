@@ -17,6 +17,7 @@ import { createSizeOf } from "./lib/structured-size";
 import { keepOnlyWorkerGlobals, removeSecureContextOnly, SEALED_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, STRICT_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS, WORKER_NAVIGATOR_MEMBERS, workerGlobalsFor } from "./lib/worker-globals";
 import { entryHoldsNoImport, importExpressionAt, pastTrivia } from "./lib/entry-imports";
 import type { BuildFindingName } from "./lib/build-findings";
+import type { FrameOn } from "./lib/frames";
 import { CODE_FROM_STRING_REFUSAL, FUNCTION_KINDS_SOURCE, REFUSED_GLOBALS, REFUSED_TIMERS, refuseCodeFromStrings } from "./lib/code-from-strings";
 import { startWatchdog, watchdogBudget } from "./lib/watchdog";
 import { createRateLimiter, type RateLimiter } from "./lib/rate-limit";
@@ -1425,26 +1426,27 @@ export class WebSandbox extends ElementBase {
     // opened in: the termination a frame starts carries it (S65), as _onViewMessage's do.
     private _onGuestMessage(port: MessagePort, reply: (frame: unknown) => void, data: any, source: 'logic' | null) {
         if (!port || port !== this._port) return;
-        if (data?.type === 'PONG') {
+        const isFrame = (type: FrameOn<'logic-port'>) => data?.type === type; // a type that does not cross this channel (frames.ts) does not compile
+        if (isFrame('PONG')) {
             // an execution probe's (negative numbers), else the watchdog's: validated there; only this generation's are live
             if (networkElement(this)?._passExecutionProbe(data.n) !== true) this._watchdog?.handlePong(data.n);
             return;
         }
-        if (data?.type === 'LOG') {
+        if (isFrame('LOG')) {
             this._dispatchGuestLog(data);
             return;
         }
-        if (data?.type === 'VIOLATION') {
+        if (isFrame('VIOLATION')) {
             this._dispatchViolation(data, source);
             return;
         }
-        if (data?.type === 'RESIZE') {
+        if (isFrame('RESIZE')) {
             // null unless this environment asked for auto-sizing: then a RESIZE frame (forged or not) does
             // nothing. In strict mode only the view port's reports count, never the worker's.
             if (source === null) this._resizer?.report(data);
             return;
         }
-        if (data?.type === 'UNCAUGHT_PAST_BUDGET') {
+        if (isFrame('UNCAUGHT_PAST_BUDGET')) {
             // The guest raised more uncaught errors and rejections in one second than their budget (egress.ts; R5:N-1),
             // counted by its bootstrap, which alone posts on this port. Firefox reports each to the host
             // page's thread, cancelled or not, so the guest that causes them is stopped.
@@ -1492,14 +1494,15 @@ export class WebSandbox extends ElementBase {
 
     private _onViewMessage(viewPort: MessagePort, data: any) {
         if (!viewPort || viewPort !== this._viewPort) return; // only the current environment's view (AR:B4)
+        const isFrame = (type: FrameOn<'view-port'>) => data?.type === type; // a type that does not cross this channel (frames.ts) does not compile
         const gen = this._lc.gen; // so the environment the view port was opened in (see _onGuestMessage)
-        if (data?.type === 'VIEW_READY') {
+        if (isFrame('VIEW_READY')) {
             // The view's check-in, the first frame on the port only its bootstrap holds (R1:R3-1): the strict build is ready,
             // if it is still loading (the reducer's `viewReady`), and what the view measured is checked then (`checkView`).
             step(this, { t: 'viewReady', gen, height: data.height, stillStyleRefused: data.stillStyleRefused === true, wrapperStyleRefused: data.wrapperStyleRefused === true });
             return;
         }
-        if (data?.type === 'WORKER_VERDICTS') {
+        if (isFrame('WORKER_VERDICTS')) {
             // The worker's verdicts, which the view hands on from the worker's first message (startup-gates.ts,
             // workerGates): the build is ready only once they held, and a failed gate ends it, before anything that
             // waited for `ready` is sent (the reducer's `workerVerdicts`). In sealed mode the message also says what the
@@ -1509,14 +1512,14 @@ export class WebSandbox extends ElementBase {
             step(this, { t: 'workerVerdicts', gen, finding: gate ?? found });
             return;
         }
-        if (data?.type === 'VIEW_FINDINGS') {
+        if (isFrame('VIEW_FINDINGS')) {
             // What sealed mode's view found in the app's files before it made one (BUILD_FINDINGS: its files, rewritten,
             // past MAX_REWRITTEN_BYTES): the build ends with the reason of the first finding, before the worker starts.
             const finding = this._viewIsServed() ? buildFinding(data.findings, 'view') : null;
             if (finding !== null) step(this, { t: 'terminate', reason: finding, gen });
             return;
         }
-        if (data?.type === 'VIEW_FILE_NOTES') {
+        if (isFrame('VIEW_FILE_NOTES')) {
             // What sealed mode's view noted of the app's stylesheets as it made the files (view-passes.ts, ViewFileNote):
             // the warnings strict mode's host page says from its own reading, once per element and text.
             if (!this._viewIsServed() || !Array.isArray(data.notes)) return;
@@ -1526,7 +1529,7 @@ export class WebSandbox extends ElementBase {
             }
             return;
         }
-        if (data?.type === 'VIEW_POLICY') {
+        if (isFrame('VIEW_POLICY')) {
             // The served view saw a policy that is not the file's own after it announced itself (policy-check.ts; design
             // 03, "What the policy check provokes"): the build ends with the reason of the first finding, whatever its
             // state. Strict mode's view runs no policy check, so its build reads nothing here.
@@ -1534,31 +1537,31 @@ export class WebSandbox extends ElementBase {
             if (finding !== null) step(this, { t: 'terminate', reason: finding, gen });
             return;
         }
-        if (data?.type === 'VIEW_LINK') {
+        if (isFrame('VIEW_LINK')) {
             this._openListedLink(viewPort, data.index);
             return;
         }
-        if (data?.type === 'VIEW_INITIAL') {
+        if (isFrame('VIEW_INITIAL')) {
             this._warnAboutStrictHtml(data.dropped); // what the initial view dropped: its scripts and handlers, once per element
             return;
         }
-        if (data?.type === 'TRUSTED_TYPES_REFUSED') {
+        if (isFrame('TRUSTED_TYPES_REFUSED')) {
             // The view could not create its Trusted Types policy (R2:C-6): the host page's trusted-types
             // directive does not name it, though the host page itself never needed it (its own default policy took the
             // element's strings). The view checked before its check-in, so the build was never ready.
             this._refusedByHostPage(reasonText('trustedTypes'), gen);
             return;
         }
-        if (data?.type === 'WORKER_REFUSED') {
+        if (isFrame('WORKER_REFUSED')) {
             // The view could not load the worker at all (no script of the guest's ran): the host page's policy (R1:R3-1).
             this._refusedByHostPage(reasonText('workerRefused'), gen);
             return;
         }
-        if (data?.type === 'VIEW_PONG') {
+        if (isFrame('VIEW_PONG')) {
             this._viewWatchdog?.handlePong(data.n);
             return;
         }
-        if (data?.type === 'VIEW_FIRST_OVERRUN') {
+        if (isFrame('VIEW_FIRST_OVERRUN')) {
             // One operation of the view, a flush and the rendering that showed it, took longer than VIEW_MAX_OPERATION_MS,
             // and no other overrun came within VIEW_OVERRUN_WINDOW_MS before it (backlog S72, class P; in-sandbox-view.ts,
             // viewBudget): the view goes on. Said to the embedder, once per environment, as a host line on sandbox-log.
@@ -1574,20 +1577,20 @@ export class WebSandbox extends ElementBase {
             this._dispatchHostLog('warn', hostLine('viewFirstOverrun'));
             return;
         }
-        if (data?.type === 'VIEW_OVERRUN') {
+        if (isFrame('VIEW_OVERRUN')) {
             // The second overrun of the view within VIEW_OVERRUN_WINDOW_MS (S72, class P; R5:M-2;
             // in-sandbox-view.ts, viewBudget): the view has stopped applying operations.
             step(this, { t: 'terminate', reason: reasonText('viewOverrun'), gen });
             return;
         }
-        if (data?.type === 'VIEW_CSS_TOO_DEEP') {
+        if (isFrame('VIEW_CSS_TOO_DEEP')) {
             // A CSS text of the guest's nested past VIEW_MAX_CSS_DEPTH reached the view (BD9:LIM-2; in-sandbox-view.ts,
             // keptCss): the `html`'s, as the initial view rendered it before the worker started, or a later operation's, of
             // which nothing applied. The view has stopped applying operations; the app is refused, in either mode.
             step(this, { t: 'terminate', reason: reasonText('cssTooDeep'), gen });
             return;
         }
-        if (data?.type === 'VIEW_WRITTEN') {
+        if (isFrame('VIEW_WRITTEN')) {
             // the view holds a guest write (R1:R4-4): the guest may now be told its write stands
             const pending = typeof data.id === 'number' ? this._viewWrites.get(data.id) : undefined;
             if (!pending) return;
@@ -1595,28 +1598,28 @@ export class WebSandbox extends ElementBase {
             pending.shown();
             return;
         }
-        if (data?.type === 'VIOLATION') {
+        if (isFrame('VIOLATION')) {
             this._dispatchViolation(data, 'view');
             return;
         }
-        if (data?.type === 'RESIZE') {
+        if (isFrame('RESIZE')) {
             this._resizer?.report(data);
             return;
         }
-        if (data?.type === 'GUEST_UNCAUGHT') {
+        if (isFrame('GUEST_UNCAUGHT')) {
             // a later uncaught error of the worker's that only the view could still describe (in-sandbox-view.ts,
             // AR:C1): a guest line like the worker's own 'Uncaught …' lines, rate-limited the same way. The view cuts
             // it and rate-limits it before posting (R3:C-4); the line is cut again here (viewErrorLine).
             this._dispatchGuestLog({ level: 'error', args: [viewErrorLine(data.message)] });
             return;
         }
-        if (data?.type === 'UNCAUGHT_PAST_BUDGET') {
+        if (isFrame('UNCAUGHT_PAST_BUDGET')) {
             // The uncaught errors that only the view could see (WebKit mutes them in the worker: in-sandbox-view.ts,
             // countUncaught) passed UNCAUGHT_CHARACTERS_PER_SECOND in a second, counted by the view as the worker counts the rest.
             step(this, { t: 'terminate', reason: reasonText('uncaughtBudget'), gen });
             return;
         }
-        if (data?.type === 'GUEST_TEXT_DROPPED') {
+        if (isFrame('GUEST_TEXT_DROPPED')) {
             // The view dropped a guest error text past its per-second window (R4:M-5): said once per
             // environment, as the console relay says its own drops, in a line of the relay's (not counted in the window).
             if (this._warnedViewTextDropped) return;
@@ -1624,7 +1627,7 @@ export class WebSandbox extends ElementBase {
             this._dispatchLog({ level: 'warn', args: [hostLine('viewTextDropped')] }, 'guest');
             return;
         }
-        if (data?.type === 'GUEST_ERROR') {
+        if (isFrame('GUEST_ERROR')) {
             // The entry's own error text is the guest's (it wrote the code, or threw the value): a 'guest' line,
             // clamped and rate-limited like every guest line, never part of the host line or the reason (FR:F3).
             // The guest line goes through the guest relay's rate limit (the executor's notice, `source: 'guest'`).
