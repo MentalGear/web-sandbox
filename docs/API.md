@@ -974,8 +974,8 @@ by the element if it arrives anyway; such a value gives one warning at `start()`
 
 ### `allowAnimations` and `allowAutoplay`
 
-Strict mode's view runs on your page's main thread wherever the browser places it there, and then everything it
-renders is work on that thread:
+The view (sealed and strict mode) runs on your page's main thread wherever the browser places it there, and then
+everything it renders is work on that thread:
 
 | Browser | Where the view runs |
 | :--- | :--- |
