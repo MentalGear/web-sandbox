@@ -233,7 +233,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-24
 - **Rule:** Strict mode has no cookie carrier at all: its worker opens no WebSocket, and the per-origin exception `origins.withoutCors` is removed.
-- **Covers:** [BD4:ISO-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-1), [BD4:ISO-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-3), [BD4:DOC-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-2), [BD4:DOC-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-3); `STRICT_COOKIE_CARRIERS`
+- **Covers:** [BD4:ISO-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-1), [BD4:ISO-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-3), [BD4:DOC-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-2), [BD4:DOC-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-3), [BD4:DOC-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-1) (a duplicate of BD4:ISO-1), [BD4:LIM-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-lim-2) (refuted once `origins.withoutCors` was removed: its route needed it); `STRICT_COOKIE_CARRIERS`; rows 36 and 44 of [the clipped capabilities](research/22_review_trajectory/clipped-capabilities.md)
 - **Documented for embedders in:** [THREAT-MODEL, "Isolation of the guest from the host"](THREAT-MODEL.md#isolation-of-the-guest-from-the-host)
 - **Recorded in:** the S74 entry of the backlog, on pass 4 ("After pass 4 (owner, 2026-10-24) strict mode has no cookie carrier at all", [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history))
 
