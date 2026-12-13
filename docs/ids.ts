@@ -36,6 +36,7 @@ export const PREFIXED_SOURCES = [
     { prefix: 'BD11', file: 'docs/archive/reviews/BOARD-PASS-11-2026-12-01.md', title: 'The S74 review board, pass 11', example: 'BD11:EMBEDDER-1' },
     { prefix: 'BD12', file: 'docs/archive/reviews/BOARD-PASS-12-2026-12-04.md', title: 'The S74 review board, pass 12', example: 'BD12:EMBEDDER-1' },
     { prefix: 'BD13', file: 'docs/archive/reviews/BOARD-PASS-13-2026-12-12.md', title: 'The S74 review board, pass 13', example: 'BD13:EMBEDDER-1' },
+    { prefix: 'BD14', file: 'docs/archive/reviews/BOARD-PASS-14-2026-12-13.md', title: 'The S74 review board, pass 14', example: 'BD14:EMBEDDER-1' },
     { prefix: 'AR', file: 'docs/archive/reviews/ADVERSARIAL-REVIEW-2026-10.md', title: 'The adversarial review', example: 'AR:B1' },
     { prefix: 'BR', file: 'docs/archive/reviews/BROAD-REVIEW-2026-10-14.md', title: 'The broad review', example: 'BR:CB1' },
     { prefix: 'FR', file: 'docs/archive/reviews/FOCUSED-REVIEW-2026-10-14.md', title: 'The focused review', example: 'FR:W1' },

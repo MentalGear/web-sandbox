@@ -188,7 +188,7 @@ describe('the stable IDs', () => {
         for (const source of PREFIXED_SOURCES) {
             const target = resolveId(source.example)!;
             expect(unresolved(target.file, target.anchor), source.example).toBeUndefined();
-            // A numbered family (BD1 to BD13) is stated once, as `BD<n>:`.
+            // A numbered family (BD1 to BD14) is stated once, as `BD<n>:`.
             const family = source.prefix.replace(/\d+$/, '<n>');
             const stated = contributing.includes(`\`${source.prefix}:`) || contributing.includes(`\`${family}:`);
             expect(stated, source.prefix).toBe(true);

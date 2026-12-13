@@ -60,10 +60,18 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 ### <a id="or-2026-12-13-host-presentation"></a>`OR-2026-12-13-host-presentation` · The host page's presentation state
 
 - **Date:** 2026-12-13
-- **Rule:** The host page's presentation state a frame receives from the browser (its color-scheme, its zoom, its fullscreen display mode) is not relevant: documented, not handled, and it does not count against a board pass.
-- **Covers:** the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
+- **Rule:** color scheme, zoom and fullscreen state are not relevant, just document.
+- **Covers:** [BD14:REALM-1](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-realm-1), found by EGRESS too: the host page's presentation state a frame receives from the browser is documented, not handled, and does not count against a board pass; the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox)"](API.md#warning-presentation)
-- **Recorded in:** the owner's answer in the session that documented the row
+- **Recorded in:** the owner's answer in this session, after board pass 14
+
+### <a id="or-2026-12-13-undo-history"></a>`OR-2026-12-13-undo-history` · The user's undo in a guest field on WebKit
+
+- **Date:** 2026-12-13
+- **Rule:** the user not being able to use undo commands in a guest frame is too high - cancel it.
+- **Covers:** [BD14:EMBEDDER-2](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-embedder-2): on WebKit the user's own Undo or Redo key in a guest field reaches the host page's undo history; the fix that cancels the keys in the view is not made, and the residual is documented
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context)
+- **Recorded in:** the owner's answer in this session, after board pass 14
 
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
 
