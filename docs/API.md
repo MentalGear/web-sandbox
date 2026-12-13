@@ -1998,7 +1998,7 @@ runs; in cooperative mode that needs `allow-scripts` (the policy always admits i
 | `sandboxFiles` | ✓ | ✓ | ✓ | ✓ |
 | `sandboxFetch` | ✓ (always refused: `FETCH_NOT_ALLOWED`, sealed mode has no network) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) |
 | `sandboxView` | ✓ | ✓ | — | — |
-| `console` relayed | every method ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method | every method | every method |
+| `console` relayed | every method that logs ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method that logs | every method that logs | every method that logs |
 
 Sealed mode is strict mode's view and worker with no network, so what is said below of strict mode's worker and view holds
 in sealed mode too, except the request makers: a sealed worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (nor the two
