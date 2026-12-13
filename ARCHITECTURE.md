@@ -467,7 +467,7 @@ stateDiagram-v2
 | `sendInitView` | strict and sealed mode, at the view's announcement: the view (`target`, the window that announced itself) gets its ports (`_setupStrictChannels`) | `target: window` |
 | `openChannel` | cooperative and worker mode: the announced port, or none (`_setupChannel`) | `port: unknown` |
 | `closePort` | an announced port no build takes | `port: unknown` |
-| `checkView` | the view's size and still-style warnings (R3-1) | `height: unknown`, `stillStyleRefused: boolean`, `wrapperStyleRefused: boolean` |
+| `checkView` | the view's size and still-style warnings (R1:R3-1) | `height: unknown`, `stillStyleRefused: boolean`, `wrapperStyleRefused: boolean` |
 | `flush` | what waited for `ready` goes to the port (`_flushQueues`) | — |
 | `startWatchdogs` | the guest's and, in strict mode, the view's | — |
 | `startAutoResize` | the resizer, made by the attach, writes from now on: the newest report the build sent, then each later one | — |

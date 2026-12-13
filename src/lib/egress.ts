@@ -141,7 +141,7 @@ export const REPORTED_EVENT_TYPES: readonly string[] = ['error', 'unhandledrejec
 
 const UNCAUGHT_BOUND = `UNCAUGHT_PER_SECOND (${UNCAUGHT_PER_SECOND}) and UNCAUGHT_CHARACTERS_PER_SECOND (${UNCAUGHT_CHARACTERS_PER_SECOND}) in any one second, with the other uncaught errors and rejections; past either the sandbox ends`;
 const RELAY_BOUND = `one guest line each, through the console relay: LOG_EVENTS_PER_SECOND lines and ${LOG_BYTES_PER_SECOND / 1048576} MiB per second, cut at LOG_MAX_STRING`;
-const N1 = 'test/e2e/error-cost-and-queued-calls.spec.ts (N-1); test/unit/egress.test.ts';
+const N1 = 'test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts';
 const ALL_MODES: readonly EgressMode[] = ['strict', 'sealed', 'worker', 'cooperative'];
 // the modes of the strict view and its worker
 const VIEW_MODES: readonly EgressMode[] = ['strict', 'sealed'];
@@ -152,7 +152,7 @@ const NETWORK_MODES: readonly EgressMode[] = ['strict', 'worker', 'cooperative']
 const own: EgressRow[] = [
     // ---- the guest's worker (worker and strict mode): its global's own surfaces, as the allowlist leaves them
     { realm: 'worker', surface: 'error', modes: ['worker'], owner: 'guest-script', handling: ['relayed', 'cancelled', 'budgeted'],
-        bound: `${RELAY_BOUND}; cancelled once the port is attached, so it never reaches the Worker object; ${UNCAUGHT_BOUND}`, test: `${N1}; test/e2e/worker-port-and-view-cost.spec.ts (M-1's class)` },
+        bound: `${RELAY_BOUND}; cancelled once the port is attached, so it never reaches the Worker object; ${UNCAUGHT_BOUND}`, test: `${N1}; test/e2e/worker-port-and-view-cost.spec.ts (R4:M-1's class)` },
     { realm: 'worker', surface: 'error', modes: VIEW_MODES, owner: 'guest-script', handling: ['budgeted'],
         bound: `${UNCAUGHT_BOUND}; relayed and cancelled by the strict prelude (the view's row)`, test: N1 },
     { realm: 'worker', surface: 'error', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'cancelled'],
@@ -180,7 +180,7 @@ const own: EgressRow[] = [
     { realm: 'worker-object', surface: 'error', modes: ['worker'], owner: 'worker-bootstrap', handling: ['cancelled'],
         bound: 'before the worker started, its one refusal; after, none arrives: the worker cancels every error once its port is attached (the worker\'s row)', test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-1\'s class)' },
     { realm: 'worker-object', surface: 'error', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'capped'],
-        bound: 'the entry\'s own error ends the sandbox; a later one only the view can describe is cut and rate-limited in the view (guestText)', test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-5)' },
+        bound: 'the entry\'s own error ends the sandbox; a later one only the view can describe is cut and rate-limited in the view (guestText)', test: 'test/e2e/worker-port-and-view-cost.spec.ts (R4:M-5)' },
     { realm: 'worker-object', surface: 'message', modes: WORKER_MODES, owner: 'worker-bootstrap', handling: ['removed'],
         bound: 'the worker\'s postMessage is gone (worker-globals.ts); worker mode\'s frame hears one WORKER_STARTED and then nothing', test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-1)' },
     { realm: 'worker-object', surface: 'messageerror', modes: WORKER_MODES, owner: 'worker-bootstrap', handling: ['removed'],
@@ -208,7 +208,7 @@ const own: EgressRow[] = [
     { realm: 'view', surface: 'securitypolicyviolation', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'capped'],
         bound: 'one VIOLATION frame each, at most VIOLATION_EVENT_LIMIT per directive', test: 'test/e2e/violations.spec.ts' },
     { realm: 'view', surface: 'resource loads', modes: VIEW_MODES, owner: 'view', handling: ['budgeted'],
-        bound: 'VIEW_MAX_URLS and VIEW_URLS_PER_SECOND', test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-2)' },
+        bound: 'VIEW_MAX_URLS and VIEW_URLS_PER_SECOND', test: 'test/e2e/worker-port-and-view-cost.spec.ts (R4:M-2)' },
     { realm: 'view', surface: 'rendering', modes: VIEW_MODES, owner: 'view', handling: ['budgeted'],
         bound: 'the view\'s budgets: VIEW_RENDER_CHARACTERS_PER_SECOND, VIEW_APPLY_MS_PER_SECOND, VIEW_MAX_ELEMENTS, VIEW_MAX_CHARACTERS; one operation: the second past VIEW_MAX_OPERATION_MS within VIEW_OVERRUN_WINDOW_MS ends the sandbox (S72)', test: 'test/e2e/view-budget.spec.ts; test/e2e/view-bound.spec.ts (b)' },
     { realm: 'view', surface: 'click', modes: VIEW_MODES, owner: 'view', handling: ['cancelled', 'relayed'],
@@ -357,7 +357,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: one event a line',
         cost: 'none beyond the count and the bytes',
         sealed: 'none: the lines reach the host page only',
-        test: 'test/unit/relay-and-rpc-budgets.test.ts (R3-3); test/unit/structural.test.ts' },
+        test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts' },
     { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode)",
         surfaces: [['worker', 'error'], ['worker', 'unhandledrejection'], ['worker', 'rejectionhandled']],
         count: '{UNCAUGHT_PER_SECOND} in any second, rejections handled later included; past it the sandbox ends',
@@ -365,7 +365,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the count and the characters',
         cost: "Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end",
         sealed: 'none',
-        test: 'test/e2e/error-cost-and-queued-calls.spec.ts (N-1); test/unit/egress.test.ts' },
+        test: 'test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts' },
     { channel: "Calls the guest makes (`bridge.call`), to the embedder's methods",
         surfaces: [['port', 'message']],
         count: '`callLimits.maxPerSecond` in any second, by default {GUEST_CALLS_PER_SECOND}, counted by the guest and again by the host; {MAX_INBOUND_IN_FLIGHT} running at once',
@@ -373,7 +373,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: "none of its own: the embedder's methods run as long as they take",
         cost: 'none beyond the count and the bytes',
         sealed: "none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach",
-        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (M-2, C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts' },
+        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts' },
     { channel: "Answers to the host's calls (`bridge.expose`)",
         surfaces: [['port', 'message']],
         count: "one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open)",
@@ -381,7 +381,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: "the host's call timeout (`callWithTimeout`; by default {DEFAULT_TIMEOUT_MS} ms)",
         cost: "none beyond the host's pending calls and the bytes",
         sealed: 'none',
-        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (C-1); test/unit/structural.test.ts' },
+        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts' },
     { channel: 'Guest writes (`sandboxFiles.write`, `remove`)',
         surfaces: [['port', 'message']],
         count: '{GUEST_WRITES_PER_SECOND} requests in any second, and each as a call; what is kept, at most {MAX_FILES} files with the registered ones',
@@ -429,7 +429,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: one line each',
         cost: 'none beyond the count and the bytes',
         sealed: 'none',
-        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (C-4); test/e2e/worker-port-and-view-cost.spec.ts (M-5)' },
+        test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-4); test/e2e/worker-port-and-view-cost.spec.ts (R4:M-5)' },
     { channel: "Strict: the view's operations (`sandboxView.render`, `text`, `set`)",
         surfaces: [['view', 'rendering']],
         count: 'one at a time; the body holds at most {VIEW_MAX_ELEMENTS} elements, {VIEW_MAX_DEPTH} deep; a set names at most {VIEW_SET_STYLE_LIMITS.maxProperties} style properties',
@@ -445,7 +445,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the rate',
         cost: `a rate: at most {VIEW_URLS_PER_SECOND} loads a second; ${VIEW_COST}`,
         sealed: "none: `blob:` loads of registered files and guest writes only; the view's policy has no network source, and the renderer drops every network URL before the browser sees it",
-        test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-2); test/e2e/strict-view-budget.spec.ts; test/unit/view-css-loads.test.ts; test/unit/view-budget.prop.test.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts' },
+        test: 'test/e2e/worker-port-and-view-cost.spec.ts (R4:M-2); test/e2e/strict-view-budget.spec.ts; test/unit/view-css-loads.test.ts; test/unit/view-budget.prop.test.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts' },
     { channel: "Strict: the view's events, to the guest's `sandboxView.on` handlers",
         surfaces: [['view', 'click'], ['view', 'submit'], ['view', 'input'], ['view', 'change'], ['view', 'keydown'], ['view', 'pointerdown'], ['view', 'pointerup'], ['view', 'pointercancel'], ['view', 'pointermove'], ['view', 'wheel'], ['view', 'scroll'], ['view', 'focusin'], ['view', 'focusout']],
         count: 'of the types a handler listens to: the discrete ones as they are raised (by the user; `focusin` and `focusout` also by the guest\'s `set({ focus })`, one `set` a flush); pointer moves, wheel and scroll events coalesced to one per pointer or element, sent at most once per animation frame while fewer than {VIEW_INPUT_IN_FLIGHT} frames are unacknowledged; {VIEW_EVENT_LIMITS.maxIds} ids and {VIEW_EVENT_LIMITS.maxFields} form fields a detail',
