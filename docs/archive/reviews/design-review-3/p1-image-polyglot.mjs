@@ -11,7 +11,7 @@
 // Positive control: the same bytes typed text/html (what a careless `new Blob([bytes()], { type: w.type })` of an .html
 // write would do) must read RAN, or the probe sees nothing.
 //
-// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project node docs/design/review-3/p1-image-polyglot.mjs
+// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project node docs/archive/reviews/design-review-3/p1-image-polyglot.mjs
 import http from 'node:http';
 import { chromium, firefox, webkit } from 'playwright';
 

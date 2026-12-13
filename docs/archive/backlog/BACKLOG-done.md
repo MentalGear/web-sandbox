@@ -1719,6 +1719,57 @@ docs/API.md, "The view's cost to the host page", states the bound per process pl
 (b). `test/unit/view-bound.test.ts` keeps the statement's constants in step with the code. README and ADR-005 link to the
 statement instead of repeating it.
 
+### <a id="s70"></a>S70 · For the owner: three edges the schema found — ✅ **done** (owner, 2026-12-12)
+
+- **String fetch request bodies.** A string body is measured at 2 bytes per character. With `fetchBridge.maxBytes` above
+  about 16.5 MiB, a string body over about 17.3 million characters is refused `ARGS_NOT_TRANSFERABLE` by the guest's
+  broker before it reaches the bridge, although API.md allows request bodies up to 32 MiB. Clamp `maxBytes` for string
+  bodies, or document it.
+- **A tiny `watchdogTimeout`.** A value such as 0.001 ms may end a healthy guest. Measure it, then set a floor or document it.
+- **`mode: null`.** Its capabilities are filtered as strict mode's before the config is refused. This is harmless; it
+  is kept as it was.
+
+**Done (owner, 2026-12-12): the three edges decided.**
+1. *String bodies: documented* (`03e94bf`). A string body counts two bytes a character with the rest of its call against
+   `RPC_MAX_BYTES` (34603008 bytes), so one longer than 17301504 characters (half of it), less half of what the URL,
+   headers and framing measure, is refused `ARGS_NOT_TRANSFERABLE` by the guest's broker, whatever `maxBytes` allows; it
+   binds only with `maxBytes` above 17301504, and a body sent as bytes counts one byte each. The TSDoc of
+   `FetchBridgeConfig.maxBytes` (docs/API.md's `fetchBridge` table) and the Configuration sentence on the request body
+   say so. `test/unit/fetch-string-body.test.ts` runs the bootstrap's own `sandboxFetch()`: the longest such body
+   reaches the host's broker and the bridge's transport whole, one character more is refused with nothing sent, and the
+   docs' numbers are checked against `RPC_MAX_BYTES`.
+2. *A tiny `watchdogTimeout`: a measured minimum in the schema* (`02e245c`). `WATCHDOG_MIN_TIMEOUT_MS` (1000,
+   `src/lib/watchdog.ts`, a row of the limits registry): `start()` refuses a budget above 0 and below it with a
+   `TypeError` (`watchdogTimeout must be a finite number >= 1000 (milliseconds), or 0 for off`), and the lenient reading
+   stores it as off, with that warning; the config invariants hold it. Measured on 2026-12-12 with Chromium 159,
+   Firefox 159 and WebKit 27.2 (Playwright 1.65.1) on a 4-core machine with busy loops beside the browsers, an idle
+   guest and one busy with 4 ms tasks that allocate, a render or a document write and a log line every 100 ms, in
+   sealed, strict, worker and cooperative mode: at budgets of 0.001 to 200 ms, windows of 4 s, twice, at a load average
+   of up to 19, a healthy guest was ended at up to 10 to 20 ms on Chromium and WebKit and 50 ms on Firefox (the busy
+   guest, sealed, strict and worker mode), never at 100 or 200 ms; at 50 to 1000 ms, windows of 20 s, at a load
+   average of 10 to 11, only at 50 ms (Firefox, the busy guest, sealed and strict mode). A cooperative frame that
+   shares the host's thread (Chromium here) was never ended. The lifecycle model had seen a starved strict worker miss a
+   250 ms budget at a load average of 15 to 19 (WebKit). The minimum is 20 times the largest budget measured to end a
+   guest and 4 times the model's. `test/unit/start.test.ts` and `test/unit/config-schema.test.ts` refuse 0.001 to 999
+   and take 1000; `test/e2e/watchdog-minimum.spec.ts` (three engines, every mode) holds a busy guest at the minimum
+   ready over 4 budgets, a reset and 4 more. The e2e specs and the lifecycle model that used budgets below it use the
+   minimum.
+3. *`mode: null`: kept as it is.* Its capabilities are filtered as strict mode's before every build refuses the mode;
+   nothing is stored or built, so the point is closed.
+
+### <a id="s102"></a>S102 · Research 15's probe P7 bounds the removal's own stall, timed in the page — ✅ **done**
+
+`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) timed the removal of an endlessly rendering frame
+from the test runner, around `page.evaluate`. Where the view shares the host page's thread (WebKit, Firefox, Chromium's
+headless shell), that time is mostly the wait for a host thread the flood keeps busy: CI's headless shell took 2.6 to
+5.4 s, against the 5 000 ms bound. Timed in the page, the removal itself took 461 ms on the headless shell, 4 ms on
+WebKit and 66 ms on Firefox, while the runner saw 3.0 s, 0.88 s and 71 ms.
+
+**Done.** `removeMs` is the removal's own stall, timed in the page, and keeps its bound (5 000 ms where the view shares the
+thread, 1 000 ms out of process). `reachMs`, the runner's time with the wait, is the flood's lag without flow control: it
+is logged as a measured figure and not bounded. The probe's other upper bounds stay relative to the run (`applyBound`,
+`quietStall`, [T7](#t7)).
+
 ### <a id="s72"></a>S72 · The repeated-overrun rule (owner's decision on the 2 s limit) — ✅ **done**
 
 Class P, a budget that counts a proxy: the meter measures wall time, a stand-in for the view's own cost, so under
@@ -2037,6 +2088,76 @@ a guest replaces the event accessors and the uncaught-characters budget must sti
 and sealed mode (WebKit mutes the error text, so its error flood is skipped: the `webkit-muted-errors` row of the
 engine ledger).
 
+### S82 · done entries
+
+The entries of [S82](../../BACKLOG.md#s82), the S74 pass 1 lows, that were finished; the open ones stay in the backlog. The IDs are the findings of [BOARD-PASS-1](../reviews/BOARD-PASS-1-2026-10-20.md).
+
+*Channels and lifecycle*
+- [x] BD1:CHL-1: an embedder `console.warn` hook inside `setConfig()`'s `applyConfig` effect is outside the executor's
+  generation check; a `terminate()` from there is undone. Done: the element has no `setConfig()` and the reducer no
+  `applyConfig` effect (design 01, step 1.5); `start()` binds in a step with no effect and builds through `build`.
+- [x] BD1:CHL-3: L1 ("a guest cannot outlive `terminate()` or `reset()`") is asserted for cooperative and worker mode
+  only; not for strict mode, and not for the element's removal (the property holds). **[tests]** Done: L1 is every mode
+  × `terminate`, `reset` and `remove` (`test/e2e/worker-globals-and-termination.spec.ts`).
+
+*Isolation*
+- [x] BD1:ISO-2: the `keepalive` guard is only a shadow on the worker global; the platform's `fetch` stays on
+  `WorkerGlobalScope.prototype`. Done: the request gate (in-sandbox-script.ts) removes every copy of `fetch`,
+  `XMLHttpRequest` and `WebSocket` on the global object's prototype chain before guest code, in every mode
+  (`test/unit/request-gate.test.ts`, `test/e2e/request-gate.spec.ts`).
+- [x] BD1:ISO-4: the `origins.connect` reference is wrong for strict and worker mode and omits what an `https:` entry
+  opens (`wss:`, EventSource, beacon). **[docs]**
+
+*Limits* Done: the claim about `https:` admitting `wss:` is false (measured: it does not, in Chromium 145, Firefox 146 and
+  WebKit 26; WebKit lets a `wss://` entry admit `https://` requests), so API.md, the TSDoc and ADR-007 say that.
+
+*Docs*
+- [x] BD1:DOC-2: `load(html)` does not validate; its TSDoc says a non-string is dropped with a warning, and
+  `load(() => 1)` terminates strict mode (embedder-only). Code, or the TSDoc. Done: the element has no `load()`; the
+  app's `html` is validated by `start()`, which throws for a value that is not a string (design 01, step 1.5).
+- [x] BD1:DOC-3: three code comments (`violation.ts`, `in-sandbox-script.ts`, `auto-resize.ts`) say the guest can reach the
+  port, against the threat model; `auto-resize.ts` says "cooperative mode only". **[comments]**
+- [x] BD1:DOC-4: THREAT-MODEL's "`ready` only follows the guest's check-in" against the no-script cooperative `ready`;
+  ARCHITECTURE's "a render never crosses the host page's thread" (the "always stop" half is qualified with S77 to S79).
+  **[docs]**
+- [x] BD1:DOC-5: ADR-006 says the bridge being off removes `sandboxFetch`; it does not. **[docs]**
+- [x] BD1:DOC-6: retry guidance contradicts itself (ADR-002, the `RpcErrorCode` TSDoc, README, API.md). **[docs]** and TSDoc
+- [x] BD1:DOC-7: ADR-005 says a consumer's build changes the view bootstrap text; the package pins it. **[docs]**
+- [x] BD1:DOC-8: ADR-003's "every budget terminates" is not what the budgets do. **[docs]**
+- [x] BD1:DOC-9: README says custom elements are inline and to set `display`; the element is a block. **[docs]**
+- [x] BD1:DOC-10: API.md states an invariant that S70 records as false for string bodies. **[docs]**
+- [x] BD1:DOC-12: the Trusted Types row says Firefox has none. **[docs]** Done: the row names Firefox 146 (measured again).
+- [x] BD1:DOC-14: the "reproduction under `docs/research/NN_*/`" rule is not what practice follows since research 14;
+  the "Enforced by" cell cites `host.test.ts` and omits `capability-presets.spec.ts`. **[docs]**
+
+*Tests*
+- [x] BD1:TST-3: the generation-compare scan matches one spelling of a comparison. **[tests]** Done: `!=`, `==`, orderings,
+  `Object.is` and the identity of `_lc` (`GEN_COMPARISON`, `test/unit/lifecycle-reducer.test.ts`, with its own test).
+- [x] BD1:TST-4: the host's cap on the guest's own log lines (`LOG_OWN_LINES`) has no test. **[tests]** Done
+  (`test/unit/channel-guarantees.test.ts`).
+- [x] BD1:TST-5: the wrapper's `frame-src 'none'` is pinned to itself. **[tests]** Done: `WRAPPER_CSP` is asserted as the
+  directive list the docs state (`test/unit/host-page-policy.test.ts`).
+- [x] BD1:TST-7: the Navigation API half of PD4 is tested for `back()` only (not `forward`, `traverseTo`). **[tests]** Done
+  (unit and e2e, all three traversals).
+
+*Newcomer*
+- [x] BD1:NEW-2: cooperative mode without `allow-scripts` reaches `ready` with no guest (the TSDoc says the frame's
+  load, README and API.md say the check-in). **[docs]** and TSDoc
+- [x] BD1:NEW-3: `viewScriptHash()` does not match the view when the package runs from source under Vite (fails
+  closed; `dist` matches). Done (BD3:NEW-1): `viewScriptHash()` warns, once, where the baked literal is absent; the
+  README and API.md say that only the built package has one hash (`test/unit/view-script-hash-sources.test.ts`).
+- [x] BD1:NEW-6: a looping `entry` spins the worker until `terminate()` with the watchdog off by default; the quickstart
+  does not say so. **[docs]**
+- [x] BD1:NEW-7: `registerFiles()` after a refused entry does not revive the sandbox (as documented); the message does
+  not say to `reset()`. Done: the element has no `registerFiles()`, and `start()` throws for an entry that names no
+  JavaScript file of the app's (design 01, step 1.5).
+- [x] BD1:NEW-8: the README fetch-bridge example has no `entry` or `mode`, so it does not run in the default strict
+  mode. **[docs]**
+- [x] BD1:NEW-9: `import 'web-sandbox'` fails while the package is private (D1); `bun run dev` hardcodes port 4444.
+  **[docs]**
+- [x] BD1:NEW-10: README says the element is block in one place and inline in another (`:host` is block). **[docs]**
+- [x] BD1:NEW-12: the library's own lines ("strict Ready") are logged with `source: 'guest'`. **[docs]** or code
+
 ### <a id="s88"></a>S88 · Upgrade Playwright for Ubuntu 26.04 runners — ✅ **done**
 
 *Not a finding.* Playwright 1.58.1 refuses to install its browsers on Ubuntu 26.04, which `ubuntu-latest` became on
@@ -2124,6 +2245,31 @@ A running element that is moved is built again, as before. test/unit/lifecycle-t
 transitions out of `terminated`; the reducer, the model and start()'s unit tests and test/e2e/termination-holds.spec.ts
 (three engines) cover `terminate()`, the watchdog and a termination while out of the document. The lifecycle table,
 `start()`'s, `terminate()`'s and the reactions' TSDoc, the "After `stop()`" text and research 17 say it.
+
+### <a id="s110"></a>S110 · The view admits no drop and keeps no date or time input — ✅ **closed, obsolete** (P3 · M · low, compatibility)
+
+What [BD13:EMBEDDER-1](../reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-1)'s fix took out of the guest's
+reach, since no focus of the view could keep the engine from scrolling the host page there (`VIEW_INSERTION_KINDS`,
+`drag`; `RENDER_REFUSED_INPUT_TYPES`, `src/lib/in-sandbox-view.ts`). A drag of the view's own text into one of its fields
+(BD10:EMBEDDER-2's admitted case) no longer drops: Firefox's drop focuses the field and reveals its caret through the
+host page in the same task. A `date`, `month`, `week`, `time` or `datetime-local` input is a text field on every engine:
+Chromium focuses one with a scroll into view whatever `preventScroll` says.
+
+**Candidates by construction.** The drop: the view cancels every drop and performs one of its own drag itself (it holds
+the dragged text), focusing the field through `focusWithoutScroll`, inserting at the point's caret
+(`caretPositionFromPoint`) and recording the value as the user's, and deleting the source's selection for a move; the
+browser's drop never runs, so it reveals nothing. The temporal types: kept where the engine honours `preventScroll` for
+them, if the domain of `test/e2e/view-focus-scroll.spec.ts` holds there, at the cost of a guest whose field differs by
+engine; or nowhere, as now. Each is measured on three engines against the spec's domain before it ships.
+
+**Obsolete (`OR-2026-12-12-unpreventable-reveal`).** A user's act on a guest's control that the engine reveals with a scroll no call of the
+view can prevent is documented as the user's keys are, and the guest keeps those controls (CONTRIBUTING.md, "The review
+board's rule"). The view admits a drop of its own drag again and keeps every temporal input type; it focuses no such
+input itself (the guest's `set({ focus })` of one is refused, `VIEW_FOCUS_SCROLLS`), and the scroll the user's own act
+causes is the `scrollPosition` row's residual `unpreventableReveal`, bounded by the element's box and tested in
+`test/e2e/view-focus-scroll.spec.ts`. The guest keeps the customizable select too, whose picker Chromium reveals at the
+user's press; a picker's and a fixed-position field's reveal pass the element's box, as far as the host page scrolls
+([S111](../../BACKLOG.md#s111), documented).
 
 ### <a id="t6"></a>T6 · Two CPU-heavy unit tests failed once on a loaded machine — ✅ **done**
 

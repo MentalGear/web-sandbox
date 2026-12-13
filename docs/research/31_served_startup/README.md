@@ -1,10 +1,10 @@
 # Research 31: the served document's start-up, measured as the design draws it
 
-**Question (before D8 is built).** [03 · The served document](../../design/03-served-document.md) now draws the
+**Question (before `OR-2026-11-07-served-document` is built).** [03 · The served document](../../design/03-served-document.md) now draws the
 served file F as a static file with a `<meta>` policy and one synchronous guard, the view C as an element of F's markup
 (`sandbox="allow-scripts allow-forms allow-orientation-lock"`, a hash-pinned `srcdoc` bootstrap) that starts a `blob:`
 worker, F framed by the host page with `sandbox="allow-scripts allow-forms"` inside a closed shadow root, and a start-up
-order in which the host page sends nothing of the guest's until C has answered on a port. [Review 1](../../design/REVIEW-1.md)
+order in which the host page sends nothing of the guest's until C has answered on a port. [Review 1](../../archive/reviews/DESIGN-REVIEW-1.md)
 (findings 1, 3 and 4) found that the gates, the policy check and the flags had been measured in other forms. This note
 builds the file exactly as drawn and measures:
 
@@ -829,7 +829,7 @@ first three WebKit runs, in phase B and on Chromium and Firefox was the committe
 
 ## What this means for the design
 
-Read against [03](../../design/03-served-document.md) as revised after review 2 (`docs/design/REVIEW-2.md`, both at
+Read against [03](../../design/03-served-document.md) as revised after review 2 (`docs/archive/reviews/DESIGN-REVIEW-2.md`, both at
 `claude/amazing-ride-wbmowi`, `5b0fac5`). For each part: whether the measurement supports it as written, supports it with a change,
 or contradicts it, and the rung its guarantee then stands on. Two rows read the two "To be measured" paragraphs of 03
 as revised after this research (`7494042`): under "What the policy check provokes" (Q6) and "Who receives the first

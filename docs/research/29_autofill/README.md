@@ -38,7 +38,7 @@ checklist for a Mac). Raw output is in [`results/`](results/README.md). Each cel
   after a fill ([The browser's state of a field](#the-browsers-state-of-a-field-bd8iso-1)). Which fields the view
   replaced after a fill was itself readable, through a remembered size (BD9:ISO-2)
   ([Which fields are new elements](#which-fields-are-new-elements-after-a-fill-bd9iso-2)).
-- **(Owner, 2026-11-29) Which fields hold a value is not a leak.** Every one of the bits above is whether a field of
+- **(Owner, 2026-11-29; `OR-2026-11-29-autofill-presence`) Which fields hold a value is not a leak.** Every one of the bits above is whether a field of
   the user's saved data holds a value; the values and their lengths did not reach the guest in any run. The owner classes
   that bit as no leak, so the library no longer keeps it from the guest's CSS: the allowlists, the grant
   `allowFieldContentStyles` and the renewal after a fill are gone, and the guest's CSS applies as written
@@ -545,7 +545,7 @@ a constructed sheet: 3 000 rules (145 450 characters) 7, 11 and 9 ms more than `
 Firefox 159 and WebKit 27.2; 12 000 rules 40, 31 and 49 ms more; linear in the rules, inside the flush that applies the
 sheet.
 
-**With `allowFieldContentStyles`, then the default (owner, 2026-11-29).** The grant, true unless the embedder set it
+**With `allowFieldContentStyles`, then the default (owner, 2026-11-29; `OR-2026-11-29-autofill-presence`).** The grant, true unless the embedder set it
 `false`, admits `:placeholder-shown` and keeps `field-sizing`, for CSS-only floating labels and fields that grow with
 what they hold; `:autofill` and every other state stay out whatever it is. **Measured 2026-11-29 on Chromium
 158.0.8127.36** with the same profile, harness and guest (`probe-state-layout.mjs --grants=…`), the default build bundled
@@ -639,7 +639,7 @@ before the fix; not measured there (no AutoFill in Playwright's WebKit).
 
 ### The owner's decision: which fields hold a value (2026-11-29)
 
-**Decided 2026-11-29 by the owner:** whether a field of the user's autofill data holds a value, one bit a field, is not
+**Decided 2026-11-29 by the owner** (`OR-2026-11-29-autofill-presence`): whether a field of the user's autofill data holds a value, one bit a field, is not
 a leak; the values, and anything that reveals a value's content or length, still are. Every finding of the two sections
 above (BD8:ISO-1, BD9:ISO-1, BD9:ISO-2) is that bit, read through the browser's states of a field (`:autofill`,
 `:placeholder-shown`), `field-sizing` or which controls the view renewed. So the view applies the guest's CSS as written,

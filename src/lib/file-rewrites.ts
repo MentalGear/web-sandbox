@@ -1,5 +1,5 @@
 /**
- * What a file store of the network modes reads of the app's files in the host page (research 24, D9; ADR-009;
+ * What a file store of the network modes reads of the app's files in the host page (OR-2026-11-07-network-modes-build-flag; ADR-009;
  * HOST_PASSES: moduleRewrite, stylesheetReferences, viewStylesheets): at registration, each JavaScript file's relative
  * specifiers (es-module-lexer, module-specifiers.ts) and each stylesheet's references that could name a file
  * (css-references.ts), what those add to the quota, and at each build the snapshot with the stylesheets' slots, in the

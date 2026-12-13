@@ -24,7 +24,7 @@
  *     a String, Number, Boolean or BigInt object like its primitive;
  *   - an ArrayBuffer: its byteLength; a typed array or a DataView: its whole buffer, which clone copies, once per buffer.
  *     A resizable one is not counted faithfully by its length (its clone keeps its `maxByteLength`, which the receiving
- *     engine may reserve; docs/design/REVIEW-3.md, finding 5), so it is refused, and a view over one with it: a fixed
+ *     engine may reserve; docs/archive/reviews/DESIGN-REVIEW-3.md, finding 5), so it is refused, and a view over one with it: a fixed
  *     buffer carries the same bytes.
  * Anything else measures Infinity, past every limit (SNAPSHOT_REFUSED_KINDS names the ones a sender meets): a `Blob` or a
  * `File` (I7: a `blob:` URL the host page makes of one is a document of the host page's origin, so no guest value carries
@@ -75,7 +75,9 @@ export const SNAPSHOT_REFUSED_KINDS = {
     Error: "its stack is the engine's to serialize: the console relay sends an error's `name`, `message` and `stack` as strings",
     DOMException: 'an error, as `Error`',
     SharedArrayBuffer: 'clone shares its memory, or refuses it: never measured',
-    'resizable ArrayBuffer': "its clone keeps its `maxByteLength`, which its length does not count and the receiving engine may reserve (docs/design/REVIEW-3.md, finding 5): the guest sends a fixed buffer, which carries the same bytes; a typed array or a `DataView` over one is refused with it",
+    // BD12:REALM-1: shared memory never leaves the guest by the measure, whatever the engine's clone does with it
+    'WebAssembly.Memory': "a shared one's clone shares its memory with the agent that receives it (WebKit's, where the document that made the guest's worker sends COEP `require-corp`); one that is not shared, clone refuses: never measured",
+    'resizable ArrayBuffer': "its clone keeps its `maxByteLength`, which its length does not count and the receiving engine may reserve (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 5): the guest sends a fixed buffer, which carries the same bytes; a typed array or a `DataView` over one is refused with it",
 } as const;
 
 export function createSizeOf(): SizeOf {

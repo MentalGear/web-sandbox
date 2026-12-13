@@ -159,16 +159,16 @@ describe('the ambient credentials besides cookies (BD3:ISO-4)', () => {
     const squash = (text: string) => text.replace(/\s+/g, ' ');
     const KEYWORDS = ['HTTP authentication', 'client certificate'];
 
-    it('are named by the inventory row of the cookies, and by the README, API.md and THREAT-MODEL', () => {
+    it('are named by the inventory row of the cookies, and by API.md and THREAT-MODEL', () => {
         expect(AMBIENT_CREDENTIALS).toHaveLength(2);
         const channel = INHERITED_CONTEXT.cookies.channel;
         for (const keyword of KEYWORDS) {
             expect(channel, `the cookies row: ${keyword}`).toContain(keyword);
-            for (const file of ['README.md', 'docs/API.md', 'docs/THREAT-MODEL.md']) expect(squash(readFileSync(path.join(root, file), 'utf8')), `${file}: ${keyword}`).toContain(keyword);
+            for (const file of ['docs/API.md', 'docs/THREAT-MODEL.md']) expect(squash(readFileSync(path.join(root, file), 'utf8')), `${file}: ${keyword}`).toContain(keyword);
         }
     });
 
-    it('are said once in the README\'s sentence, with what to do and that nothing was measured; the gate and the bridge send none', () => {
+    it('are said once in the cookies sentence (API.md, "Mode limits"), with what to do and that nothing was measured; the gate and the bridge send none', () => {
         const tick = (text: string) => `\`${text}\``;
         expect(cookieSentence(tick)).toContain(ambientCredentialsSentence());
         expect(ambientCredentialsSentence()).toContain('not measured');

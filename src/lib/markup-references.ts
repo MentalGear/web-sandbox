@@ -138,7 +138,7 @@ export type MarkupParts = (string | CssSlot)[];
  *
  * Only elements in the HTML namespace count, and a <link> only for the relations in LINK_RELATIONS.
  * When something matched, the markup comes back re-serialised from the parsed tree, which normalises
- * it the way the guest's own parser would have (see ADR-004, "Markup references"): quoting and case of
+ * it the way the guest's own parser would have (see ADR-004, "Markup references", and its archive, docs/archive/adr/ADR-004-history.md): quoting and case of
  * tags and attributes, implied and closing tags, character references; the doctype is dropped (the
  * guest document has its own, and a later one is ignored by the parser anyway).
  */

@@ -137,9 +137,12 @@ describe('C-1: code that runs after guest code started reads nothing the guest c
         'MessageChannel', 'MessagePort', 'MessageEvent', 'Event', 'EventTarget', 'ErrorEvent', 'DOMException',
         'ResizeObserver', 'MutationObserver', 'History', 'Navigation', 'trustedTypes', 'crypto', 'Worker',
     ]);
-    // Methods called on objects these functions make themselves, as own data properties: a pending call's resolve and
-    // reject and its timeout's disarm (rpc.ts), the strict prelude's handler entries and the comms object it is given.
-    const OWN_METHODS = new Set(['resolve', 'reject', 'disarm', 'handler', 'attach']);
+    // Methods called on objects these functions make themselves, as own data properties, each a function of the library's
+    // or the platform's: a pending call's resolve and reject and its timeout's disarm (rpc.ts), and the comms object the
+    // strict prelude is given. A method call hands its receiver to the callee as `this`, so a function of the guest's is
+    // never one of them: it is called with no receiver, `apply(fn, undefined, args)` (BD13:REALM-1; a sandboxView handler
+    // called as `entry.handler(…)` had the prelude's own handler record as `this`).
+    const OWN_METHODS = new Set(['resolve', 'reject', 'disarm', 'attach']);
     // Accessors of the platform's prototypes (a Map's size, a buffer's length, an event's data): read through a getter
     // captured in the list, never through the object.
     const ACCESSORS = new Set(['size', 'byteLength', 'byteOffset', 'buffer', 'data', 'ports', 'source']);
@@ -223,6 +226,7 @@ describe('C-1: code that runs after guest code started reads nothing the guest c
             for (const k in a) {}
             const [p, q] = rest;
             a.slice(0);
+            entry.handler(a);
             a[0]();
             g.x;
             a.size;
@@ -230,7 +234,7 @@ describe('C-1: code that runs after guest code started reads nothing the guest c
             return a instanceof Object || \`\${JSON}\`;
         }`;
         expect(usesAfterCapture(sample).map(line => line.split(': ')[1])).toEqual([
-            'a closure in the captured list', 'the global Math', 'a method call .min()', 'spread', 'for…of', 'for…in', 'array destructuring', 'a method call .slice()', 'a computed method call',
+            'a closure in the captured list', 'the global Math', 'a method call .min()', 'spread', 'for…of', 'for…in', 'array destructuring', 'a method call .slice()', 'a method call .handler()', 'a computed method call',
             'a property of the global object', 'a prototype accessor .size', 'instanceof', 'the global Object', 'the global JSON',
         ]);
     });

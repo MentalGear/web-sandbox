@@ -1,5 +1,5 @@
 /**
- * The network modes' part of the config schema (research 24, D9; ADR-009): the rules of the two options that open the
+ * The network modes' part of the config schema (OR-2026-11-07-network-modes-build-flag; ADR-009): the rules of the two options that open the
  * network, `origins` and `fetchBridge` (config-schema.ts, NETWORK_OPTIONS), what a listed origin may reach of the host
  * page's site and the user's network (limitHostReach), and the fetch bridge's cross-field invariants. The schema declares
  * both options (their defaults, their modes); a build runs their rules only through the seam (network-modes.ts), so the

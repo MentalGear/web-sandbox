@@ -1,5 +1,5 @@
 /**
- * The element's part of the network modes (research 24, D9; ADR-009): what strict, cooperative and worker mode do in the
+ * The element's part of the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009): what strict, cooperative and worker mode do in the
  * host page's realm that sealed mode never does. The builds of cooperative and worker mode's guest document and of strict
  * mode's view with its network, the host page's policy applied to the connect lists, the fetch bridge and its frame, the
  * guest frame's announcement and its port, and `execute()` with its deadline. They are methods of the element: the

@@ -8,7 +8,7 @@ import {
     CHOKEPOINTS, IMPORT_EXPRESSIONS, REACH_RELATIONS, REACH_SIDES, SEALED_REACH, SURFACES, reachCell, sealedReachNames, secureContextOnlyNames, sideOf, surfaceOf,
     type Cell, type ChokepointId, type Column, type SurfaceId,
 } from '@src/lib/sealed-reach';
-import { NETWORK_WORKER_GLOBALS, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
+import { AGENT_MESSAGING, NETWORK_WORKER_GLOBALS, ONE_AGENT_ABSENT, SEALED_WORKER_GLOBALS, STRICT_WORKER_GLOBALS, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
 import { HOST_PASSES, type HostPassId } from '@src/lib/host-passes';
 
 /**
@@ -174,6 +174,22 @@ describe('the classification agrees with the chokepoints the code keeps', () => 
         expect(cellsOf('secureContext').filter(([, found]) => found.relation === 'remains')).toEqual([]);
     });
 
+    it('no name of ONE_AGENT_ABSENT is one a sealed guest reaches, and what isolation unlocks is neutralised by the one agent for the coep row (BD12:REALM-1)', () => {
+        for (const name of Object.keys(ONE_AGENT_ABSENT)) expect(nameList, name).not.toContain(name);
+        for (const name of SURFACES.isolation.names) neutralisedBy(name, 'coep', 'oneAgent');
+        neutralisedBy('performance', 'coep', 'oneAgent');
+    });
+
+    it('every name that posts or clones a value (AGENT_MESSAGING) is a worker global, is the messaging surface, and its coep cell is the one agent with its own reason (BD12:REALM-1)', () => {
+        const messaging = Object.keys(AGENT_MESSAGING);
+        for (const name of messaging) expect(WORKER_GLOBALS, name).toContain(name);
+        expect([...SURFACES.messaging.names].sort()).toEqual([...messaging].sort());
+        for (const [name, why] of Object.entries(AGENT_MESSAGING)) {
+            neutralisedBy(name, 'coep', 'oneAgent');
+            expect(cell(name, 'coep').why, name).toBe(why);
+        }
+    });
+
     it('every URL attribute of the renderer keeps no network URL, and what it loads is a residual of the fetch rows', () => {
         for (const name of SURFACES.urlAttribute.names) {
             for (const rowId of ['cookies', 'referrer', 'serviceWorker'] as const) neutralisedBy(name, rowId, 'rendererUrlDrop');
@@ -236,10 +252,23 @@ describe("scrollPosition: every surface of the view is classified on its own (BD
         expect(unclassified, "classify each against the host page's scroll position in SEALED_REACH.scrollPosition").toEqual([]);
     });
 
-    it("a label, its `for` and the view's API are neutralised by the view's focus function, and a form and every value constraint by `novalidate`", () => {
-        for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction'] });
-        expect(reachCell('sandboxView', 'scrollPosition')).toMatchObject({ relation: 'neutralised', by: ['viewFocusFunction'] });
-        for (const name of ['html:form', 'html:button', 'html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
+    it("a label and its `for` are neutralised by the view's focus function, and every value constraint by `novalidate`; the view's API, a text control and the guest's CSS leave the user's keys, which reveal the caret where the guest placed it, and every control Tab reaches leaves the user's Tab", () => {
+        for (const name of ['html:label', 'html:label@for']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'neutralised', by: ['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'] });
+        // where the guest places a control or a field is also where the engine reveals it at the user's press or drop
+        for (const name of ['sandboxView', 'html:input', 'html:textarea', 'html:style', 'svg:style', 'html:*@style', 'load:style']) expect(reachCell(name, 'scrollPosition'), name).toMatchObject({ relation: 'remains', residuals: ['userKeys', 'unpreventableReveal'] });
+        for (const name of ['html:form', 'html:button', 'html:select', 'html:a', 'html:summary', 'html:video@controls']) {
+            const found = reachCell(name, 'scrollPosition')!;
+            expect(found, name).toMatchObject({ relation: 'remains' });
+            expect(found.relation === 'remains' && found.residuals.includes('userKeys'), name).toBe(true);
+            expect(found.why, name).toMatch(/Tab/);
+        }
+        // the residual unpreventableReveal: an input's type, the date and time ones, which the user's press reveals on Chromium
+        expect(reachCell('html:input@type', 'scrollPosition'), 'html:input@type').toMatchObject({ relation: 'remains', residuals: ['unpreventableReveal'] });
+        // and a customizable select's picker, whose option Chromium reveals at the user's press by the picker's own offset
+        expect(reachCell('html:option', 'scrollPosition'), 'html:option').toMatchObject({ relation: 'remains', residuals: ['unpreventableReveal'] });
+        expect(reachCell('html:select', 'scrollPosition'), 'html:select').toMatchObject({ relation: 'remains', residuals: ['userKeys', 'unpreventableReveal'] });
+        for (const name of ['html:form', 'html:button']) expect(reachCell(name, 'scrollPosition')!.why, name).toMatch(/novalidate/);
+        for (const name of ['html:input@required', 'html:select@required', 'html:textarea@required', 'html:input@pattern']) {
             const found = reachCell(name, 'scrollPosition')!;
             expect(found.relation === 'neutralised' && found.by.includes('forcedNoValidate'), name).toBe(true);
         }

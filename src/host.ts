@@ -40,7 +40,7 @@ import { bootstrapListeners, UNCAUGHT_BUDGET, type BootstrapListener } from "./l
 import { elementEvent } from "./lib/element-events";
 import { detachEnvironment, releaseEnvironment, type EnvironmentFields } from "./lib/environment";
 import { errorName, hostLine, reasonText } from "./lib/reasons";
-import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE } from "./lib/environment-check";
+import { ENVIRONMENT_CHECKS, ENVIRONMENT_EXPECTED, ENVIRONMENT_REFUSED_TYPE, holdsIsolationPowers } from "./lib/environment-check";
 import { INITIAL_LIFECYCLE, runNotices, step as runStep, type BuildContext, type Generation, type LcInput, type LcState, type LifecycleHost, type Notice } from "./lib/lifecycle";
 import { assertEntryScoped, entryDoneName, inStrictWorker, VIEW_ANNOUNCEMENT_TYPE, STRICT_DIRECTIVE, isStyleProperty, CssTooDeepRefusal, VIEW_FILE_TYPES, VIEW_EVENT_LIMITS, VIEW_EVENT_TYPES, VIEW_MAX_CHARACTERS, VIEW_SET_STYLE_LIMITS, VIEW_STYLE_PROPERTIES, VIEW_MAX_DEPTH, VIEW_MAX_DISTINCT_URLS, VIEW_MAX_ELEMENTS, VIEW_MAX_URLS, VIEW_OPTIONS, VIEW_RENDER_MAX_LENGTH, VIEW_STILL_STYLE, VIEW_TARGET_MAX_LENGTH, VIEW_WRITE_TYPES } from "./lib/in-sandbox-view";
 
@@ -62,7 +62,7 @@ export type SandboxConfig = SandboxConfigByMode[keyof SandboxConfigByMode];
  * The configuration of each mode this build of the package has, by the mode's name.
  *
  * @remarks
- * The package as published has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds
+ * The package as built by default has sealed mode alone. The network build (ADR-009; docs/API.md#builds) adds
  * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build
  * takes and nothing else type-checks.
  */
@@ -83,8 +83,8 @@ export interface SandboxConfigByMode {
  */
 export interface SealedSandboxConfig extends SandboxConfigOptions {
     /**
-     * Names the mode; sealed when left out. A value that is not a mode starts no environment: the sandbox terminates
-     * with a reason that names it (AR:A4).
+     * Names the mode; sealed when left out. A value that is not a mode makes `start()` throw a `TypeError` that names
+     * it (AR:A4).
      */
     mode?: 'sealed';
     /** Not in sealed mode, which has no network: `start()` throws for grants that name it. */
@@ -174,8 +174,8 @@ export interface SandboxApp extends Readonly<Pick<SandboxConfigOptions, 'html' |
      *   script element or `importScripts()` itself decides what it loads (Chromium runs such a file whatever its type;
      *   Firefox and WebKit refuse it in `importScripts()`).
      * - The files change only through the app's own committed writes (`commitGuestWrites()`), and every build delivers
-     *   them as they are then. How the guest names files (markup, module imports, stylesheets) is described in the
-     *   README's Files section; why: ADR-004.
+     *   them as they are then. How the guest names files (markup, module imports, stylesheets) is described in
+     *   docs/API.md#files; why: ADR-004.
      *
      * @defaultValue none
      */
@@ -406,7 +406,7 @@ export interface SandboxConfigOptions {
      */
     allowAutoplay?: boolean;
     /**
-     * A deadline in ms for each `execute()`, in worker and strict mode (a build with the network modes). At the
+     * A deadline in ms for each `execute()`, in worker and strict mode (the network build). At the
      * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within
      * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).
      * `0` is off; anything but `0` or a finite number above 0 makes `start()` throw. Not read in cooperative mode, nor
@@ -417,8 +417,12 @@ export interface SandboxConfigOptions {
     workerExecutionTimeout?: number;
     /**
      * Terminates a guest that stops answering for this long, in ms; `0` is off, and anything but `0` or a finite number
-     * above 0 makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.
+     * of at least `1000` makes `start()` throw. It starts at `ready`. Off by default because legitimate synchronous work longer than the budget is stopped too.
      * In cooperative mode it bounds a looping guest only where the browser runs the frame in its own process.
+     *
+     * @remarks
+     * The minimum, `1000` ms, keeps a healthy guest from being ended: a smaller budget runs out on the browser's timers
+     * and on the guest's thread waiting for a core under load (S70).
      *
      * @defaultValue `0` (off)
      */
@@ -430,21 +434,24 @@ export interface SandboxConfigOptions {
      * except in worker mode, where it does nothing (`true` with one warning). Strict, sealed and cooperative mode.
      *
      * @remarks
+     * **Warning: the guest decides the element's height, so it moves the content your page lays out after, and beside,
+     * the element (BD12:EMBEDDER-5).** This is a stated limit of the opt-in, which stays off by default; the library has
+     * no control of its own for expanding. Put a confirmation, a permission prompt or any control the user must hit
+     * accurately in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the shift, but not the
+     * app's popups: docs/API.md#warning-modal-prompts), or give the element a fixed height and leave this option off.
+     *
      * The first height of a build applies at once, wherever the pointer is, lower or higher than the element's height
      * before it; after it, a report lower than the height applied is not a change, and the tallest height reported
-     * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`. So the guest
-     * cannot shrink the element under the user's pointer, which would move your page's content below the element up
-     * under the pointer and the user's click onto a control of yours (BD11:OPEN-1): in a layout where a taller element
-     * covers its former box, a pointer over the sandbox stays over it. A growth is held while the user's pointer is over
-     * the element (a press that began there included, a touch's too in strict and sealed mode), and for
-     * `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left, since it moves your content below the
-     * element down, where the pointer may be heading. What remains: the hold knows the pointer from your page's pointer
-     * events, which an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer),
-     * so a growth timed to the pointer can still move the element itself in a layout where a taller element does not
-     * cover its former box (a multi-column or wrapping container); and a guest can grow blindly, without knowing where
-     * the pointer is, as often as the rate above allows, so a click on your content near an auto-sized sandbox can land
-     * on another control by chance. Keep the controls that act (delete, publish, pay) away from directly below an
-     * auto-sized sandbox, or give it a fixed height or a `min-height`.
+     * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`, so a shrink
+     * cannot move your page's content below the element up under the pointer (BD11:OPEN-1). A growth is held while the
+     * user's pointer is over the element (a press that began there included, a touch's too in strict and sealed mode),
+     * and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left. Both reduce the shift and do
+     * not prevent it: a guest that observes the pointer leave can grow just after the hold, and a user who rests longer
+     * than the hold before clicking is not protected; the hold knows the pointer from your page's pointer events, which
+     * an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer); and a guest
+     * can grow blindly, as often as the rate above allows. A shift can move a control of yours under the pointer, and in
+     * a layout where a taller element does not cover its former box (a multi-column or wrapping container) the element
+     * itself.
      *
      * @defaultValue `false`
      */
@@ -502,8 +509,10 @@ export interface SandboxConfigOptions {
      * URL as the `href` would reach its site on a press, before any click: docs/research/33_link_href). The request is
      * the user's trusted `click` on a marked link or inside one, not on a form control inside it (Enter on a focused link
      * is such a click; a middle click is not): the view sends the link's index in the list, and the element calls
-     * `window.open(url, '_blank', 'noopener,noreferrer')` in the task of that message, where the browser's popup blocker
-     * allows it for the click. The guest's worker has nothing to call. While a key is held, no click is a request, and
+     * `window.open(url, '_blank', 'noopener,noreferrer')`: in the task of that message where your page already reads
+     * the click's activation as its own (`navigator.userActivation`), so the browser's popup blocker allows it for the
+     * click; where it does not yet (the view's message can arrive first), at the first reading that finds it active, or
+     * after `LINK_ACTIVATION_WAIT_MS` (500 ms), whichever is first. The guest's worker has nothing to call. While a key is held, no click is a request, and
      * the element opens at most {@link LINK_TABS_PER_SECOND} tabs in any one-second window. The app chooses which listed
      * URL each link carries and how it looks, and which listed link is under the pointer or has the focus when the user
      * acts (it can move the focus to a marked link at any time, and the user's next Enter in the view opens it): a user's
@@ -589,6 +598,12 @@ const SEALED_HTML_SCRIPT_WARNING = "[Sandbox] sealed mode (the default) runs no 
 const ENVIRONMENT_REFUSALS: Readonly<Record<string, string>> = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(
     Object.entries(ENVIRONMENT_CHECKS).map(([id, row]) => [id, reasonText(row.reason)]),
 )));
+
+// Whether the host page has what cross-origin isolation unlocks (environment-check.ts, the `isolated` row): its flag, or a
+// `SharedArrayBuffer` constructor, which an engine offers where the flag reads false (the engine ledger's
+// `nested-isolation-flag`). Read once, as this module is evaluated: neither changes in a document's life, and a script
+// of the page's that redefines either afterwards is not on the build's path.
+const HOST_PAGE_ISOLATED = String(holdsIsolationPowers(globalThis));
 
 // The first statement of every guest worker's source, worker mode and strict mode (VR:V1): the worker keeps only the allowlisted globals (worker-globals.ts) before any other script of the
 // library or the guest runs there, so every request guest code can make goes through an API the policy governs on
@@ -1627,7 +1642,7 @@ export class WebSandbox extends ElementBase {
      * the view is another process on Chromium, and its request can arrive before the browser has told this page of the
      * click), so the browser's popup blocker sees the click. `noopener` and `noreferrer` give the tab no handle on this page and no referrer;
      * `window.open` then answers null whether or not the browser opened the tab. At most LINK_TABS_PER_SECOND open in any
-     * one-second window, whatever the browser allows (docs/design/REVIEW-3.md, finding 1): a request past it opens nothing
+     * one-second window, whatever the browser allows (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): a request past it opens nothing
      * and is not queued.
      */
     private _openListedLink(viewPort: MessagePort, index: unknown) {
@@ -1923,10 +1938,11 @@ export class WebSandbox extends ElementBase {
     private _buildRefusal(): string | null {
         const unknownMode = unknownModeReason(this._config.mode);
         if (unknownMode !== null) return unknownMode;
-        // A host page that is cross-origin isolated is not one a sandbox runs in, on any engine (environment-check.ts, the
-        // `isolated` row): refused here, in the host's realm, before any frame exists. The frames' bootstraps read the same row,
-        // as defence in depth: an engine's opaque-origin frames need not read an isolated page's isolation.
-        if (String(window.crossOriginIsolated === true) !== ENVIRONMENT_EXPECTED.isolated) return reasonText(ENVIRONMENT_CHECKS.isolated.reason);
+        // A host page with what cross-origin isolation unlocks is not one a sandbox runs in, on any engine (environment-check.ts,
+        // the `isolated` row): refused here, in the host's realm, before any frame exists. The frames' bootstraps check the
+        // same row in their own realms, which no script of the page's touched: a page that hid its flag and constructor
+        // before this module was evaluated is refused there, wherever the engine grants its frames the powers.
+        if (HOST_PAGE_ISOLATED !== ENVIRONMENT_EXPECTED.isolated) return reasonText(ENVIRONMENT_CHECKS.isolated.reason);
         const entry = this._config.entry;
         if (hasStrictView(this._config.mode) && typeof entry === 'string' && entry !== '') {
             const file = this._files.list().find(candidate => candidate.path === entry);
@@ -2429,8 +2445,8 @@ export type WebSandboxDefinition = WebSandboxDefinitionByBuild[keyof WebSandboxD
  * The definitions {@link defineWebSandbox} takes, by the build that takes them.
  *
  * @remarks
- * The package as published has sealed mode alone, whose view is the served file, so its definition requires
- * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a
+ * The package as built by default has sealed mode alone, whose view the served file holds, so its definition requires
+ * `documentUrl` ({@link SealedSandboxDefinition}). The network build (ADR-009; docs/API.md#builds) adds a
  * definition without it here, for an element that runs only those modes, which keep documents of their own.
  */
 export interface WebSandboxDefinitionByBuild {
@@ -2473,7 +2489,7 @@ export interface SealedSandboxDefinition {
  *
  * @remarks
  * The definition is read and checked whole before anything is defined. A second call for a tag this element already
- * has does nothing when its `documentUrl` is the same, and throws when it differs. In a build with the network modes an
+ * has does nothing when its `documentUrl` is the same, and throws when it differs. In the network build an
  * element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.
  *
  * @param definition - The tag name and the served file's URL; see {@link WebSandboxDefinition}.

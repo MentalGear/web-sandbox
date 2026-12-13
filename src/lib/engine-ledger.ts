@@ -57,6 +57,26 @@ const focusAndClipboard = (engine: keyof typeof FOCUS_AND_CLIPBOARD_FACTS) => {
     return `${focus}; \`writeText()\` ${write}; \`execCommand('copy')\` ${facts.copyAfterClick ? 'works' : 'is refused'} after a click`;
 };
 
+/**
+ * What each engine defers in the view until the host page scrolls near the element's box (the row
+ * `host-window-lazy-rendering`, whose cells are rendered from these values; test/e2e/sealed-host-window.spec.ts expects
+ * exactly them). `lazyImageLoads`: an `img` with `loading="lazy"` far down the box loads when the host page scrolls near it;
+ * `contentVisibilityLaysOut`: an element with `content-visibility: auto` is laid out then. Values of Chromium 159,
+ * Firefox 159 and WebKit 27.2 (Playwright 1.65.1; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
+ */
+export const HOST_WINDOW_FACTS = {
+    chromium: { lazyImageLoads: false, contentVisibilityLaysOut: true },
+    firefox: { lazyImageLoads: true, contentVisibilityLaysOut: true },
+    webkit: { lazyImageLoads: true, contentVisibilityLaysOut: false },
+} as const;
+
+const hostWindowLazyRendering = (engine: keyof typeof HOST_WINDOW_FACTS) => {
+    const facts = HOST_WINDOW_FACTS[engine];
+    const image = facts.lazyImageLoads ? 'a lazy image loads when the host page scrolls near it' : 'a lazy image did not load in the view';
+    const layout = facts.contentVisibilityLaysOut ? '`content-visibility: auto` lays an element out then' : '`content-visibility: auto` lays an element out at once';
+    return `${image}; ${layout}`;
+};
+
 const E2E = 'test/e2e/';
 
 /** The ledger, by row id. */
@@ -109,6 +129,14 @@ export const ENGINE_DIFFERENCES = {
         why: "A limit of the harness (Chromium) and an engine's default (Firefox); `report-uri` is delivered on every engine. The library's guarantee does not depend on it: the guest's worker reaches no refusing check of the host page's policy, so no endpoint of it has anything to receive (INHERITED_CONTEXT.cspReporting); the spec asserts it on `report-uri` on every engine, and on `report-to` where a report arrives",
         tests: [`${E2E}sealed-host-policy.spec.ts`],
     },
+    'reporting-opaque-origin': {
+        what: "Whether an opaque-origin (sandboxed) document and its worker file reports (deprecation reports with the guest's own line and column, CSS deprecations the guest triggers through the CSSOM) under `Reporting-Endpoints`, `Report-To`, `NEL`, `Cross-Origin-Embedder-Policy-Report-Only`, `Permissions-Policy`, `Permissions-Policy-Report-Only`, `Document-Policy-Report-Only` or `Integrity-Policy-Report-Only` on the served file's response",
+        chromium: "Queues none for the sealed view or its worker (DevTools protocol, `Network.enableReportingApi`), while a top-level page under the same header, doing the same acts, queues a deprecation report; delivery to an endpoint was never observed in the e2e harness, even from that page, so the evidence is the queue (Chromium 159)",
+        firefox: "Raises none, for the view or its worker, and a top-level page raises none either (Firefox 159)",
+        webkit: "Raises none, for the view or its worker, and a top-level page raises none either (WebKit 27.2)",
+        why: "The browser's Reporting API files a document's reports only for a document with an origin to report for; the sealed view and its worker are opaque-origin, so a header on the served file that names an endpoint has nothing to receive. The check of the file does not refuse these headers (design 03, \"The check of the file\"), so this row is the fact their safety rests on. The spec asserts it at the endpoint on every engine and at the queue on Chromium, where its control page queues",
+        tests: [`${E2E}served-file-reporting.spec.ts`],
+    },
     'entry-parse-detail': {
         what: "The guest line for a strict entry that does not parse (the reason, the host line and the state are the same on every engine)",
         chromium: "`Uncaught SyntaxError: <the engine's message>`",
@@ -118,7 +146,7 @@ export const ENGINE_DIFFERENCES = {
         tests: [`${E2E}strict.spec.ts`],
     },
     'worker-global-set': {
-        what: "Which of the allowlisted globals (`WORKER_GLOBALS`) and navigator members (`WORKER_NAVIGATOR_MEMBERS`) the guest worker has: a name an engine does not offer is not there (worker and strict mode alike; `SharedArrayBuffer`, absent without cross-origin isolation, and strict mode's missing `importScripts` and secure-context-only names, `SECURE_CONTEXT_ONLY`, are the same on every engine)",
+        what: "Which of the allowlisted globals (`WORKER_GLOBALS`) and navigator members (`WORKER_NAVIGATOR_MEMBERS`) the guest worker has: a name an engine does not offer is not there (worker and strict mode alike; `SharedArrayBuffer`, on no allowlist (ONE_AGENT_ABSENT), and strict mode's missing `importScripts` and secure-context-only names, `SECURE_CONTEXT_ONLY`, are the same on every engine)",
         chromium: "Lacks `InternalError`, `onoffline`, `ononline`, and, because its opaque-origin worker is not a secure context, `CryptoKey`, `SubtleCrypto`, `Lock`, `LockManager`, the WebCodecs coders and image decoder (`AudioDecoder`, `AudioEncoder`, `VideoDecoder`, `VideoEncoder`, `ImageDecoder`, `ImageTrack`, `ImageTrackList`) and the navigator's `deviceMemory`, `globalPrivacyControl`, `locks`, `gpu` (worker mode; strict mode's worker keeps no secure-context-only name on any engine)",
         firefox: "Lacks `SecurityPolicyViolationEvent`, `QuotaExceededError`, `WebGLObject` and the navigator's `deviceMemory`, `gpu`",
         webkit: "Lacks `InternalError`, `onlanguagechange`, `scheduler`, `Scheduler`, `TaskController`, `TaskSignal`, `TaskPriorityChangeEvent`, `WebGLObject` and the navigator's `deviceMemory`, `globalPrivacyControl`, `gpu`",
@@ -153,17 +181,33 @@ export const ENGINE_DIFFERENCES = {
         what: "A host page with `Cross-Origin-Embedder-Policy` (`require-corp` or `credentialless`) without COOP, which does not make it cross-origin isolated",
         chromium: "Strict mode runs. Sealed mode runs under either value: the element's frame is credentialless, so the served file is framed without opting in",
         firefox: "Strict mode runs. Sealed mode ends with `documentSilent` under either value: the frame of a served file whose response does not opt in is refused",
-        webkit: "Strict mode runs. Sealed mode ends with `documentSilent` under `require-corp`, as Firefox's; under `credentialless` it runs",
+        webkit: "Strict mode runs. Sealed mode ends with `documentSilent` under `require-corp`, as Firefox's; under `credentialless` it runs.",
         why: "Whether an engine applies the page's embedder policy to a frame the element made credentialless, and to a `blob:` worker made by an opaque-origin document (none refuses the worker). No API reads a page's COEP, so the library cannot decide before the build: a refused frame ends it with the named reason. Which header on the served file makes Firefox and WebKit frame it is not measured with the library (ADR-010)",
         tests: [`${E2E}host-policy.spec.ts`, `${E2E}directive-matrix.ts`],
+    },
+    'worker-coep-isolation': {
+        what: "Whether a `blob:` worker reads `crossOriginIsolated` true, and shares memory with another agent, under its document's `Cross-Origin-Embedder-Policy: require-corp` when neither that document nor the host page is isolated (the served file's header in sealed mode, the host page's in the other modes)",
+        chromium: "It reads false, has no `SharedArrayBuffer`, and a shared memory cannot be posted (`DataCloneError`). The guest's smallest `performance.now()` step is 0.1 ms in strict, sealed and worker mode, with the header and without it (measured 2026-12-11, Chromium 159, Playwright 1.65.1)",
+        firefox: "It reads false, has no `SharedArrayBuffer`, and a shared memory cannot be posted (`DataCloneError`). The guest's smallest `performance.now()` step is 1 ms in strict, sealed and worker mode, with the header and without it (measured 2026-12-11, Firefox 159, Playwright 1.65.1)",
+        webkit: "It reads true, with or without `Cross-Origin-Opener-Policy` beside the header (false under `credentialless`): it has no `SharedArrayBuffer` global and `performance.now()` keeps its 1 ms step (the guest's smallest step is 1 ms in strict, sealed and worker mode, with the header and without it; measured 2026-12-11, WebKit 27.2, Playwright 1.65.1), but a shared memory (WebAssembly's) posts to its document, to another worker and on its own `MessageChannel`, and is shared. Strict, sealed and worker mode run, their guest with no `crossOriginIsolated`, `Worker` or `SharedWorker`; with `scriptUnsafe` a guest learns that the header is sent by posting a shared memory on a channel of its own, which succeeds here alone. Cooperative mode runs, as on the other engines, and the workers its guest document starts read isolated and share memory with one another",
+        why: "Which realms an engine isolates is the browser's, and the page and the guest's document read not isolated, so the element's check of the page cannot see it. Shared memory harms only where another agent touches it: strict, sealed and worker mode run the guest's code in one agent by construction (worker-globals.ts, ONE_AGENT_ABSENT), and no route out of it carries shared memory, whatever the clone does (the row `shared-memory-view-clone`; BD12:REALM-1). Cooperative mode's guest document starts workers of its own, as docs/API.md states",
+        tests: [`${E2E}worker-isolation.spec.ts`],
     },
     'coop-coep-isolation': {
         what: "Which COOP and COEP pairs make the host page cross-origin isolated, which the library refuses on every engine",
         chromium: "COOP `same-origin` isolates the page with `require-corp` or `credentialless`",
         firefox: "Isolates the page with `require-corp` or `credentialless`",
         webkit: "Isolates it with `require-corp` only; with `credentialless` the page is not isolated and the sandbox runs",
-        why: "Which pairs isolate a page is the browser's. The library reads `crossOriginIsolated` of the page, so the outcome follows the page's isolation, never the engine",
+        why: "Which pairs isolate a page is the browser's. The library reads the page's isolation by its powers (`crossOriginIsolated`, or a `SharedArrayBuffer` constructor: the row `nested-isolation-flag`), so the outcome follows the page's isolation, never the engine",
         tests: [`${E2E}directive-matrix.ts`],
+    },
+    'nested-isolation-flag': {
+        what: "What a page reads of its own isolation, and which powers it has, when it is a cross-site frame that sends COEP `require-corp` and CORP `cross-origin` inside a page that is cross-origin isolated (COOP `same-origin`, COEP `require-corp`), with no `allow=\"cross-origin-isolated\"`; and what a sandboxed `srcdoc` frame of it reads",
+        chromium: "The frame reads `crossOriginIsolated` false, has no `SharedArrayBuffer`, and its smallest `performance.now()` step is 0.1 ms, as its sandboxed frame's: no power (with `allow=\"cross-origin-isolated\"` it reads true, with `SharedArrayBuffer` and a 5 µs step). Every mode is ready, its guest with no `SharedArrayBuffer` and a 0.1 ms step; a page that hid its own flag and constructor is ready too, its frames having no power (measured 2026-12-12, Chromium 159, Playwright 1.65.1)",
+        firefox: "The frame and its sandboxed frame read `crossOriginIsolated` true, with `SharedArrayBuffer` and a 0.02 ms step, as an isolated top page does: the element refuses the page by the flag (measured 2026-12-12, Firefox 159, Playwright 1.65.1, with a page that reports through the platform page's console: Playwright's Firefox does not reach a cross-origin frame of an isolated page, so the spec skips its two isolated cases there, and an isolated top page's refusal is test/e2e/realistic-host.spec.ts's)",
+        webkit: "The frame and its sandboxed `srcdoc` frame read `crossOriginIsolated` false, yet have `SharedArrayBuffer` (it constructs) and a 0.02 ms step, against 1 ms in a page that is not isolated: the flag says no while the powers are granted. The element refuses the page by its `SharedArrayBuffer`, and a page that hid its own is refused by its frames' check (measured 2026-12-12, WebKit 27.2, Playwright 1.65.1)",
+        why: "Which frames of an isolated page an engine isolates is the browser's, and WebKit's flag does not say it. The library checks the powers, not the flag alone: a realm that reads `crossOriginIsolated === true` or offers a `SharedArrayBuffer` constructor is refused (environment-check.ts, `holdsIsolationPowers`), in the host page before any frame and in each frame's own realm, so the outcome follows the powers on every engine",
+        tests: [`${E2E}nested-isolation.spec.ts`],
     },
     'ancestor-origins': {
         what: "`location.ancestorOrigins` in a cooperative guest",
@@ -230,12 +274,12 @@ export const ENGINE_DIFFERENCES = {
         tests: [`${E2E}realistic-host.spec.ts`],
     },
     'shared-memory-view-clone': {
-        what: "A typed array over a `SharedArrayBuffer` (a shared `WebAssembly.Memory`'s buffer) in a call or a result, on a page that is not cross-origin isolated",
-        chromium: "Structured clone refuses it: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`",
-        firefox: "Structured clone refuses it: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`",
-        webkit: "Structured clone refuses it: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`",
-        why: "Each engine's structured clone of shared memory without isolation. No engine shares the memory with the other side, and no engine sends bytes the view does not show (an engine that copies the shared buffer into a plain `ArrayBuffer` sends the view's own bytes, as for any view): the broker's snapshot carries each view's own bytes only (rpc.ts, compactViews)",
-        tests: [`${E2E}rpc-what-crosses.spec.ts`],
+        what: "A shared `WebAssembly.Memory`, or a typed array over its `SharedArrayBuffer`, in a call or a result, on a page that is not cross-origin isolated, and in a worker under its document's `Cross-Origin-Embedder-Policy: require-corp`",
+        chromium: "Structured clone refuses it, in both: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`, with the clone's refusal",
+        firefox: "Structured clone refuses it, in both: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`, with the clone's refusal",
+        webkit: "On the page, structured clone refuses it, as on Chromium and Firefox. In the worker (the row `worker-coep-isolation`) the clone shares it, and the library's measure refuses it by its kind: `ARGS_NOT_TRANSFERABLE` or `RESULT_NOT_TRANSFERABLE`, `… an unsupported value: WebAssembly.Memory` (or `SharedArrayBuffer`), and a log line's argument becomes `[unsupported value: …]`",
+        why: "Each engine's structured clone of shared memory. The library does not rely on it: the measure refuses a `SharedArrayBuffer` and a `WebAssembly.Memory` by kind (structured-size.ts, SNAPSHOT_REFUSED_KINDS) before anything is posted, at each send of the guest's and each arrival at the host's (BD12:REALM-1), so no engine shares memory with the other side; and no engine sends bytes the view does not show (an engine that copies the shared buffer into a plain `ArrayBuffer` sends the view's own bytes, as for any view): the broker's snapshot carries each view's own bytes only (rpc.ts, compactViews)",
+        tests: [`${E2E}rpc-what-crosses.spec.ts`, `${E2E}worker-isolation.spec.ts`],
     },
     'unresolved-import-events': {
         what: "A stylesheet `@import` or a `srcset` that cannot resolve: the events, and what the CSSOM shows",
@@ -389,6 +433,14 @@ export const ENGINE_DIFFERENCES = {
         why: "The engines' matching of a host source in an opaque document (research 31, Q6). Where the check sees nothing, the renderer's rules keep every load of the guest's from existing, so no report carries guest text on any engine (design 03, \"What is left unseen\")",
         tests: [`${E2E}policy-check.spec.ts`],
     },
+    'string-code-header': {
+        what: "A policy header on the served file that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the view loads), enforced or report-only",
+        chromium: "The view hears the header's refusal of the start-up gate's `new Function('')`: the start ends (`viewCsp`, `viewCspReportOnly`)",
+        firefox: 'As on Chromium',
+        webkit: "The start is ready: the engine files that refusal under the file's document, so the view hears no event of the header's policy. The endpoint receives the gate's own report, one a start, with no guest text; a guest's reach for 22 compilers of a string (the spec's list) adds none and runs no string",
+        why: "Which document an engine files a refusal of code from strings under is the engine's (`opaque-reports` is the same engine's way of reporting them). The check reads the events its document hears (`POLICY_DIRECTIVES`, the `script-src` row's `unseen`); the file's own `<meta>` refuses code from strings as well (the `stringCode` gate), so the header can add a report of the refusal and no string of the guest's runs",
+        tests: [`${E2E}policy-check.spec.ts`],
+    },
     'opaque-reports': {
         what: "Reports of a policy on the served file's response for the refusals of its opaque view",
         chromium: "Sent to the policy's endpoint",
@@ -477,6 +529,14 @@ export const ENGINE_DIFFERENCES = {
         why: "WebKit 27.2 (WPE): the engine's, not the page's to free. The policy check makes no `<track>` where the preload link of a track is fetched (`track-preload`), so on WebKit a healthy start makes none; a guest's own `<track>` keeps its frame's memory the same way, and each media control in its view keeps its own (S96), which the library does not mitigate",
         tests: [`${E2E}policy-check.spec.ts`],
     },
+    'media-load-deadlock': {
+        what: 'Two media elements of one page that load bytes that are not media at the same time',
+        chromium: 'The page keeps answering: 60 of 60 plain pages (2026-12-05)',
+        firefox: 'As on Chromium: 60 of 60',
+        webkit: "The page's process can stop answering for good, and the host page with it, since the view shares it: 27 of 240 plain pages that held an `<audio>` and a `<video>` whose `blob:` sources were an HTML document (2026-12-05, four browsers at once; 1 of 30 with one browser), none of 140 that held one such element, none of 60 with `preload=\"none\"` on both. The main thread waits in GStreamer's `gst_pad_pause_task` for a pad's stream lock, which a `typefind` thread holds while it waits for bytes; nothing the embedder calls ends it",
+        why: "WebKit 27.2 (WPE) on GStreamer 1.24.2: the engine's media stack, which no code of a page reaches; Safari's is another and is not measured. The library does not mitigate it (S109). A spec whose media elements name bytes that are not media gives them `preload=\"none\"`: the engine then builds no pipeline over them, and the view mints their URLs all the same",
+        tests: [`${E2E}strict-renderer.spec.ts`],
+    },
     'touch-on-the-view': {
         what: "Whether the host page hears a touch on a sandbox's frame, which `autoResize`'s pointer hold reads",
         chromium: "No pointer event of the touch reaches the element; the guest's frame gets the press, and the tap's click is hit-tested at its end, so content moved under the finger during the press takes it (measured 2026-11-30)",
@@ -506,8 +566,56 @@ export const ENGINE_DIFFERENCES = {
         chromium: "Playwright's mouse drag of the host page reaches no sandboxed frame; the DevTools protocol's `Input.dispatchDragEvent` is an external drag, which no document of the page started, and reaches the view's control",
         firefox: "Playwright's mouse drag of the host page's item, link or selection reaches the view's control under the pointer",
         webkit: "Playwright's mouse drag reaches no sandboxed frame, and the driver has no external drag: the evidence is the view's cancel of a dispatched `dragover` and `drop`",
-        why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and each engine's spec drives the drag its driver has",
+        why: "The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and admits a drop of its own drag, which Firefox reveals through the host page (the row `drop-caret-reveal`); each engine's spec drives the drag its driver has",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'temporal-input-focus-scroll': {
+        what: "Whether a focus of a `date`, `month`, `week`, `time` or `datetime-local` input scrolls it into view whatever `preventScroll` says",
+        chromium: "It does: the view's `focus({ preventScroll: true })` of one, and the user's press on one after the view's own focus, focus one of its fields with a scroll through every scrolling ancestor, the host page included (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves it 1290 px in a 1400 px element, 1020 px with an `:active` one)",
+        firefox: "It does not: `preventScroll` holds, and the press the view focused first scrolls nothing; `month` and `week` are text fields",
+        webkit: "It does not: `preventScroll` holds, and the press the view focused first scrolls nothing",
+        why: "Chromium's focus of the input's inner field, which no call of the view's reaches. The view never focuses such an input itself, on every engine alike (VIEW_UNPREVENTABLE_FOCUS_TYPES: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); the user's press on one is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal)",
+        tests: [`${E2E}view-focus-scroll.spec.ts`],
+    },
+    'drop-caret-reveal': {
+        what: "Whether the user's drop of a drag of the view's own text into a field reveals the field's caret through the host page",
+        chromium: "It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page",
+        firefox: "It does: the drop focuses the field and reveals the caret of its insertion through every scrolling ancestor, the host page included, in the same task (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves the field 1290 px in a 1400 px element); `month` and `week` inputs are text fields that take the drop",
+        webkit: "It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page",
+        why: "Firefox's default action of a drop, which no call of the view's reaches. The view admits a drop of its own drag (VIEW_INSERTIONS, BD10:EMBEDDER-2), and the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal)",
+        tests: [`${E2E}view-focus-scroll.spec.ts`],
+    },
+    'picker-option-reveal': {
+        what: "Whether the opening of a customizable select's picker (`appearance: base-select` on the select and its `::picker(select)`), placed by the guest's CSS below the window, scrolls the host page",
+        chromium: "It does: the user's click, double click or held press opens the picker in the top layer and focuses its selected option with a scroll into view through every scrolling ancestor, the host page included, by the picker's own offset (a picker fixed at `top: N` moves the host page N − 251 px, 5749 px at 6000, past the element's box); the context menu opens no picker",
+        firefox: "It does not: Firefox 159 has no customizable select without a flag, and its picker is the browser's own",
+        webkit: "It does not: the picker opened by the user's press scrolls nothing of the host page",
+        why: "The engine's focus of an option in the top layer, which no call of the view's reaches. The guest keeps the customizable select (OR-2026-12-12-unpreventable-reveal); the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (OR-2026-12-12-fixed-picker, S111)",
+        tests: [`${E2E}view-focus-scroll.spec.ts`],
+    },
+    'fixed-target-reveal': {
+        what: "Whether the user's act on a field the guest made `position: fixed` outside the frame's viewport scrolls the host page past the element's box",
+        chromium: "It does not: the user's Tab to such a field, their key in it and their drop into it scroll nothing of the host page; with an ancestor of `contain: layout` its Tab does, by the field's own offset",
+        firefox: "It does: their Tab to it, their key in it and their drop of the guest's own text into it reveal it by its own offset (a field at `top: 3000px` in a 1400 px element: about 2660 px at a Tab or a drop, 2310 px at a key)",
+        webkit: "It does at their Tab and their key, by its own offset (about 2310 px at a Tab, 2660 px at a key, for a field at `top: 3000px`), and not at a drop",
+        why: "A fixed-position field is outside every scroller of the view, so the reveal the engine runs at the user's act moves the host page by the field's offset in the frame's viewport rather than the view's. The scroll is the residuals `userKeys` and `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition, with no bound but the host page's scroll range (OR-2026-12-12-fixed-picker, S111); the guest's own acts scroll nothing",
+        tests: [`${E2E}view-focus-scroll.spec.ts`],
+    },
+    'host-window-lazy-rendering': {
+        what: "Which of the guest's lazily rendered content the view loads or lays out when the host page scrolls near the element's box (an `img` with `loading=\"lazy\"`, an element with `content-visibility: auto`), which a guest reads back as layout",
+        chromium: hostWindowLazyRendering('chromium'),
+        firefox: hostWindowLazyRendering('firefox'),
+        webkit: hostWindowLazyRendering('webkit'),
+        why: "The engines' rule for what a frame defers, which any frame knows (an `IntersectionObserver`): which part of its own box the window comes near, with nothing of the host page's content. Documented, not handled (OR-2026-12-05-host-window-box; the `hostWindow` row of INHERITED_CONTEXT, BD12:EMBEDDER-2, BD12:EMBEDDER-4)",
+        tests: [`${E2E}sealed-host-window.spec.ts`],
+    },
+    'custom-cursor-image': {
+        what: "Whether a guest's custom cursor image is drawn where it crosses the element's edge, over the host page",
+        chromium: "Shown only while the image lies wholly inside the frame; otherwise the next value of `cursor` (0 px outside the element; measured on a headed X server, 2026-12-04, Chromium 159, Playwright 1.65.1)",
+        firefox: "Drawn across the edge: with the pointer 40 px inside the corner, 14 703 of a 128 × 128 image's 16 384 px were over the host page; 32 and 64 px images cross it too (measured on a headed X server, 2026-12-04, Firefox 159, Playwright 1.65.1)",
+        webkit: 'As Chromium (WebKit GTK, WebKit 27.2, measured on a headed X server, 2026-12-04); Safari on macOS and the Windows builds are not measured',
+        why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (OR-2026-12-05-cursor-image; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
+        tests: [`${E2E}sealed-host-window.spec.ts`],
     },
 } as const satisfies Record<string, EngineDifference>;
 

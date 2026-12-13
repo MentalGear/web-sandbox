@@ -11,6 +11,7 @@ import { prepareBridgeFrame } from '@src/lib/bridge-frame';
 import { BRIDGE_ROLE, environmentGate, STRICT_DIRECTIVE, viewBootstrapSource, viewBootstrapText, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { SyntaxKind, tokenize } from '../../scripts/js-tokens';
 import { runBootstrap, type SandboxEnvironmentRecord } from './sandbox-environment';
+import { SharedMemory } from './shared-memory';
 import { startWith } from './start-app';
 
 /**
@@ -266,14 +267,44 @@ describe('the element ends the sandbox on a refusal, by its own table', () => {
 
 // ---- the element's own check of the host page
 
-describe('the element refuses to build on a cross-origin isolated host page, before any frame exists', () => {
-    afterEach(() => { delete (window as any).crossOriginIsolated; });
+describe('the element refuses to build on a host page with what cross-origin isolation unlocks, before any frame exists', () => {
+    /** What the host page's global object holds as the library's module is evaluated: `crossOriginIsolated` and `SharedArrayBuffer`. */
+    type PageFacts = { readonly crossOriginIsolated?: unknown; readonly SharedArrayBuffer?: unknown };
+    let tags = 0;
 
-    const build = async (config: Record<string, unknown>) => {
-        const { defineWebSandbox } = await import('@src/host');
-        defineWebSandbox({ documentUrl: '/sealed-document.html' });
+    // Sets `facts` on the global object for the evaluation of a fresh copy of the library (the element reads them once,
+    // as host.ts is evaluated: HOST_PAGE_ISOLATED), then puts the global back, as a script of the page's that changed
+    // them afterwards would; `after` is what such a script sets.
+    const libraryOn = async (facts: PageFacts, after: PageFacts = {}) => {
+        const names = ['crossOriginIsolated', 'SharedArrayBuffer'] as const;
+        const saved = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+        const set = (values: PageFacts) => {
+            for (const name of names) if (Object.hasOwn(values, name)) Object.defineProperty(globalThis, name, { value: values[name], writable: true, configurable: true });
+        };
+        set(facts);
+        try {
+            vi.resetModules();
+            await import('@src/network');
+            return await import('@src/host');
+        } finally {
+            for (let i = 0; i < names.length; i++) {
+                if (saved[i]) Object.defineProperty(globalThis, names[i]!, saved[i]!);
+                else delete (globalThis as Record<string, unknown>)[names[i]!];
+            }
+            set(after);
+        }
+    };
+    afterEach(() => {
+        delete (globalThis as Record<string, unknown>).crossOriginIsolated;
+        delete (globalThis as Record<string, unknown>).SharedArrayBuffer;
+    });
+
+    const build = async (facts: PageFacts, config: Record<string, unknown>, after?: PageFacts) => {
+        const { defineWebSandbox } = await libraryOn(facts, after);
+        const tagName = `isolation-sandbox-${++tags}`;
+        defineWebSandbox({ tagName, documentUrl: '/sealed-document.html' });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const el = document.createElement('web-sandbox') as any;
+        const el = document.createElement(tagName) as any;
         const events: { type: string; reason: string | null }[] = [];
         for (const type of ['ready', 'terminated']) el.addEventListener(type, (event: any) => events.push({ type, reason: event.detail?.reason ?? event.reason ?? null }));
         document.body.appendChild(el);
@@ -281,20 +312,41 @@ describe('the element refuses to build on a cross-origin isolated host page, bef
         await new Promise(resolve => setTimeout(resolve, 0)); // the element's events are dispatched on a later task
         return { el, events };
     };
-
-    it.each([['strict', {}], ['cooperative', COOPERATIVE], ['worker', WORKER]])('%s: a host page that reads crossOriginIsolated === true ends with the isolation reason, and builds no frame', async (_mode, config) => {
-        Object.defineProperty(window, 'crossOriginIsolated', { value: true, configurable: true });
-        const { el, events } = await build(config);
+    const refused = ({ el, events }: { el: any; events: { type: string; reason: string | null }[] }) => {
         expect(el.state).toBe('terminated');
         expect(events.map(event => event.type)).toEqual(['terminated']);
         expect(events[0]!.reason).toBe(TERMINATION_REASONS[ENVIRONMENT_CHECKS.isolated.reason].text);
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(0);
-    });
-
-    it.each([undefined, false, 'true', 1])('a host page that reads %s is not isolated: the element builds its frame', async (value) => {
-        if (value !== undefined) Object.defineProperty(window, 'crossOriginIsolated', { value, configurable: true });
-        const { el } = await build(COOPERATIVE);
+    };
+    const built = ({ el }: { el: any }) => {
         expect(el.state).not.toBe('terminated');
         expect(el.shadowRoot.querySelectorAll('iframe')).toHaveLength(1);
+    };
+    function polyfill() {}
+
+    it.each([['strict', {}], ['cooperative', COOPERATIVE], ['worker', WORKER]])('%s: a host page that reads crossOriginIsolated === true ends with the isolation reason, and builds no frame', async (_mode, config) => {
+        refused(await build({ crossOriginIsolated: true }, config));
+    });
+
+    // WebKit's frame of an isolated page reads not isolated and has the powers (the engine ledger's `nested-isolation-flag`)
+    it.each([['strict', {}], ['cooperative', COOPERATIVE], ['worker', WORKER]])('%s: a host page that reads not isolated but offers SharedArrayBuffer ends the same way', async (_mode, config) => {
+        refused(await build({ crossOriginIsolated: false, SharedArrayBuffer: SharedMemory }, config));
+    });
+
+    it('a SharedArrayBuffer of the page\'s own (a polyfill) is refused too: the check fails closed', async () => {
+        refused(await build({ crossOriginIsolated: false, SharedArrayBuffer: polyfill }, COOPERATIVE));
+    });
+
+    it.each([undefined, false, 'true', 1])('a host page that reads %s and offers no SharedArrayBuffer is not isolated: the element builds its frame', async (value) => {
+        built(await build(value === undefined ? {} : { crossOriginIsolated: value }, COOPERATIVE));
+    });
+
+    it.each([undefined, null, {}, 'function'])('a SharedArrayBuffer that is no function (%s) is no constructor: the element builds its frame', async (value) => {
+        built(await build({ crossOriginIsolated: false, SharedArrayBuffer: value }, COOPERATIVE));
+    });
+
+    it('the facts are read as the library is evaluated: a page script that hides them afterwards changes nothing, nor one that adds them', async () => {
+        refused(await build({ crossOriginIsolated: true, SharedArrayBuffer: SharedMemory }, COOPERATIVE, { crossOriginIsolated: false, SharedArrayBuffer: undefined }));
+        built(await build({}, COOPERATIVE, { crossOriginIsolated: true, SharedArrayBuffer: SharedMemory }));
     });
 });

@@ -7,7 +7,7 @@ import { E2E_PORT } from './server';
 import { clickInSandbox, inView, waitInView } from './strict-view';
 import { ENTRY_DONE_PREFIX } from '@src/lib/in-sandbox-view';
 import { LIBRARY_GUEST_GLOBALS, surfaceOf } from '@src/lib/sealed-reach';
-import { SEALED_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
+import { AGENT_MESSAGING, SEALED_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
 import { asStrings } from './guest-value';
 
 /**
@@ -44,13 +44,17 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
             const isConstant = (owner, n) => { const d = Object.getOwnPropertyDescriptor(owner, n); return !d.configurable && 'value' in d && Object(d.value) !== d.value; };
             const names = Object.getOwnPropertyNames(globalThis).filter((n) => !isConstant(globalThis, n));
             for (let p = Object.getPrototypeOf(globalThis); p && p !== EventTarget.prototype; p = Object.getPrototypeOf(p)) names.push(...Object.getOwnPropertyNames(p).filter((n) => n !== 'constructor' && !isConstant(p, n)));
+            // every global whose prototype posts: a port or a channel, which reaches another agent if any does
+            const posts = (n) => { try { const v = self[n]; return typeof v === 'function' && !!v.prototype && 'postMessage' in v.prototype; } catch { return false; } };
             return {
                 names: [...new Set(names)].sort(),
+                posters: [...new Set(names)].filter(posts).sort(),
+                scopePosts: 'postMessage' in self,
                 navigatorMembers: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)).filter((n) => n !== 'constructor').sort(),
                 ancestorOrigins: 'ancestorOrigins' in self.location,
                 location: String(self.location.href), origin: self.origin,
                 base: (() => { try { return new URL('x', self.location.href).href; } catch (e) { return 'unresolved: ' + e.name; } })(),
-                crossOriginIsolated: self.crossOriginIsolated, sharedArrayBuffer: typeof SharedArrayBuffer,
+                crossOriginIsolated: 'crossOriginIsolated' in self, sharedArrayBuffer: typeof SharedArrayBuffer,
                 createObjectURL: typeof URL.createObjectURL, webAssembly: typeof WebAssembly, importScripts: typeof importScripts,
             };
         `);
@@ -65,8 +69,13 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
         expect(seen.location, covering('documentOrigin', "the worker's URL is its own blob: URL")).toMatch(/^blob:null\/[0-9a-f-]{36}$/);
         expect(seen.base, covering('cspBaseUri', "a relative URL resolves against the worker's own blob: URL, which resolves none: never against the document's base")).toBe('unresolved: TypeError');
         expect(seen.origin, covering('documentOrigin', "the worker's origin is opaque")).toBe('null');
-        expect(seen.crossOriginIsolated, covering('coep', 'not isolated')).toBe(false);
+        expect(seen.crossOriginIsolated, covering('coep', 'no crossOriginIsolated to read (ONE_AGENT_ABSENT)')).toBe(false);
         expect(seen.sharedArrayBuffer, covering('coep', 'no shared memory')).toBe('undefined');
+        // what posts to another agent is the messaging surface, whose names reach none that runs guest code (AGENT_MESSAGING)
+        const messaging = Object.keys(AGENT_MESSAGING);
+        expect((seen.posters as string[]).filter(name => !messaging.includes(name)), covering('coep', 'every global that posts is classified by AGENT_MESSAGING')).toEqual([]);
+        expect(seen.posters, 'the measure sees the ports and channels that post (its positive control)').toEqual(['BroadcastChannel', 'MessagePort']);
+        expect(seen.scopePosts, covering('coep', "the worker's scope does not post to the document that made it")).toBe(false);
         // what the prelude and the strict allowlist remove
         expect([seen.createObjectURL, seen.webAssembly, seen.importScripts]).toEqual(['undefined', 'undefined', 'undefined']);
     });

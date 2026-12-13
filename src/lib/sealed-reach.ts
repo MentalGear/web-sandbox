@@ -31,7 +31,7 @@ import { CODE_FROM_STRING_SINKS } from './code-from-strings';
 import { sealedHostPasses } from './host-passes';
 import { RENDER_ATTRIBUTES, RENDER_ELEMENTS, RENDER_NAMED_CONTROLS, VIEW_LOAD_KINDS } from './in-sandbox-view';
 import type { InheritedContextId } from './inherited-context';
-import { NETWORK_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from './worker-globals';
+import { AGENT_MESSAGING, NETWORK_WORKER_GLOBALS, SECURE_CONTEXT_ONLY, WORKER_GLOBALS, WORKER_NAVIGATOR_MEMBERS } from './worker-globals';
 
 /** The relations of a name to a row. */
 export const REACH_RELATIONS = ['none', 'neutralised', 'remains'] as const;
@@ -102,9 +102,14 @@ export const CHOKEPOINTS = {
         token: "reason: 'environmentBase'",
     },
     isolationRefusal: {
-        what: 'the element refuses to build on a host page that is cross-origin isolated, before any frame exists',
+        what: 'the element refuses to build on a host page that has what cross-origin isolation unlocks (it reads `crossOriginIsolated === true`, or it offers a `SharedArrayBuffer` constructor, whatever its flag reads), before any frame exists; each frame\'s bootstrap checks the same of its own realm',
         file: 'src/host.ts',
         token: 'private _buildRefusal(): string | null {',
+    },
+    oneAgent: {
+        what: "the worker's allowlists have no name that starts a second agent or posts to the document that made the worker (`Worker`, `SharedWorker`, `postMessage`), nor `crossOriginIsolated` or `SharedArrayBuffer` (ONE_AGENT_ABSENT): the guest's code runs in one agent, so no memory is shared between two agents of its own, and its global object is the same, on any engine and whatever the headers",
+        file: 'src/lib/worker-globals.ts',
+        token: 'export const ONE_AGENT_ABSENT = {',
     },
     viewPolicy: {
         what: "sealed mode's view policy, the served file's constant one: `script-src` is the file's guard's and the bootstrap's hashes alone and no source is a network one, so no guest script runs in the view",
@@ -172,7 +177,7 @@ export const CHOKEPOINTS = {
         token: 'const markListed = (element: Element) => {',
     },
     listedLinkOpen: {
-        what: "the host page opens a URL of its own `links` for an integer index within them, in the task of the view's request, with no opener and no referrer: a new tab of the browser's, on the user's click, which nothing of the guest's is part of",
+        what: "the host page opens a URL of its own `links` for an integer index within them, with no opener and no referrer: in the task of the view's request where the page reads the click's activation or cannot read it, else at its first reading of it as active or after LINK_ACTIVATION_WAIT_MS, whichever is first (openWhenActivated, links.ts); a new tab of the browser's, on the user's click, which nothing of the guest's is part of",
         file: 'src/host.ts',
         token: "window.open(url, '_blank', LINK_WINDOW_FEATURES);",
     },
@@ -212,9 +217,19 @@ export const CHOKEPOINTS = {
         token: "if (!call(hasFocus, document, [])) throw new RangeError('VIEW_FOCUS');",
     },
     viewFocusFunction: {
-        what: "the view's one focus (focusInView, BD11:EMBEDDER-1): focus moves to an element that is not under the user's pointer only through it, the platform's `focus()` with `preventScroll` and then the view's own reveal, which assigns scroll offsets inside the view; the bootstrap calls no `scrollIntoView` and no other focus, so nothing the view does scrolls an ancestor frame",
+        what: "the view's one focus (focusWithoutScroll; BD11:EMBEDDER-1, BD13:EMBEDDER-1): every focus of the view goes through it, the platform's `focus()` of the element's namespace with `preventScroll`; `set({ focus })` and a label's activation then reveal the target by assigning scroll offsets inside the view (focusInView); the bootstrap calls no `scrollIntoView` and no other focus, so nothing the view does scrolls an ancestor frame",
         file: 'src/lib/in-sandbox-view.ts',
-        token: 'const focusInView = (target: Element) => {',
+        token: 'const focusWithoutScroll = (target: Element): boolean => {',
+    },
+    pressFocus: {
+        what: "the focus of the user's press is the view's (focusUnder, BD13:EMBEDDER-1): on a trusted `mousedown`, in capture, before the browser's default action, the view focuses the element the browser would focus (the nearest one up from the target that takes the focus; a select for anything inside it) through its one focus function, so the browser's own focus of the press, and the focus a select, a list box or a search field's clear button gives again, find it focused and scroll nothing, whatever the guest's CSS moves on focus or press; what an engine reveals whatever the view asks is the residual `unpreventableReveal`",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: "addEventListener('mousedown', focusUnder, true);",
+    },
+    unpreventableFocusRefusal: {
+        what: "the view never focuses itself an input whose focus an engine scrolls through the host page whatever `preventScroll` says (focusScrollsAnyway; VIEW_UNPREVENTABLE_FOCUS_TYPES: `date`, `month`, `week`, `time`, `datetime-local` by the `type` attribute, in any case, on every engine; BD13:EMBEDDER-1): the guest's `set({ focus })` of one is refused (`VIEW_FOCUS_SCROLLS`), and a label's activation clicks one without focusing it",
+        file: 'src/lib/in-sandbox-view.ts',
+        token: 'const focusScrollsAnyway = (target: Element): boolean => {',
     },
     labelActivation: {
         what: "a label's activation is the view's: the user's trusted click on an HTML `<label>`, off its control, is cancelled in capture, and the view focuses the control through its one focus function and clicks it, which the value model and the forwarder take as the user's",
@@ -406,14 +421,14 @@ export const SURFACES = {
             Math Iterator Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError SuppressedError
             InternalError ArrayBuffer DataView Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array
             Uint32Array Float16Array Float32Array Float64Array BigInt64Array BigUint64Array Map Set WeakMap WeakSet WeakRef
-            FinalizationRegistry DisposableStack AsyncDisposableStack structuredClone atob btoa DOMException QuotaExceededError
+            FinalizationRegistry DisposableStack AsyncDisposableStack atob btoa DOMException QuotaExceededError
             DOMStringList`),
     },
     clock: { side: 'worker', what: "dates, times and locales: the profile's time zone and locale", names: words('Date Intl Temporal') },
     isolation: {
         side: 'worker',
-        what: 'what cross-origin isolation decides: shared memory, and whether the realm reads as isolated',
-        names: words('SharedArrayBuffer Atomics crossOriginIsolated'),
+        what: "wait on and change memory shared between agents, which cross-origin isolation decides; on a plain typed array, reads and writes as an index makes them, and `wait` throws (the worker has no `SharedArrayBuffer`: ONE_AGENT_ABSENT)",
+        names: words('Atomics'),
     },
     code: {
         side: 'worker',
@@ -448,12 +463,12 @@ export const SURFACES = {
     },
     importScripts: { side: 'worker', what: 'load and run a classic script by URL', names: ['importScripts'] },
     fetchValues: { side: 'worker', what: 'values of a request and its response, which make no request', names: words('Request Response Headers FormData AbortController AbortSignal') },
-    messaging: { side: 'worker', what: "message channels the guest makes inside its realm", names: words('MessageChannel MessagePort') },
+    messaging: { side: 'worker', what: 'post a value to another agent, or clone one: a port, a channel of its origin, a clone (AGENT_MESSAGING)', names: Object.keys(AGENT_MESSAGING) },
     originStorage: {
         side: 'worker',
         what: "storage and coordination keyed to the realm's origin: databases, locks, broadcast channels",
         names: words(`indexedDB IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex IDBKeyRange IDBObjectStore IDBOpenDBRequest
-            IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent Lock LockManager BroadcastChannel navigator.locks`),
+            IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent Lock LockManager navigator.locks`),
     },
     bytes: {
         side: 'worker',
@@ -631,6 +646,12 @@ export interface Column {
 }
 
 // Cells several columns share.
+/** The coep cell of each name that posts or clones a value: the one agent, and why the name reaches no other that runs guest code. */
+const AGENT_MESSAGING_CELLS: Readonly<Record<string, Cell>> = (() => {
+    const cells: Record<string, Cell> = {};
+    for (const [name, why] of Object.entries(AGENT_MESSAGING)) cells[name] = neutralised(['oneAgent'], why);
+    return cells;
+})();
 const STRINGS_REFUSED = neutralised(['codeFromStringRefusal'], "a string never reaches the platform's compiler, so no policy of the inherited list is asked");
 const IMPORT_REFUSED = neutralised(['entryImportRefusal'], 'no worker runs an entry that calls it, so no policy is asked');
 const NO_IMPORT_SCRIPTS = neutralised(['strictWorkerAllowlist'], 'the sealed worker does not have it');
@@ -639,16 +660,23 @@ const REQUESTS_ABSENT = neutralised(['sealedWorkerAllowlist'], 'the sealed worke
 const NO_FETCH_BRIDGE = neutralised(['sealedFetchRefusal'], 'refused in the guest; nothing reaches the host');
 const NO_GUEST_URL = neutralised(['createObjectUrlRemoval'], 'the sealed worker does not have it');
 const SECURE_CONTEXT_REMOVED = neutralised(['secureContextRemoval'], 'only a secure context has it: the sealed worker does not, on any engine and whatever the host page');
-const VIEW_RUNS_NO_GUEST_CODE = neutralised(['viewPolicy', 'viewViolationRelay'], "the view's checks of the host page's policy raise violations in the view, which runs no guest code and relays no policy text");
+const VIEW_RUNS_NO_GUEST_CODE = neutralised(['viewPolicy', 'viewViolationRelay'], "the host page's policy does not reach the served view; the checks of a policy on the served file's response raise violations in the view, which runs no guest code and relays no policy text");
 const NO_NETWORK_RENDERED = neutralised(['urlKeepRule', 'rendererUrlDrop', 'cssUrlDrop', 'inertHref'], 'what it renders keeps no URL but a registered file\'s, in markup or CSS, and no link navigates');
 const VIEW_FOCUS_ON_TEARDOWN = neutralised(['teardownDetach'], 'a focused element of the view makes the browser dispatch focus and blur into the host page when the frame goes');
 // The guest's styles, applied through the CSSOM: no check of the host page's `style-src`, so no refusal, violation or report.
 const STYLE_ATTRIBUTE_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration'], "the view applies its text as the element's declaration: no inline style, so no check of the host page's `style-src`");
 const STYLE_ELEMENT_CSSOM = neutralised(['styleEncoding', 'adoptedSheets'], 'the view applies its text as an adopted constructed stylesheet: no inline style, so no check of the host page\'s `style-src`');
 const STYLES_CSSOM = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets'], 'what it renders: its style attributes and `<style>`s, each applied through the CSSOM');
+// The guest's CSS against the host page's scroll position: it moves no focus, and places the field and the caret that the
+// user's key reveals (the residual userKeys; BD12:EMBEDDER-1, BD12:EMBEDDER-3).
+const CSS_CARET = "CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'; a rule places the field the user is in, or the caret inside it (`:focus`, `:has(:focus)`, an animation, `padding-top`), where their key has the browser reveal the caret through the host page, and places a control (`:focus`, `:focus-within`, `:has(:focus)`, `:active`) where the engine reveals it at the user's press or drop whatever the view asks";
+const TAB_REVEAL = "the user's own Tab reveals the control it lands on through the host page, as in any frame, wherever in its box the guest placed it";
+const TEXT_CONTROL_CARET = "a press on it is focused by the view first, without a scroll, so the browser's own focus and its controls' (a search field's clear button, a number field's spin button) scroll nothing, wherever a `:focus` rule moves it, but where the engine reveals it whatever the view asks: Chromium's press on a date or time input, which focuses its field with a scroll, and Firefox's drop of the view's own drag into a field, which reveals the caret (unpreventableReveal); a form's validation never focuses it (`novalidate` on every form); the user's key in it once focused has the browser reveal its caret through the host page, wherever in its box the guest placed the control and the caret";
+
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
-const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the page's directive of its kind");
-const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load the page refuses raises its violation in the view, which runs no guest code and relays no policy text");
+const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the directive of its kind of a policy on the served file's response");
+const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load that a policy on the served file's response refuses raises its violation in the view, which runs no guest code and relays no policy text");
+const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
 // page's policy; and none of them starts, loads or reads anything the other rows govern.
@@ -729,8 +757,8 @@ export const SEALED_REACH = {
             host: HOST_PURE,
             ...REQUEST_MAKERS,
             preludeRemoved: NO_GUEST_URL,
-            urlAttribute: remains(['blobLoads'], "every URL but one the view minted is dropped before insertion, whatever its scheme (urlKeepRule, rendererUrlDrop); a registered file's `blob:` URL loads under the host page's directive of its kind"),
-            loadKind: remains(['blobLoads'], "the load of a registered file is checked against the host page's directive of its kind"),
+            urlAttribute: remains(['blobLoads'], "every URL but one the view minted is dropped before insertion, whatever its scheme (urlKeepRule, rendererUrlDrop); a registered file's `blob:` URL loads under the directive of its kind of a policy on the served file's response, never the host page's"),
+            loadKind: remains(['blobLoads'], "the load of a registered file is checked against the directive of its kind of a policy on the served file's response, never the host page's"),
             styleElement: STYLE_LOADS,
             styleAttribute: STYLE_LOADS,
             linkRelation: neutralised(['linkRelations'], 'no relation that preloads, prefetches or preconnects is kept'),
@@ -812,8 +840,9 @@ export const SEALED_REACH = {
         rest: 'reads nothing cross-origin isolation changes, and loads nothing an embedder policy checks (a `blob:` load is not cross-origin)',
         cells: {
             host: HOST_NOTHING,
-            isolation: neutralised(['isolationRefusal'], 'no sandbox runs on an isolated host page: shared memory is absent and `crossOriginIsolated` reads false on every engine (probe: test/e2e/sealed-reach.spec.ts)'),
-            performance: neutralised(['isolationRefusal'], "no sandbox runs on an isolated host page, so the clock keeps the coarse resolution of a page that is not"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent', 'webAssemblyRemoval'], "no sandbox runs on a host page, or in a frame, that has what isolation unlocks, whatever its `crossOriginIsolated` reads (WebKit's frame of an isolated page reads false with the powers granted: the engine ledger's `nested-isolation-flag`); on one that has neither, the worker is the guest's one agent and has neither `SharedArrayBuffer` nor `WebAssembly` to make shared memory with, so `Atomics` reaches plain typed arrays alone and nothing isolation unlocks is the guest's, also where WebKit makes the worker read isolated under the served file's `require-corp` (probes: test/e2e/sealed-reach.spec.ts, test/e2e/worker-isolation.spec.ts, test/e2e/nested-isolation.spec.ts)"),
+            ...AGENT_MESSAGING_CELLS,
+            performance: neutralised(['isolationRefusal', 'oneAgent'], "no sandbox runs where the page or its frames have what isolation unlocks, whatever the flag reads, the isolated clock among it (WebKit's frame of an isolated page reads not isolated with a 0.02 ms step: refused by its `SharedArrayBuffer`), and the guest has no second agent to count with: the clock keeps the coarse resolution of a page that is not isolated: the guest's smallest step is the same with the served file's `require-corp` as without it on every engine, WebKit's isolated worker keeping its 1 ms step (probes: test/e2e/worker-isolation.spec.ts, test/e2e/nested-isolation.spec.ts)"),
         },
     },
     referrer: {
@@ -838,7 +867,8 @@ export const SEALED_REACH = {
         cells: {
             host: HOST_NOTHING,
             scope: neutralised(['originCheck'], "it reads the worker's own origin, `'null'`, and its own URL, `blob:null/<uuid>` (probe: test/e2e/sealed-reach.spec.ts)"),
-            originStorage: neutralised(['originCheck'], "the opaque origin's own: a database or a lock is refused with a SecurityError, and a channel reaches only the guest's own realms (measured, BD5:ISO-1)"),
+            originStorage: neutralised(['originCheck'], "the opaque origin's own: a database or a lock is refused with a SecurityError (measured, BD5:ISO-1)"),
+            'BroadcastChannel': neutralised(['originCheck'], "the opaque origin's own channels: a channel of the host page's of the same name never receives or delivers its messages (measured, BD5:ISO-1)"),
         },
     },
     cookies: {
@@ -881,7 +911,7 @@ export const SEALED_REACH = {
             host: HOST_NOTHING,
             autoplay: neutralised(['autoplaySwitch', 'noDelegation', 'viewEventList'], 'dropped by default; with `allowAutoplay` the frame has no `autoplay` delegated, and the guest hears no media event'),
             mediaControls: neutralised(['forcedMediaControls', 'noDelegation'], "picture-in-picture and remote playback are off on every video and audio the renderer keeps, whatever the host page's policy (picture-in-picture is allowed in every frame by default, so delegating nothing does not turn it off); fullscreen is delegated to no frame"),
-            isolation: neutralised(['isolationRefusal'], "`cross-origin-isolated` is the feature behind `crossOriginIsolated`, which no sandbox runs with"),
+            isolation: neutralised(['isolationRefusal', 'oneAgent'], "`cross-origin-isolated` is the feature behind cross-origin isolation, which no sandbox runs on, and whose powers the guest's one agent cannot use"),
             viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls'),
         },
         features: VIEW_FEATURES,
@@ -926,7 +956,6 @@ export const SEALED_REACH = {
             'origin': none("the worker's own origin: `'null'`"),
             'location': none("the worker's own URL: `blob:null/<uuid>`"),
             'isSecureContext': none("the worker's own context: false on every engine and page (the `secureContext` row)"),
-            'crossOriginIsolated': none("the worker's own context: false (the element refuses an isolated host page)"),
             'performance': none("the worker's own timeline: its own entries only"),
         },
     },
@@ -983,20 +1012,28 @@ export const SEALED_REACH = {
         // surface added later is classified against this row before it ships.
         cells: {
             host: HOST_NOTHING,
-            viewApi: neutralised(['viewFocusFunction'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only; `set({ scroll })` assigns its element's own offset, never an ancestor's"),
-            form: neutralised(['forcedNoValidate', 'viewFocusFunction'], "a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (`novalidate` on every form); a press on a control focuses that control, under the pointer, and scrolls nothing"),
-            'html:label': neutralised(['labelActivation', 'viewFocusFunction'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it"),
-            'html:label@for': neutralised(['labelActivation', 'viewFocusFunction'], "the control it names is focused by a click on its label only through the view's focus function"),
+            viewApi: remains(['userKeys', 'unpreventableReveal'], "`set({ focus })` focuses through the view's one focus function, with `preventScroll`, and reveals its target within the view only, never an input whose focus an engine scrolls whatever it asks (unpreventableFocusRefusal), and `set({ scroll })` assigns its element's own offset, never an ancestor's (viewFocusFunction): no operation scrolls the host page by itself. Where an operation places a field or a control (`set({ css })`, `render()`) is where the user's key in it reveals its caret, and where the engine reveals it at the user's press or drop, through the host page"),
+            form: remains(['userKeys', 'unpreventableReveal'], `a form never runs the browser's interactive validation, which would focus an invalid control and scroll it into view (\`novalidate\` on every form, forcedNoValidate); a press on a control is focused by the view first, without a scroll, so the browser's own focus and a select's, a list box's or a search field's own focus on the press scroll nothing (pressFocus); a customizable select's picker, which the user's press opens in the top layer, has Chromium focus its option with a scroll by the picker's own offset, past the element's box (unpreventableReveal; OR-2026-12-12-fixed-picker, S111); a text control's caret, and a date or time input's field, are its own cells; ${TAB_REVEAL}`),
+            'html:input': remains(['userKeys', 'unpreventableReveal'], TEXT_CONTROL_CARET),
+            'html:textarea': remains(['userKeys', 'unpreventableReveal'], TEXT_CONTROL_CARET),
+            'html:label': neutralised(['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'], "the user's click on a label is the view's to activate: the browser's own activation, which scrolls its control into view, is cancelled, and the view focuses the control through its focus function and clicks it; a date or time input it only clicks, since Chromium would scroll to its field whatever the focus asks"),
+            'html:label@for': neutralised(['labelActivation', 'viewFocusFunction', 'unpreventableFocusRefusal'], "the control it names is focused by a click on its label only through the view's focus function, and never when it is a date or time input"),
+            'html:select@size': neutralised(['pressFocus', 'viewFocusFunction'], "a list box: its own focus on a press, and the scroll to the option it selects, find the select focused by the view first, without a scroll, whatever a rule moves on its focus"),
+            'html:select@multiple': neutralised(['pressFocus', 'viewFocusFunction'], "a list box: its own focus on a press, and the scroll to the option it selects, find the select focused by the view first, without a scroll, whatever a rule moves on its focus"),
+            'html:option': remains(['unpreventableReveal'], "an option takes the focus in a select's picker: a customizable one (`appearance: base-select` on the select and its `::picker(select)`), which the user's press opens in the top layer where the guest's CSS places it, has Chromium focus its selected option with a scroll by the picker's own offset, with no bound but the host page's scroll range (OR-2026-12-12-fixed-picker, S111); the guest's own acts open no picker; a press on an option of a list box is focused on its select by the view first, without a scroll (pressFocus)"),
             ...Object.fromEntries(constraintNames().map(name => [name, neutralised(['forcedNoValidate'], "a constraint only the browser's interactive validation acts on, by focusing the invalid control: it never runs in the view; `:invalid` still matches")])),
-            hyperlink: neutralised(['inertHref', 'navigationCancel'], "a press focuses the link under the pointer; no navigation to a fragment scrolls to an element, since every href is `about:blank#` and every click on a link is cancelled"),
+            // a type is a constraint too (an email's, a url's): its cell is this one, which says both
+            'html:input@type': remains(['unpreventableReveal'], "a type whose focus Chromium scrolls whatever `preventScroll` says (`date`, `month`, `week`, `time`, `datetime-local`): the user's press on one scrolls the host page to its field, and the view never focuses one itself (unpreventableFocusRefusal: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); a type's constraint is one only the browser's interactive validation acts on, which never runs in the view (forcedNoValidate)"),
+            hyperlink: remains(['userKeys'], `a press on the link is focused by the view first, without a scroll (pressFocus); no navigation to a fragment scrolls to an element, since every href is \`about:blank#\` and every click on a link is cancelled (inertHref, navigationCancel); ${TAB_REVEAL}`),
             linkHref: neutralised(['inertHref', 'navigationCancel'], "a fragment would scroll its target into view: every href is `about:blank#`, and every click on a link is cancelled"),
-            focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it, under the pointer, and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
-            markup: none("text, structure and widgets that only show a value: a press on one focuses nothing that is not under the pointer (a label's activation is its own cell)"),
-            disclosure: none("a summary is focused by a press on it, under the pointer; a dialog's `open` attribute runs no focusing steps, and `showModal()` is a script's, which the view runs none of"),
-            loader: none('an element that loads: it takes no focus but a press on it, under the pointer'),
-            mediaControls: none("the browser's media controls are the user's, pressed under the pointer; fullscreen is delegated to no frame"),
-            styleElement: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
-            styleAttribute: none("CSS moves no focus, and a scroll it sets (`scroll-snap`, `scroll-padding`) is the view's own scrollers'"),
+            focusAttribute: remains(['userKeys'], "an element it makes focusable is focused by a press on it through the view's focus, without a scroll (pressFocus), and by the user's own Tab, which scrolls it into view through the host page as in any frame"),
+            markup: none("text, structure and widgets that only show a value: a press on one focuses nothing but through the view's focus, without a scroll (a label's activation is its own cell)"),
+            disclosure: remains(['userKeys'], `a summary is focused by a press on it through the view's focus, without a scroll; a dialog's \`open\` attribute runs no focusing steps, and \`showModal()\` is a script's, which the view runs none of; ${TAB_REVEAL}`),
+            loader: none("an element that loads: it takes no focus but a press on it, through the view's focus, without a scroll"),
+            mediaControls: remains(['userKeys'], `the browser's media controls are the user's, pressed under the pointer, the element focused by the view first, without a scroll; fullscreen is delegated to no frame; ${TAB_REVEAL}`),
+            styleElement: remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
+            styleAttribute: remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
+            'load:style': remains(['userKeys', 'unpreventableReveal'], CSS_CARET),
             urlAttribute: none('a URL the view loads: it moves no focus'),
             referrerPolicyAttribute: none("a load's referrer policy: it moves no focus"),
             linkRelation: none("a `<link>`'s relation: it moves no focus"),
@@ -1015,6 +1052,28 @@ export const SEALED_REACH = {
             disclosure: VIEW_FOCUS_ON_TEARDOWN,
             focusAttribute: VIEW_FOCUS_ON_TEARDOWN,
             viewApi: VIEW_FOCUS_ON_TEARDOWN,
+        },
+    },
+    hostWindow: {
+        rest: "asks nothing of the window: it has no layout of its own that the browser defers until the host page scrolls near it",
+        cells: {
+            host: HOST_NOTHING,
+            'html:img@loading': remains(['lazyImage'], "`loading=\"lazy\"` defers the image's load until the host page scrolls near it, which the guest reads back as layout"),
+            viewApi: remains(['lazyImage', 'contentVisibility'], "what it renders (an image with `loading`) and sets (`content-visibility`), and the layout it reads back (`rect`, scroll extents)"),
+            styleElement: remains(['contentVisibility'], "its rules may set `content-visibility: auto`, which lays an element out when the host page scrolls near it"),
+            styleAttribute: remains(['contentVisibility'], "a declaration may set `content-visibility: auto`, which lays an element out when the host page scrolls near it"),
+            linkRelation: remains(['contentVisibility'], "a linked stylesheet's rules may set `content-visibility: auto`, as a `<style>`'s may"),
+        },
+    },
+    cursorImage: {
+        rest: "names no cursor: the pointer's image is a property of CSS, which the cells below hold",
+        cells: {
+            host: HOST_NOTHING,
+            viewApi: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            styleElement: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            styleAttribute: NO_CURSOR_IMAGE_OF_ITS_OWN,
+            linkRelation: remains(['imageAcrossEdge'], "a registered stylesheet the guest links may set `cursor: url(<a registered image>)`: the view mints the image's URL for it"),
+            'load:image': remains(['imageAcrossEdge'], "the image a `cursor` names is a load of a registered file of the image kind"),
         },
     },
     thread: {

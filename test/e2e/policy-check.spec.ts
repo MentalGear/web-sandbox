@@ -188,6 +188,62 @@ test.describe('1. a policy on the file\'s response ends the build with the reaso
 });
 
 /**
+ * Every compiler of a string the guest has, each given a string that begins with MARK (in a string literal, so a report's
+ * sample would carry it) and, run, pushes its number to `ran`. What compiles is called, a timer's string is given time to
+ * fire, and a refusal is caught, so the entry reaches its end either way; then it renders the list, `#reached`, which is
+ * `ran:` and nothing after it where no string ran.
+ */
+const COMPILERS = [
+    'globalThis.ran = [];',
+    'const run = (fn) => { try { fn(); } catch {} };',
+    `const S = (n) => "'${MARK}'; ran.push(" + n + ');';`,
+    'run(() => eval(S(1)));', 'run(() => (0, eval)(S(2)));', 'run(() => Function(S(3))());', 'run(() => new Function(S(4))());',
+    'run(() => (function () {}).constructor(S(5))());', 'run(() => (function* () {}).constructor(S(6))().next());',
+    'run(() => (async function () {}).constructor(S(7))().catch(() => {}));', 'run(() => (async function* () {}).constructor(S(8))().next().catch(() => {}));',
+    'run(() => (() => {}).constructor(S(9))());', 'run(() => [].map.constructor(S(10))());', 'run(() => (0).constructor.constructor(S(11))());',
+    'run(() => Object.getPrototypeOf(function () {}).constructor(S(12))());', 'run(() => Reflect.construct((function () {}).constructor, [S(13)])());',
+    'run(() => Reflect.apply((function () {}).constructor, null, [S(14)])());', 'run(() => (function () {}).constructor.bind(null, S(15))()());',
+    'run(() => setTimeout(S(16), 0));', 'run(() => { const timer = setInterval(S(17), 0); setTimeout(() => clearInterval(timer), 300); });',
+    'run(() => setTimeout({ toString: () => S(18) }, 0));', 'run(() => queueMicrotask(S(19)));',
+    'run(() => Promise.resolve(S(20)).then(Function).then((compiled) => compiled()).catch(() => {}));', 'run(() => [S(21)].map(Function)[0]());',
+    'run(() => Function({ toString: () => S(22) })());',
+    // after the timers' strings had their time to run: the list, rendered
+    `setTimeout(() => sandboxView.render('<p id="reached">ran:' + ran.join(',') + '</p><p>${MARK}</p>'), 500);`,
+].join('\n');
+
+/**
+ * A header that refuses code from strings alone, with a report endpoint: the view's check is a header's event for the
+ * start-up gate's own `new Function('')`, which an engine may file under the file's document instead (ledger:
+ * string-code-header). Where the start ends, the reason names the header's kind; where it does not, the guest's reach for
+ * every compiler of a string gives no report that carries guest text, and the guest's strings run nowhere.
+ */
+const STRING_CODE_ONLY = "script-src * 'unsafe-inline' blob: data: 'report-sample'";
+
+test.describe('1c. a header that refuses code from strings alone: the start ends by its kind, or is ready and no report carries guest text', () => {
+    for (const kind of BOTH) {
+        test(`${kind}: ${STRING_CODE_ONLY}`, async ({ page, browserName }) => {
+            const server = session();
+            await open(page, server.page(server.file({ [kind]: `${STRING_CODE_ONLY}; report-uri ${server.report}` })));
+            const result = await page.evaluate(async (entry) => {
+                const { outcome, reason } = await (window as any).startSandbox({ entry: 'entry.js', files: { 'entry.js': entry } });
+                return { outcome, reason };
+            }, COMPILERS);
+            // ledger: string-code-header
+            const seen = browserName !== 'webkit';
+            expect(result, seen ? "this engine reports the gate's refusal to the view: the check sees the header" : "WebKit files it under the file's document: the check cannot see the header").toEqual(seen ? { outcome: 'terminated', reason: reasonText(REASON_OF[kind]) } : { outcome: 'ready', reason: null });
+            // the entry reached the end of its list, the guest having tried every compiler, and no string ran: the list is
+            // rendered once the timers' strings had their time (where the start ended, the build is gone, and with it the list)
+            if (!seen) await expect.poll(() => viewFrame(page)?.locator('#reached').textContent().catch(() => null), { timeout: 5000 }).toBe('ran:');
+            const found = await leaks(server, page);
+            expect(found.guest, 'no report carries guest text').toEqual([]);
+            expect(found.host, "no report carries the host page's URL").toEqual([]);
+            // the gate's own report, one a start: the guest's 22 compilers add none
+            if (!seen) expect(found.count, 'the endpoint receives the gate\'s own report and no other').toBe(1);
+        });
+    }
+});
+
+/**
  * Headers that only the admitted canaries can see, under an app that loads nothing (the page's default): each admits both
  * schemes of every refused canary and refuses only the `<meta>`'s admitted `blob:` load. Part 1's guest loads a file of
  * every kind, whose own refusal ends the build whatever the canaries did. The `img-src` header admits `data:`: the

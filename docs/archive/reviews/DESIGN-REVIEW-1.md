@@ -1,10 +1,10 @@
 # Review 1 of the design: an adversarial pass on paper
 
-**Status: a review of [the design](README.md), which is not built.** One reviewer, from reading the design, the code at
+**Status: a review of [the design](../../design/README.md), which is not built.** One reviewer, from reading the design, the code at
 `6b2f22f`, the API reports, the archived board passes and research 27 to 30, plus three probes run on Chromium 159,
 Firefox 159 and WebKit 27.2 (Playwright 1.65.1, loopback only). Each finding says whether it comes from reading or from a
-run. The probes and their output are in [review-1/](review-1/p1-output.txt) (`p1-outside-report-only.mjs`, `p2-p3.mjs`);
-their outputs are quoted where they are used. The design's files have since been revised: [the index](README.md#what-review-1-changed)
+run. The probes and their output are in [review-1/](design-review-1/p1-output.txt) (`p1-outside-report-only.mjs`, `p2-p3.mjs`);
+their outputs are quoted where they are used. The design's files have since been revised: [the index](../design/INDEX-2026-11.md#what-review-1-changed)
 lists the answer to each finding, and the quotations below are of the design as it stood.
 
 ## Verdict in brief
@@ -25,7 +25,7 @@ lists the answer to each finding, and the quotations below are of the design as 
 ### 1. A header on the served file is an inherited policy: the report channel comes back, and step 4 deletes its mitigations
 
 - **Breaks:** I12 ("the served file's policy has no input"), the third row of the design's own table ("the view lives
-  in a served file with a policy of its own"), and the premise of step 4 in [05](05-build-order.md). I15 does not see
+  in a served file with a policy of its own"), and the premise of step 4 in [05](../../design/05-build-order.md). I15 does not see
   it.
 - **Attacker model:** the guest, on a mistaken embedder's ordinary deployment (also 4, the browser applies a header the
   design does not account for).
@@ -51,7 +51,7 @@ lists the answer to each finding, and the quotations below are of the design as 
   webkit   | 1 report, from F only
   ```
   With no header, every engine sent 0 reports. Research 27 had already found this:
-  [Q3](../research/27_served_document_headerless/README.md#q3-a-policy-added-from-outside) says "the `cspReporting` row
+  [Q3](../../research/27_served_document_headerless/README.md#q3-a-policy-added-from-outside) says "the `cspReporting` row
   of `INHERITED_CONTEXT` returns through the server instead of through the host page". The design cites research 27
   but never mentions Q3. Research 28's Q5 row for `entryScan` ("whose `report-uri` the engines ignore, so the reason
   disappears") holds only when no header applies. The same holds for its Q6 line that says the policy rows "close by
@@ -142,7 +142,7 @@ lists the answer to each finding, and the quotations below are of the design as 
 
 ### 4. The view inherits F's sandbox flags: as drawn, the view loses `allow-forms` and `submit` stops
 
-- **Breaks:** unspecified (the diagram in [03](03-served-document.md#the-shape) gives F `sandbox="allow-scripts"`). It
+- **Breaks:** unspecified (the diagram in [03](../../design/03-served-document.md#the-shape) gives F `sandbox="allow-scripts"`). It
   also limits what research 28's twelve ways and research 29's served case measured.
 - **Attacker model:** 3 and 4 (an implementer follows the diagram).
 - **Scenario:** sandboxing flags of a nested frame are the union of its own and its parent's. With F framed
@@ -216,8 +216,8 @@ lists the answer to each finding, and the quotations below are of the design as 
 
 ### 8. `start()` cannot throw the quota error once the module rewrite has moved into the view
 
-- **Breaks:** a contradiction between [01](01-one-element-one-app.md) (the files "are checked as one batch by the file
-  store's rules (paths, types, the quota)", synchronously, `FileError`) and [03](03-served-document.md#a-thinner-host)
+- **Breaks:** a contradiction between [01](../../design/01-one-element-one-app.md) (the files "are checked as one batch by the file
+  store's rules (paths, types, the quota)", synchronously, `FileError`) and [03](../../design/03-served-document.md#a-thinner-host)
   (the module rewrite and the stylesheet scans move into C).
 - **Evidence (reading).** The quota counts what each module rewrite and each stylesheet's references add, and finds it
   by lexing in the host (`src/lib/files.ts:457-472`, `rewriteModule`, `rewriteCost`).
@@ -229,7 +229,7 @@ lists the answer to each finding, and the quotations below are of the design as 
 
 ### 9. Step 4 would delete code the constant policy itself needs
 
-- **Breaks:** the step 4 list in [05](05-build-order.md#step-4--delete-what-the-served-document-made-unreachable).
+- **Breaks:** the step 4 list in [05](../../design/05-build-order.md#step-4--delete-what-the-served-document-made-unreachable).
 - **Evidence (reading).** Step 4 names "the styles applied through the CSSOM to pass a host `style-src`". F's constant
   policy has `style-src <still sheet> blob:` and no `'unsafe-inline'` (03; research 28 Q2), so the CSSOM path is what
   lets any guest style apply at all. The same goes for the view's Trusted Types probe (`trustedTypesReady`,

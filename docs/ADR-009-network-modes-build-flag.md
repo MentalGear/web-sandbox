@@ -11,7 +11,7 @@ stayed in the package beside it: cooperative mode, worker mode, and strict mode 
 `fetchBridge`. Seven passes of the board found their data findings mostly at the edges of that code, which sealed mode
 does not need, and `src/` grew 38% across the passes ([research 22](research/22_review_trajectory/README.md)). The
 subtraction pass before pass 8 found little left to remove inside sealed mode; the large removals would be those modes.
-The owner's decision ([research 24](research/24_sealed_mode/README.md), D9): they stay as they are, behind a build flag
+The owner's decision ([`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag); [research 24](research/24_sealed_mode/README.md)): they stay as they are, behind a build flag
 that is off by default.
 
 The point is that what ships by default is what is reviewed. A run-time check that refuses the other modes would leave
@@ -48,11 +48,11 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
    one accessor that is null while the slot is empty, and for the lifecycle's one effect through the class's prototype,
    as every effect is reached (BR:CB7). The default build never fills the slot and installs nothing, so each such call
    is skipped and the element has none of the methods. The moved methods kept their text.
-4. **Strict mode is behind the flag whole, not only its network options.** D9 names "strict mode's network options".
+4. **Strict mode is behind the flag whole, not only its network options.** [`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag) names "strict mode's network options".
    Strict mode without them differs from sealed mode by `scriptUnsafe`, `execute()` and its deadline, and
    `connect-src blob:`: the testing switches that sealed mode refuses because a string run as code is checked against
    the host page's policy (BD6:ISO-1). Keeping that mode in the default build would ship exactly the code the board does
-   not review, so the default build has one mode. This reading of D9 is the owner's to confirm.
+   not review, so the default build has one mode. The owner confirmed this reading of [`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag): [`OR-2026-12-13-strict-behind-flag`](RULINGS.md#or-2026-12-13-strict-behind-flag).
 5. **Fail closed, in the config schema.** In the default build a config that names a network mode, or `origins` or
    `fetchBridge` with any value but `undefined`, is refused whole before any option is read
    (`networkModesOffRefusal`, the mechanism of ADR-008's refusal): nothing of it is applied, and the sandbox terminates
@@ -86,7 +86,7 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
   bundle could find; a class's methods are never removed; and the unbundled sources (the dev server, the unit tests)
   would need the constant defined in each tool. Two entries need none of that: the wrong state cannot be built.
 - **A second export path** (`web-sandbox/network`) with both bundles in the package. Then the network modes ship by
-  default, which is what D9 ends. An embedder who needs them builds the package with the flag.
+  default, which is what [`OR-2026-11-07-network-modes-build-flag`](RULINGS.md#or-2026-11-07-network-modes-build-flag) ends. An embedder who needs them builds the package with the flag.
 - **A subclass of the element for the network build.** The lifecycle reaches the element's methods through the class's
   own prototype, because Firefox gives an adopted element another one (BR:CB7), and the declarations would show a second
   class with protected members.
@@ -111,7 +111,7 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib   # the network build: every mode
   (`_prepareViewFrame`), which only strict mode reaches. Cutting them means two
   versions of the guest's bootstrap, which is sealed mode's reviewed code. The default build's declarations also hold
   the fetch bridge's (`lib/fetch-bridge.d.ts`), reached for a type through the limits registry; no entry exports them.
-- **What an embedder sees.** The package as published has sealed mode alone; a config of another mode ends with a reason
+- **What an embedder sees.** The package as built by default has sealed mode alone; a config of another mode ends with a reason
   that says how to build with the flag ([Builds](API.md#builds)). The network build's API is what it was.
 - **Two public surfaces to review.** `bun run api:check` holds each build's against its own report:
   `etc/web-sandbox.api.md` (the default build) and `etc/web-sandbox.network.api.md`.

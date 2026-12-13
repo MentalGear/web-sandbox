@@ -53,83 +53,12 @@ bunx playwright test test/e2e/basic.spec.ts --project=firefox
 WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
 ```
 
-- **The port.** CI serves on 4444. Locally the port is derived from the checkout's absolute path, in 20000–29999
-  (`test/e2e/server.ts`; `bun -e 'import("./test/e2e/server.ts").then(m => console.log(m.E2E_ORIGIN))'` prints it), and
-  `WEB_SANDBOX_E2E_PORT` overrides it. Specs never name a port: they use `ORIGIN` and `HARNESS` from
-  `test/e2e/fixture.ts`, or a path relative to `baseURL`. `bun run dev` stays on 4444. The e2e server listens on
-  127.0.0.1, so `ORIGIN` (`localhost`) and `OFFSITE_ORIGIN` (`127.0.0.1`, the same server as another site) both reach it
-  on a machine whose `localhost` is `::1` first.
-- **The browser's version.** A run on a browser whose version is not the one the installed Playwright expects stops
-  before any result is read: `test/e2e/browser-checked.ts`, the `test` every spec derives from (`test/e2e/fixture.ts`; the
-  research probes import it directly), has a worker-scoped automatic fixture that compares `browser.version()`, exactly,
-  with the `browserVersion` in playwright-core's own `browsers.json` (`test/e2e/browser-version.ts`) and throws naming the
-  project, the version found and the version expected. A browser cache that serves another version under a revision's
-  directory is caught by it.
-- **The bundles.** The server's start builds `dist/` (the default build) and `dist-network/` (the bundle of the build
-  with the network modes); `package.spec.ts` mounts each from its bundle.
-- **The served file.** Sealed mode's view is each build's `sealed-document.html`, which the server answers at
-  `/dist/sealed-document.html` and `/dist-network/sealed-document.html` as the bytes on disk, with a content type and no
-  other header, never through Vite's HTML transform (`vite.config.ts`, `SERVED_DOCUMENTS`;
-  `test/e2e/served-document.spec.ts` compares the two). Every harness page registers its build's
-  (`pageDocumentUrl()`, `test/e2e/library.ts`). The file holds the view's bootstrap as the build wrote it, so a change to
-  the view's sources reaches sealed mode's view only through a build.
-- **Reuse.** Locally Playwright reuses a server that is already running, but only one that answers
-  `/__e2e-root?root=<this checkout>` with 200: the e2e server of this very checkout (`vite.config.ts`). Any other server
-  answers 409 (or 404, a `bun run dev` or a checkout from before this), so Playwright starts this checkout's own; if the
-  port is taken, the run stops with "Port … is already in use" rather than testing another checkout's code. Free the port
-  or set `WEB_SANDBOX_E2E_PORT`. A reused server serves `dist/` and `dist-network/` as they were last built, by its
-  start or since: rebuild (`bun run build:lib`, and `WEB_SANDBOX_NETWORK_MODES=1 bun scripts/build-lib.ts --out
-  dist-network`) before running `package.spec.ts` against it, and before any sealed-mode spec once the view's sources
-  changed, since every sealed view is that build's `sealed-document.html`.
-- **What the host page has left.** A spec that measures the host page's ticks, a busy share or its longest stall uses
-  `test/e2e/host-share.ts` (the best of N windows against the page's own idle baseline, the documented bounds, the
-  stall meter), never a meter of its own: `test/unit/host-share.test.ts` fails on one (backlog T9). One window on each
-  side measures the machine's load as the code's (T7).
-- **Scaling in a unit test.** A unit test that asserts a cost is linear uses `scalingRatio` from `test/unit/scaling.ts`
-  (the sizes sampled alternately, each one's fastest time kept, sampling continued while the ratio is over its bound),
-  never a best-of-N or a ratio of clock reads of its own: `test/unit/host-share.test.ts` fails on one (backlog T9).
-  Such a test declares the measure's own time limit, `it(name, { timeout: SCALING_TIMEOUT_MS }, …)`: the measure takes
-  as long as the machine is loaded, so the runner's default limit would fail a linear cost by the load, and the same
-  test fails a scaling test without it.
-- **A host page like a production app's.** A spec that asks what a feature of the host page does to the sandbox runs on
-  the realistic host (`test/e2e/realistic-host.ts`; served by `test/e2e/realistic-host-server.ts`, which also plays the
-  app's backend and records what reaches it): a strict CSP that admits the library the way docs/API.md#host-page-policy
-  says, Trusted Types enforced with a default policy, a cache-first Service Worker and an Authorization `fetch` wrapper
-  for the app's API, cookies on the host site with SameSite None, Lax and Strict, an error reporter and focus listeners,
-  and cross-origin isolation as a variant. `RealisticHost.open()` opens it, `embed()` puts the element in a mode, and
-  `hits()` reads what the backend, its Service Worker and its CSP `report-uri` received. An assertion about the host
-  context names its `INHERITED_CONTEXT` row with `covering('row', …)`. The directive matrix
-  (`test/e2e/directive-matrix.spec.ts`, its values in `test/e2e/directive-matrix.ts`) runs a strict-mode sandbox on that
-  host with each CSP directive at a restrictive value and expects it to work or to end with a named termination reason,
-  never a silent partial state; a new directive is added to `CSP_DIRECTIVES` and must be classified (cases, or excluded
-  with a reason), and `test/unit/realistic-host-coverage.test.ts` fails for an `INHERITED_CONTEXT` row that neither the
-  realistic-host spec nor the matrix covers.
-- **The served file under test.** A spec that asks what a changed `sealed-document.html`, or a header on its response,
-  does to sealed mode serves it from `test/e2e/served-file-server.ts`, which the e2e server mounts at `/__served-file`:
-  the file as a deployment gets it wrong (`FILE_VARIANTS`), a directive of its `<meta>` changed, a header added, and a
-  record of every request for it. The comment at the top of that file lists each parameter. A sealed start prints the
-  refusals of its start-up gates' and its policy check's canaries to the browser's console (docs/API.md, "Registering
-  the element"): a spec that holds a start to a quiet console takes those lines out with `withoutStartupCanaries`
-  (`test/e2e/startup-canaries.ts`), and no others. A spec that asks whether something reached the network records what
-  the browser routes (`context.route`), not Playwright's `request` events: Chromium reports a load its policy refused as a
-  request.
-- **A guest's code in every mode.** Sealed mode has no `execute()` (it refuses `scriptUnsafe`), so
-  `SandboxDriver.run()` and what goes through it (`inGuest()`, `guestOutcome()`, `exposeGuest()`, `runUntilDone()`) fail
-  a test in sealed mode and on the default build, and never skip it. A test that runs in several modes gives its guest's
-  code before the mount, with `sandbox.guest()` (`GuestProgram`, `test/e2e/fixture.ts`): the code runs through
-  `execute()` after the mount in strict, cooperative and worker mode, and is the app's entry in sealed mode, where a
-  later step is a method the entry exposes; `inEntry()` runs one body as the entry. The entry is one of a sealed app's
-  files and runs again at every `reset()`, which the test's expectations state. A test whose subject is `execute()`
-  itself is not generated for sealed mode, and no spec skips a test for its mode being sealed or its build the default
-  one: `test/unit/sealed-variants.test.ts` fails on one ([T11](docs/BACKLOG.md#t11)).
-- **Discovery.** Specs are found under the checkout's own `test/e2e/` and `docs/research/`, and the main run lists a
-  spec only if it can run there (`playwright.config.ts`). Not listed: the research probes with their own config and
-  server (15, run by `bun run test:probes`, which CI runs as its own step; 19, `-c docs/research/19_relay_worker`); the
-  measurements `docs/research/{16,23,24,25}_*/measure.spec.ts`, listed only with `WEB_SANDBOX_MEASURE=1`; and research
-  21's two specs, which need a line in `/etc/hosts` and are listed only when a path argument names
-  `docs/research/21_crossorigin_loads`. Each of these specs keeps its own skip as a second guard. Anything under the
-  checkout's own `.claude/` (nested worktrees, scratch copies) is ignored, by a pattern anchored at the checkout's root,
-  so a checkout that itself lives under another one's `.claude/worktrees/` still finds its specs.
+CI serves on port 4444; locally the port is derived from the checkout's absolute path (20000 to 29999) and
+`WEB_SANDBOX_E2E_PORT` overrides it. Specs never name a port. Put every e2e and probe run behind one lock (see
+[One e2e run at a time](#gates-and-work-in-several-checkouts)), and write its whole output to a file. The harness
+(the browser-version check, the bundles, the served file, the realistic host page, the canaries, how a spec drives a
+guest's code in every mode, discovery) is in [test/e2e/README.md](test/e2e/README.md), which a spec author reads first;
+how a spec names its build is in [Two builds](#two-builds).
 
 ## Gates, and work in several checkouts
 
@@ -182,48 +111,49 @@ test that enumerates the domain:
 - the worker-globals allowlist;
 - captured intrinsics with their source scan;
 - the snapshot measure and the frame builders.
-- class A, the host page's context a sandbox document inherits (`INHERITED_CONTEXT`, `src/lib/inherited-context.ts`): a finding that
-  the sandbox inherits something of the host page's adds a row, with how it is neutralised and the test that covers it,
-  and the row's column in `SEALED_REACH` (`src/lib/sealed-reach.ts`), which classifies every name a sealed guest can
-  reach (the worker's allowlist and the renderer's) against every row; a name added to either allowlist gets its surface
-  there, and what a sealed guest still reaches of a row is one of the row's residuals, with its test.
+
+Class A is the one class whose list is the host page's, so it is a procedure: class A, the host page's context a sandbox document inherits (`INHERITED_CONTEXT`, `src/lib/inherited-context.ts`). A finding that the sandbox inherits something of
+the host page's adds a row, with how it is neutralised and the test that covers it, and the row's column in `SEALED_REACH`
+(`src/lib/sealed-reach.ts`), which classifies every name a sealed guest can reach (the worker's allowlist and the
+renderer's) against every row; a name added to either allowlist gets its surface there, and what a sealed guest still
+reaches of a row is one of the row's residuals, with its test.
 
 A new mitigation (a stylesheet, a rewrite, a listener) is a new cost: measure it on every engine, as the code it guards
 is measured.
 
 ### Availability findings (owner, 2026-10-20)
 
-A finding whose only effect is that the guest slows the host page (CPU share, stalls, memory) is **documented, not
-mitigated further**, when both hold:
-- the cost is bounded: by a documented limit, or by the caps on what the view and the guest can hold;
-- the embedder can end it: `terminate()`, or removing the element, gives the host page back.
+The owner's rulings on what counts as a finding and what is accepted as a documented limit are in
+[docs/RULINGS.md](docs/RULINGS.md), each with an ID (`OR-<date>-<slug>`) that code, tests and docs cite; this section
+keeps the procedure they apply.
 
-Such a finding is at most medium. Its fix is a bound in docs/API.md (with measured examples, as "Measured figures" below
-says), "The view's cost to the host page" (or
+A finding whose only effect is that the guest slows the host page is documented, not mitigated further, when its cost
+is bounded and the embedder can end it (`OR-2026-10-20-availability`). Such a finding is at most medium. Its fix is a
+bound in docs/API.md (with measured examples, as "Measured figures" below says), "The view's cost to the host page" (or
 the section of the surface it concerns), with what the embedder can do about it, and the bound in the cost column of
 its channel in the [budgets table](docs/API.md#budgets) (a share, a cap or a constant; a measured figure goes in the note
 under the table, dated, with its engines); `CHANNEL_BUDGETS` in `src/lib/egress.ts` is what the table is
-generated from. The view shares the host page's thread
-on Firefox, WebKit, Safari, Android WebView and Chromium's headless shell, so no budget of the library's removes that cost: past a stated bound, chasing it gives
-diminishing returns.
+generated from.
 
-**The review board's rule (owner, 2026-10-21):** a board pass is **clean** when none of its confirmed findings leaks data
+**The review board's rule:** a board pass is **clean** when none of its confirmed findings leaks data
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
-gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
-Whether a field of the user's autofill data holds a value is not a leak (owner, 2026-11-29); its values, and anything
-that reveals a value's content or length, are.
-Some leaks are low severity by their nature (owner, 2026-11-30): the state of a permission the user granted the host page's
-origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture
-on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or
-documented, as the board's rule says.
-A frame of another site on the host page that cooperates with the guest is outside the threat model (owner, 2026-12-01):
-a channel that needs one (the height of `autoResize` read by such a frame, timing) is stated in THREAT-MODEL and does not
-count.
-The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its
-default configuration, or with its own opt-ins), count toward one (owner, 2026-10-24): a data finding that reaches only
-strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
+gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense
+(`OR-2026-10-21-board-clean`).
+
+What else does not count, or counts as low, is ruled and cited by ID: a field of the autofill data holding a value
+(`OR-2026-11-29-autofill-presence`), leaks that are low by their nature (`OR-2026-11-30-low-by-nature`), a cooperating
+frame of another site (`OR-2026-12-01-cooperating-frame`), the box's part inside the window
+(`OR-2026-12-05-host-window-box`), and the host page's scroll and overlap by the guest: the cursor image
+(`OR-2026-12-05-cursor-image`), `autoResize`'s layout shift (`OR-2026-12-05-autoresize-layout`), focus keys
+(`OR-2026-12-05-focus-navigation`), a key in a field (`OR-2026-12-06-keys`), a fixed field's or picker's reveal
+(`OR-2026-12-12-fixed-picker`), reveals no call of the view can prevent (`OR-2026-12-12-unpreventable-reveal`), a
+control drawn past the edge (`OR-2026-12-12-control-past-edge`), and the default for a new such finding
+(`OR-2026-12-12-scroll-overlap-default`).
+
+The board clears after two consecutive clean passes, and only findings that reach sealed mode count toward one
+(`OR-2026-10-24-board-scope`).
 In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/BACKLOG.md#s74)).
 
 These are **not** availability findings, and are fixed as any other:
@@ -254,21 +184,12 @@ the registry [docs/ids.ts](docs/ids.ts):
 | Form | Names | Example |
 | :--- | :--- | :--- |
 | `R1:`, `R2:`, `R3:`, `R4:`, `R5:` and the finding's own ID | a finding of that review round | `R5:M-2`, `R1:R3-6` |
-| `BD1:` and the finding's own ID | a finding of the S74 review board's pass 1 (ISO, CHL, LIM, DOC, TST, NEW, CO) | `BD1:ISO-1` |
-| `BD2:` and the finding's own ID | a finding of the S74 review board's pass 2 (ISO, CHL, LIM, DOC, TST, NEW) | `BD2:ISO-2` |
-| `BD3:` and the finding's own ID | a finding of the S74 review board's pass 3 (ISO, CHL, LIM, DOC, TST, NEW) | `BD3:ISO-2` |
-| `BD4:` and the finding's own ID | a finding of the S74 review board's pass 4 (ISO, CHL, LIM, DOC, TST, NEW) | `BD4:ISO-2` |
-| `BD5:` and the finding's own ID | a finding of the S74 review board's pass 5 (ISO, CHL, LIM, DOC, TST, NEW) | `BD5:ISO-1` |
-| `BD6:` and the finding's own ID | a finding of the S74 review board's pass 6 (ISO, CHL, LIM, DOC, TST, NEW) | `BD6:ISO-1` |
-| `BD7:` and the finding's own ID | a finding of the S74 review board's pass 7 (ISO, CHL, LIM, DOC, TST, NEW) | `BD7:ISO-1` |
-| `BD8:` and the finding's own ID | a finding of the S74 review board's pass 8 (ISO, CHL, LIM, DOC, TST, NEW) | `BD8:ISO-1` |
-| `BD9:` and the finding's own ID | a finding of the S74 review board's pass 9 (ISO, CHL, LIM, DOC, TST, NEW) | `BD9:ISO-1` |
-| `BD10:` and the finding's own ID | a finding of the S74 review board's pass 10 | `BD10:OPEN-1` |
-| `BD11:` and the finding's own ID | a finding of the S74 review board's pass 11 | `BD11:EMBEDDER-1` |
+| `BD<n>:` (1 to 13) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |
 | `LM-<n>` | a finding of the lifecycle model (research 17) | `LM-2` |
+| `OR-<date>-<slug>` | a ruling of the owner's ([docs/RULINGS.md](docs/RULINGS.md)) | `OR-2026-12-06-keys` |
 
 A finding ID alone (`M-2`) names rows in several reports, so it resolves to none: write the prefixed form. A new report
 gets an entry in the registry and an anchor on each finding; once it is closed, it moves to `docs/archive/reviews/`, its

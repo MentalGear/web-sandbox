@@ -9,11 +9,11 @@
 // does with it (Chromium's target determiner truncates and uniquifies; Safari's own `.download` bundles) is not in
 // reach of headless engines.
 //
-// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project bun docs/design/review-3/p2-save-names.mjs
+// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project bun docs/archive/reviews/design-review-3/p2-save-names.mjs
 import http from 'node:http';
 import { chromium, firefox, webkit } from 'playwright';
-import { savedName } from '../../../src/lib/guest-bytes.ts';
-import { isValidPath } from '../../../src/lib/files.ts';
+import { savedName } from '../../../../src/lib/guest-bytes.ts';
+import { isValidPath } from '../../../../src/lib/files.ts';
 
 const PATHS = [
     'a'.repeat(252) + '.exe', 'a'.repeat(247) + '.html', 'b'.repeat(251) + '.png',

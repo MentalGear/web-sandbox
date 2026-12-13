@@ -1,12 +1,12 @@
 /**
  * Review 3, probe 3 (I4): commitGuestWrites(writes) attacked with what the guest can race and what an embedder's code
- * can hand it. Run: bunx vitest run -c docs/design/review-3/vitest.config.ts
+ * can hand it. Run: bunx vitest run -c docs/archive/reviews/design-review-3/vitest.config.ts
  *
  * Each case drives the default build's element as test/unit/guest-writes.test.ts does (a port of the current environment
  * handed to the element, sandbox:write requests sent on it as the guest's broker sends them).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { startWith } from '../../../test/unit/start-app';
+import { startWith } from '../../../../test/unit/start-app';
 
 async function mount(config?: Record<string, unknown>) {
     const { defineWebSandbox } = await import('@src/host');

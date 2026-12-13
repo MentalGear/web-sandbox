@@ -1,7 +1,8 @@
 /**
  * docs/THREAT-MODEL.md's classification of everything a sealed guest can reach against every row of the host page's
- * context (SEALED_REACH, src/lib/sealed-reach.ts): per row, how many names are `none`, which are neutralised and by which
- * chokepoints, and what remains, with the row's residuals; and the chokepoints, each with where the code has it.
+ * context (SEALED_REACH, src/lib/sealed-reach.ts): a table of the rows' counts, then per row (heading `Row \`id\``, anchor
+ * `#row-<id>`) how many names are `none`, which are neutralised and by which chokepoints, and what remains, with the
+ * row's residuals; and the chokepoints, each with where the code has it.
  */
 import { INHERITED_CONTEXT, type InheritedContextId } from '../../../src/lib/inherited-context';
 import { CHOKEPOINTS, reachCell, sealedReachNames, SURFACES, surfaceOf, type ChokepointId } from '../../../src/lib/sealed-reach';
@@ -42,24 +43,39 @@ function summary(id: InheritedContextId): RowSummary {
     return result;
 }
 
-const neutralisedCell = (entry: RowSummary): string => {
+/** The anchor of a row's subsection: the slug of its heading. */
+export const reachAnchor = (id: string): string => `row-${id.toLowerCase()}`;
+
+const neutralisedLine = (entry: RowSummary): string => {
     if (entry.neutralisedCount === 0) return '0';
     const chokepoints = [...entry.neutralised.keys()].sort();
-    return `${entry.neutralisedCount}: ${codeList(chokepoints)}`;
+    return `${entry.neutralisedCount}, by ${codeList(chokepoints)}`;
 };
 
-const remainsCell = (id: InheritedContextId, entry: RowSummary): string => {
-    if (entry.remainsCount === 0) return '0';
+/** The remaining names of a row: their count, then one list item per residual with the surfaces that reach it. */
+const remainsLines = (id: InheritedContextId, entry: RowSummary): string[] => {
+    if (entry.remainsCount === 0) return ['- **Remains:** 0'];
     const residuals = (INHERITED_CONTEXT[id] as { residuals?: Readonly<Record<string, { what: string }>> }).residuals ?? {};
-    const parts: string[] = [];
-    for (const [residual, surfaces] of entry.remains) parts.push(`${code(residual)} (from ${[...surfaces].sort().map(code).join(', ')}): ${residuals[residual]!.what}`);
-    return `${entry.remainsCount}: ${parts.join('; ')}`;
+    const lines = [`- **Remains:** ${entry.remainsCount}`];
+    for (const [residual, surfaces] of entry.remains) lines.push(`    - ${code(residual)} (from ${[...surfaces].sort().map(code).join(', ')}): ${residuals[residual]!.what}`);
+    return lines;
 };
 
-const rows = () => rowIds().map(id => {
+/** One row: its heading and its three counts as a list, the residuals nested under `Remains`. */
+const section = (id: InheritedContextId): string => {
     const entry = summary(id);
-    return row([code(id), String(entry.none), neutralisedCell(entry), remainsCell(id, entry)]);
-});
+    const fields = [`- **None:** ${entry.none}`, `- **Neutralised:** ${neutralisedLine(entry)}`, ...remainsLines(id, entry)];
+    return [`#### Row ${code(id)}`, fields.join('\n')].join('\n\n');
+};
+
+/** The rows at a glance: each links to its subsection. */
+const overview = (): string => {
+    const lines = rowIds().map(id => {
+        const entry = summary(id);
+        return row([`[${code(id)}](#${reachAnchor(id)})`, String(entry.none), String(entry.neutralisedCount), String(entry.remainsCount)]);
+    });
+    return table(['Row', 'None', 'Neutralised', 'Remains'], lines);
+};
 
 const chokepointRows = () => (Object.keys(CHOKEPOINTS) as ChokepointId[]).map(id => row([code(id), CHOKEPOINTS[id].what, code(CHOKEPOINTS[id].file)]));
 
@@ -82,7 +98,7 @@ export const sealedReach: Extractor = {
         'sealed-reach': () => {
             const names = sealedReachNames().length;
             const header = `${names} names × ${rowIds().length} rows = ${names * rowIds().length} cells.`;
-            return `${header}\n\n${table(['Row', 'None', 'Neutralised (by)', 'Remains (the residual, the surfaces that reach it)'], rows())}`;
+            return [header, overview(), ...rowIds().map(section)].join('\n\n');
         },
         'sealed-reach-chokepoints': () => table(['Chokepoint', 'What it does', 'Where'], chokepointRows()),
     },

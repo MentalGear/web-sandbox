@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkIn } from './check-in';
 import { elementSource } from './element-source';
 import { startWith } from './start-app';
+import { SharedMemory } from './shared-memory';
 
 /**
  * Channels and lifecycle, host side:
@@ -329,7 +330,7 @@ describe('B6: the platform validates a request before the bridge records it (fol
 
     it("a body the Request constructor refuses (a view of a SharedArrayBuffer) is 'refused', not reported as 'failed'", async () => {
         const { bridge, records, fetchImpl } = bridgeWith();
-        const shared = new Uint8Array(new SharedArrayBuffer(4));
+        const shared = new Uint8Array(new SharedMemory(4));
         await expect(bridge.handle({ url: 'https://api.example/x', method: 'POST', body: shared })).rejects.toMatchObject({ code: 'FETCH_NOT_ALLOWED' });
         expect(fetchImpl).not.toHaveBeenCalled();
         expect(records.map(r => [r.outcome, r.code])).toEqual([['refused', 'FETCH_NOT_ALLOWED']]);
@@ -342,7 +343,7 @@ describe('B6: the platform validates a request before the bridge records it (fol
         // a runtime whose Request accepts any body, as a newer Node does for a SharedArrayBuffer view
         vi.stubGlobal('Request', class { constructor(...args: unknown[]) { constructed(...args); } });
         try {
-            const memory = new SharedArrayBuffer(4);
+            const memory = new SharedMemory(4);
             for (const body of [new Uint8Array(memory), new DataView(memory), new Uint16Array(memory, 0, 2)]) {
                 await expect(bridge.handle({ url: 'https://api.example/x', method: 'POST', body })).rejects.toMatchObject({ code: 'FETCH_NOT_ALLOWED' });
             }

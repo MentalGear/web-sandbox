@@ -1,7 +1,7 @@
 /**
  * What each engine does with a `connect-src` source, as one table: why the library applies the host page's policy and the
  * `wss://` twin rule itself (INHERITED_CONTEXT.cspFetch; ADR-007). The table of docs/API.md#your-connect-src and the
- * sentences of the README are rendered from it, so no engine is named anywhere else for these:
+ * connect sentence of docs/API.md are rendered from it, so no engine is named anywhere else for these:
  * `test/unit/connect-facts.test.ts` fails on a document that says what an engine does with them outside a generated region.
  *
  * What a row says, for a request of a sandbox document (a sandboxed `srcdoc` frame with a policy of its own, which copies
@@ -88,6 +88,6 @@ const selfPhrase = (): string => {
     return engines.length === 0 ? 'in no engine measured (an engine may)' : `in ${nameList(engines)} only`;
 };
 
-/** The sentence the README states: what the engines would do without the library's own rules. */
+/** The sentence docs/API.md states (Your connect-src): what the engines would do without the library's own rules. */
 export const connectSentence = (): string =>
     `Without the library's own rules the engines disagree: a \`'self'\` source of the host page's \`connect-src\` admits origins it does not name ${selfPhrase()}, a \`wss://host\` source also admits \`https://host\` requests in ${nameList(enginesWhere('wssSourceAdmitsHttps'))} only, and a host written without a scheme is read differently by each. The library applies the page's policy and these two rules itself, so \`origins.connect\` and \`fetchBridge.allow\` mean the same everywhere.`;

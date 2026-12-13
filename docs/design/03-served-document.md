@@ -1,13 +1,13 @@
 # 03 · The served document
 
-**Status: built in part**: of [step 3](05-build-order.md#step-3--the-served-document) the rows 3.1 to 3.6, 3.9 and
-3.10, each with an "As built" note here that says what holds; the rest is a design. [The folder's index](README.md) has the invariants (I11 to I15 and I18 are this file's)
-and what [review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here. The measurements are
-[research 27](../research/27_served_document_headerless/README.md) and
+**Status: built** (every row of [step 3](05-build-order.md#step-3--the-served-document), each with an "As built" note here
+that says what holds). This file is the mechanism of [ADR-010](../ADR-010-served-document.md), which holds the decision,
+its reasons and its consequences. [The invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I11 to I15 and I18 are this file's; the owner's
+decisions are in [the folder's index](README.md); what the reviews changed is [archived](../archive/design/INDEX-2026-11.md).
+The measurements are [research 27](../research/27_served_document_headerless/README.md) and
 [research 28](../research/28_served_topology/README.md), on Chromium 159, Firefox 159 and WebKit 27.2,
 [research 31](../research/31_served_startup/README.md), which built this file's shape and start-up as a fixture on the
-same three engines, [research 32](../research/32_document_asset/README.md) on the bundlers, and the probes of the two
-reviews.
+same three engines, and [research 32](../research/32_document_asset/README.md) on the bundlers.
 
 ## The root
 
@@ -17,7 +17,7 @@ library's code that prepares guest content runs in the host page's realm. `INHER
 (`src/lib/inherited-context.ts`) lists what the sandbox inherits, row by row, and much of sealed mode's code exists to
 step around one row or another.
 
-The owner's decision (D8): the view's document is a static file the embedder serves, with its own policy in a `<meta>`
+The owner's decision ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)): the view's document is a static file the embedder serves, with its own policy in a `<meta>`
 tag. No response headers are needed, and there is no `srcdoc` fallback in the default build.
 
 ## The public surface
@@ -48,7 +48,7 @@ defineWebSandbox(options: { tagName?: string; documentUrl: string | URL }): type
   (`http:` on a name that is not loopback), `crypto.subtle` was undefined in the view on all three engines (research 31,
   Q1b).
 - **Schemes.** `documentUrl` is on `http:` or `https:`, or of the host page's own origin where that origin is neither
-  opaque nor an extension's (as built, below), and there is no `srcdoc` fallback (D8). A host page that is
+  opaque nor an extension's (as built, below), and there is no `srcdoc` fallback ([`OR-2026-11-07-served-document`](../RULINGS.md#or-2026-11-07-served-document)). A host page that is
   not on `http(s)` itself (a `file:` page, a browser extension's own page, an app shell on a scheme of its own) names
   an `http(s)` copy of the file: with one, the design ran from every such host page tried, a `file:` page on all three
   engines, a Chromium extension's page and Electron ([research 34](../research/34_non_http_host/README.md), measured). With the file beside the host page instead:
@@ -63,9 +63,9 @@ defineWebSandbox(options: { tagName?: string; documentUrl: string | URL }): type
 
   Today's build, for comparison, runs sealed mode on a browser's `file:` page only as one classic script (the published
   module loads there on Firefox alone), on Electron, and in an extension only as a sandbox page with a narrowed policy.
-  The owner's decision: no `srcdoc` path, and `documentUrl` may also be a URL of the host page's own origin where that
+  The owner's decision ([`OR-2026-11-19-review-2-answers`](../RULINGS.md#or-2026-11-19-review-2-answers), 3): no `srcdoc` path, and `documentUrl` may also be a URL of the host page's own origin where that
   origin is not opaque, which admits Electron and no browser's `file:` page
-  ([index](README.md#decided-after-review-2-and-the-first-two-steps), 3; built as [05](05-build-order.md)'s 3.10).
+  (built as [05](05-build-order.md)'s 3.10).
 
   **As built (step 3.10).** One rule, `documentUrlRefusal` (`src/lib/document-url.ts`), in the function that reads
   `documentUrl` before anything is defined or stored: `http:` or `https:` on any host page; or else the URL's scheme,
@@ -115,7 +115,7 @@ with the app, exactly as the host that serves the library's own script is. A doc
 - **On the origin that serves the library's script, the file adds no one to trust.**
 - **A second hostname adds a host that is trusted with the app.** A name that later points somewhere else (a deleted
   bucket behind a CNAME, a CDN's copy) hands the app to whoever answers. [Below](#optional-the-file-on-a-second-hostname).
-- **`documentUrl` stays required.** The owner's decision ([index](README.md#decided-after-review-1), 4) made it optional,
+- **`documentUrl` stays required.** The owner's decision ([`OR-2026-11-18-review-1-answers`](../RULINGS.md#or-2026-11-18-review-1-answers), 4) made it optional,
   defaulting to the bundle's own copy (`new URL('./sealed-document.html', import.meta.url)`), once the bundlers were
   measured to serve it. Research 32 measured them: Vite's production build and Next.js serve the file unchanged by
   default; webpack's production build minifies it, Rollup, esbuild and Bun do not copy it, and Vite's dev server,
@@ -198,12 +198,15 @@ a report-only header no canary's report is ever sent.
   `documentUrl` that is one violation, and one report to the page's endpoint naming `documentUrl`, per build.
 - **What the request carries and inherits** (`INHERITED_CONTEXT`, the rows `hostRealmGlobals`, `serviceWorker` and
   `cspFetch`): `credentials: 'omit'` (the frame, credentialless on Chromium, gets no cookie either), no referrer, the
-  redirects and the HTTP cache as the frame's navigation has them, and one header, a navigation's `Accept: text/html`
+  redirects and the HTTP cache as the frame's navigation has them, and one header of its own, a navigation's `Accept: text/html`
   (CORS-safelisted, so no preflight), so a server that answers by what is accepted answers as it answers the frame. It is
   made with the platform's `fetch` as the library's module found it when it was evaluated: a wrapper the page installs
   afterwards never sees it, one installed before is the page's `fetch` to the library and adds what it adds (measured:
   the Authorization header of such a wrapper reached the server; none from one installed after). That stays a
-  documented limit (docs/API.md, the registration section, says how to avoid it). An `XMLHttpRequest` is no better (the
+  documented limit (docs/API.md, the registration section, says how to avoid it). A `documentUrl` on another origin is a
+  CORS request, which the browser sends with `Origin: <the page's origin>`, never a path or a query, to the file's host:
+  the one fact of the page's that the check adds to what the frame's own request carries (it has no referrer), told to the
+  host that serves the app and is [trusted with it](#who-is-trusted-with-the-app) ([BD12:EGRESS-1](../archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-egress-1)). An `XMLHttpRequest` is no better (the
   page can wrap it as well), and a `fetch` taken from a fresh realm, a same-origin `about:blank` frame of the host page's,
   would make the library's one frame that is not a sandbox's (`test/unit/frame-isolation.test.ts` holds every frame of
   `src/` to being one), would still be under a Service Worker that controls the page, and would not stop a page that
@@ -218,8 +221,13 @@ a report-only header no canary's report is ever sent.
   is refused all the same, as the file is served with no header that sets a policy on it). A `frame-ancestors` directive
   in either policy header is named first. Every other header passes: `Cross-Origin-Resource-Policy` and
   `Cross-Origin-Embedder-Policy`, which Firefox and WebKit may need on the file under a host page's embedder policy
-  (which ones, with the library, is not measured: [ADR-010](../ADR-010-served-document.md) has the nearest measurement), and `Permissions-Policy`, which can only narrow. Report-only headers of other kinds are not named (the
-  list above, "the check sees policies of the Content-Security-Policy kind").
+  (which ones, with the library, is not measured: [ADR-010](../ADR-010-served-document.md) has the nearest measurement), and `Permissions-Policy`, which can only narrow. Headers that open a report channel of another kind are not named, because no
+  report of the sealed view or its worker is filed under them: `Reporting-Endpoints`, `Report-To`, `NEL`,
+  `Cross-Origin-Embedder-Policy-Report-Only`, `Permissions-Policy` and its report-only twin, `Document-Policy-Report-Only`
+  and `Integrity-Policy-Report-Only` pass the check, and an opaque-origin document and its worker file no report under them
+  on any engine (the ledger row `reporting-opaque-origin`, pinned by `test/e2e/served-file-reporting.spec.ts`, which also
+  checks the Reporting API's queue on Chromium); report-only headers of the Content-Security-Policy kind are the policy
+  check's (the list above, "the check sees policies of the Content-Security-Policy kind").
 - **The order of the findings:** the status and the type, then the bytes, then the headers, so a fallback page that
   carries the site's policy is named as another page, the cause to fix first. Another origin with CORS: the bytes and
   the type are checked, and its headers only where it exposes them (`Access-Control-Expose-Headers`).
@@ -426,7 +434,7 @@ ones (Q6), in the view and in the worker, on all three engines:
 | The refused canaries add | every header the admitted ones missed under which a guest's URL would be reported: report-only and enforced `font-src`, `media-src`, `frame-src` and `object-src` at the `<meta>`'s own values and at `https: blob:`, `default-src` with `'self' blob:` or `https: blob:`, and `child-src blob:`, on all three engines; `worker-src` through a `data:` worker; `form-action` on Firefox and WebKit |
 | A canary worker of the view's own | started before the view announces itself. The app's worker starts after the verdict, so a `worker-src` header is otherwise seen only once the app is in the view |
 | No refused canary | `manifest-src`: no engine fetches a manifest linked in a framed document, so there is no load to refuse and none of a guest's to report. A network URL for `worker-src`: a worker of another origin fails before the policy is asked, with no request; the `data:` worker stands in. **`form-action`**: on Chromium the refused form replaced the view with an error page, so the check submits no form on any engine |
-| Does not see | a header that admits both canary URLs and still refuses a guest's: one that names the canaries' own host (Chromium, Firefox), and any `form-action` header. A `frame-ancestors` that admits the host page; `upgrade-insecure-requests`; a header `sandbox`; a policy that admits every URL on the network (`*`), under which nothing of a guest's was reported either |
+| Does not see | a header that admits both canary URLs and still refuses a guest's: one that names the canaries' own host (Chromium, Firefox), any `form-action` header, and one with `object-src`, `script-src-attr` or `style-src-attr` alone; on WebKit, one that refuses code from strings alone, under which the file's own `<meta>` still refuses every string. A `frame-ancestors` that admits the host page; `upgrade-insecure-requests`; a header `sandbox`; a policy that admits every URL on the network (`*`), under which nothing of a guest's was reported either |
 | WebKit | raises the events in the view and in the worker, so the check sees there what it sees on the other two, and the headers that name the canaries' host as well; it sends no report from an opaque document but the refusals of code from strings, filed under the file's URL |
 | Cost | the check by content, both sets at once, decided 28, 45 and 55 ms after issuing its canaries at the median (Chromium, Firefox, WebKit; 200 starts each), and 41, 65 and 135 ms on a loaded machine; the fixture's check with its two fixed waits took 71, 71 and 90 ms |
 | Side effects | none outside the view: the refused frames exist in the view while the check runs and are removed, the file's frame count stays one, and the host page sees no second load |
@@ -464,6 +472,14 @@ Where it cannot, each is closed by a rule of the renderer, which is why I18 is t
 
 Step 3.6 brings the test of those rules: a guest font, media, frame, object and form under each of the five headers,
 enforced and report-only, and no report that carries guest text.
+
+**A fourth kind, on WebKit: code from strings.** A header that refuses code from strings alone (a `script-src` without
+`'unsafe-eval'` that admits everything else the view loads) is seen by Chromium and Firefox, which hear its refusal of the
+`stringCode` gate's `new Function('')` in the view and end the build. WebKit files that refusal under the file's document,
+so the view hears no event of the header's policy and the start is ready. What a guest could do under it is nothing the
+rules above need: the file's own `<meta>` refuses code from strings as well, so no string of the guest's is compiled, and
+the endpoint receives the gate's own report, one a start, with no guest text (the ledger's `string-code-header`;
+`test/e2e/policy-check.spec.ts`, part 1c, runs a guest that reaches for every compiler of a string).
 
 <a id="policy-check-as-built"></a>**As built (step 3.6).** `src/lib/policy-check.ts` holds the file's policy (POLICY_DIRECTIVES, which the generator reads),
 the canaries derived from it (POLICY_CANARIES, rendered below) and what the check finds (POLICY_FINDINGS); the view runs
@@ -583,14 +599,14 @@ response. What the text above left open:
   an outcome that is not the check's); with no late VIEW_POLICY, both of part 3; with the URL rule keeping network URLs,
   the four font and media cases of part 2, each with a report that carried the guest's URL.
 
-<!-- describes: policy-canaries, policy-findings sig:3961720b -->
+<!-- describes: policy-canaries, policy-findings sig:0530720b -->
 <!-- generated:begin policy-canaries -->
 | Directive | The `<meta>`'s sources | Admitted canary | Refused canary | Why one is missing | What the check does not see, and what stands behind it |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `default-src` | `'none'` | none | none | it governs no load of the view's: the file names every fetch directive a load of the view's is checked against. A header's `default-src` is seen through the canaries of the directives it stands for |  |
-| `script-src` | the hash of the guard text, the hash of the view text | the view's own bootstrap | `script`: `http://script-http.canary.invalid/web-sandbox-canary` and `https://script-https.canary.invalid/web-sandbox-canary` | the admitted load is the view's own bootstrap: a policy that refuses it stops the view before it runs (`documentSilent`), and one that only reports it raises its event in the view. Code from strings is the `stringCode` gate's canary, whose events are read as every other |  |
+| `script-src` | the hash of the guard text, the hash of the view text | the view's own bootstrap | `script`: `http://script-http.canary.invalid/web-sandbox-canary` and `https://script-https.canary.invalid/web-sandbox-canary` | the admitted load is the view's own bootstrap: a policy that refuses it stops the view before it runs (`documentSilent`), and one that only reports it raises its event in the view. Code from strings is the `stringCode` gate's canary, whose events are read as every other, but on WebKit (below) | on WebKit, a header that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the view loads): the engine files the `stringCode` gate's refusal under the file's document, so the view hears no event of the header's policy and the start is ready. The file's own `<meta>` refuses code from strings as well (the gate), so no string of the guest's is compiled, and the endpoint receives only the gate's own report (the engine ledger's `string-code-header`) |
 | `script-src-attr` | `'none'` | none | none | an event handler attribute is no load: its refusal names no URL, and the view compiles none (the renderer keeps no handler attribute) | a header that names `script-src-attr` alone: no handler of the guest's exists in the view for it to refuse or sample (the renderer drops every `on*` attribute) |
-| `style-src` | the hash of the still text, the hash of the sizing text, `blob:` | `style`: from a `blob:` URL of the view's own | `style`: `http://style-http.canary.invalid/web-sandbox-canary` and `https://style-https.canary.invalid/web-sandbox-canary` |  |  |
+| `style-src` | the hash of the still text, the hash of the sizing text, `blob:` | `style`: from a `blob:` URL of the view's own | `style`: `http://style-http.canary.invalid/web-sandbox-canary` and `https://style-https.canary.invalid/web-sandbox-canary` |  | a header that names `style-src-attr` alone: the view's parser is given no `style` attribute (style-markup.ts renames it before the parse) and the view applies the guest's styles through the CSSOM, which no `style-src` governs, so no inline style of the guest's exists for it to refuse or sample |
 | `img-src` | `blob:` | `image`: from a `blob:` URL of the view's own | `image`: `http://image-http.canary.invalid/web-sandbox-canary` and `https://image-https.canary.invalid/web-sandbox-canary` |  |  |
 | `font-src` | `blob:` | `font`: from a `blob:` URL of the view's own | `font`: `http://font-http.canary.invalid/web-sandbox-canary` and `https://font-https.canary.invalid/web-sandbox-canary` |  | a header that names the canaries' own host (`*.canary.invalid`), on Chromium and Firefox: the view loads a font only from a `blob:` URL it minted (keepsUrl, the cut of CSS URLs), which carries nothing of the guest's |
 | `media-src` | `blob:` | `track`: from a `blob:` URL of the view's own | `track`: `http://track-http.canary.invalid/web-sandbox-canary` and `https://track-https.canary.invalid/web-sandbox-canary` | both canaries are a fetch of a text track, not a media element's resource: a browser may put off a media element's fetch (Chrome does in a page that is hidden), and the check would wait for it. Each is a preload link of a track, which Chromium and WebKit fetch with no media element; where the admitted one fails (Firefox fetches no preloaded track), both are made again as a `<track>` of an `<audio>`, whose frame's memory WebKit does not give back | a header that names the canaries' own host, on Chromium and Firefox: the view loads media only from a `blob:` URL it minted (keepsUrl) |

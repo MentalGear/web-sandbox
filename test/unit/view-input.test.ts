@@ -496,6 +496,30 @@ describe("sandboxView.on's options: pointerCapture, rect and preventDefault", ()
         expect(listens().at(-1)).toEqual({ type: 'VIEW_LISTEN', types: ['pointermove', 'wheel'], marks: [['wheel', null, 4]] });
     });
 
+    // BD13:REALM-1: a handler called as a method of its entry had that record as `this`, wrote into its id and flags values
+    // on() refuses, and the next VIEW_LISTEN carried them, unmeasured, to the view on the host page's thread.
+    it("a handler is called with no receiver, and the marks are what on() checked, whatever a handler does with what it is given (BD13:REALM-1)", () => {
+        const { view, render } = startPrelude();
+        const listens = () => render.posted.filter(f => f.type === 'VIEW_LISTEN');
+        const receivers: unknown[] = [];
+        view.on('pointerdown', 'pad', function (this: any, detail: any) {
+            receivers.push(this);
+            for (const reached of [this, detail]) {
+                try {
+                    reached.id = 'x'.repeat(1_000_000);
+                    reached.flags = 'many';
+                    reached.type = 'pointerdown';
+                } catch {
+                    // a frozen record, or no receiver at all
+                }
+            }
+        }, { rect: true });
+        render.deliver({ type: 'VIEW_EVENT', details: [{ type: 'pointerdown', ids: ['pad'], pointer: { x: 1 } }] });
+        view.on('click', null, () => {}); // the next on(): the marks are posted again
+        expect(receivers).toEqual([undefined]);
+        expect(listens().at(-1)).toEqual({ type: 'VIEW_LISTEN', types: ['click', 'pointerdown'], marks: [['pointerdown', 'pad', 2]] });
+    });
+
     it(`at most VIEW_EVENT_LIMITS.maxIds (${VIEW_EVENT_LIMITS.maxIds}) elements a type with options; past it a RangeError`, () => {
         const { view } = startPrelude();
         for (let i = 0; i < VIEW_EVENT_LIMITS.maxIds; i++) view.on('click', 'e' + i, () => {}, { rect: true });

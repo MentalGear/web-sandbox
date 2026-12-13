@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { toFetchPolicy } from '@src/lib/fetch-bridge';
 
 /**
- * Small claims of the README that the code decides and a sentence once got wrong (S74 board, pass 3; class C, docs of a
+ * Small claims of the docs (the README, API.md) that the code decides and a sentence once got wrong (S74 board, pass 3; class C, docs of a
  * rule that one place decides). Each claim is held against the code that decides it, and the sentence that said it wrongly
  * is gone.
  */
@@ -22,18 +22,18 @@ describe('BD3:DOC-9: `fetchBridge.methods` replaces the default list', () => {
         expect(toFetchPolicy({ allow: ['https://api.example'] }, () => {})!.methods).toEqual(['GET', 'HEAD', 'POST']);
     });
 
-    it('in the README, as in API.md, and not as an addition to the default', () => {
-        expect(README).toContain("`methods` replaces that list (`['PUT']` allows `PUT` alone)");
+    it('in API.md, the one home, and not as an addition to the default', () => {
         expect(README).not.toContain('plus `PUT`, `PATCH`, `DELETE` if listed in `methods`');
+        expect(API).not.toContain('plus `PUT`, `PATCH`, `DELETE` if listed in `methods`');
         expect(API).toContain('Replaces the default list.');
     });
 });
 
 describe('BD3:DOC-2: the strict renderer drops an `http:` URL of a listed `https:` origin', () => {
     // (the renderer's own test is src/lib/in-sandbox-view.test.ts, "URL attributes keep only http(s)…"; no-plaintext.spec.ts runs it on the engines)
-    it('the README says it as API.md does, and no longer says the image may name the https origin', () => {
-        expect(README).toContain('an `http:` URL of a listed `https:` origin is dropped: no engine admits it');
+    it('API.md says it, and neither the README nor API.md says the image may name the https origin', () => {
         expect(README).not.toContain("may name a listed `https:` one");
+        expect(API).not.toContain("may name a listed `https:` one");
         expect(API).toContain('an `http:` URL of a listed `https:` origin is refused by every engine, so it is dropped');
     });
 });

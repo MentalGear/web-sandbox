@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium, firefox, type BrowserContext, type Page } from '@playwright/test';
-import { test, expect, HARNESS, pairWithBuild } from '../../../test/e2e/fixture';
-import { useRecorder } from '../../../test/e2e/recorder';
+import { test, expect, HARNESS, pairWithBuild } from '../../../../test/e2e/fixture';
+import { useRecorder } from '../../../../test/e2e/recorder';
 
 /**
  * Review 3, probe 4 (I6): how many tabs one held key opens. The guest focuses its marked link (sandboxView.set focus,
@@ -15,7 +15,7 @@ import { useRecorder } from '../../../test/e2e/recorder';
  * and cannot be imported), with the popup blocker on. WebKit is skipped for the same reason.
  *
  * Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project flock /home/user/.cache/web-sandbox-e2e.lock \
- *        bunx playwright test -c docs/design/review-3/playwright.config.ts --project=chromium --project=firefox --trace off
+ *        bunx playwright test -c docs/archive/reviews/design-review-3/playwright.config.ts --project=chromium --project=firefox --trace off
  */
 
 const recorder = useRecorder();

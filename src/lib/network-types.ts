@@ -1,5 +1,5 @@
 /**
- * The types of the network modes (research 24, D9; ADR-009): the configurations of strict, cooperative and worker mode
+ * The types of the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009): the configurations of strict, cooperative and worker mode
  * and the options that open the network, the `fetch` event and `execute()`. Only the network build's entry
  * (src/network.ts) exports them, and they join the element's own types by declaration merging (below), so the default
  * build's declarations describe sealed mode alone: a config the build refuses does not type-check there.
@@ -54,7 +54,7 @@ export interface StrictSandboxConfig extends SandboxConfigOptions, NetworkSandbo
 
 /**
  * The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the
- * documented limits of the mode (README, "Cooperative-mode limits"). `'iframe'` is not a mode: it is refused like any other unknown value.
+ * documented limits of the mode (docs/API.md#cooperative-mode-limits). `'iframe'` is not a mode: it is refused like any other unknown value.
  */
 export interface CooperativeSandboxConfig extends SandboxConfigOptions, NetworkSandboxOptions {
     /** Names the mode. */

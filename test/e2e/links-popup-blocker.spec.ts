@@ -221,7 +221,7 @@ test.describe('the popup blocker on', () => {
         }
     });
 
-    // A held key (docs/design/REVIEW-3.md, finding 1, its probe 4): a keydown, nine auto-repeated keydowns (Playwright
+    // A held key (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1, its probe 4): a keydown, nine auto-repeated keydowns (Playwright
     // marks a second down of a held key as a repeat) and a keyup. Firefox raises a trusted click on the focused link for
     // every repeat and allows each its tab; the view sends a request for the first press only.
     const holdEnter = async (page: Page, repeatEveryMs: number) => {

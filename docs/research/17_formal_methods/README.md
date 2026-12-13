@@ -2,7 +2,7 @@
 
 **Question.** Should the library use Lean proofs? Backlog S59, asked by the owner after review round 3.
 
-**Decision (owner, 2026-10-18).** No Lean in the repository's checks. This note and its proof of concept are kept as a record.
+**Decision (owner, 2026-10-18; [`OR-2026-10-18-no-lean`](../../RULINGS.md#or-2026-10-18-no-lean)).** No Lean in the repository's checks. This note and its proof of concept are kept as a record.
 The cheaper techniques it points to are planned for later (S61). The view's time budget is described as a long-run
 average, not a per-second bound.
 

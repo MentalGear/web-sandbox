@@ -12,6 +12,7 @@ import { config } from './extractors/config';
 import { connectFacts } from './extractors/connect-facts';
 import { cookieFacts } from './extractors/cookie-facts';
 import { csp } from './extractors/csp';
+import { docsIndex } from './extractors/docs-index';
 import { documentUrl } from './extractors/document-url';
 import { policyCheck } from './extractors/policy-check';
 import { startupGates } from './extractors/startup-gates';
@@ -23,12 +24,13 @@ import { inheritedContext } from './extractors/inherited-context';
 import { lifecycle } from './extractors/lifecycle';
 import { limits } from './extractors/limits';
 import type { Extractor } from './extractors/markdown';
+import { modeLimits } from './extractors/mode-limits';
 import { modules } from './extractors/modules';
 import { reasons } from './extractors/reasons';
 import { sealedReach } from './extractors/sealed-reach';
 import { surface } from './extractors/surface';
 
-export const EXTRACTORS: readonly Extractor[] = [api, budgets, build, config, connectFacts, cookieFacts, csp, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, modules, policyCheck, reasons, sealedReach, startupGates, surface];
+export const EXTRACTORS: readonly Extractor[] = [api, budgets, build, config, connectFacts, cookieFacts, csp, docsIndex, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, modeLimits, modules, policyCheck, reasons, sealedReach, startupGates, surface];
 
 export const plugin: Plugin = {
     extractors: {},

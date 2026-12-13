@@ -9,6 +9,7 @@ import { FETCH_ERROR_CODES, fetchRefusal } from '@src/lib/fetch-bridge';
 import { ConfigRefusal } from '@src/lib/config-schema';
 import { CROSSING_TEXTS, crossingText, mintError, mintUncodedError, type LibraryErrorCode } from '@src/lib/minted-errors';
 import { startWith, type AppSetup } from './start-app';
+import { SharedMemory } from './shared-memory';
 
 /**
  * What crosses a call is what the value and the API show (class P, research 18), at the broker (rpc.ts, createBroker):
@@ -112,7 +113,7 @@ describe('a typed array or DataView crosses with its own bytes only (BD5:LIM-1)'
     });
 
     it('a view of a SharedArrayBuffer is not copied into a plain one: the measure refuses it, as any SharedArrayBuffer', async () => {
-        const shared = new Uint8Array(new SharedArrayBuffer(8), 0, 2);
+        const shared = new Uint8Array(new SharedMemory(8), 0, 2);
         const { broker } = recordingBroker();
         const refused = await broker.call('m', shared).catch((error: any) => [error.code, error.message]);
         expect(refused).toEqual(['ARGS_NOT_TRANSFERABLE', 'RPC arguments hold an unsupported value: SharedArrayBuffer']);

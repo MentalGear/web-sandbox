@@ -344,7 +344,7 @@ export const FRAMES = {
         routes: [{ channel: 'render-port', from: ['strict-worker'], to: ['view'] }],
         fields: {
             types: { bound: 'constant', how: 'members of VIEW_EVENT_TYPES' },
-            marks: { bound: 'checked', how: '[type, id | null, flags] for the handlers with options: a member of VIEW_EVENT_TYPES, an id of at most VIEW_TARGET_MAX_LENGTH characters, flags 1–7; at most VIEW_EVENT_LIMITS.maxIds ids a type, else on() throws' },
+            marks: { bound: 'checked', how: '[type, id | null, flags] for the handlers with options: a member of VIEW_EVENT_TYPES, an id of at most VIEW_TARGET_MAX_LENGTH characters, flags 1–7; at most VIEW_EVENT_LIMITS.maxIds ids a type, else on() throws. Built only from the frozen entry on() makes of what it checked, which no handler reaches: each is called with no receiver (BD13:REALM-1)' },
         },
     },
     VIEW_ACK: {

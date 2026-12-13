@@ -52,21 +52,26 @@ export const NETWORK_WORKER_GLOBALS = ['fetch', 'XMLHttpRequest', 'XMLHttpReques
  * anything is deleted, and nothing else in the worker can reach it. Strict mode's prelude needs none. Messages INTO the
  * worker (INIT_PORT, INIT_WORKER) still arrive: they are `message` events on the global, which the bootstraps listen to
  * with addEventListener.
+ *
+ * The guest's code runs in this one agent (BD12:REALM-1; ONE_AGENT_ABSENT, below): no name here starts another agent
+ * or posts to the document that made the worker, and neither `crossOriginIsolated` nor `SharedArrayBuffer` is offered.
  */
 export const WORKER_GLOBALS: readonly string[] = [
-    // ECMAScript
+    // ECMAScript (no SharedArrayBuffer: ONE_AGENT_ABSENT; Atomics without shared memory reads and writes a plain typed
+    // array as an index does, and its `wait` throws on one)
     'globalThis', 'Infinity', 'NaN', 'undefined', 'eval', 'isFinite', 'isNaN', 'parseFloat', 'parseInt',
     'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'escape', 'unescape',
     'Object', 'Function', 'Array', 'Number', 'Boolean', 'String', 'Symbol', 'BigInt', 'Date', 'RegExp', 'Promise',
     'Proxy', 'Reflect', 'JSON', 'Math', 'Intl', 'Atomics', 'Iterator', 'Temporal',
     'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
     'SuppressedError', 'InternalError',
-    'ArrayBuffer', 'SharedArrayBuffer', 'DataView', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array',
+    'ArrayBuffer', 'DataView', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array',
     'Uint16Array', 'Int32Array', 'Uint32Array', 'Float16Array', 'Float32Array', 'Float64Array', 'BigInt64Array',
     'BigUint64Array', 'Map', 'Set', 'WeakMap', 'WeakSet', 'WeakRef', 'FinalizationRegistry', 'DisposableStack',
     'AsyncDisposableStack', 'WebAssembly',
-    // the worker's own scope: identity, timers, errors (no postMessage, onmessage or onmessageerror: above)
-    'self', 'location', 'navigator', 'origin', 'isSecureContext', 'crossOriginIsolated', 'name', 'close',
+    // the worker's own scope: identity, timers, errors (no postMessage, onmessage or onmessageerror, and no
+    // crossOriginIsolated: above, and ONE_AGENT_ABSENT)
+    'self', 'location', 'navigator', 'origin', 'isSecureContext', 'name', 'close',
     'onerror', 'onrejectionhandled', 'onunhandledrejection',
     'onlanguagechange', 'onoffline', 'ononline', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
     'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'structuredClone', 'reportError', 'atob', 'btoa',
@@ -107,6 +112,46 @@ export const WORKER_GLOBALS: readonly string[] = [
     'AudioData', 'AudioDecoder', 'AudioEncoder', 'EncodedAudioChunk', 'EncodedVideoChunk', 'VideoColorSpace',
     'VideoDecoder', 'VideoEncoder', 'VideoFrame', 'ImageDecoder', 'ImageTrack', 'ImageTrackList',
 ];
+
+/**
+ * The names no worker allowlist has, so that the guest's code in strict, sealed and worker mode runs in exactly one agent
+ * and reads the same whatever isolation the engine gives that agent (BD12:REALM-1). Memory shared with another agent
+ * (`SharedArrayBuffer`, WebAssembly's shared memory) is what cross-origin isolation unlocks: the base of a fine timer (one agent counting while another reads), and memory a
+ * receiver reads while the guest changes it. On WebKit a `blob:` worker made by a document with
+ * `Cross-Origin-Embedder-Policy: require-corp` reads isolated and can post shared memory, while the document and the
+ * host page read not isolated (the engine ledger's `worker-coep-isolation`): the served file's header in sealed mode, the
+ * host page's in strict and worker mode. With `scriptUnsafe` (which keeps `WebAssembly`, and which sealed mode refuses)
+ * the guest's worker can make shared memory, and two routes lead out of its agent: the library's port, where every value
+ * of the guest's is measured before it is posted and the measure refuses shared memory by its kind, whatever the
+ * engine's clone does (structured-size.ts, SNAPSHOT_REFUSED_KINDS; the view's frames of strict mode's prelude carry
+ * strings and numbers it checked), and the names that post or clone a value (AGENT_MESSAGING, below), none of which
+ * reaches an agent that runs guest code. Each name, with why it is absent; src/lib/worker-globals.test.ts fails on a
+ * list that has one.
+ */
+export const ONE_AGENT_ABSENT = {
+    Worker: "starts a second agent that would run the guest's code",
+    SharedWorker: "starts an agent shared between documents, which would run the guest's code",
+    postMessage: "the worker's own channel to the document that made it, another agent (also absent for R4:M-1, above)",
+    crossOriginIsolated: "reads whether the worker is isolated, which on WebKit follows the document's `Cross-Origin-Embedder-Policy` (the served file's, or the host page's): without the name every guest reads `undefined`. In sealed mode, which has no `WebAssembly` (workerGlobalsFor) and no `SharedArrayBuffer` (below), nothing else tells the two apart; with `scriptUnsafe` a guest can still learn that the header is sent on WebKit, by posting a shared memory on a channel of its own, which succeeds there alone: a fact of the deployment, not data",
+    SharedArrayBuffer: "shared memory's constructor, which an engine offers only in an agent it isolates (Chromium and Firefox; WebKit's isolated worker has none): without the name no guest makes shared memory from it, and its presence tells no guest that it is isolated. Sealed mode, which has no `WebAssembly` either, has no shared memory at all, and neither has strict and worker mode without `scriptUnsafe`. With `scriptUnsafe` a shared `WebAssembly.Memory` still has a `SharedArrayBuffer` as its buffer, so there the name's absence keeps every guest's global object the same, and does not take shared memory away: the routes out of the agent refuse it (above)",
+} as const satisfies Record<string, string>;
+
+/**
+ * Every name of the worker allowlists that posts a value to another agent or clones one (BD12:REALM-1), with why none
+ * reaches an agent that runs guest code: with the names of ONE_AGENT_ABSENT gone, the guest has no second agent of its
+ * own to hand a port or a value to. SEALED_REACH classifies them as one surface (`messaging`, sealed-reach.ts), whose
+ * `coep` cells are these reasons, and test/e2e/sealed-reach.spec.ts holds, in the sealed worker of every engine, that
+ * every global of it whose prototype has a `postMessage` is listed here. What else keeps a value for another agent of
+ * the same origin stores nothing there: `indexedDB` is refused in the opaque origin on every engine, Web Locks are
+ * secure-context only (SECURE_CONTEXT_ONLY), and strict and sealed mode mint no `blob:` URL (`URL.createObjectURL` is
+ * removed).
+ */
+export const AGENT_MESSAGING = {
+    MessageChannel: "makes two entangled ports, both the guest's: with no `Worker`, `SharedWorker` or `postMessage` (ONE_AGENT_ABSENT) it has no other agent to give one to, so a message on them stays in its agent",
+    MessagePort: "posts on a port of the guest's own channel (above), or the library's, which the bootstrap keeps in a closure that no guest code reaches and posts on only what its measure admitted",
+    BroadcastChannel: "posts to every channel of the same name in its origin, the guest's opaque origin, which it shares only with the library's documents and workers that made it (the view or worker mode's frame, and their probe, scan and policy-canary workers): none of them constructs or listens on one (test/unit/bootstrap-builds.test.ts), so a message reaches the guest's own channels alone",
+    structuredClone: 'clones a value within its own agent, and posts it nowhere',
+} as const satisfies Record<string, string>;
 
 /**
  * What the worker has only when it is a secure context (S74, class A: INHERITED_CONTEXT.secureContext). A worker is one

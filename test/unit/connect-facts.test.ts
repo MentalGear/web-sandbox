@@ -49,7 +49,7 @@ describe('the sentences rendered from it', () => {
         expect(nameList(['Chromium', 'Firefox', 'WebKit'])).toBe('Chromium, Firefox and WebKit');
     });
 
-    it('the README sentence names the engines of each fact, from the table', () => {
+    it('the connect-src sentence names the engines of each fact, from the table', () => {
         expect(connectSentence()).toContain('admits origins it does not name in no engine measured (an engine may)');
         expect(connectSentence()).toContain('also admits `https://host` requests in WebKit only');
     });

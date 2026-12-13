@@ -1,12 +1,12 @@
 # Review 3: steps 1 and 2 as built
 
-**Status: a review of the code at `7dfec16`**, steps 1 and 2 of [05](05-build-order.md) as built, against
-[the invariants](README.md#the-invariants) I1 to I10 and I17 and files [01](01-one-element-one-app.md) and
-[02](02-what-an-app-hands-over.md). One reviewer, who wrote none of it and read neither review 1's nor review 2's
+**Status: a review of the code at `7dfec16`**, steps 1 and 2 of [05](../../design/05-build-order.md) as built, against
+[the invariants](../../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I1 to I10 and I17 and files [01](../../design/01-one-element-one-app.md) and
+[02](../../design/02-what-an-app-hands-over.md). One reviewer, who wrote none of it and read neither review 1's nor review 2's
 reasoning beyond what the repository holds. Priority went to what had no review yet: the commit by identity (I4), the
 measure's refusal of `Blob` and `File` (I7), a write's type from its path (I8), `GuestBytes` (I9), `links` (I6) and
 `GUEST_VALUES` (I10). Nothing in `src/` or `test/` was changed; the probes and their output are in
-[review-3/](review-3/mutations-output.txt). Probes ran on Playwright's Chromium, Firefox and WebKit builds of this
+[review-3/](design-review-3/mutations-output.txt). Probes ran on Playwright's Chromium, Firefox and WebKit builds of this
 checkout (loopback only, under the machine's shared lock). Each finding says whether it was run or only read.
 
 ## Verdict in brief
@@ -23,13 +23,13 @@ checkout (loopback only, under the machine's shared lock). Each finding says whe
   `<embed>`, with HTML and SVG behind each signature (probe 1). `save()`'s names kept `.download` on every edge case of
   a valid path on three engines, Firefox's truncation of a 265-character name included (probe 2).
 - **The named tests catch the vulnerable forms.** Eight of nine mutants of the I4, I6, I7, I8 and I9 mitigations fail
-  their named test; the ninth is an equivalent mutant ([mutations-output.txt](review-3/mutations-output.txt)).
+  their named test; the ninth is an equivalent mutant ([mutations-output.txt](design-review-3/mutations-output.txt)).
 - **The rest is low:** the docs say a focused link's Enter is a click but not that the guest picks the focus (2); the
   write-time quota admits a write no commit can ever take (3); `GUEST_VALUES` files numbers and choices the guest makes
   as the library's (4); and resizable buffers, which the measure counts by their length while their clone keeps a
   maximum of 1 GiB (5, availability).
 - `test/unit/doc-links.test.ts` fails while no doc links this file. I changed no existing doc, so a link from
-  [the folder's index](README.md) is left to the authors.
+  [the folder's index](../../design/README.md) is left to the authors.
 - No test was changed to fit the code in the history of these steps. The assertions removed since `8d65ce6` belong to
   removed members (`setConfig`, `registerFiles`, a guest-given type) or were rewritten with the same subject
   (`content.bytes()` for `content`, a raster name for a type override).
@@ -61,9 +61,9 @@ checkout (loopback only, under the machine's shared lock). Each finding says whe
      `window.open` is allowed: in Firefox every repeat is a new activation.
   4. The guest listens to `keydown` and moves the focus between marked links between repeats, so each repeat is a
      choice of its own: n links give log₂(n) bits per repeat, up to `dom.popup_maximum` (20) tabs.
-- **Evidence (run):** [review-3/links-key-repeat.spec.ts](review-3/links-key-repeat.spec.ts), with the browsers set up
+- **Evidence (run):** [review-3/links-key-repeat.spec.ts](design-review-3/links-key-repeat.spec.ts), with the browsers set up
   as `test/e2e/links-popup-blocker.spec.ts` sets them up (blocker on, release values). Output:
-  [p4-output.txt](review-3/p4-output.txt). One keydown and nine repeats, 5.5 s after the last click:
+  [p4-output.txt](design-review-3/p4-output.txt). One keydown and nine repeats, 5.5 s after the last click:
   Firefox 10 `window.open` calls and 10 tabs at the listed URL; Chromium 1 and 1. With two links and the guest moving the
   focus on each keydown it heard, Firefox opened `A` then nine `B`: the guest changed the URL in the middle of one key
   hold. That it changed only once at an 80 ms repeat is the view's event delivery, which I did not take apart; one
@@ -95,7 +95,7 @@ checkout (loopback only, under the machine's shared lock). Each finding says whe
   the store's own code, and a commit can still be refused (FILES_QUOTA_EXCEEDED) if the host registered more in
   between". The write-time check counts files and registered bytes; the commit adds what module and stylesheet rewrites
   add. Since step 1.5 the store changes only by commits, so "the host registered more" cannot happen either.
-- **Evidence (run):** [review-3/i4-commit-attacks.test.ts](review-3/i4-commit-attacks.test.ts), the last case: a
+- **Evidence (run):** [review-3/i4-commit-attacks.test.ts](design-review-3/i4-commit-attacks.test.ts), the last case: a
   1.3 MB stylesheet of `url(a)` references is answered `ok` to the guest and listed. Its every commit throws
   `FILES_QUOTA_EXCEEDED`, since each reference is charged about 73 bytes at the commit. The refusal changes nothing (the
   all-or-none rule holds, and the other value of the list commits alone afterwards).
@@ -124,7 +124,7 @@ checkout (loopback only, under the machine's shared lock). Each finding says whe
   control.
 - **Read and run (Node, probe 5):** `createSizeOf()` counts an `ArrayBuffer`'s `byteLength`. A resizable buffer of 8
   bytes with a `maxByteLength` of 1 GiB measures 24 bytes, and Node's structured clone keeps the maximum.
-- **Run (browsers, probe 6):** see [p6-output.txt](review-3/p6-output.txt) and the paragraph below.
+- **Run (browsers, probe 6):** see [p6-output.txt](design-review-3/p6-output.txt) and the paragraph below.
 
 On all three engines the clone that reaches the page keeps `resizable: true` and the maximum of 1 GiB. Chromium (the
 headless shell) delivered 100 such buffers posted in one message from a worker, but one message of 1000 (24 000 bytes by
@@ -171,12 +171,12 @@ From the checkout's root, with `PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-pr
 
 | Probe | Command | Output |
 | :--- | :--- | :--- |
-| 1, I9 polyglots | `node docs/design/review-3/p1-image-polyglot.mjs` | [p1-output.txt](review-3/p1-output.txt) |
-| 2, I9 names | `bun docs/design/review-3/p2-save-names.mjs`, then `bun docs/design/review-3/p2b-chromium-no-download.mjs` | [p2-output.txt](review-3/p2-output.txt), [p2b-output.txt](review-3/p2b-output.txt) |
-| 3 and 5, I4 and I7 (unit) | `bunx vitest run -c docs/design/review-3/vitest.config.ts` | [p5-output.txt](review-3/p5-output.txt) |
-| 4, I6 held key (e2e) | `flock /home/user/.cache/web-sandbox-e2e.lock bunx playwright test -c docs/design/review-3/playwright.config.ts --project=chromium --project=firefox --trace off --workers=1` | [p4-output.txt](review-3/p4-output.txt) |
-| 6, resizable buffers | `node docs/design/review-3/p6-resizable-buffers.mjs` | [p6-output.txt](review-3/p6-output.txt) |
-| the mutants | `python3 docs/design/review-3/mutate.py NAME FILE OLD NEW TEST...` | [mutations-output.txt](review-3/mutations-output.txt) |
+| 1, I9 polyglots | `node docs/design/review-3/p1-image-polyglot.mjs` | [p1-output.txt](design-review-3/p1-output.txt) |
+| 2, I9 names | `bun docs/design/review-3/p2-save-names.mjs`, then `bun docs/design/review-3/p2b-chromium-no-download.mjs` | [p2-output.txt](design-review-3/p2-output.txt), [p2b-output.txt](design-review-3/p2b-output.txt) |
+| 3 and 5, I4 and I7 (unit) | `bunx vitest run -c docs/design/review-3/vitest.config.ts` | [p5-output.txt](design-review-3/p5-output.txt) |
+| 4, I6 held key (e2e) | `flock /home/user/.cache/web-sandbox-e2e.lock bunx playwright test -c docs/design/review-3/playwright.config.ts --project=chromium --project=firefox --trace off --workers=1` | [p4-output.txt](design-review-3/p4-output.txt) |
+| 6, resizable buffers | `node docs/design/review-3/p6-resizable-buffers.mjs` | [p6-output.txt](design-review-3/p6-output.txt) |
+| the mutants | `python3 docs/design/review-3/mutate.py NAME FILE OLD NEW TEST...` | [mutations-output.txt](design-review-3/mutations-output.txt) |
 
 In probe 2, Chromium dropped two of 29 downloads made in quick succession from one page (`.png.download`,
 `x.exe~.download`); probe 2b downloaded both five times out of five, each in a fresh context. So the drops come from

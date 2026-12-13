@@ -3,7 +3,7 @@
  * fast-check is not a dependency, so the random source is mulberry32 and shrinking is delta debugging (ddmin) over the
  * command list, then over the listener plans.
  */
-import { AGENT_PATH, AGENT_TEXT, ENTRY_TEXTS, strictView, type Cmd, type ConfigDesc, type GuestSpec, type Mode, type Plan, type PlanEvent, type Raw, type Sequence } from './lifecycle-model';
+import { AGENT_PATH, AGENT_TEXT, ENTRY_TEXTS, WATCHDOG_MINIMUM_MS, strictView, type Cmd, type ConfigDesc, type GuestSpec, type Mode, type Plan, type PlanEvent, type Raw, type Sequence } from './lifecycle-model';
 
 /** mulberry32: a 32-bit seeded PRNG; the same seed gives the same sequence on every engine. */
 export function mulberry32(seed: number): () => number {
@@ -42,7 +42,7 @@ const SEALED_UNUSABLE: Extract<ConfigDesc, { kind: 'unusable' }>['why'][] = [...
 const TIMEOUT_VALUES: Raw[] = [0, -1, 'NaN', 'Infinity', 2 ** 31 + 5, 2 ** 32, 1e12, 5, 20, 60, 150, 400];
 // The watchdog of an ordinary config, in a calm segment: off in every spelling, or on with a budget no responsive guest
 // misses (S65). The model allows the watchdog's termination only once a guest step blocked the event loop (`busy`,
-// lifecycle-model.ts, autonomousAllowed); scenario 3 below pairs a 150 ms watchdog with such a step. A budget of 150 or
+// lifecycle-model.ts, autonomousAllowed); scenario 3 below pairs a watchdog at its minimum with such a step. A budget of 150 or
 // 250 ms would not do: at a load average of 15 to 19 a strict guest's worker, starved for longer than that, misses its
 // pings with nothing busy, and the model diverges (WebKit seed 225 at 500 sequences). The remedy is here, not in the
 // model: a model that accepted a watchdog termination for any short budget would not catch a watchdog that fires on a guest that
@@ -101,22 +101,29 @@ export function genConfig(rng: Rng, mode: Mode, variant: number): ConfigDesc {
 }
 
 /**
- * An app that ends itself once its guest is busy (`which`): the watchdog at 150 ms, workerExecutionTimeout at 150 ms, or
- * in strict mode an entry that throws. The model allows the watchdog's termination only once a guest step blocked the
+ * An app that ends itself once its guest is busy (`which`): the watchdog at its minimum (WATCHDOG_MINIMUM_MS),
+ * workerExecutionTimeout at 150 ms, or in strict mode an entry that throws. The model allows the watchdog's termination only once a guest step blocked the
  * event loop (lifecycle-model.ts, autonomousAllowed), so the sequence makes it busy right after its prologue. Sealed mode
  * takes no `scriptUnsafe` and reads no workerExecutionTimeout: its app with one at 150 ms and a busy guest does not end
  * itself.
  */
 function endingConfig(mode: Mode, which: number, variant: number): ConfigDesc {
-    const desc: ConfigDesc = { kind: 'valid', mode, scriptUnsafe: mode !== 'sealed', guestWrites: false, watchdog: which === 0 ? 150 : undefined, execTimeout: which === 1 ? 150 : undefined, html: 'agent', fetch: false, limits: 'none', variant };
+    const desc: ConfigDesc = { kind: 'valid', mode, scriptUnsafe: mode !== 'sealed', guestWrites: false, watchdog: which === 0 ? WATCHDOG_MINIMUM_MS : undefined, execTimeout: which === 1 ? 150 : undefined, html: 'agent', fetch: false, limits: 'none', variant };
     if (strictView(mode)) desc.entry = which === 2 ? 'bad.js' : 'agent.js';
     return desc;
 }
 
-/** What makes the guest of an app that ends itself busy: an execute() for workerExecutionTimeout, where the build has one; else a guest step. */
+// The watchdog's app is busy for twice its budget, and the sequence waits that and a half budget more for its end.
+const WATCHDOG_BUSY_MS = 2 * WATCHDOG_MINIMUM_MS;
+const endingWait = (which: number): number => (which === 0 ? WATCHDOG_BUSY_MS + WATCHDOG_MINIMUM_MS / 2 : 1500);
+
+/**
+ * What makes the guest of an app that ends itself busy: an execute() for workerExecutionTimeout, where the build has one;
+ * else a guest step, for the watchdog longer than the 1.25 budgets after the last answer in which it expires.
+ */
 function busyStep(mode: Mode, which: number): Cmd {
     if (which === 1 && mode !== 'sealed') return { op: 'execute', code: 'busy' };
-    return { op: 'call', method: 'act', spec: { k: 'busy', ms: 900 } };
+    return { op: 'call', method: 'act', spec: { k: 'busy', ms: which === 0 ? WATCHDOG_BUSY_MS : 900 } };
 }
 
 /** A guest write at `path`: over the entry, one of the entry texts (ENTRY_TEXTS); anywhere else, a plain one. */
@@ -238,7 +245,7 @@ export function generate(seed: number, mode: Mode = NETWORK_MODES[seed % 3]!): S
     if (mode === 'worker') cmds.push({ op: 'execute', code: 'agent' });
     cmds.push({ op: 'settle' });
     if (ending !== null) {
-        cmds.push(busyStep(mode, ending), { op: 'wait', ms: 1500 }, { op: 'settle' });
+        cmds.push(busyStep(mode, ending), { op: 'wait', ms: endingWait(ending) }, { op: 'settle' });
     }
     const segments = rng.int(3, 6);
     for (let s = 0; s < segments; s++) {

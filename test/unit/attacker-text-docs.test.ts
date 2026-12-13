@@ -7,8 +7,8 @@ import { guestText } from '@src/lib/guest-values';
 import { guestBytes } from '@src/lib/guest-bytes';
 
 /**
- * The strings a guest chooses and the host page's events carry are attacker text, and the docs say so in three places: the
- * README's bullet, THREAT-MODEL's bullet and docs/API.md's "Guest-chosen text", whose table is generated from the
+ * The strings a guest chooses and the host page's events carry are attacker text, and the docs say so in two places:
+ * THREAT-MODEL's bullet and docs/API.md's "Guest-chosen text", whose table is generated from the
  * registry of guest values (GUEST_VALUES, src/lib/guest-values.ts; I10). BD2:NEW-4 wrote the list for log, violation and
  * fetch; BD3:CHL-2 found the guest-writes surface (`fileswritten`, `listGuestWrites()`) missing from it, and a path that a
  * valid-path check accepts can end a single-quoted attribute. This file holds the two handwritten lists to the registry's
@@ -34,7 +34,6 @@ function paragraphWith(text: string, marker: string): string {
 
 describe('the attacker-text lists', () => {
     const places: Array<[string, string, string]> = [
-        ['README.md', 'README.md', 'Every string a guest can set is attacker text'],
         ['docs/THREAT-MODEL.md', 'docs/THREAT-MODEL.md', 'Every string a guest can set is attacker text'],
         ['docs/API.md (Guest-chosen text)', 'docs/API.md', '**Guest-chosen text.**'],
     ];
@@ -64,7 +63,7 @@ describe('the attacker-text lists', () => {
 describe('the docs\' examples never put a guest string first in a console call (BD3:DOC-3)', () => {
     const GUEST_FIELD = /\b(?:e|event)\.detail\.(?:directive|blockedURI|sourceFile|args|url|paths|message|reason)\b/;
 
-    it.each(['README.md', 'docs/API.md'])('%s', (file) => {
+    it.each(['docs/API.md'])('%s', (file) => {
         const examples = [...read(file).matchAll(/console\.(?:log|warn|error|info|debug)\(([^;\n]*)\)/g)].map(match => match[1]!);
         expect(examples.length, 'the scan sees the examples').toBeGreaterThan(2);
         // `detail.reason` is the library's text; the guest's fields are not, and may follow a fixed first argument

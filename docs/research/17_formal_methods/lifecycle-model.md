@@ -15,7 +15,8 @@ wrote them. The model described the element at `c7672bb`, before round 4's fixes
 - `cfg`, the effective config:
   - mode and html;
   - `scriptUnsafe` (only a literal `true`), `guestWrites`, `autoResize`, capabilities and entry;
-  - watchdog and execution timeouts (a finite number > 0, otherwise off);
+  - watchdog and execution timeouts: the watchdog a finite number of at least `WATCHDOG_MINIMUM_MS` (1000, start()'s
+    minimum; below it start() refuses the config), the execution timeout a finite number > 0, otherwise off;
   - whether the fetch bridge is on;
   - the call budget (a finite number ≥ 1, otherwise the default);
   - `allowAnimations` and `allowAutoplay` (left out gives the default, a boolean is itself, anything else is `false`).
@@ -50,7 +51,7 @@ wrote them. The model described the element at `c7672bb`, before round 4's fixes
 - **`ready`.** At most once per environment, only from `loading`, always from a task.
 - **`terminated`.** As in the transitions above. A termination the element starts on its own is accepted only if the
   environment allows it:
-  - the watchdog needs a timeout > 0 and a busy guest;
+  - the watchdog needs a timeout (at least `WATCHDOG_MINIMUM_MS`) and a busy guest;
   - the execution timeout needs it set, a busy guest and an `execute()`;
   - "entry failed" needs the bad entry.
 - **`sandbox-log`.** A guest line needs a standing environment and a matching `[env:N]` tag. A host line must be on a
@@ -144,7 +145,8 @@ and the reducer runner below checks it in a unit run.
 is allowed only once a guest step blocked the event loop. So the watchdog budgets of ordinary configs are off, or 4000
 and 5000 ms (S65 PR D). They were 150 and 250 ms, and a strict guest's worker, starved past them at a load average of 15
 to 19, missed its pings with nothing busy (WebKit seed 225 at 500 sequences, before and after the reducer alike). The
-150 ms watchdog stays where the generator pairs it with a busy guest (the "termination the element starts" segment).
+watchdog at its minimum, `WATCHDOG_MINIMUM_MS` (1000 ms), stays where the generator pairs it with a busy guest (the
+"termination the element starts" segment).
 
 | File | What it is |
 | :--- | :--- |

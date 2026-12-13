@@ -36,7 +36,7 @@
  * them, `reduce` asserts the preconditions, the model runs check them (test/model/), and lifecycle-transitions.ts lists
  * from them the transitions `reduce` can make, which the docs' state diagram is drawn from.
  *
- * Where src/host.ts and the S65 plan disagree, this module follows host.ts (and README.md and docs/API.md), and says so
+ * Where src/host.ts and the S65 plan disagree, this module follows host.ts (and docs/API.md), and says so
  * at the place: search for "Today's code".
  */
 import type { SandboxState } from '../host';

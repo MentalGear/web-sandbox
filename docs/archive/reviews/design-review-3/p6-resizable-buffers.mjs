@@ -7,7 +7,7 @@
 // The page counts its own timer ticks while it waits, so a page that stops answering shows as no ticks; the Node side
 // never waits on the page longer than 25 s.
 //
-// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project node docs/design/review-3/p6-resizable-buffers.mjs
+// Run: PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/pw-project node docs/archive/reviews/design-review-3/p6-resizable-buffers.mjs
 import http from 'node:http';
 import { chromium, firefox, webkit } from 'playwright';
 

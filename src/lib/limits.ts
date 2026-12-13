@@ -27,6 +27,7 @@ import {
 import { MAX_INBOUND_IN_FLIGHT, RPC_MAX_BYTES, RPC_MAX_INBOUND_BYTES } from './rpc';
 import { LOG_BYTES_PER_SECOND, LOG_EVENTS_PER_SECOND, LOG_MAX_ARGS, LOG_MAX_BYTES, LOG_MAX_STRING, LOG_OWN_LINES } from './sandbox-log';
 import { VIOLATION_EVENT_LIMIT, VIOLATION_MAX_STRING } from './violation';
+import { WATCHDOG_MIN_TIMEOUT_MS } from './watchdog';
 
 export type LimitUnit = 'count' | 'bytes' | 'characters' | 'ms' | 'px';
 
@@ -105,6 +106,7 @@ export const LIMITS = {
     'VIEW_OPTIONS.guestText.maxLength': { value: VIEW_OPTIONS.guestText.maxLength, unit: 'characters', label: null, enforced: `${VIEW}, before posting a GUEST_ERROR or GUEST_UNCAUGHT; host.ts, again on receipt`, exported: false },
     VIEW_LIVENESS_TIMEOUT_MS: { value: VIEW_LIVENESS_TIMEOUT_MS, unit: 'ms', label: 'Strict: view liveness budget (ms)', enforced: "host.ts, the view's watchdog (watchdog.ts)", exported: true },
     LOAD_TIMEOUT_MS: { value: LOAD_TIMEOUT_MS, unit: 'ms', label: 'Longest `loading`, until the guest checks in (ms of host time)', enforced: 'lifecycle.ts, loadDeadline; host.ts arms it (watchdog.ts)', exported: true },
+    WATCHDOG_MIN_TIMEOUT_MS: { value: WATCHDOG_MIN_TIMEOUT_MS, unit: 'ms', label: 'Smallest `watchdogTimeout` besides `0` (off); a smaller one makes `start()` throw (ms)', enforced: 'config-schema.ts, the delay rule of watchdogTimeout (at start())', exported: false },
     EXECUTION_TIMEOUT_GRACE_MS: { value: EXECUTION_TIMEOUT_GRACE_MS, unit: 'ms', label: '`workerExecutionTimeout`: how long the event loop may stay busy past a deadline (ms)', enforced: 'host.ts, _probeExecution (watchdog.ts)', exported: true },
     MAX_TOTAL_BYTES: { value: MAX_TOTAL_BYTES, unit: 'bytes', label: 'Files: total bytes', enforced: FILES, exported: false },
     MAX_REWRITTEN_BYTES: { value: MAX_REWRITTEN_BYTES, unit: 'bytes', label: 'Sealed: bytes of the files as the view rewrites them (a slot of a registered stylesheet as its URL, a URL it cuts as `""`); past it the build ends with `viewFilesTooLarge`', enforced: 'view-passes.ts, viewFilesPlan: the view, before it makes a file (in-sandbox-view.ts)', exported: false },

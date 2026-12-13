@@ -17,8 +17,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | :--- | :--- | :--- |
 | [S49](#s49) | ⏳ open (P3 · M) | Fold worker mode into strict mode with `entry` |
 | [S60](#s60) | ⏸️ after we are done | Repository and docs clean-up (stale files and branches) |
-| [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented (owner, 2026-10-19) |
-| [S70](#s70) | ⏸️ decide | For the owner: three edges the schema found |
+| [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred)) |
 | [S74](#s74) | ⏸️ after every phase | The final independent adversarial review board |
 | [S76](#s76) | ⏸️ in progress | Self-explaining code and generated docs: steps 0 to 6 done; the owner reviews the outcome |
 | [S79](#s79) | ⏳ open (P2 · M) · medium | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall (S74 board BD1:LIM-2) |
@@ -39,12 +38,16 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
 | [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
-| [S100](#s100) | ⏳ open (P3 · M) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
+| [S100](#s100) | ⏳ open (P3 · S) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
 | [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
-| [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
+| [S108](#s108) | ⏳ open (P2 · S) · medium, availability only | The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget (S74 board BD11:CHANNEL2-1) |
+| [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
+| [S111](#s111) | documented ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)); a fix only if the owner asks | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed at the user's act by its own offset, past the element's box, as far as the host page scrolls |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
+| [T11](#t11) | ⏳ open (P1 · M) · test gap in the default mode | The sealed variants of the e2e suite and the lifecycle model run in sealed mode; one Chromium overrun run does not yet |
+| [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
 | [S8](#s8), [S25](#s25), [S36](#s36), [S44](#s44) | documented | Limits stated as accepted: the pre-policy egress window, guest `__proto__` keys, focus and clipboard, and cooperative mode's frozen list of limits |
 
 Done items, review rounds and the capability snapshot are in [the archive](archive/backlog/BACKLOG-done.md).
@@ -55,21 +58,13 @@ Done items, review rounds and the capability snapshot are in [the archive](archi
 
 ### <a id="s8"></a>S8 · Pre-policy egress window — **P3 · accepted risk** (cooperative mode; a limit, S44)
 
-*2026-10-15*: a cooperative-mode limit. Strict mode's view document holds only the policy and the library's script
-when it is parsed, and guest markup reaches it later, rendered under the policy.
-
-
-*From [Research 11.4](research/11_meta_csp_delivery/README.md).*
-
-**Verified**: in 1 of 5 runs a request reached the network from the transient `about:blank`
-document, before the meta policy took effect. It is racy and **branch-independent** — it appeared
-on the well-formed document, which takes the safest injection path. The CSP violation was still
-logged, so the resource was blocked from *use*; the request itself still left, which is sufficient
-for exfiltration where the URL is the payload.
-
-**No mitigation exists under `<meta>` delivery** — the window is inherent to the mechanism. It
-closes only under header delivery, where the policy arrives with the response carrying the content.
-Tracked as a known limitation; see [ADR-001](ADR-001-continue-or-adopt.md).
+A cooperative-mode limit. Strict mode's view document holds only the policy and the library's script when it is parsed,
+and guest markup reaches it later, rendered under the policy. A cooperative guest's document takes its policy from a
+`<meta>`, and a request can leave from the transient `about:blank` document before it takes effect: the violation is
+logged, so the resource is blocked from use, but a request whose URL is the payload has left. No mitigation exists under
+`<meta>` delivery; the window closes only under header delivery. Tracked as a known limitation ([ADR-001](ADR-001-continue-or-adopt.md);
+[research 11.4](research/11_meta_csp_delivery/README.md) measured it). The first measurement's narrative is in
+[the archive](archive/backlog/BACKLOG-history.md#s8-history).
 
 ### <a id="s25"></a>S25 · Guest data can carry own `__proto__` keys — **documented** (by design)
 
@@ -77,8 +72,8 @@ Tracked as a known limitation; see [ADR-001](ADR-001-continue-or-adopt.md).
 
 Structured clone keeps an own `__proto__` key (measured in all three engines), so call arguments, results and
 `sandbox-log` args from the guest can hold one. Reading such an object is safe, and it never changes
-`Object.prototype`; merging it with `Object.assign` sets the target's prototype. Documented next to `expose()` and
-`sandbox-log` in the README. The element merges no guest data into its own state: its configuration goes through the
+`Object.prototype`; merging it with `Object.assign` sets the target's prototype. Documented next to `bridge.expose()` and
+`sandbox-log` in docs/API.md ("Before you ship", the [ship-methods](API.md#ship-methods) row). The element merges no guest data into its own state: its configuration goes through the
 config schema, which stores own data keys only (S20; `deepMerge` in `src/lib/utils.ts` is not used by the element). Asserted:
 `test/e2e/channel-isolation.spec.ts` ("B8").
 
@@ -90,54 +85,26 @@ Guest code takes focus from the host page and receives the user's keystrokes in 
 host page keeps focus) and, after a user's click in the guest, writes the clipboard (`writeText()` in Firefox and
 WebKit, `execCommand('copy')` in Chromium and Firefox): measured and asserted per engine
 (`FOCUS_AND_CLIPBOARD_FACTS`, `src/lib/engine-ledger.ts`). The
-guest can post messages to the host window; the playground now checks `event.source`, and README and API.md say so.
+guest can post messages to the host window; API.md says to act on a message only by `event.source` ([ship-event-source](API.md#ship-event-source)).
 
 ### <a id="s44"></a>S44 · Cooperative-mode limits, one frozen list — **documented** (limits)
 
 *From the independent verification, V3 and H1 (measured), with the earlier residuals gathered here; frozen on
-2026-10-15 with S48.* The one list, the same in the [README](../README.md#cooperative-mode-limits) and
-[API.md](API.md#modes).
+2026-10-15 with S48.* The one list is [API.md, "Mode limits"](API.md#mode-limits), rendered from `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); each of its limits cites the backlog item it came from.
 
 **Policy**: cooperative mode is for cooperative content. No new guest-realm patch is made there; a new finding in
-cooperative mode is added to this list as a limit (the hardening already in the guest realm, S35, stays). None of these
-applies in strict mode, the default; worker mode shares only the reports item.
+cooperative mode is added to the list as a limit (a row of `MODE_LIMITS`; the hardening already in the guest realm, S35,
+stays). None of these applies in sealed or strict mode; worker mode shares only the reports item. What sealed and strict
+mode do not cover is on the same page, [API.md](API.md#what-sealed-and-strict-mode-do-not-cover).
 
-- same-thread execution: where the frame shares the host page's thread (WebKit always, Chromium in some environments),
-  a guest loop freezes the host page and no watchdog can stop it (S6);
-- a frame the guest creates is a realm of its own: WebRTC (S13), WebKit's host URL as referrer (S17), Firefox's
-  keepalive fetch (S35), history traversal (S35), a frame name the host targets (S35); `frame-src 'none'` refuses
-  frames that load a URL, not frames made from markup;
-- a worker the guest creates (from its document or a frame it creates): Firefox sends its `EventSource` and loads its
-  `FontFace` past the policy (S43);
-- WebKit opens a connection for `<link rel=preconnect>` (S35);
-- requests the gate does not cover carry the browser's cookies where the engine sends them: `sendBeacon()`, `EventSource`
-  with `withCredentials`, an `<a ping>` click (Firefox sends none) and the requests of a frame the guest creates
-  (BD3:DOC-1; the table is `COOKIE_CARRIERS`, `src/lib/cookie-facts.ts`);
-- focus and the user's keystrokes in Firefox (in Chromium and WebKit the host page keeps focus) and, after a user's
-  click in the guest, the clipboard (`writeText()` in Firefox and WebKit, `execCommand('copy')` in Chromium and
-  Firefox) (S36);
-- messages to the host window; embedders check `event.source` (S36);
-- the user's Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens a new tab at the guest's URL
-  in Chromium and Firefox, without `allow-popups`, as for any sandboxed frame (Playwright's WebKit opens none, a
-  measurement limit); so does a modifier click the guest's script synthesizes (Chromium with no gesture where its
-  popup blocker lets it, Firefox within a user's activation), and Chromium submits a form that way past `form-action`
-  (S53, R2-2), so `allow-forms` is an unsafe capability (S54);
-- the host page's Trusted Types requirement reaches the guest: its scripts, the import map and the markup the bootstrap
-  writes for registered files need Trusted Types too (S50);
-- the guest's fragment navigations add entries to the tab's session history (every engine), and a navigation the
-  wrapper refuses adds one in Chromium;
-- guest-only stalls (the CB3 class): a guest that never finishes its document stays `ready` and its calls time out;
-  Firefox's `<meta refresh>` replaces the guest with a document that announces nothing (S32); the watchdog ends either
-  where it is on;
-- forgeable reports: every `violation` report comes from the guest's realm, and a frame the guest creates reports to
-  itself (S5);
-- the host page's URL and origin: the pre-policy window of a `<meta>` policy over guest markup (S8), the host origin in
-  `ancestorOrigins` and image `Referer` (S15), and WebKit's full host URL to same-site origins when asked (S18).
-
-**What strict mode, the default, does not cover** (every default user; the same list in the README and API.md): host-page
-availability wherever the view shares the host page's thread (S42, S52), CSS within the policy, worker violation reports per engine and guest-influenced,
-a worker that closes itself (only the watchdog notices), memory, and the host site's cookies on requests to allowed
-origins that are same-site with the host page (Firefox and WebKit, observed by the verification; every mode).
+Where each limit of the cooperative list came from (the page keeps the limits, not their history): same-thread
+execution S6; a frame the guest creates S13 (WebRTC), S17 (WebKit's host URL as referrer) and S35 (Firefox's `keepalive`
+fetch, history traversal, a frame name the host targets); a worker the guest creates S43 and BD12:REALM-1
+([`OR-2026-12-12-cooperative-shared-memory`](RULINGS.md#or-2026-12-12-cooperative-shared-memory)); WebKit's preconnect S35; requests the gate does not cover BD3:DOC-1 (the table is `COOKIE_CARRIERS`,
+`src/lib/cookie-facts.ts`); focus, the clipboard and messages S36; the user's link actions S53 and S54 (`allow-forms` is
+an unsafe capability); the Trusted Types requirement S50; guest-only stalls the CB3 class and S32; forgeable reports S5;
+the host page's URL and origin S8, S15 and S18.
 
 Tests: `worker-globals-and-termination.spec.ts` ("V1 … residual", "V3", "H1"), `guest-realm-hardening.spec.ts` (PD2–PD8), `webrtc.spec.ts`,
 `host-url.spec.ts`, `watchdog.spec.ts`.
@@ -159,14 +126,13 @@ Once the review rounds end: a proper clean-up of the repository and the docs:
 - the backlog compacted.
 
 The independent adversarial reviews by sub-agents of other model families (Sonnet and Haiku) are folded into the
-final review board (S74, owner, 2026-10-19), which reviews the cleaned-up repository and docs.
+final review board (S74, [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)), which reviews the cleaned-up repository and docs.
 
-### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** (owner, 2026-10-19: availability findings are documented)
+### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred))
 
 The relay closes the worker side of class E-cpu: it moves the cost of the guest's floods off the host page. Those
 floods are already bounded: the worker's own `postMessage()` is gone (round 4, M-1), and the uncaught budget ends the
-sandbox past its rate (`src/lib/egress.ts`). Under the owner's rule for availability findings (CONTRIBUTING.md,
-"Availability findings"), what remains is documented, and the relay is kept as a design to build if the bound is ever
+sandbox past its rate (`src/lib/egress.ts`). Under the rule for availability findings ([`OR-2026-10-20-availability`](RULINGS.md#or-2026-10-20-availability)), what remains is documented, and the relay is kept as a design to build if the bound is ever
 found not to hold.
 
 Research 19's plan:
@@ -181,361 +147,40 @@ Research 19's plan:
 
 This closes the worker side of E-cpu and G by construction ([research 18](research/18_finding_classes/README.md)).
 
-### <a id="s70"></a>S70 · For the owner: three edges the schema found — ⏸️ **decide**
+### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60**
 
-- **String fetch request bodies.** A string body is measured at 2 bytes per character. With `fetchBridge.maxBytes` above
-  about 16.5 MiB, a string body over about 17.3 million characters is refused `ARGS_NOT_TRANSFERABLE` by the guest's
-  broker before it reaches the bridge, although API.md allows request bodies up to 32 MiB. Clamp `maxBytes` for string
-  bodies, or document it.
-- **A tiny `watchdogTimeout`.** A value such as 0.001 ms may end a healthy guest. Measure it, then set a floor or document it.
-- **`mode: null`.** Its capabilities are filtered as strict mode's before the config is refused. This is harmless; it
-  is kept as it was.
+The owner's direction (2026-10-19): code that mostly explains itself, with strong types and comments where they are needed, and the
+reference docs generated from it.
 
-### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60** (owner, 2026-10-19)
+**State.** Steps 0 to 6 are done: the measurement report, the conventions and guards, the generated docs, the archive,
+the ADRs as they stand, the comments, and TSDoc with the generated API reference. **What remains is the owner's review
+of the outcome**, after which S60's clean-up applies it; the item stays open until then. The plan's steps, the step-0
+measurements and the owner's decisions on them (A to E) are in [the archive](archive/backlog/BACKLOG-history.md#s76-history);
+the standing ones are rulings: [`OR-2026-10-19-current-state-docs`](RULINGS.md#or-2026-10-19-current-state-docs), [`OR-2026-10-19-values-first`](RULINGS.md#or-2026-10-19-values-first), [`OR-2026-10-19-measured-numbers`](RULINGS.md#or-2026-10-19-measured-numbers), [`OR-2026-10-19-budget-cost-column`](RULINGS.md#or-2026-10-19-budget-cost-column) and [`OR-2026-10-19-public-names`](RULINGS.md#or-2026-10-19-public-names).
 
-The owner's direction: code that mostly explains itself, with strong types and comments where they are needed, and the
-reference docs generated from it. A review first (reported to the owner before anything changes), against five points:
-1. **Types that carry the rules.** Where an invariant can be a type, the wrong code does not compile: what is typed
-   today (typed origins, the branded `RpcFrame`, the reducer's input and effect unions) and what could be (readonly
-   state, branded generations, exhaustive `never` checks, option types narrower than `unknown`).
-2. **TSDoc on the public surface, the reference generated from it.** Measure the coverage of `src/index.ts`'s exports.
-   Evaluate api-extractor, which generates the reference and a checked-in public-API report that fails CI on an
-   unreviewed change (the owner's rule that public names need approval, by construction), against TypeDoc.
-3. **Data in code, docs rendered from it**, each with a doc-sync test: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS` and the egress
-   table do this already; list the docs that still restate code by hand (limits, reasons, events, host lines).
-4. **Comments that say why, briefly.** Many comments tell a fix's history (the round, the measurement, the commit).
-   Measure it, and propose a convention: the current reason plus a link to the finding or ADR, with history kept in the
-   review reports and ADRs.
-5. **Handwritten docs only where code cannot explain:** the threat and security model, ADRs, research, the README's
-   tutorial. Which parts of API.md become generated.
-
-Output: a report with measurements and a migration plan in PR-sized steps, for the owner. S60's clean-up applies its
-outcome.
-
-**The plan (owner, 2026-10-19).** The code and the docs state the current state only; history is archived, and reached
-on demand through stable IDs. Four layers, each linking to the one below:
-- **Code:** types, TSDoc and short comments. A comment says what holds now and why, plus a stable ID to the decision
-  or finding (`ADR-005#…`, `R5:M-2`). Measured numbers stay only where they justify a constant today.
-- **Reference:** generated. api-extractor and api-documenter for the public surface, with a checked-in API report
-  that fails CI on an unreviewed public change. Tables rendered from code for config, limits, budgets, reasons and
-  events.
-- **Current docs:** handwritten prose, with generated regions. README, a new one-page ARCHITECTURE.md, the security
-  and threat model, and ADRs that state each decision as it stands.
-- **Archive:** `docs/archive/` holds review reports, finished research, done backlog items and superseded ADR text.
-  Git history stays the final archive.
-
-Steps, one PR each, merged when green:
-0. **Measure.** This review, reported to the owner.
-1. **Conventions and guards.** A CONTRIBUTING section on comments and docs, with the ID scheme. A link check: every ID
-   resolves. A history-pattern ratchet: SHAs, "before", "at round N" and the like; the count may only go down.
-2. **Generated docs.** A small `bun run docs:gen`, using the TypeScript compiler API, rewrites only
-   `<!-- generated:begin … -->` regions. It renders:
-   - realms and the code each runs;
-   - channels and frames, from the frame and egress tables and `CHANNEL_BUDGETS`;
-   - the lifecycle's states, inputs and effects from the reducer's types, and a Mermaid state diagram from exploring
-     the pure `reduce`;
-   - config, limits and reasons;
-   - the module map.
-
-   CI regenerates the docs and fails on any difference, so every structural change shows in its PR's diff. Handwritten
-   sections declare what they describe (`<!-- describes: channel:view-port, input:frameLoad -->`), with a hash of
-   those items' semantic signature only (names, types, values, transitions; never formatting). When an item changes,
-   the sections that describe it fail CI until they are reviewed (`docs:gen --accept`). If the markers prove noisy,
-   they are dropped without losing the rest. ARCHITECTURE.md is the first document built this way.
-
-   **The tool is built in two parts.**
-   - **A generic engine** in `tools/docgen/`, about 200 lines. It rewrites regions, checks markers against hashes, and
-     runs in `--check` and `--accept` modes. It knows nothing about this repository: extractors are plugins returning
-     items `{ id, signature, render }`. It stays in this repository behind that boundary, and becomes a package once a
-     second project needs it. Cog, markdown-magic and embedme rewrite regions, but none flags stale prose.
-   - **Extractors, each next to the code it reads.** Built in order of value:
-     1. API.md's remaining tables: limits, reasons, events and their details, host log lines, error codes, capability
-        lists, each mode's CSP.
-     2. ARCHITECTURE.md.
-     3. BACKLOG.md's status table, from the item headers.
-     4. The ADR and research indexes, from each file's header.
-     5. The class registry (class, chokepoint, structural test) as data. Research 18 and CONTRIBUTING render it, and a
-        test checks that every class has its structural test.
-     6. API.md (d): the closed list of what the cost bound leaves out.
-
-     Measured numbers are never generated: they vary from run to run. The docs state the bound from code, the tests
-     assert it, and measurements stay in test output and the archive. Prose that explains why (ADR reasoning, the
-     threat model's argument, the README tutorial) gets markers only.
-3. **The archive.** Move the reports and research, and compact the backlog to open items. The research reproductions
-   stay runnable (Playwright's `testMatch`), and the link check keeps every link.
-4. **ADRs.** Each states its current decision; its amendment trail moves to the archive, linked.
-5. **Code comments, file by file**, largest first: `host.ts`, `in-sandbox-view.ts`, `in-sandbox-script.ts`, then
-   `lib/`. Each comment is rewritten to the current reason plus a link, and any history worth keeping moves into the
-   matching archived report. The ratchet keeps history out.
-6. **The public API.** TSDoc on every export and the api-extractor report. API.md's reference parts become
-   generated; its guide parts stay handwritten.
-
-S60's remaining clean-up (stale files and branches) follows, then the review board (S74), which reviews the current
-state.
-
-**Step 3 done (2026-10-20).** The review reports, the finished research notes and the done items of this backlog are in [`docs/archive/`](archive/README.md); every ID resolves there through [ids.ts](ids.ts).
-
-**Step 4 done (2026-10-20).** Each of the seven [ADRs](README.md#decisions) states its decision as it stands: the context, the decision and its reasoning, the alternatives and the consequences, with the current status in its header. The amendment trails and the first texts they replaced are in [`docs/archive/adr/`](archive/README.md#adrs), one file per ADR, verbatim, and each ADR links its file in its last line. Where an ADR disagreed with the code, the code won (the sizes and counts, the lifecycle reducer, the policy template, the config types).
-
-**Step 6 done (2026-10-20).** Every export of `src/index.ts`, every member of its classes and interfaces, every parameter and every returned value has its TSDoc: behaviour, units, defaults, bounds, what refuses or throws, which event fires. `test/unit/tsdoc-coverage.test.ts` fails on a gap, reading api-extractor's doc model, which is checked in as [`etc/web-sandbox.api.json`](../etc/web-sandbox.api.json) beside the API report (`bun run api:update` writes both; `api:check` fails when either is stale), so the docs generator needs no build. API.md's reference parts are regions rendered from that TSDoc by `tools/docgen/extractors/api.ts`: the registration, the element's property and methods, the events with their details, the `fetchBridge` and `callLimits` option types, and the lists of exports. The guide parts stay handwritten, and a section that describes an export carries an `api:` marker. Decision D: `FetchRecord` is a union keyed by `outcome`, written out in its type alias so that the public surface gains no name; `FETCH_OUTCOMES` is the runtime list, and `record()` builds each member in an exhaustive switch.
-
-**Step 0 done (2026-10-19), and the owner's decisions on it.** The measurement report has the counts. In short:
-- 60% TSDoc coverage of the public surface;
-- no exhaustive `never` check;
-- ADR-005's port table has drifted by 7 frame types;
-- 713 finding-ID citations, 358 of them ambiguous;
-- 174 KB of done items in this backlog;
-- api-extractor works on `dist/*.d.ts`, and TypeDoc cannot run here.
-
-The owner adopted all of the report's recommendations:
-- **A. The plan's amendments.**
-  1. The api-extractor gate comes first.
-  2. The frame table and the realms registry are written as code before ARCHITECTURE.md.
-  3. Input preconditions per state are declared before the state diagram is drawn.
-  4. Research 01–15 stay where they are; only loose notes are archived.
-  5. The ratchet takes only the strict history patterns (SHAs, dates, rounds, named reviews, "measured at", "used to",
-     "no longer").
-  6. An ID registry with anchors, so that `R5:M-2` resolves.
-  7. Test files named after review events are renamed by subject, and the finding IDs stay in the test titles.
-  8. TSDoc is rendered into the docs only after its history has been cleaned.
-- **Single source of truth, by construction: values first, types derived from them.** Anything a doc renders exists as
-  a runtime value: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS`, the egress table, and the new `FRAMES` table, realms registry and
-  registries for limits, reasons and host lines. The types are derived from those values (`as const`, `typeof`,
-  `satisfies`), so the generator imports values and needs no compiler.
-  - **The reducer.** Its input and effect kinds, and which inputs may arrive in which state, are declared once as data.
-    `LcInput` and `Effect` are derived from it. `reduce` asserts the preconditions, the state diagram is drawn from them,
-    and the model checks against them. No unstable compiler API is used, and no TypeScript version is pinned.
-  - **Public signatures** come from api-extractor's model of the compiled `.d.ts`, and its checked-in report gates them.
-  - **The drift checks.** CI regenerates every region and fails on a difference. Exhaustive `never` checks and
-    `satisfies` catch a value and its use disagreeing.
-- **B. Measured numbers.** A doc states each bound itself, rendered from code and checked by tests. A measured figure
-  may stand beside the bound as an example, with its date and engine, but is never generated and never pinned by a test.
-  The pin at `worker-port-and-listeners.test.ts:492` goes.
-- **C. Public names.** `StrictSandboxConfig`, `CooperativeSandboxConfig`, `WorkerSandboxConfig`, `WebSandboxEventMap`
-  and `RpcLibraryCode` are exported as types. `ALLOWED_CAPABILITIES` is marked internal. `ElementBase` is hidden from the
-  declaration files.
-- **C, continued (owner, 2026-10-19).** `SandboxConfigOptions`, the base the three mode configs extend (the options
-  every mode takes), is exported too, so the API report has no forgotten export.
-- **The budgets table's cost column (owner, 2026-10-19, following B).** The column rendered from `CHANNEL_BUDGETS`
-  states bounds only (a share, a cap, a constant). The measured figures move to a handwritten note under the table,
-  dated and naming the engines. Done in step 2b.
-- **D.** The public `FetchRecord` becomes a union keyed by `outcome`, in step 6.
-- **E.** A threat-model document is written new, in the current-docs layer. Done: [THREAT-MODEL.md](THREAT-MODEL.md),
-  in current-state wording.
-
-### <a id="s74"></a>S74 · A final independent adversarial review board — ⏸️ **after every phase is done** (owner, 2026-10-19)
+### <a id="s74"></a>S74 · A final independent adversarial review board — ⏸️ **after every phase is done**
 
 Once S65, the rest of S61, S76 and S60 are merged: an independent adversarial review board of the whole repository and its
-docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in). The
-board is **clean** (owner, 2026-10-21) when none of a pass's confirmed findings leaks data or can manipulate it, at
-any severity, a documentation gap that leads embedders into such a leak included. DoS and availability-only findings
-are backlogged and do not count against a pass. Docs drift, test gaps and correctness bugs with no data effect do not
-count either, and are fixed right away where that makes sense. Whether a field of the user's autofill data holds a value
-is not a leak (owner, 2026-11-29); its values, and anything that reveals a value's content or length, are. The board
-clears after **two consecutive clean passes**.
-**Scope (owner, 2026-10-21; replaced on 2026-10-24 by sealed mode, below): strict mode first.** Strict mode at its
-default configuration, with its two opt-ins (`origins` and `fetchBridge`), was the supported baseline: only findings
-that reached it counted toward a clean pass.
-Findings that reach only cooperative or worker mode are fixed when cheap, and otherwise documented as those modes'
-limits. Findings are
-fixed as before: by class, each naming its class and extending its chokepoint and structural test (CONTRIBUTING.md,
-"Fixing a finding"), after the owner has seen them.
-A finding whose only effect is a bounded cost to the host page that the embedder can end is at most medium, and is
-documented rather than mitigated (CONTRIBUTING.md, "Availability findings").
+docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in;
+[`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)).
 
-**Pass 1 (2026-10-21, main 9141e4e)** found findings that leak data (BD1:ISO-1, BD1:NEW-1, BD1:NEW-14), so it was not
-clean. **The owner's decision on it: fix only what leaks data now; every DoS or availability finding goes to
-this backlog**, high ones included, rated as the verifiers confirmed them (S77 to S82; S77 and S78 are fixed). Fixed in their own batches, as
-findings that leak data: the fetch bridge running in the host page's fetch environment (BD1:ISO-1, ADR-006), the
-same-site origins warning (BD1:NEW-1) and `allow-pointer-lock` as a safe capability (BD1:NEW-14). The board's reports and the verifiers' verdicts are kept in
-[BOARD-PASS-1-2026-10-20.md](archive/reviews/BOARD-PASS-1-2026-10-20.md); each item cites its findings by ID (`BD1:`).
+**Status (2026-12-12).** 13 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD13:`). The
+last, pass 13 on 2026-12-12, was not clean. The board stands at **0 of 2 consecutive clean passes**.
 
-**Pass 2 (2026-10-21, main 6d727a8)** found confirmed findings that leak or can manipulate data (BD2:NEW-1, high: a host
-`base-uri` blocks the guest document's base, cooperative mode; BD2:ISO-2 with BD2:NEW-2, high: host-site and listed-origin
-cookies on guest requests; BD2:CHL-1, high: a re-entrant teardown leaves a guest running after `terminate()`; BD2:ISO-1,
-medium: the hashed bootstrap replayed on the host page), so it was not clean either. BD2:CHL-1 is fixed by
-detach-then-release (`src/lib/environment.ts`). Its docs-only and comments-only findings were fixed in their own batch (BD2:DOC-1, BD2:DOC-2, BD2:DOC-4 to
-BD2:DOC-6, BD2:CHL-2's docs, BD2:NEW-3, BD2:NEW-6, BD2:LIM-4's docs; the S82 checklist's docs items); its
-availability-only findings are backlogged: BD2:CHL-2's code half in S79 (the cross-sandbox case), BD2:LIM-3 in S82
-(a budget that counts a proxy: the fetch result's head is capped in characters, its size is measured in
-structured-clone bytes, so a head of very many small headers can make a response the bridge read in full be refused
-on its way to the guest; availability only, low). The board's reports and the verifiers' verdicts are kept in
-[BOARD-PASS-2-2026-10-21.md](archive/reviews/BOARD-PASS-2-2026-10-21.md), with how each finding was resolved; each item
-cites its findings by ID (`BD2:`).
+**The rule.** What a clean pass is: [`OR-2026-10-21-board-clean`](RULINGS.md#or-2026-10-21-board-clean). The scope, which
+findings count toward one: [`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope). The other rulings the
+board applies (what does not count, and what is only low) are in [RULINGS.md](RULINGS.md). Findings are fixed by class,
+each naming its class and extending its chokepoint and structural test (CONTRIBUTING.md, "Fixing a finding"), and a
+finding whose only effect is a bounded cost to the host page that the embedder can end is documented
+([`OR-2026-10-20-availability`](RULINGS.md#or-2026-10-20-availability)).
 
-**Pass 3 (2026-10-23, main be0a34a)** found confirmed findings that leak or can manipulate data and reach strict mode
-(BD3:ISO-1 and BD3:ISO-2, high: the same-site refusal fails open when the cookie-domain probe cannot write, and takes the
-host origin from `location.origin`, which is `'null'` in a `srcdoc` host; BD3:CHL-1, high: a build that waited on the
-host-policy read skips the `connect-src` narrowing when the read's frame left the document; BD3:NEW-7, medium: a
-documented residual, an image load to a listed cross-site origin carries its `SameSite=None` cookie on Firefox, which the
-owner classifies), so it was not clean either (0 of 2). BD3:ISO-1, BD3:ISO-2 and BD3:CHL-1 are fixed by the same-site rule
-without a probe (the host origin from `self.origin`; an entry sharing the host's last two labels is refused; no
-`document.cookie` probe) and by a host-policy read that never answers "absent" (it fails closed). BD3:NEW-7 is fixed
-after research 21 (#73): the strict view gives every element that loads `crossorigin="anonymous"` and keeps no network
-URL in CSS or a poster, so no view load carries a cookie on any engine. After pass 4 (owner, 2026-10-24) strict mode
-has no cookie carrier at all: its worker opens no WebSocket, and the per-origin exception `origins.withoutCors` is
-removed (`STRICT_COOKIE_CARRIERS`).
-BD3:LIM-1 is availability only and is backlogged as
-[S83](#s83). Everything else, the docs, the lows and the test gaps, was fixed in a batch of its own, with BD2:DOC-3
-recorded as resolved (the comment in `src/lib/frame-documents.ts` names what exists) and BD2:TST-7 as fixed (tests that
-kill the `stillOurs` mutant and the fetch bridge's `FORBIDDEN_HEADER` and `MAX_HEADERS` mutants). The board's reports,
-the verifiers' verdicts and the coordinator's note on the cookie class are kept in
-[BOARD-PASS-3-2026-10-23.md](archive/reviews/BOARD-PASS-3-2026-10-23.md), with how each finding was resolved; each item
-cites its findings by ID (`BD3:`).
-
-#### Trajectory
-
-The data findings of every round since the first review, as the coordinator counts them: a data finding is a confirmed
-one that leaks or can manipulate data (the board's rule, applied to the earlier rounds afterwards), and the
-"reaching the scope" column is the count of those that reach the board's scope: strict mode up to BD4, sealed mode from
-BD5 (D5). Highs are as the verifiers confirmed them. There were no criticals.
-
-| Round | Date | Data findings | Reaching the scope | High |
-| :--- | :--- | ---: | ---: | ---: |
-| R1 | 2026-10-15 | 1 | 0 | 0 |
-| R2 | 2026-10-15 | 0 | 0 | 2 |
-| R3 | 2026-10-18 | 0 | 0 | 2 |
-| R4 | 2026-10-18 | 0 | 0 | 0 |
-| R5 | 2026-10-19 | 0 | 0 | 1 |
-| BD1 | 2026-10-21 | 3 | 2 | 4 |
-| BD2 | 2026-10-21 | 5 | 3 | 3 |
-| BD3 | 2026-10-23 | 5 | 4 | 4 |
-| BD4 | 2026-10-24 | 5 | 5 | 3 |
-| BD5 | 2026-10-25 | 10 | 10 (sealed) | 1 |
-| BD6 | 2026-11-07 | 5 | 5 (sealed) | 2 |
-| BD7 | 2026-11-07 | 3 | 3 (sealed) | 3 |
-
-The full counts per round, the analysis and the coordinator's evaluation after each pass are in
+**Open follow-ups.** Every availability or no-data finding the board backlogged is its own item, and every open item whose
+title cites a `BD<n>:` finding is one: [S79](#s79), [S81](#s81), [S82](#s82), [S83](#s83), [S84](#s84), [S85](#s85),
+[S87](#s87) and [S108](#s108) among them, and [S111](#s111), documented. The board's reports, with how each finding was
+resolved, are in [the archive](archive/README.md#reviews). The pass-by-pass narratives (what each pass found, which
+fixes closed it, the data-findings trajectory and the coordinator's evaluation rule) are in
+[the archive](archive/backlog/BACKLOG-history.md#s74-history); the analysis is
 [research 22](research/22_review_trajectory/README.md).
-
-The board's passes find more data findings than the rounds did, because they cover what the rounds did not: the host
-page's context, the browsers' own handling of a request, and an opt-in configuration. **The evaluation rule the
-coordinator applies after every pass:** if data findings reaching strict do not fall for two passes in a row, or a pass's
-data findings sit in code added by the previous pass's fixes, the approach changes before the next pass (shrink the
-surface rather than patch it). After pass 3 both conditions hold: the count reaching strict rose from 2 to 3 to 4, and
-BD3:ISO-1 and BD3:ISO-2 are incomplete fixes of BD2:ISO-2 and BD2:NEW-2 (the same-site rule), while BD3:CHL-1 sits in the
-host-policy read of the same decisions. So the same-site rule and the policy read lose the parts that decided by a
-measurement (a test cookie, `location.origin`, an absent policy) before pass 4; the coordinator's note in the archive
-sets out the design that removes the class.
-
-**Pass 4 (2026-10-24, main 46eb358)** found confirmed findings that leak or can manipulate data and reach strict mode
-(BD4:ISO-1 and BD4:ISO-3, high: a host page with an opaque origin, or framed by a page of another site, keeps entries on a
-site the browser sends cookies to, and on WebKit the guest's WebSocket carries Lax, Strict and host-only cookies;
-BD4:CHL-2, high: a 2 s stall of the host page during the policy read caches "cannot be read" and every build keeps its
-connect lists; BD4:DOC-2 and BD4:DOC-3, medium: the cost of `origins.withoutCors` was stated wrongly, since the layout
-readback of #74 lets the guest read what the user's cookie shows and a redirect reaches the other listed origins), so it
-was not clean either (0 of 2). Three of the five sit in the code of #71, two in `withoutCors` (#73): the evaluation rule
-triggered a second time. Fixed: strict mode has no cookie carrier on any engine, no `WebSocket` and no `origins.withoutCors`
-(#75); the host page's policy comes only from `hostContentSecurityPolicy`, and the read is deleted (#76, which fixes
-BD4:CHL-1, BD4:ISO-2 and BD4:TST-1 too); the same-site rule refuses every entry when it cannot decide the host page's site
-(an opaque origin, a framed page whose ancestors cannot be read) and counts the ancestors' sites, in cooperative and worker
-mode (#78). BD4:LIM-2 is refuted after #75. The docs, the code and the test pins that remain (BD4:NEW-1 to BD4:NEW-3,
-BD4:DOC-5, BD4:LIM-1, BD4:LIM-4, BD4:TST-2, BD4:TST-6, BD4:TST-7) are fixed in the batch that archives the pass. The
-availability findings are backlogged: BD4:LIM-3 as [S84](#s84), BD4:LIM-5 as [S85](#s85). The board's reports, the
-verifiers' verdicts and how each finding was resolved are kept in
-[BOARD-PASS-4-2026-10-24.md](archive/reviews/BOARD-PASS-4-2026-10-24.md); each item cites its findings by ID (`BD4:`).
-
-**After pass 4: the board's scope is sealed mode (owner, 2026-10-24; D5).** Strict mode's network stays as the two fixes
-above leave it, but data findings that reach only its opt-ins (`origins`, `fetchBridge`) no longer count against a clean
-pass: they are fixed or documented. Sealed mode, strict with no network at all ([research 24](research/24_sealed_mode/README.md),
-[ADR-008](ADR-008-sealed-mode.md)), is the default: a config that names no `mode` is sealed, and one with no `mode` that
-names `origins` or `fetchBridge` is refused with a reason that names `mode: 'strict'`. Strict mode's network options are a
-second tier: a finding there is fixed or documented as a limit of those options, and does not count against the pass.
-
-**Pass 5 (2026-10-25, main 7f227db)**, the first pass of the new scope, reviewed sealed mode at its default and with its
-own opt-ins (`allowAnimations`, `allowAutoplay`, `guestWrites`, `autoResize`, `watchdogTimeout`,
-`workerExecutionTimeout`, `capabilities`, `callLimits`; `scriptUnsafe` out of scope). **It was not clean** (0 of 2): 10
-data findings reach sealed mode, 1 of them high (BD5:ISO-1: a sealed guest on WebKit read the host origin's permission grants
-through `navigator.permissions`) and 7 medium or low ones that the verifiers confirmed (BD5:NEW-1, BD5:LIM-1, BD5:DOC-2,
-BD5:DOC-3 with BD5:CHL-1, BD5:CHL-2, BD5:DOC-5, BD5:LIM-2 with BD5:DOC-1), plus 2 unverified lows (BD5:DOC-6, BD5:DOC-7).
-Sealed mode's isolation held: no network on any engine under mutation testing and 172 extra constructs, no forged frame.
-The findings are where the host to app API hands over more than intended and where the docs' recipe (#84) leads the
-embedder into a leak, so the evaluation rule triggered in its second form. Fixed: a typed-array view crosses with its own
-bytes, only the embedder's words reach the app from a failed host method, and `unexpose(names?)` (#86); the worker has no
-`permissions` or `storage`, every generated source is strict-mode code, a reason never quotes the entry or the mode, and
-the messages name the mode and the fix (#87); the recipe, the example and the docs, and the test pins (the pass-5 docs and
-test batch that archives the pass). The availability finding BD5:LIM-3 is [S87](#s87). The reports, the verdicts and how
-each finding was resolved are kept in [BOARD-PASS-5-2026-10-25.md](archive/reviews/BOARD-PASS-5-2026-10-25.md); each item
-cites its findings by ID (`BD5:`).
-
-**Pass 6 (2026-11-07, `c404689`)** reviewed sealed mode again, with the same scope, after #86, #87 and the pass-5 batch.
-**It was not clean** (0 of 2): 5 data findings reach sealed mode, all verified. Two are high and are the library's own
-isolation (BD6:ISO-1: a sealed guest read the host page's Content-Security-Policy text, nonce and report key included;
-BD6:ISO-2: the guest made the browser POST CSP reports with URLs and text it chose to the host's `report-uri`; both on
-Chromium and Firefox, one missing `INHERITED_CONTEXT` channel: the inherited policy's text and reporting endpoints), and
-three are low (BD6:LIM-1 with BD6:CHL-1: the library's own refusal carried the engine's text; BD6:LIM-2 and BD6:CHL-3: the
-recipe's `stop()` did not cut the first app off from the next one on an element, and a failed load left the app running).
-The count fell from 10 to 5 on the same basis; the evaluation rule triggered in its second form for the three lows. No owner
-decision was needed: each finding was solved by construction. Fixed: the worker never reaches a refusing check of the host
-page's policy (no string run as code, so sealed mode refuses `scriptUnsafe` and has no `execute()`; an entry cannot spell
-`import(`; violation events stopped and blank; the view runs no guest code; `cspPolicyText` and `cspReporting` rows) (#90);
-the view's guest styles go through the CSSOM (the CSSOM fix); the library's own refusals carry fixed texts, and the lows
-BD6:CHL-2, BD6:NEW-1, BD6:NEW-2 and BD6:TST-1 (#89); the recipe gives each app its own element, and the docs, the
-attacker-text sink sentence and the archive (this pull request). No availability finding is new. The reports, the verdicts
-and how each finding was resolved are kept in [BOARD-PASS-6-2026-11-07.md](archive/reviews/BOARD-PASS-6-2026-11-07.md);
-each item cites its findings by ID (`BD6:`).
-
-**Pass 7 (2026-11-07, `fbc2587`)** reviewed sealed mode again, with the same scope, after #89, #90 and the CSSOM fix of
-#93. **It was not clean** (0 of 2): 3 data findings reach sealed mode, all verified, down from 5. Two are high
-(BD7:LIM-1: on Chromium the library parsed the app's config `html` with the host realm's `DOMParser`, so the browser
-checked the guest's styles and `<base>` against the host page's policy and reported the guest's CSS samples and an
-absolute `<base>` URL to the host's endpoint; BD7:ISO-1: on Chromium and Firefox guest CSS kept every URL that was not a
-server URL, so a `data:`, custom or unminted `blob:` URL made the browser report to the host's endpoint with a scheme the
-guest chose, and the documented remedy does not close it) and one is medium (BD7:CHL-2: a library error that a host method
-lets propagate crossed with a message that holds the caller's path, a method name or another app's text, on all three
-engines). Also confirmed: BD7:LIM-2 (high, availability: the entry's `import(` scan is quadratic, a 128 KiB entry holds
-the host thread for 12 s) and BD7:ISO-3 (low: picture-in-picture in the sealed view on Chromium); the other findings are
-low or have no verdict (BD7:LIM-3 medium, availability; BD7:LIM-4, LIM-5, ISO-2 with CHL-1, DOC-1 to DOC-3, TST-1, TST-2,
-NEW-1, NEW-2). The count fell for the second time (10, 5, 3); the evaluation rule triggered in its second form for CHL-2
-and for LIM-2, LIM-4 and LIM-5. No owner decision was needed for any finding: each is solved by construction, in four
-fixes. The host-realm passes fix (#94; BD7:LIM-1, LIM-2, LIM-3, ISO-2 with CHL-1, TST-2): no HTML parser in the host realm on a
-strict or sealed build, one registry of the host's passes over guest content, each pure and linear with a scaling test,
-every standalone `import` token in an entry refused, and `html` capped. The crossing-texts fix (#94; BD7:CHL-2, NEW-2): a
-library error crosses as its code's fixed text, from one table, made by one factory. The URL-rule fix (#95; BD7:ISO-1, ISO-3,
-LIM-4, LIM-5): one keep-predicate for markup and CSS, only URLs the view minted (a fragment only in an SVG reference), and
-`disablepictureinpicture` and `disableremoteplayback` forced. The docs fix (#94; BD7:DOC-1 to DOC-3, NEW-1, TST-1). The
-subtraction inventory before pass 8 found about 190 lines of internal removals (the host and worker ones are in #95); the
-large ones would remove public features outside the board's scope, a question for the owner. BD7:LIM-2 and BD7:LIM-3 are availability
-findings that the board's rule would backlog, and are fixed with the host-realm passes fix. The reports, the verdicts and
-how each finding was resolved are kept in [BOARD-PASS-7-2026-11-07.md](archive/reviews/BOARD-PASS-7-2026-11-07.md); each
-item cites its findings by ID (`BD7:`). The coordinator's evaluation is in
-[research 22](research/22_review_trajectory/README.md#evaluations): the architecture has held since sealed mode while
-`src/` grew by 38%. The owner's answers (2026-11-07, [research 24](research/24_sealed_mode/README.md) D8 and D9): sealed
-mode switches to served documents now; cooperative mode, worker mode and strict mode's network options stay, behind a
-build flag that is off by default. D9 is built ([ADR-009](ADR-009-network-modes-build-flag.md)): the default build is
-sealed mode alone. D8 is being built as the design in [docs/design/](design/README.md) has it, with what an element
-and an app hand over ahead of it: [its build order](design/05-build-order.md) says row by row what is built.
-
-**Pass 8 (2026-11-28, `e9bc1d6`)** reviewed sealed mode again (same scope), in the default build, after D8: two of pass
-7's three data findings came from the host page's policy reaching a `srcdoc` document, which a served document does not
-inherit ([research 27](research/27_served_document_headerless/README.md) measured it with no response headers). The suite
-runs on Chromium 159, Firefox 159 and WebKit 27.2 ([S88](archive/backlog/BACKLOG-done.md#s88)). Not clean: [BD8:ISO-1](archive/reviews/BOARD-PASS-8-2026-11-28.md#bd8-iso-1)
-(which fields of the user's autofill profile hold a value). **Pass 9 (2026-11-29, `f6cbe59`)** was not clean either:
-[BD9:CHL-1](archive/reviews/BOARD-PASS-9-2026-11-29.md#bd9-chl-1) (high: an escaping entry's top-level function ran
-before the worker's checks), BD9:ISO-1 and BD9:ISO-2 (BD8:ISO-1's presence again). **The owner's decision of 2026-11-29:**
-whether a field of the user's autofill data holds a value is not a leak (CONTRIBUTING, the board's rule), so the
-defences that guarded presence alone are removed ([research 22](research/22_review_trajectory/README.md) has the analysis
-that found them a local minimum). **Pass 10 (2026-11-30, `567ef28`)**, four fresh reviewers, one of them on an open brief
-with no focus: not clean ([report](archive/reviews/BOARD-PASS-10-2026-11-30.md)): BD10:OPEN-1 (a top-level `var` of an
-escaping entry, in BD9:CHL-1's scope check), BD10:EGRESS-1 (`autoResize` moved host content under the pointer),
-BD10:EMBEDDER-1 and BD10:EMBEDDER-2 (a middle-click paste and a host drag reached the guest). All are fixed (#99). The
-owner rates a permission's state and the user's own drop low (2026-11-30). Research 22's evaluation rule triggered in
-both forms. **Pass 11 (2026-12-01, `6cccabd`)**, at the owner's request, six fresh reviewers (one on an open brief, one
-added for live probes of the host realm's protocol) and the coordinator on the code pass 10's fixes added: not clean
-([report](archive/reviews/BOARD-PASS-11-2026-12-01.md)). Sealed mode's isolation held (no request, no read of the host page, no port, no
-forged frame); two findings count, both effects on the host page's layout and scroll position: BD11:EMBEDDER-1 (medium,
-at the default configuration: the guest's focus scrolls the host page under the resting pointer, and the user's click
-lands on a control of the host page's) and BD11:OPEN-1 (medium, `autoResize`, WebKit: a wheel scroll defeats pass 10's
-pointer hold). BD11:EGRESS-2 (low, `autoResize`: the height is a channel to another site's frame on the page) is outside
-the threat model by the owner's ruling of 2026-12-01 (a frame of another site that cooperates with the guest), and
-THREAT-MODEL states it. The owner's scope for the pass left out yes/no signals about the user's data and what the user
-moves into the sandbox by their own act. **Both counted findings are fixed**, each by a construction the owner approved
-(2026-12-01): in the view, focus moves to an element that is not under the user's pointer only through one function that
-never scrolls an ancestor (`preventScroll` and the view's own reveal, `novalidate` on every form, a label's activation
-done by the view; the row `INHERITED_CONTEXT.scrollPosition`), and within one environment the auto height never
-decreases, so no report moves the host page's content up under a pointer over the sandbox. The second replaces a check
-that predicted the pointer from the host page's events with a property that needs none; its cost is that shorter content
-leaves empty space until `reset()`. BD11:CHANNEL2-1 (availability) is [S108](#s108). The board stands at **0 of 2 consecutive clean passes**.
 
 ### <a id="s79"></a>S79 · Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall — ⏳ **open** (P2 · M · medium)
 
@@ -572,12 +217,8 @@ running a two-sandbox spec. Until then the docs state that every sandbox of the 
 
 **Until then** API.md "(b) The single-operation bound" and THREAT-MODEL.md state it.
 
-**Design constraint for a fix (owner, 2026-10-23).** The host decides liveness; nothing the view reports can extend a
-deadline indefinitely, since the view's thread is busy with renders the guest asks for. A design that meets it uses
-only what the host knows itself: while the host has a render in flight to its view, the per-operation rule applies
-instead of the ping; one registry on the host page, shared by every sandbox, records a render in flight anywhere on
-the page, so another sandbox's stall is told apart; and the host's own hard cap always holds. Availability-only and
-failing closed, so it stays here until the owner picks it up.
+**Design constraint for a fix** ([`OR-2026-10-23-host-decides-liveness`](RULINGS.md#or-2026-10-23-host-decides-liveness)): the host decides liveness, so a fix uses only what the host
+knows itself; the ruling says how. Availability-only and failing closed, so it stays here until the owner picks it up.
 
 ### <a id="s81"></a>S81 · Tests that fail under heavy machine load — ⏳ **open** (P3 · S · low)
 
@@ -631,9 +272,11 @@ limit or a number of its own: `view-autofill`'s linear submit timed out at load 
 in 2.4 s. Runs of several checkouts go one at a time behind a lock (CONTRIBUTING.md, "One e2e run at a time on a
 machine"), and [T10](#t10)'s first step keeps two specs that measure the host page from running side by side.
 
-The same day, `test/e2e/strict-renderer.spec.ts` on WebKit 27.2, strict mode ("every URL the view mints is of a type that
-is not a document"), failed once among six specs run together, and its error was not kept. Not reproduced: 6 runs alone
-and two more runs of the same six specs.
+**Not of this class: an engine's deadlock.** `test/e2e/strict-renderer.spec.ts` on WebKit 27.2 ("every URL the view mints
+is of a type that is not a document") failed in 4 of 60 runs alone (2026-12-05), in either mode: the whole page stopped
+answering after the render. Its `<audio>` and `<video>` loaded registered files that are not media, which deadlocks
+WebKit's media stack on Linux at any load ([S109](#s109), the ledger's `media-load-deadlock`). The test's media elements
+carry `preload="none"`, so no engine loads them and the view mints their URLs all the same: 100 runs on WebKit pass.
 
 ### <a id="s82"></a>S82 · S74 pass 1: the low findings, one checklist — ⏳ **open** (P3 · M · low)
 
@@ -641,29 +284,14 @@ The lows of the S74 board's pass 1, none of which leaks data. Each entry gives i
 area ([BOARD-PASS-1-2026-10-20.md](archive/reviews/BOARD-PASS-1-2026-10-20.md): the sections CHL, ISO, LIM, DOC, TST and NEW). **[docs]** marks an item whose fix
 is in `docs/`, the README or the ADRs only; **[comments]** a code-comment fix; **[tests]** a test gap; the rest need
 code. Each code fix names its class and extends that class's chokepoint and structural test (CONTRIBUTING.md, "Fixing
-a finding").
+a finding"). The finished entries are in [the archive](archive/backlog/BACKLOG-done.md#s82--done-entries); what is below is open.
 
 *Channels and lifecycle*
-- [x] BD1:CHL-1: an embedder `console.warn` hook inside `setConfig()`'s `applyConfig` effect is outside the executor's
-  generation check; a `terminate()` from there is undone. Done: the element has no `setConfig()` and the reducer no
-  `applyConfig` effect (design 01, step 1.5); `start()` binds in a step with no effect and builds through `build`.
 - [ ] BD1:CHL-1, second site: the same class at the log cap line (`src/host.ts`, the warning at the cap).
-- [x] BD1:CHL-3: L1 ("a guest cannot outlive `terminate()` or `reset()`") is asserted for cooperative and worker mode
-  only; not for strict mode, and not for the element's removal (the property holds). **[tests]** Done: L1 is every mode
-  × `terminate`, `reset` and `remove` (`test/e2e/worker-globals-and-termination.spec.ts`).
 
 *Isolation*
-- [x] BD1:ISO-2: the `keepalive` guard is only a shadow on the worker global; the platform's `fetch` stays on
-  `WorkerGlobalScope.prototype`. Done: the request gate (in-sandbox-script.ts) removes every copy of `fetch`,
-  `XMLHttpRequest` and `WebSocket` on the global object's prototype chain before guest code, in every mode
-  (`test/unit/request-gate.test.ts`, `test/e2e/request-gate.spec.ts`).
 - [ ] BD1:ISO-3: cooperative mode: the guest replaces its own document without being ended, and the replacement has none
   of the bootstrap's hardening (a cooperative-mode limit to list, S44).
-- [x] BD1:ISO-4: the `origins.connect` reference is wrong for strict and worker mode and omits what an `https:` entry
-  opens (`wss:`, EventSource, beacon). **[docs]**
-
-*Limits* Done: the claim about `https:` admitting `wss:` is false (measured: it does not, in Chromium 145, Firefox 146 and
-  WebKit 26; WebKit lets a `wss://` entry admit `https://` requests), so API.md, the TSDoc and ADR-007 say that.
 - [ ] BD1:LIM-4: `fetchBridge` numeric options fall back or clamp silently.
 - [ ] BD1:LIM-5: the strict prelude reads `refused` and `ids` of the view's frames through the guest's
   `Object.prototype` (affects only the guest).
@@ -679,28 +307,11 @@ a finding").
 *Docs*
 - [ ] BD1:DOC-1 (BD3:DOC-10: still switched off, `gh api repos/MentalGear/web-sandbox/private-vulnerability-reporting` answers `enabled: false`): the owner enables private vulnerability reporting (repository Settings, Code security), or SECURITY.md gives a private address. SECURITY.md keeps
   the route and says `main` is what is supported. **[owner]**
-- [x] BD1:DOC-2: `load(html)` does not validate; its TSDoc says a non-string is dropped with a warning, and
-  `load(() => 1)` terminates strict mode (embedder-only). Code, or the TSDoc. Done: the element has no `load()`; the
-  app's `html` is validated by `start()`, which throws for a value that is not a string (design 01, step 1.5).
-- [x] BD1:DOC-3: three code comments (`violation.ts`, `in-sandbox-script.ts`, `auto-resize.ts`) say the guest can reach the
-  port, against the threat model; `auto-resize.ts` says "cooperative mode only". **[comments]**
-- [x] BD1:DOC-4: THREAT-MODEL's "`ready` only follows the guest's check-in" against the no-script cooperative `ready`;
-  ARCHITECTURE's "a render never crosses the host page's thread" (the "always stop" half is qualified with S77 to S79).
-  **[docs]**
-- [x] BD1:DOC-5: ADR-006 says the bridge being off removes `sandboxFetch`; it does not. **[docs]**
-- [x] BD1:DOC-6: retry guidance contradicts itself (ADR-002, the `RpcErrorCode` TSDoc, README, API.md). **[docs]** and TSDoc
-- [x] BD1:DOC-7: ADR-005 says a consumer's build changes the view bootstrap text; the package pins it. **[docs]**
-- [x] BD1:DOC-8: ADR-003's "every budget terminates" is not what the budgets do. **[docs]**
-- [x] BD1:DOC-9: README says custom elements are inline and to set `display`; the element is a block. **[docs]**
-- [x] BD1:DOC-10: API.md states an invariant that S70 records as false for string bodies. **[docs]**
 - [ ] BD1:DOC-11: hand-copied lists and numbers in README and API.md that nothing keeps equal to the code. **[docs]** Not done: it needs a marker or a generated region for the README and a test that compares the file-type list.
-- [x] BD1:DOC-12: the Trusted Types row says Firefox has none. **[docs]** Done: the row names Firefox 146 (measured again).
 - [ ] BD1:DOC-13: history left in current docs and tests (about 25 test titles with "round N", 28 PR2/3/4 labels, dated
   lines, `CSP_CONFIG_RATIONALE.md`, `deepMerge`), past the ratchet. **[docs]** and test names Done: the docs, the comments of `src/`, `test/` and `scripts/`, `CSP_CONFIG_RATIONALE.md` (moved to
   `docs/archive/research/`) and the `deepMerge` sentence. Left: the test titles with "round N", the `describe` titles with
   PR labels, `deepMerge` itself (dead code, used by two tests only) and the ratchet's extension.
-- [x] BD1:DOC-14: the "reproduction under `docs/research/NN_*/`" rule is not what practice follows since research 14;
-  the "Enforced by" cell cites `host.test.ts` and omits `capability-presets.spec.ts`. **[docs]**
 
 *Tests*
 - [ ] BD1:TST-2: the frame-table scan sees only UPPER_SNAKE `type` literals written first; a `CHANNEL_BUDGETS` row
@@ -708,18 +319,10 @@ a finding").
   row of FRAMES or a forwarded frame (`unreadablePosts`, `test/unit/structural.test.ts`, with the four mutants as the
   scan's own test), including the bridge frame's, in the frame and in the host's posts to it. Left: keying `CHANNEL_BUDGETS` rows by frame type, so that a deleted row of the logic port fails a
   test and not only the docs (a change of the table's shape, and of what the budgets table renders).
-- [x] BD1:TST-3: the generation-compare scan matches one spelling of a comparison. **[tests]** Done: `!=`, `==`, orderings,
-  `Object.is` and the identity of `_lc` (`GEN_COMPARISON`, `test/unit/lifecycle-reducer.test.ts`, with its own test).
-- [x] BD1:TST-4: the host's cap on the guest's own log lines (`LOG_OWN_LINES`) has no test. **[tests]** Done
-  (`test/unit/channel-guarantees.test.ts`).
-- [x] BD1:TST-5: the wrapper's `frame-src 'none'` is pinned to itself. **[tests]** Done: `WRAPPER_CSP` is asserted as the
-  directive list the docs state (`test/unit/host-page-policy.test.ts`).
 - [ ] BD1:TST-6: the RESIZE source filter and the view's own listeners against the egress table are unchecked. **[tests]**
   Half done: the RESIZE source filter (`test/unit/channel-guarantees.test.ts`). Left: the egress scan of the view's and the
   strict worker's listeners (`egress.test.ts` reads only the bootstraps'), which needs the view's rows keyed to its
   listeners and the generated `unheard` rows to fail on a contradicting row.
-- [x] BD1:TST-7: the Navigation API half of PD4 is tested for `back()` only (not `forward`, `traverseTo`). **[tests]** Done
-  (unit and e2e, all three traversals).
 - [ ] BD1:TST-8: docs gates: THREAT-MODEL markers and backticked refs, a third copy of the defaults in `@defaultValue`,
   HTML links, unregistered ID prefixes. **[tests]** Left: new gates in the docs generator, not a cheap test.
 - [ ] BD1:TST-9: the structural scans read esbuild text, not the shipped bundle; the `RpcFrame` brand is checked by
@@ -728,29 +331,13 @@ a finding").
   not in CI. **[tests]**
 
 *Newcomer*
-- [x] BD1:NEW-2: cooperative mode without `allow-scripts` reaches `ready` with no guest (the TSDoc says the frame's
-  load, README and API.md say the check-in). **[docs]** and TSDoc
-- [x] BD1:NEW-3: `viewScriptHash()` does not match the view when the package runs from source under Vite (fails
-  closed; `dist` matches). Done (BD3:NEW-1): `viewScriptHash()` warns, once, where the baked literal is absent; the
-  README and API.md say that only the built package has one hash (`test/unit/view-script-hash-sources.test.ts`).
 - [ ] BD1:NEW-4: some config refusals name no key (`origins.images: 'https://x'` gives "(TypeError)"); list options are
   dropped with a warning or terminate, inconsistently. Half done (BD3:NEW-3): an `origins` of the wrong type
   names the option in the reason (`(TypeError: origins.images is not a list)`); the other refusals and the
   inconsistency are left.
 - [ ] BD1:NEW-5: silent config typos (`watchdogTimout`, `unsafeCapablities`); `fetchBridge` without `allow` warns not.
-- [x] BD1:NEW-6: a looping `entry` spins the worker until `terminate()` with the watchdog off by default; the quickstart
-  does not say so. **[docs]**
-- [x] BD1:NEW-7: `registerFiles()` after a refused entry does not revive the sandbox (as documented); the message does
-  not say to `reset()`. Done: the element has no `registerFiles()`, and `start()` throws for an entry that names no
-  JavaScript file of the app's (design 01, step 1.5).
-- [x] BD1:NEW-8: the README fetch-bridge example has no `entry` or `mode`, so it does not run in the default strict
-  mode. **[docs]**
-- [x] BD1:NEW-9: `import 'web-sandbox'` fails while the package is private (D1); `bun run dev` hardcodes port 4444.
-  **[docs]**
-- [x] BD1:NEW-10: README says the element is block in one place and inline in another (`:host` is block). **[docs]**
 - [ ] BD1:NEW-11: the playground assigns to the frozen `sandbox-log` detail (`playground.ts`), a `TypeError` on every
   strict preset; that the detail is frozen is undocumented. **[docs]** and playground Docs half done (the `detail` is deeply frozen: `WebSandboxEventMap`); the playground fix is left.
-- [x] BD1:NEW-12: the library's own lines ("strict Ready") are logged with `source: 'guest'`. **[docs]** or code
 - [ ] BD1:NEW-13: tests under heavy load: S81.
 
 ### <a id="s83"></a>S83 · A rejected Symbol or BigInt is counted as 0 characters by the uncaught budget — ⏳ **open** (P2 · S · high, availability only)
@@ -795,6 +382,9 @@ rate.
 the 20 % time bound plus a margin): with options (`wheel`, `preventDefault`) Chromium 30 % best window, Firefox 41 %, WebKit
 36 %; without options Chromium 9 %, Firefox 32 %, WebKit 8 %. At load 7 to 10 Firefox reached 50 % and WebKit 76 %. The
 sandbox stayed `ready`.
+BD13:REALM-1's control (2026-12-12, headless, the view on the host page's thread): legitimate `on()`/`off()` churn with
+short ids held the host page 98 % busy on Chromium, 21 % on Firefox and 19 % on WebKit, with gaps up to 2.1 s on
+Chromium; the probe is the board's `board-REALM-listen-flood.spec.ts` (F1), uncommitted.
 
 **Fix, by construction.** Put `VIEW_LISTEN` under the render port's one-in-flight rule: the prelude's queue coalesces the
 subscription to its latest state, so at most one `VIEW_LISTEN` is queued, the view acknowledges it with the flush's
@@ -823,7 +413,7 @@ findings").
 **Path.** `list()` in `src/lib/guest-writes.ts` returns `content: file.bytes.slice()` for every pending write, and
 `GUEST_WRITES_PER_SECOND = 100` bounds the events. An app keeps one 8 MiB write pending, then writes tiny new paths, 100 a
 second: that stays within both rates, since the byte window is 8 MiB a second. An embedder that answers each `fileswritten`
-with `listGuestWrites()` (the README's snippet puts the two side by side) copies about 8 MiB per event, up to about 800 MiB a
+with `listGuestWrites()` copies about 8 MiB per event, up to about 800 MiB a
 second on the host thread, and leaves the garbage.
 
 **Fix, by construction** (a new public name or option, so it needs the owner's approval first). Give `listGuestWrites()` a
@@ -833,7 +423,7 @@ with the write rate; state the cost in the docs of `fileswritten`. Unit test: wi
 
 ### <a id="s89"></a>S89 · A resizable `ArrayBuffer`'s maximum is reserved by the browser before any receiver measures it — ⏳ **open** (P3 · S · low, availability only)
 
-*[REVIEW-3.md](design/REVIEW-3.md), finding 5, its probe 6 ([p6-output.txt](design/review-3/p6-output.txt)).* Class P,
+*Design review 3 ([the report](archive/reviews/DESIGN-REVIEW-3.md)), finding 5, its probe 6 ([p6-output.txt](archive/reviews/design-review-3/p6-output.txt)).* Class P,
 the snapshot measure (a length counted for a buffer whose clone carries more; research 18), and E-cpu for the browser's work before it. Availability only: no data moves, the host page kept control in every run measured, and `terminate()` or
 removing the element ends it (CONTRIBUTING.md, "Availability findings").
 
@@ -917,7 +507,7 @@ webpack-dev-server's main branch adds `Cross-Origin-Resource-Policy: same-origin
 file accepts.
 
 **To do.** Measure two or three of them (the bytes served against the file on disk, the headers), then state the
-recipe's caveats in README "Serving the sealed document". Docs only; no code changes.
+recipe's caveats in README "Serving `sealed-document.html`". Docs only; no code changes.
 
 ### <a id="s94"></a>S94 · Refusing every origin off http(s) except those named, in place of a list of extension schemes — ⏸️ **decide** (P3 · S · low)
 
@@ -926,8 +516,8 @@ browser adds would be admitted as an app's own origin until it gets a row. `docu
 a missing row is a wrong deployment, not a hole a guest opens: low.
 
 **By construction.** Admit off-http(s) origins only for `file:` (Electron) and for an app scheme the embedder names in a
-new definition key, and refuse the rest. The cost is a public name and a change to the owner's decision 3 (an app's own
-standard scheme is admitted without opt-in), so this needs the owner's decision before work starts.
+new definition key, and refuse the rest. The cost is a public name and a change to the owner's decision
+([`OR-2026-11-19-review-2-answers`](RULINGS.md#or-2026-11-19-review-2-answers), 3: an app's own standard scheme is admitted without opt-in), so this needs the owner's decision before work starts.
 
 ### <a id="s95"></a>S95 · `animatingProperties` reads a computed style, which is empty in a document not laid out on Firefox — ⏳ **open** (P3 · S · low)
 
@@ -981,7 +571,8 @@ row for it. **Measure first** that Firefox's entry for a fetched and an unfetche
   (docs/API.md, "Registering the element" says so).
 - WebKit logs `'allow-orientation-lock' is an invalid sandbox flag`.
 - An enforced `base-uri` header on the file ends the build with `environmentBase`, whose text names only the host page's
-  policy.
+  policy ([BD12:OPEN-3](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-open-3); docs/API.md, "The policy check", says
+  so).
 
 No data effect. The third is a wording fix; the first two need an engine's own switch or a different probe, to measure
 first.
@@ -1017,17 +608,6 @@ start". The entry never runs and no data moves; the cost is that `ready` promise
 before the entry, so a prelude that throws has posted none. **Test:** each escape form (`function`, `let`, `const`,
 `class`, over a name the prelude reads) never yields `ready`; the reproduction is `test/e2e/zz-p8chl-early.spec.ts` of the
 pass 8 reviewer (not committed).
-
-### <a id="s102"></a>S102 · Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms — ⏳ **open** (P3 · S · low, test infrastructure)
-
-`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) expects the removal of an endlessly rendering frame
-under 5 000 ms on WebKit and on Chromium where the view shares the thread. The library's specs measure against the
-machine's own idle baseline instead ([T7](archive/backlog/BACKLOG-done.md#t7), `test/e2e/host-share.ts`). A loaded CI
-runner took 5 371 ms on 9cebf20; locally the removal takes 11 to 13 ms.
-
-**By construction.** The bound is a multiple of the same page's idle stall, measured in the run (`quietStall`), as the
-specs of `host-share.ts` do, and the probe stays out of the specs' meters (`test/unit/host-share.test.ts` covers
-`test/e2e/` and does not cover the research folder: extend it to).
 
 ### <a id="s103"></a>S103 · A WebVTT `STYLE` block is CSS the view never cuts — ⏳ **open** (P3 · S · low, to measure)
 
@@ -1073,6 +653,63 @@ seven members; `exposeReserved` registers the `sandbox:` names the `expose` row 
 bootstrap keeps in its closure, so no guest code can feed the broker a frame. Behind it, the host counts or refuses an
 `RPC_RES` that answers none of its pending calls, before it reads the frame's value. **Test:** the guest's `bridge` has
 exactly the documented keys on three engines, and a guest that tries each removed name posts nothing to the host's port.
+
+### <a id="s109"></a>S109 · WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process — ⏳ **open** (P2 · M · high on WebKit's GStreamer ports, availability only; Safari to measure)
+
+An engine's defect a guest can reach, with no data effect. Measured 2026-12-05 on WebKit 27.2 (WPE, Playwright 1.65.1)
+with GStreamer 1.24.2, on plain pages with no code of the library (the ledger's `media-load-deadlock`): a page that
+holds an `<audio>` and a `<video>` whose `blob:` sources are an HTML document stops answering for good in 27 of 240
+pages with four browsers at once and 1 of 30 with one; none of 140 pages with one such element did, none of 60 with
+`preload="none"` on both, and none of 60 on Chromium or on Firefox. In the stopped process the main thread waits in
+`gst_pad_pause_task` (a pad's deactivation, as the failed load is taken down) for the pad's stream lock, which a
+`typefind` thread holds while it waits for bytes. The view shares the host page's process on WebKit, so the host page
+stops with it and neither `terminate()` nor removing the element can run: exception 1 of the availability rule
+(CONTRIBUTING.md, "Availability findings"), as far as this engine goes.
+
+A sealed app reaches it with two of its own files and one render, and can render again until it happens; strict mode's
+`origins.media` reaches it with any two responses. Out of scope as the browser's own bug (docs/THREAT-MODEL.md, "Out of
+scope"), which the library states and does not mitigate.
+
+**Measure first.** Safari, whose media stack is not GStreamer; WebKitGTK; and whether bytes that begin as a media
+container and continue as noise reach the same state. **Candidate by construction**, for sealed mode, whose media are
+the app's files alone: the view mints a URL for a media element only from bytes that begin as a container of the file's
+type (beside `VIEW_FILE_TYPES`, which already gives a file of a document's type no URL), so bytes that are not media
+reach no media load. It is a new cost on every registered media file, to be measured as such, and it does not cover a remote
+response in strict mode, which stays a stated limit of `origins.media`. Report the deadlock to WebKit and GStreamer.
+
+### <a id="s111"></a>S111 · A fixed-position or top-layer control is revealed past the element's box — **documented** (`OR-2026-12-12-fixed-picker`; a fix only if the owner asks)
+
+A finding whose only effect is that the guest scrolls the host page, after an act of the user's: documented, not fixed,
+and it does not count ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker): the fix costs more than
+the behaviour it corrects). docs/API.md
+([the acts' warning](API.md#warning-acts-scroll), [the keys' warning](API.md#warning-keys-scroll)) and the threat model's
+`scrollPosition` row (residuals `userKeys` and `unpreventableReveal`) state it, and `test/e2e/view-focus-scroll.spec.ts`
+holds its cells per engine (the ledger rows `picker-option-reveal` and `fixed-target-reveal`).
+
+**Measured** (2026-12-12, headless, Chromium 159, Firefox 159, WebKit 27.2; the element 400 × 1400 px at the top of a
+1280 × 720 window, the host page 8000 px taller). The reveal brings a point of the element's box into the window for a
+control in the view's document, wherever the guest places it (a field at `top: 6000px`, absolutely placed: Chromium
+1017 px, Firefox 1017 px, WebKit 680 px at the user's Tab, the element's box in the window). It does not hold for a
+target outside every scroller of the view, which the engine reveals by its own offset:
+
+- **`position: fixed`.** The user's Tab to a field the guest fixed at `top: 6000px` scrolls the host page 5663 px on
+  Firefox and 5313 px on WebKit; their key in a field a `:focus{position:fixed !important; top:6000px !important}` rule
+  moved, 5311 px on Firefox and 5663 px on WebKit; their drop of the guest's own text into a textarea so moved, 5664 px on
+  Firefox. The element's box is then 3900 to 4300 px above the window. Chromium scrolls nothing for a fixed field, but as
+  much with a `contain: layout` ancestor.
+- **The top layer.** A customizable select's picker (`appearance: base-select` on the select and its `::picker(select)`)
+  fixed at `top: N` scrolls the host page N − 251 px on Chromium at the user's press (5749 px at 6000). The guest keeps
+  the customizable select ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal): it comes to every engine, and is not left out for a scroll of the page).
+
+Each is a scroll by an amount the guest chooses, with no bound the library sets but the host page's own scroll range;
+only the user's act starts it, and the guest's own acts scroll nothing. **Candidates by construction, if the owner asks
+for a fix.** Make no fixed-position or top-layer target reach the engine's reveal outside the view's scrolled
+document: a containing block for `position: fixed` on the view's body, held by the view (a containment or a transform
+the guest's styles cannot override, as the still stylesheet's layer holds its rules), measured per engine (a wrapper
+with `transform` bounded Chromium's and Firefox's fixed fields, not WebKit's; `contain: layout` bounded only Firefox's
+Tab); or a reveal of the view's own at the user's key, as `focusInView` is for the guest's focus. Either is measured
+against the domain of `test/e2e/view-focus-scroll.spec.ts`, with a `position: fixed` lever, on three engines, before it
+ships.
 
 ---
 
@@ -1193,6 +830,20 @@ default build's bundle.
   machine's Chromium took under 2000 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`. A CPU throttle through
   Chromium's DevTools protocol would have to slow the view's renderer, which may be out of process, and the calibration's
   page alike, or it changes what the test measures.
+
+### <a id="t12"></a>T12 · V3's link actions attribute a request to an action by a fixed wait — ⏳ **open** (P3 · S · low, test gap)
+
+`test/e2e/worker-globals-and-termination.spec.ts`, V3's cooperative test (`userLinkActions`): each of seven actions on a
+guest link is followed by a fixed 1500 ms wait, then the recorder is read and cleared and the opened tabs are closed. A
+request the browser makes after the wait is counted against the next action. Seen once on Firefox (2026-12-11, a whole
+run on three engines with three workers): "Ctrl+Enter (HTML)" heard `/v3-svg`, the previous action's ("middle click
+(SVG)") load, and the test failed; it passed 105 of 105 runs alone. No data effect: what is measured is a stated limit
+of cooperative mode.
+
+**By construction.** Attribute each request to its action by the request itself, not by the clock: give each action its
+own link URLs (a query that names the action, rendered before it), and wait for an action's expected request, or its
+tab's load, before the next one, so that no wait decides the result. The negative cases (WebKit; strict and sealed
+mode, where nothing opens) then read the recorder once every action is done.
 
 ## Parity Reference
 

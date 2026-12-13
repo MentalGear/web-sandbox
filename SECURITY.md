@@ -19,7 +19,7 @@ Please include:
 
 ## Supported versions
 
-There are no releases yet (the package is private), so the **`main` branch** is what is supported: fixes are made on
+There are no releases yet, so the **`main` branch** is what is supported: fixes are made on
 it. A release line is named here once one exists.
 
 ## What is in scope
@@ -27,4 +27,5 @@ it. A release line is named here once one exists.
 [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) states what the library defends, against whom, and what it leaves to the
 embedder and the browser; a report is in scope if it breaks a property stated there. How findings are classified and
 fixed is in [CONTRIBUTING.md, "Fixing a finding"](CONTRIBUTING.md#fixing-a-finding); availability findings are rated
-under [CONTRIBUTING.md, "Availability findings"](CONTRIBUTING.md#availability-findings-owner-2026-10-20).
+under [the owner's ruling `OR-2026-10-20-availability`](docs/RULINGS.md#or-2026-10-20-availability) and
+[CONTRIBUTING.md, "Availability findings"](CONTRIBUTING.md#availability-findings-owner-2026-10-20).

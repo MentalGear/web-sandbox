@@ -32,7 +32,7 @@
  *   POST /S/report         a CSP report endpoint (a header on the file names it in `report-uri`); GET /S/reports lists
  *                          what it received, each body parsed
  *   GET /S/hits            what reached the file's path: each request's variant, Sec-Fetch-Dest and the headers that
- *                          carry the page's or the user's state (Cookie, Authorization, Referer)
+ *                          carry the page's or the user's state (Cookie, Authorization, Referer, Origin)
  *   GET /S/release?key=…   answers the requests held with `hold=key`
  */
 import { readFileSync } from 'node:fs';
@@ -58,6 +58,7 @@ export interface FileHit {
     readonly cookie: string | null;
     readonly authorization: string | null;
     readonly referer: string | null;
+    readonly origin: string | null;
     readonly accept: string | null;
 }
 
@@ -199,7 +200,7 @@ async function serveFile(req: IncomingMessage, res: ServerResponse, session: str
     const hold = header(req, 'sec-fetch-dest') === 'empty' ? null : query.get('hold');
     if (hold !== null) await new Promise<void>(resolve => held.set(hold, [...(held.get(hold) ?? []), resolve]));
     const dest = header(req, 'sec-fetch-dest');
-    hitsOf(session).push({ variant, dest, mode: header(req, 'sec-fetch-mode'), cookie: header(req, 'cookie'), authorization: header(req, 'authorization'), referer: header(req, 'referer'), accept: header(req, 'accept') });
+    hitsOf(session).push({ variant, dest, mode: header(req, 'sec-fetch-mode'), cookie: header(req, 'cookie'), authorization: header(req, 'authorization'), referer: header(req, 'referer'), origin: header(req, 'origin'), accept: header(req, 'accept') });
     res.setHeader('cache-control', query.get('cache') ? 'max-age=3600' : 'no-store');
     // CORS only where the test asks for it: Vite's own CORS middleware, which runs first, admits loopback origins
     if (query.get('cors')) res.setHeader('access-control-allow-origin', '*');

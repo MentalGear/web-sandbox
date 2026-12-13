@@ -8,7 +8,8 @@ import { comments } from '../../scripts/js-tokens';
 /** The strict history patterns, each tried on one comment line. */
 export const HISTORY_PATTERNS: Readonly<Record<string, RegExp>> = {
     sha: /\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/,
-    date: /\b20\d\d-\d\d(-\d\d)?\b/,
+    // a ruling's ID (`OR-<date>-<slug>`, docs/ids.ts) names a current decision, not the code's story
+    date: /(?<!OR-)\b20\d\d-\d\d(-\d\d)?\b/,
     round: /\b(review )?round[ -]?\d\b|\bat round\b/i,
     finding: /\bfinding [A-Z]+\d*-?\d+\b/i,
     namedReview: /\b(focused|broad|adversarial) review\b|\breview [A-Z]\d\b|\bverification 20/i,

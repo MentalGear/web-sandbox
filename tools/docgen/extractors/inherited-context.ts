@@ -1,6 +1,7 @@
 /**
- * docs/THREAT-MODEL.md's table of the host page's context a sandbox document inherits: INHERITED_CONTEXT
- * (src/lib/inherited-context.ts), one row per channel, with what each is in sealed mode.
+ * docs/THREAT-MODEL.md's inventory of the host page's context a sandbox document inherits: INHERITED_CONTEXT
+ * (src/lib/inherited-context.ts), one subsection per channel (heading `Channel \`id\``, anchor `#channel-<id>`) with its
+ * fields as a list, and a table that links each channel with its engines and what it is in sealed mode.
  */
 import { ENVIRONMENT_CHECKS } from '../../../src/lib/environment-check';
 import { CONTEXT_ENGINES, inheritedContextRows, type SealedStanding } from '../../../src/lib/inherited-context';
@@ -21,17 +22,40 @@ const sealed = (standing: SealedStanding): string => {
     return standing.note ? `${word}: ${standing.note}` : word;
 };
 
-const rows = () => inheritedContextRows().map(entry => {
-    const checks = (entry as { environmentChecks?: readonly (keyof typeof ENVIRONMENT_CHECKS)[] }).environmentChecks ?? [];
-    return row([
-        entry.channel,
-        entry.inheritedBy,
-        `${entry.how}${checks.length ? ` (the environment check's ${checks.map(code).join(' and ')} ${checks.length === 1 ? 'row' : 'rows'})` : ''}`,
-        engines(entry.engines),
-        sealed(entry.sealed),
-        entry.tests.map(link).join(', '),
-    ]);
-});
+type ContextRow = ReturnType<typeof inheritedContextRows>[number];
+
+/** The anchor of a channel's subsection: the slug of its heading. */
+export const channelAnchor = (id: string): string => `channel-${id.toLowerCase()}`;
+
+/** The environment check's rows a channel is covered by, as the `how` field says them. */
+const checksOf = (entry: ContextRow): readonly (keyof typeof ENVIRONMENT_CHECKS)[] =>
+    (entry as { environmentChecks?: readonly (keyof typeof ENVIRONMENT_CHECKS)[] }).environmentChecks ?? [];
+
+const howOf = (entry: ContextRow): string => {
+    const checks = checksOf(entry);
+    if (checks.length === 0) return entry.how;
+    return `${entry.how} (the environment check's ${checks.map(code).join(' and ')} ${checks.length === 1 ? 'row' : 'rows'})`;
+};
+
+/** One channel: its heading, what it is, and its fields as a list. */
+const section = (entry: ContextRow): string => {
+    const fields = [
+        `- **Inherited by:** ${entry.inheritedBy}`,
+        `- **How the library neutralises it:** ${howOf(entry)}`,
+        `- **Engines:** ${engines(entry.engines)}`,
+        `- **Sealed mode:** ${sealed(entry.sealed)}`,
+        `- **Covered by:** ${entry.tests.map(link).join(', ')}`,
+    ];
+    return [`#### Channel ${code(entry.id)}`, entry.channel, fields.join('\n')].join('\n\n');
+};
+
+/** The channels at a glance: each links to its subsection. */
+const summary = (): string => table(
+    ['Channel', 'Engines', 'Sealed mode'],
+    inheritedContextRows().map(entry => row([`[${code(entry.id)}](#${channelAnchor(entry.id)})`, engines(entry.engines), entry.sealed.standing === 'not-applicable' ? 'N/A' : entry.sealed.standing])),
+);
+
+const inventory = (): string => [summary(), ...inheritedContextRows().map(section)].join('\n\n');
 
 export const inheritedContext: Extractor = {
     items: () => [
@@ -45,6 +69,6 @@ export const inheritedContext: Extractor = {
         { id: 'view-insertions', signature: signatureOf([VIEW_INSERTIONS, VIEW_INSERTION_KINDS]), render: () => '' },
     ],
     regions: {
-        'inherited-context': () => table(['Channel', 'Inherited by', 'How the library neutralises it', 'Engines', 'Sealed mode', 'Covered by'], rows()),
+        'inherited-context': inventory,
     },
 };

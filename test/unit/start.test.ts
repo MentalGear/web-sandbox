@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineWebSandbox } from '@src/host';
 import { APP_OPTIONS, CONFIG_SCHEMA, EMBEDDER_OPTIONS } from '@src/lib/config-schema';
 import { MAX_TOTAL_BYTES } from '@src/lib/files';
 import { VIEW_RENDER_MAX_LENGTH } from '@src/lib/in-sandbox-view';
 import { reasonText } from '@src/lib/reasons';
+import { WATCHDOG_MIN_TIMEOUT_MS } from '@src/lib/watchdog';
 import { workerSourceOf } from './served-view';
 
 /**
@@ -91,6 +95,7 @@ const REFUSALS: [string, (el: any) => void, string][] = [
     ['callLimits that are not an object', (el) => el.start(app(), { callLimits: 5 }), 'TypeError'],
     ['a callLimits field below 1', (el) => el.start(app(), { callLimits: { maxPerSecond: 0 } }), 'TypeError'],
     ['a watchdogTimeout that is no delay', (el) => el.start(app(), { watchdogTimeout: -1 }), 'TypeError'],
+    ['a watchdogTimeout below its minimum', (el) => el.start(app(), { watchdogTimeout: WATCHDOG_MIN_TIMEOUT_MS - 1 }), 'TypeError'],
     ['a hostContentSecurityPolicy of the wrong type', (el) => el.start(app(), { hostContentSecurityPolicy: true }), 'TypeError'],
     ['scriptUnsafe in sealed mode', (el) => el.start(app(), { scriptUnsafe: true }), 'TypeError'],
     ['an option that cannot be copied', (el) => el.start(app(), { capabilities: new Proxy([], {}) }), 'TypeError'],
@@ -453,5 +458,29 @@ describe("start(): the app's lifecycle", () => {
         expect(events).toEqual(['terminated']); // the one terminate() out of the document; no move made another
         el.reset();
         expect([el.state, frames(), el._strictInit.html]).toEqual(['loading', 1, '<p>ended</p>']);
+    });
+});
+
+describe('start(): watchdogTimeout is 0 (off) or at least WATCHDOG_MIN_TIMEOUT_MS (S70)', () => {
+    it('a budget below the minimum is refused with the form it takes, and nothing is stored; the minimum and more are taken', () => {
+        const refusal = (value: number) => `[Sandbox] start(): watchdogTimeout must be a finite number >= ${WATCHDOG_MIN_TIMEOUT_MS} (milliseconds), or 0 for off, not ${value}.`;
+        for (const value of [0.001, 1, 50, WATCHDOG_MIN_TIMEOUT_MS - 1, WATCHDOG_MIN_TIMEOUT_MS - 0.5]) {
+            const el = newElement();
+            expect(() => el.start(app(), { watchdogTimeout: value }), String(value)).toThrow(new TypeError(refusal(value)));
+            expect(el.started, String(value)).toBe(false);
+        }
+        for (const value of [0, WATCHDOG_MIN_TIMEOUT_MS, WATCHDOG_MIN_TIMEOUT_MS + 0.5, 60_000]) {
+            const el = newElement();
+            el.start(app(), { watchdogTimeout: value });
+            expect(el._config.watchdogTimeout, String(value)).toBe(value);
+        }
+    });
+
+    it("the option's TSDoc states the minimum the schema applies", () => {
+        const source = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/host.ts'), 'utf8');
+        const declaration = source.indexOf('    watchdogTimeout?: number;');
+        const doc = source.slice(source.lastIndexOf('/**', declaration), declaration).replace(/\n\s*\* ?/g, ' ');
+        expect(doc).toContain(`a finite number of at least \`${WATCHDOG_MIN_TIMEOUT_MS}\` makes \`start()\` throw`);
+        expect(doc).toContain(`The minimum, \`${WATCHDOG_MIN_TIMEOUT_MS}\` ms`);
     });
 });

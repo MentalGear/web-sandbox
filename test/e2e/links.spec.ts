@@ -151,7 +151,7 @@ test.describe('sealed mode: nothing else opens a tab', () => {
         expect(await opens(page)).toEqual([[A, '_blank', 'noopener,noreferrer']]);
     });
 
-    // A held key (docs/design/REVIEW-3.md, finding 1): a keydown, nine auto-repeats and a keyup on the marked link the
+    // A held key (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): a keydown, nine auto-repeats and a keyup on the marked link the
     // guest focused, the guest moving the focus to the other marked link on every keydown it hears. The host page calls
     // window.open once, for the link focused when the key went down, on every engine.
     test('a held Enter on a focused marked link, the guest moving the focus on every keydown: one window.open, for the first press', async ({ sandbox, page, context, browserName }) => {
@@ -208,7 +208,7 @@ test.describe('sealed mode: nothing else opens a tab', () => {
 // renderer's other passes are (strict-view-budget.spec.ts, S73): one render of VIEW_RENDER_MAX_LENGTH characters of links
 // whose hrefs each miss every listed URL, one of them by its last character only (every comparison made), parsed and cleaned with no list and
 // with MAX_LINKS URLs; the walk from an element VIEW_MAX_DEPTH deep, through the getters the view captures; and the
-// held-key listeners (docs/design/REVIEW-3.md, finding 1): a trusted keydown's and keyup's flag, and its read by the click.
+// held-key listeners (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1): a trusted keydown's and keyup's flag, and its read by the click.
 test.describe('sealed mode: the cost', () => {
     // a render with every listed URL to compare takes under this many times the same render with none
     const MARKING_BOUND = 1.5;

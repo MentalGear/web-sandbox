@@ -141,7 +141,7 @@ export const VIEW_APPLY_MS_PER_SECOND = 200;
 export const VIEW_MAX_OPERATION_MS = 2000;
 
 /**
- * The window of the repeated-overrun rule (S72, the owner's decision; class P, a budget that counts
+ * The window of the repeated-overrun rule (S72, OR-2026-10-19-repeated-overrun; class P, a budget that counts
  * a proxy): an overrun (an operation past VIEW_MAX_OPERATION_MS) ends the sandbox only when another overrun came at most
  * this long before it; the window runs from the first of the two. Not a public name (src/index.ts does not export it).
  *
@@ -736,6 +736,18 @@ export const RENDER_FORCED_ATTRIBUTES = [
  * the submitted fields keep their shape; a nameless control's name is its own, so no two nameless radios form a group.
  */
 export const RENDER_NAMED_CONTROLS = ['input', 'select', 'textarea', 'button', 'fieldset', 'output'] as const;
+
+/**
+ * The input types whose focus an engine scrolls into view whatever the call asks (INHERITED_CONTEXT.scrollPosition,
+ * BD13:EMBEDDER-1): Chromium focuses a date, month, week, time or datetime-local input by focusing one of its fields with
+ * a scroll through every scrolling ancestor, the host page's viewport included, and `focus({ preventScroll: true })`
+ * scrolls too (measured; Firefox and WebKit honour it, the ledger row `temporal-input-focus-scroll`). The renderer keeps
+ * them. The view never focuses one itself: the guest's `set({ focus })` of one is refused on every engine
+ * (`VIEW_FOCUS_SCROLLS`), since it is no act of the user's, and a label's activation clicks one without focusing it. The
+ * user's own press on one scrolls the host page as Chromium reveals the field, a stated limit (BD13:EMBEDDER-1; the
+ * residual `unpreventableReveal`).
+ */
+export const VIEW_UNPREVENTABLE_FOCUS_TYPES = ['date', 'month', 'week', 'time', 'datetime-local'] as const;
 
 /**
  * The names the view gives the controls it renders (RENDER_NAMED_CONTROLS), and the guest's name each one stands for
@@ -1863,7 +1875,7 @@ export type ViewVerdict = 'within' | 'uncounted' | 'overrun' | 'second-overrun';
  *   owes(now)                             whether the time or the load budget is in debt: an operation waits until neither is;
  *   wait(characters, now)                 the ms until neither owes and the characters budget covers `characters`.
  *
- * The repeated-overrun rule (S72, the owner's decision; class P, a budget that counts a proxy). `ms`
+ * The repeated-overrun rule (S72, OR-2026-10-19-repeated-overrun; class P, a budget that counts a proxy). `ms`
  * is what this measure took (a flush, or the rendering update after one); `operation` the whole operation it belongs to,
  * as measured so far (the flush, plus its rendering update), or 0 when the caller has judged that operation already; and
  * `shown` false when the measure spans time in which the document was hidden. The verdict:
@@ -1981,6 +1993,8 @@ export interface ViewOptions {
     still: { pseudoElements: readonly string[]; declarations: string };
     /** VIEW_NAME_PREFIX_DIGITS: the digits of the prefix of the names the view gives the guest's controls (viewControlNames). */
     namePrefixDigits: number;
+    /** VIEW_UNPREVENTABLE_FOCUS_TYPES: the input types the view never focuses itself. */
+    unpreventableFocusTypes: readonly string[];
     /** VIEW_VALUE_KINDS: the kind of each input type in the view's value model. */
     values: { readonly [Kind in keyof typeof VIEW_VALUE_KINDS]: readonly string[] };
     /** VIEW_INSERTION_KINDS: the acts that admit each kind of insertion. */
@@ -2317,7 +2331,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         return -1;
     };
-    // One user action is one request, whatever the engine counts as an activation (docs/design/REVIEW-3.md, finding 1):
+    // One user action is one request, whatever the engine counts as an activation (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 1):
     // Firefox raises a trusted click on the focused link for every auto-repeated keydown of a held Enter, and allows each
     // its tab, and the app can move the focus among its marked links between repeats. So while a key is held, no click
     // is a request: `keyHeld` is set by a trusted keydown that is a repeat (`repeat`, set by the platform on a
@@ -3724,7 +3738,19 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const textareaValue = setter(HTMLTextAreaElement.prototype, 'value');
     const selectValue = setter(HTMLSelectElement.prototype, 'value');
     const outputValue = setter(HTMLOutputElement.prototype, 'value');
-    const focusElement = HTMLElement.prototype.focus;
+    // The platform's focus and `tabIndex` of each namespace whose elements take focus (HTMLOrSVGElement's, and MathML's
+    // where the engine has it): the focus called at one site only, focusWithoutScroll, always with `preventScroll`
+    // (INHERITED_CONTEXT.scrollPosition).
+    const focusOfNamespace: Record<string, Function> = Object.create(null);
+    const tabIndexOfNamespace: Record<string, () => unknown> = Object.create(null);
+    const takesFocus: [string, any][] = [[HTML_NS, HTMLElement.prototype], ['http://www.w3.org/2000/svg', SVGElement.prototype]];
+    const MathMLElementOfView = g.MathMLElement;
+    if (typeof MathMLElementOfView === 'function') takesFocus.push(['http://www.w3.org/1998/Math/MathML', MathMLElementOfView.prototype]);
+    for (let i = 0; i < takesFocus.length; i++) {
+        const proto = takesFocus[i]![1];
+        focusOfNamespace[takesFocus[i]![0]] = proto.focus;
+        tabIndexOfNamespace[takesFocus[i]![0]] = getter(proto, 'tabIndex');
+    }
     const setScrollTop = setter(Element.prototype, 'scrollTop');
     // css: inline properties of one element, any namespace's (research 23), from VIEW_STYLE_PROPERTIES only (checked by the
     // prelude and again in fieldsOf); null removes one. What the style attribute grows by counts against the view's
@@ -3794,8 +3820,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // The view's one focus (INHERITED_CONTEXT.scrollPosition, BD11:EMBEDDER-1). A browser scrolls an element it focuses
     // into view through every scrolling ancestor, across frames, the host page's viewport included: a guest whose box is
     // partly outside the window could move the host page under the user's resting pointer, and their next click would
-    // land on a control of the host page. So focus moves to an element that is not under the user's pointer only through
-    // focusInView (set({ focus }), a label's activation): the platform's focus with `preventScroll`, then the view's own
+    // land on a control of the host page. So every focus of the view goes through focusWithoutScroll, the platform's focus
+    // with `preventScroll` (below): the user's press through focusUnder, and an element that is not under the user's
+    // pointer through focusInView (set({ focus }), a label's activation), which adds the view's own
     // reveal, which brings the target into view within the view's document only, by assigning the scroll offsets of its
     // scrolling ancestors in the view and of the view's own scrolling element, each the least movement that shows it
     // ("nearest"). An assignment to a scroll offset never scrolls an ancestor frame. Nothing else of the bootstrap
@@ -3836,11 +3863,63 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         }
         if (page && root) revealIn(page, { left: 0, top: 0, width: measure(clientWidthOf, root), height: measure(clientHeightOf, root) }, target);
     };
+    // The platform's focus of `target`, with `preventScroll`: whether `target` is the focused element after it.
+    const focusWithoutScroll = (target: Element): boolean => {
+        const focus = focusOfNamespace[call(namespaceOf, target, []) as string];
+        if (focus) call(focus, target, [{ preventScroll: true }]);
+        return call(activeElementOf, document, []) === target;
+    };
     const focusInView = (target: Element) => {
         const before = call(activeElementOf, document, []);
-        call(focusElement, target, [{ preventScroll: true }]);
-        if (before !== target && call(activeElementOf, document, []) === target) reveal(target);
+        if (focusWithoutScroll(target) && before !== target) reveal(target);
     };
+    // Whether `target` is an input whose focus an engine scrolls through the host page whatever the view asks
+    // (VIEW_UNPREVENTABLE_FOCUS_TYPES, by its `type` attribute in any case, so on every engine alike): the view never
+    // focuses one itself.
+    const UNPREVENTABLE_FOCUS_TYPES = options.unpreventableFocusTypes;
+    const focusScrollsAnyway = (target: Element): boolean => {
+        if (call(namespaceOf, target, []) !== HTML_NS || call(localNameOf, target, []) !== 'input') return false;
+        const type = call(E.getAttribute, target, ['type']) as string | null;
+        return type !== null && UNPREVENTABLE_FOCUS_TYPES.indexOf(type.toLowerCase()) >= 0;
+    };
+
+    // The focus of the user's press is the view's too (BD13:EMBEDDER-1). The browser's default action of a press
+    // (`mousedown`, which every pointer's press raises: a mouse's, a pen's, a touch's tap) focuses the nearest focusable
+    // element under the pointer, and some controls' own default actions focus again with a scroll into view through every
+    // scrolling ancestor, across frames, the host page's viewport included (Chromium: a select, a list box, a search
+    // field's clear button, a number field's spin button; WebKit: the clear button). A guest's `:focus`, `:focus-within`,
+    // `:has(:focus)` or `:active` rule that moves the control as it takes the focus or the press, or a control taller than
+    // the window, makes the amount the guest's, and the user's next click lands on a control of the host page they did not
+    // aim at. So on the user's trusted press, before its default action, the view focuses that element itself, through
+    // focusWithoutScroll: the browser's own focus then finds it focused, and neither focuses nor scrolls. It is the element
+    // the browser would focus: the nearest one, up from the event's target, that takes the focus, and for anything
+    // inside a select the select itself, which its own default action focuses (Chromium, a list box's option with a
+    // `tabindex`); where none does, the browser's press blurs, which scrolls nothing. What no focus of the view can keep
+    // from scrolling is the user's act, a stated limit (BD13:EMBEDDER-1; the residual `unpreventableReveal`): Chromium's
+    // focus of a date or time input's field at a press (VIEW_UNPREVENTABLE_FOCUS_TYPES), and Firefox's drop of the view's
+    // own drag, which focuses the field under it and reveals the caret of its insertion.
+    const selectAround = (node: any): Element | null => {
+        for (let n = node; n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
+            if (call(namespaceOf, n, []) === HTML_NS && call(localNameOf, n, []) === 'select') return n;
+        }
+        return null;
+    };
+    // Whether an element can take the focus at all: a `tabindex` of its own, or one the platform gives it (a control, a
+    // link, a summary, media with controls). Asked before a focus is tried, since a platform focus refused costs a style
+    // pass per element on Chromium, and a press is under as many elements as the view nests (VIEW_MAX_DEPTH).
+    const mayTakeFocus = (element: Element): boolean => {
+        const tabIndex = tabIndexOfNamespace[call(namespaceOf, element, []) as string];
+        return !!tabIndex && (call(E.hasAttribute, element, ['tabindex']) || (call(tabIndex, element, []) as number) >= 0);
+    };
+    const focusUnder = (event: Event) => {
+        if (!event.isTrusted || event.defaultPrevented) return;
+        const start = selectAround(event.target) || event.target;
+        for (let n: any = start; n && call(nodeTypeOf, n, []) === 1; n = call(parentOf, n, [])) {
+            if (call(activeElementOf, document, []) === n) return;
+            if (mayTakeFocus(n) && focusWithoutScroll(n)) return;
+        }
+    };
+    addEventListener('mousedown', focusUnder, true);
 
     // A label's activation is the view's (BD11:EMBEDDER-1). The browser's own, on a click on an HTML <label> that is not
     // on or inside its labeled control and not on other interactive content inside the label, focuses the control (and
@@ -3895,7 +3974,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (labelClick === null || labelClick.event !== event) return;
         const control = labelClick.control;
         labelClick = null;
-        focusInView(control);
+        // an input whose focus scrolls whatever the view asks is clicked, not focused: the label is not the control
+        if (!focusScrollsAnyway(control)) focusInView(control);
         relaying = control;
         try {
             call(clickElement, control, []);
@@ -3955,9 +4035,10 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // value: an input's (shown, and its value attribute, so the characters it holds are in the serialization and the
     // budget), a textarea's (shown, and its text), a select's (which option), an output's (its text); any other element,
     // or a file input, is left as it is. checked: an input's. focus: only while this document has the user's focus, so
-    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused), and through
-    // focusInView, which reveals the target within the view only and never scrolls the host page; a value or checked
-    // state in the same set still applies.
+    // a guest can move focus within the sandbox but never take it from the host page (VIEW_FOCUS, refused), never to an
+    // input whose focus an engine scrolls whatever it asks (VIEW_FOCUS_SCROLLS, refused), and through focusInView, which
+    // reveals the target within the view only and never scrolls the host page; a value or checked state in the same set
+    // still applies.
     const applySet = (id: string, fields: SetFields) => {
         const target = elementInBody(id);
         if (!target) return;
@@ -4003,6 +4084,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (scroll && scroll.left !== undefined) call(setScrollLeft, target, [scroll.left]);
         if (fields.focus !== true || !html) return;
         if (!call(hasFocus, document, [])) throw new RangeError('VIEW_FOCUS');
+        // no act of the user's: an input an engine would scroll the host page to is not focused (BD13:EMBEDDER-1)
+        if (focusScrollsAnyway(target)) throw new RangeError('VIEW_FOCUS_SCROLLS');
         focusInView(target); // revealed within the view only: never an ancestor frame's scroll (BD11:EMBEDDER-1)
     };
 
@@ -4212,7 +4295,7 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
                     // applies, and no ack is posted.
                     const message = error && error.message;
                     if (message === 'VIEW_MAX_CSS_DEPTH') tooDeep = true;
-                    else if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS') refused.push(message);
+                    else if (message === 'VIEW_MAX_ELEMENTS' || message === 'VIEW_MAX_DEPTH' || message === 'VIEW_MAX_CHARACTERS' || message === 'VIEW_MAX_URLS' || message === 'VIEW_MAX_DISTINCT_URLS' || message === 'VIEW_FOCUS' || message === 'VIEW_FOCUS_SCROLLS') refused.push(message);
                 }
             }
         };
@@ -5304,7 +5387,12 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
         for (let i = 0; i < options.eventTypes.length; i++) if (options.eventTypes[i] === type) return true;
         return false;
     };
-    type Handler = { type: string; id: string | null; handler: (detail: unknown) => void; active: boolean; flags: number };
+    // A handler's entry: what on() checked, frozen, with no prototype (BD13:REALM-1). VIEW_LISTEN's marks are built from
+    // these fields alone (syncListen), so they are always what on() accepted: a type of VIEW_EVENT_TYPES, an id of at most
+    // maxTarget characters or null, flags 1–7. Every guest function is called with no receiver (dispatch: `apply`, with
+    // `undefined`), so no handler reaches an entry; were one to reach it, it could change none of its fields. `active` is
+    // the one mutable state, in a box of its own.
+    type Handler = { readonly type: string; readonly id: string | null; readonly handler: (detail: unknown) => void; readonly flags: number; readonly state: { active: boolean } };
     const handlers = list<Handler>();
     let listened = '';
     const syncListen = () => {
@@ -5386,12 +5474,13 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
             }
             if (!known && marked >= options.maxMarks) throw new RangeErrorConstructor('sandboxView.on: at most ' + options.maxMarks + ' elements a type may have handlers with options');
         }
-        const entry: Handler = { type: type as string, id: target as string | null, handler: handler as (detail: unknown) => void, active: true, flags };
+        const state = setPrototype({ active: true }, null) as { active: boolean };
+        const entry: Handler = freeze(setPrototype({ type: type as string, id: target as string | null, handler: handler as (detail: unknown) => void, flags, state }, null) as Handler);
         handlers[handlers.length] = entry;
         syncListen();
         return () => {
-            if (!entry.active) return;
-            entry.active = false;
+            if (!state.active) return;
+            state.active = false;
             let kept = 0;
             for (let i = 0; i < handlers.length; i++) if (handlers[i] !== entry) handlers[kept++] = handlers[i]!;
             handlers.length = kept;
@@ -5426,14 +5515,15 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
         for (let i = 0; i < handlers.length; i++) current[i] = handlers[i]!;
         for (let i = 0; i < current.length; i++) {
             const entry = current[i]!;
-            if (!entry.active || entry.type !== fieldOf(detail, 'type')) continue;
+            if (!entry.state.active || entry.type !== fieldOf(detail, 'type')) continue;
             if (entry.id !== null) {
                 let found = false;
                 for (let k = 0; ids && k < ids.length; k++) if (ids[k] === entry.id) found = true;
                 if (!found) continue;
             }
             try {
-                entry.handler((entry.flags & RECT) !== 0 && entry.id !== null ? withRect(detail, rects, entry.id) : detail);
+                // with no receiver: a method call would hand the handler its entry as `this` (BD13:REALM-1)
+                apply(entry.handler, undefined, [(entry.flags & RECT) !== 0 && entry.id !== null ? withRect(detail, rects, entry.id) : detail]);
             } catch (error) {
                 // reported like any uncaught error (logged by the listener below), without stopping the others
                 if (reportUncaught) apply(reportUncaught, g, [error]);
@@ -5454,6 +5544,10 @@ export function inStrictWorker(comms: { attach(port: MessagePort): void; log(lev
             for (let i = 0; refused && i < refused.length; i++) {
                 if (refused[i] === 'VIEW_FOCUS') {
                     log('warn', ["[Sandbox] sandboxView.set: the view refused focus: the user's focus is not in the sandbox (they last interacted with the host page, or the window is not focused); the rest was applied."]);
+                    continue;
+                }
+                if (refused[i] === 'VIEW_FOCUS_SCROLLS') {
+                    log('warn', ["[Sandbox] sandboxView.set: the view refused focus: it focuses no date, month, week, time or datetime-local input, which a browser scrolls the host page to whatever the view asks; the user's own press focuses one; the rest was applied."]);
                     continue;
                 }
                 const why = refused[i] === 'VIEW_MAX_DEPTH'
@@ -5676,6 +5770,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     stillStyle: VIEW_STILL_STYLE,
     still: { pseudoElements: VIEW_STILL_PSEUDO_ELEMENTS, declarations: VIEW_STILL_DECLARATIONS },
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
+    unpreventableFocusTypes: VIEW_UNPREVENTABLE_FOCUS_TYPES,
     values: VIEW_VALUE_KINDS,
     insertionKinds: VIEW_INSERTION_KINDS,
     insertions: VIEW_INSERTIONS,

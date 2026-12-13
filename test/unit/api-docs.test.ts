@@ -67,6 +67,20 @@ function rowKeys(text: string): string[] {
     return keys;
 }
 
+/** The names of the options the Configuration part has a subsection for: `#### Option \`name\``. */
+function optionKeys(text: string): string[] {
+    return [...text.matchAll(/^#### Option `([^`]+)`$/gm)].map(match => match[1]!);
+}
+
+/** The subsection of option `name` in `text`: from its heading to the next heading. */
+function optionSection(text: string, name: string): string {
+    const start = text.indexOf(`#### Option \`${name}\`\n`);
+    if (start < 0) throw new Error(`no subsection for option "${name}"`);
+    const body = text.slice(text.indexOf('\n', start) + 1);
+    const next = body.search(/^#{1,4} /m);
+    return next < 0 ? body : body.slice(0, next);
+}
+
 /** The table row in `text` whose first cell starts with `label`. */
 function row(text: string, label: string): string {
     const found = text.split('\n').find(line => line.startsWith(`| ${label}`));
@@ -141,17 +155,17 @@ describe('docs/API.md lists the public surface', () => {
         const declaredIn = (name: string) => (['SandboxConfigOptions', 'SealedSandboxConfig'].includes(name) ? 'src/host.ts' : 'src/lib/network-types.ts');
         const keys = ['SandboxConfigOptions', 'NetworkSandboxOptions', 'SealedSandboxConfig', 'CooperativeSandboxConfig', 'WorkerSandboxConfig', 'StrictSandboxConfig'].flatMap(name => interfaceKeys(declaredIn(name), name));
         expect(sorted(documented)).toEqual(sorted(keys));
-        expect(sorted(rowKeys(section('## Configuration', true)))).toEqual(sorted(keys));
+        expect(sorted(optionKeys(section('## Configuration')))).toEqual(sorted(keys));
     });
 
     it('the default mode, and the strict html warning, as the code has them', () => {
         const source = read('src/host.ts');
         const mode = CONFIG_SCHEMA.mode.default; // the config schema declares every default (S67)
-        const options = section('## Configuration', true);
-        expect(row(options, '`mode`').split(/(?<!\\)\|/)[3]!.trim()).toBe(`\`'${mode}'\``);
+        const options = section('## Configuration');
+        expect(optionSection(options, 'mode')).toContain(`- **Default:** \`'${mode}'\`\n`);
         for (const name of ['STRICT_HTML_SCRIPT_WARNING', 'SEALED_HTML_SCRIPT_WARNING']) {
             const warning = source.match(new RegExp(`const ${name} = "\\[Sandbox\\] ([^;]+);`))![1]!;
-            expect(row(options, '`html`'), name).toContain(`${warning};`);
+            expect(optionSection(options, 'html'), name).toContain(`${warning};`);
         }
     });
 
@@ -339,22 +353,5 @@ describe('docs/API.md lists the public surface', () => {
         const withoutOpenItems = DOC.replace(/\(BACKLOG\.md#[a-z0-9-]+\)/g, '').replace(/\b[ST]\d{1,3}\b/g, id => (OPEN_BACKLOG_ITEMS.includes(id) ? '' : id));
         expect(withoutOpenItems).not.toMatch(/\b[BCDHST]\d{1,2}\b/);
         expect(withoutOpenItems).not.toMatch(/\b(previously|no longer|used to|backlog)\b/i);
-    });
-});
-
-describe('Migrating to sealed as the default', () => {
-    const start = DOC.indexOf('### Migrating to sealed as the default');
-    const section = DOC.slice(start, DOC.indexOf('**What strict mode does not cover**', start));
-
-    // A config with no mode is a sealed config, so every refusal of the config schema except the unknown mode is one a
-    // no-mode embed can hit (BD7:DOC-2): each needs its row, with the reason's text, so the table cannot omit one.
-    it('has a row for every refusal a config with no mode can hit', () => {
-        const reasons = (Object.keys(TERMINATION_REASONS) as ReasonId[]).filter(id => TERMINATION_REASONS[id].decidedBy === 'start' && id !== 'unknownMode' && id !== 'configRefused');
-        expect(reasons.length).toBeGreaterThan(0);
-        const rows = section.split('\n').filter(line => line.startsWith('| no `mode`'));
-        for (const id of reasons) {
-            const text = TERMINATION_REASONS[id].text;
-            expect(rows.some(row => row.includes(text)), `${id}: no migration row names "${text}"`).toBe(true);
-        }
     });
 });

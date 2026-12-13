@@ -191,7 +191,7 @@ const own: EgressRow[] = [
     { realm: 'port', surface: 'messageerror', modes: ALL_MODES, owner: 'host', handling: ['unreachable'],
         bound: 'only the bootstrap posts on the port, frames it built from clones, which deserialize', test: 'test/e2e/egress.spec.ts' },
 
-    // ---- cooperative mode's guest document: the guest's own realm on the host page's thread (README, cooperative-mode limits)
+    // ---- cooperative mode's guest document: the guest's own realm on the host page's thread (docs/API.md, cooperative-mode limits)
     { realm: 'cooperative', surface: 'error', modes: ['cooperative'], owner: 'guest-script', handling: ['relayed'],
         bound: `${RELAY_BOUND}; not cancelled: the browser's console is the guest document's own, for debugging (a cooperative-mode limit)`, test: 'test/unit/relay-and-rpc-budgets.test.ts (R4-2)' },
     { realm: 'cooperative', surface: 'unhandledrejection', modes: ['cooperative'], owner: 'guest-script', handling: ['relayed'],
@@ -201,7 +201,7 @@ const own: EgressRow[] = [
     { realm: 'cooperative', surface: 'DOMContentLoaded', modes: ['cooperative'], owner: 'guest-script', handling: ['own'],
         bound: 'the startup gate: a trusted one opens it, once, and a guest\'s own is not trusted; with autoResize, the body is observed once it exists', test: 'test/unit/guest-realm-hardening.test.ts (S46); src/lib/in-sandbox-script.test.ts (B6)' },
     { realm: 'cooperative', surface: 'every other event of the guest document', modes: ['cooperative'], owner: 'guest-script', handling: ['unheard'],
-        bound: 'the guest\'s own document on the host page\'s thread: same-thread execution is a cooperative-mode limit (README)', test: 'README (cooperative-mode limits)' },
+        bound: 'the guest\'s own document on the host page\'s thread: same-thread execution is a cooperative-mode limit (docs/API.md)', test: 'docs/API.md (cooperative-mode limits)' },
 
     // ---- the strict view: what it renders, and its own listeners (owner: the view, in-sandbox-view.ts)
     { realm: 'view', surface: 'securitypolicyviolation', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'capped'],
@@ -375,7 +375,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         test: 'test/unit/rpc-bounds-and-call-limits.test.ts (M-2, C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts' },
     { channel: "Answers to the host's calls (`bridge.expose`)",
         surfaces: [['port', 'message']],
-        count: "one a call the host made: the host's pending calls",
+        count: "one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open)",
         bytes: '{RPC_MAX_BYTES} an answer, measured by both ends; an error text cut at {MAX_TEXT_LENGTH} characters by both ends',
         time: "the host's call timeout (`callWithTimeout`; by default {DEFAULT_TIMEOUT_MS} ms)",
         cost: "none beyond the host's pending calls and the bytes",
@@ -403,7 +403,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         bytes: 'each string cut at {VIOLATION_MAX_STRING} characters before it is posted, by the bootstrap and by the view, and again by the host on receipt',
         time: 'none of its own: the count',
         cost: 'none beyond the count',
-        sealed: "none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so the host page's own policy, which the worker inherits, is never asked and its report endpoint receives nothing the worker caused (INHERITED_CONTEXT.cspReporting). The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: what the host page's policy can still refuse there, and report to its endpoint, is a load of a registered file, naming `blob`; the view reports what it dropped here, to the element",
+        sealed: "none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so no refusing check is asked and no report is sent for what the worker did (INHERITED_CONTEXT.cspReporting). The host page's own policy does not reach the view or its worker, so its report endpoint receives nothing from them. The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: the only report that can still reach an endpoint is one a policy on the served file's response makes, for a load of a registered file, naming `blob`; the view reports what it dropped here, to the element",
         test: 'src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts' },
     { channel: "Content heights (`autoResize`), to the frame's height",
         surfaces: [['port', 'message']],
@@ -476,7 +476,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none: one loop can freeze the host page ([Modes](#modes))',
         cost: 'unbounded: a cooperative-mode limit',
         sealed: 'not a channel of sealed mode',
-        test: 'README (cooperative-mode limits)' },
+        test: 'docs/API.md (cooperative-mode limits)' },
 ] as ChannelBudget[]).map(row => Object.freeze(row)));
 
 /**

@@ -5,6 +5,7 @@ import { createSizeOf } from '@src/lib/structured-size';
 import { STRICT_DIRECTIVE, viewBootstrapSource, viewBootstrapText, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
 import { startWith } from './start-app';
 import { workerSource } from '@src/lib/view-passes';
+import { sealedDocument } from '@src/lib/sealed-document';
 
 /**
  * Every build hands the guest's bootstrap the byte measure (BD3:TST-10, class P): the bootstrap measures what it posts with
@@ -110,5 +111,48 @@ describe('every generated source starts strict', () => {
         expect(new Function(`return (function () {${STRICT_DIRECTIVE}return this; })();`)()).toBeUndefined();
         expect(new Function(`${STRICT_DIRECTIVE}return (function () { return this; })();`)()).toBeUndefined();
         expect(new Function('return (function () { return this; })();')()).toBe(globalThis);
+    });
+});
+
+/**
+ * The guest's opaque origin is shared only with the library's documents and workers that made its worker (BD12:REALM-1;
+ * worker-globals.ts, AGENT_MESSAGING): the view and its probe, scan and policy-canary workers, worker mode's frame, and
+ * the sealed file's guard. None of them names `BroadcastChannel`, so a channel the guest opens reaches its own channels
+ * alone. Every text the library generates for a sandbox realm is read: the served file whole, the view's bootstrap, and
+ * each mode's build (its frames' documents and its worker's source or prelude).
+ */
+describe('no library bootstrap constructs or listens on a BroadcastChannel', () => {
+    const NAMED = /Broadcast/;
+    // The name as an entry of an allowlist literal the bootstrap is handed (WORKER_GLOBALS and the lists derived from it),
+    // between two other entries, at whatever depth of escaping the text holds it: what the prelude keeps, not a use.
+    const QUOTE = String.raw`(?:\\*"|\\*&quot;)`;
+    const LISTED = new RegExp(`${QUOTE},${QUOTE}BroadcastChannel${QUOTE},${QUOTE}`, 'g');
+    const used = (text: string) => NAMED.test(text.replace(LISTED, ','));
+    async function texts(mode: 'strict' | 'sealed' | 'cooperative' | 'worker'): Promise<string[]> {
+        const { defineWebSandbox } = await import('@src/host');
+        defineWebSandbox({ documentUrl: '/sealed-document.html' });
+        const el = document.createElement('web-sandbox') as any;
+        document.body.appendChild(el);
+        const isView = mode === 'strict' || mode === 'sealed';
+        if (isView) startWith(el, { mode, entry: 'main.js' }, { files: { 'main.js': 'void 0' } });
+        else startWith(el, { mode });
+        const prepared = el._prepareBuild();
+        return [prepared.iframe.srcdoc ?? '', prepared.iframe.getAttribute('src') ?? '', JSON.stringify(prepared.strictInit ?? null)];
+    }
+
+    it("the served file, the view's bootstrap (with its probe, scan and canary workers' sources) and every mode's build", async () => {
+        const all = [sealedDocument(), viewBootstrapText(), viewBootstrapSource(VIEW_OPTIONS)];
+        for (const mode of ['strict', 'sealed', 'cooperative', 'worker'] as const) all.push(...await texts(mode));
+        expect(all.filter(text => text.length > 0).length, 'every text was built').toBeGreaterThanOrEqual(9);
+        expect(all.filter(text => text.search(LISTED) !== -1).length, 'the allowlist is in the worker sources').toBeGreaterThan(0);
+        const naming = all.filter(used);
+        expect(naming.map(text => text.slice(Math.max(0, text.search(NAMED) - 80), text.search(NAMED) + 40)), 'a bootstrap names BroadcastChannel').toEqual([]);
+    });
+
+    it('the check finds a use where a source holds one, and passes an allowlist entry alone (positive control)', () => {
+        expect(used(`(function () {${STRICT_DIRECTIVE}new BroadcastChannel('x').onmessage = () => {};})();`)).toBe(true);
+        expect(used(`g[${JSON.stringify('BroadcastChannel')}]`)).toBe(true);
+        expect(used(JSON.stringify(JSON.stringify(['MessagePort', 'BroadcastChannel', 'Blob'])))).toBe(false);
+        expect(used(JSON.stringify(['MessagePort', 'BroadcastChannel', 'Blob']).replaceAll('"', '&quot;'))).toBe(false);
     });
 });

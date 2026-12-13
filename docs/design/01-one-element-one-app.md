@@ -6,8 +6,7 @@ network modes only, `APP_SURFACE` (I1, I3) and `CONFIG_SCHEMA`'s owners (I17) wi
 that builds nothing (the lifecycle's rows below), and the events that carry guest data not bubbling (`ELEMENT_EVENTS`,
 I5; the network build's `fetch` is held to the same rule), and commits by identity of the current pending entry, all or
 none (I4). The code as it is:
-[API.md](../API.md). [The folder's index](README.md) has the invariants (I1 to I5 and I17 are this file's) and what
-[review 1](REVIEW-1.md) and [review 2](REVIEW-2.md) changed here.
+[API.md](../API.md). [The invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element) I1 to I5 and I17 are this file's; the owner's decisions are in [the folder's index](README.md); what the reviews changed is [archived](../archive/design/INDEX-2026-11.md).
 
 ## The root
 
@@ -91,7 +90,7 @@ the grants, has granted it.
   `networkModesOff`. `setConfig()` never threw and ended the sandbox with that reason instead; that promise ended with
   it.
 
-The name: `start`, the owner's choice over `run`. It says what happens once and pairs with the lifecycle's other verbs,
+The name: `start`, the owner's choice over `run` ([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)). It says what happens once and pairs with the lifecycle's other verbs,
 `reset()` (the same app again) and `terminate()`.
 
 ## What leaves the element
@@ -249,4 +248,4 @@ tree. Not chosen ([index](README.md#decided-after-review-1), 5): events are how 
 | Per-load scoping inside today's method names | It needs a comparison to decide what counts as different content, which is a check. Methods and files set before the first build still go to whichever app builds next |
 | Binding in the constructor only, `new WebSandbox(app)` | One rung stronger on paper: a second binding could not be written. But markup and frameworks create the element by its tag with no arguments, so an element without an app exists either way and needs a method to bind it. `start()` once, refused before anything is stored, gives the same guarantee for every way an element comes to exist |
 | One value, `start({ config, files, methods })` | The first shape of this design. The grants sat in the value an app bundle is stored as (review 1, finding 6) |
-| The name `run` | The owner found `start` clearer |
+| The name `run` | The owner found `start` clearer ([`OR-2026-11-18-method-name-start`](../RULINGS.md#or-2026-11-18-method-name-start)) |

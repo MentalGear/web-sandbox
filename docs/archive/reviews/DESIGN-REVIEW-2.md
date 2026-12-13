@@ -1,11 +1,11 @@
 # Review 2 of the design: a second adversarial pass on paper
 
-**Status: a review of [the design](README.md) as it stands at `80701b0`, which is not built.** One reviewer, who wrote
-neither the design nor [review 1](REVIEW-1.md). Phase 1 read `README.md` and files 01 to 05 without opening review 1;
+**Status: a review of [the design](../../design/README.md) as it stands at `80701b0`, which is not built.** One reviewer, who wrote
+neither the design nor [review 1](DESIGN-REVIEW-1.md). Phase 1 read `README.md` and files 01 to 05 without opening review 1;
 its findings were written down before phase 2, which read review 1 and its probes and attacked the design's answers to
 it. Checked against the code at `80701b0`, the API reports, docs/API.md, the ADRs and research 27 to 30. Three probes
 ran on Chromium 159, Firefox 159 and WebKit 27.2 (Playwright's builds, loopback only, under the machine's shared lock);
-they and their output are in [review-2/](review-2/p1-output.txt). Each finding says whether it comes from reading or
+they and their output are in [review-2/](design-review-2/p1-output.txt). Each finding says whether it comes from reading or
 from a run.
 
 ## Verdict in brief
@@ -31,7 +31,7 @@ from a run.
   writes the natural relative URL.
 - **Scenario:**
   1. The embedder registers with `defineWebSandbox({ documentUrl: '/sealed-document.html' })`, the natural form.
-     [03](03-served-document.md#the-public-surface) says it "is resolved against the document's base URL".
+     [03](../../design/03-served-document.md#the-public-surface) says it "is resolved against the document's base URL".
   2. The host page renders user content with an HTML-injection bug that admits no script (a sanitiser that keeps
      `<base>`, or a dangling tag in a server template), and its policy has no `base-uri` (a page that has a policy
      usually has `frame-src`, and `base-uri` is less common). The attacker injects `<base href="https://evil.example/">`.
@@ -56,7 +56,7 @@ from a run.
   element") as the docs would teach it.
 - **Attacker model:** a mistaken embedder (React), and the guest of the first app.
 - **Scenario:**
-  1. [01](01-one-element-one-app.md#the-lifecycle) recommends
+  1. [01](../../design/01-one-element-one-app.md#the-lifecycle) recommends
      `useEffect(() => { if (el.started) el.reset(); else el.start(app, grants); return () => el.terminate(); }, [])`.
   2. React's lint rule (`react-hooks/exhaustive-deps`) flags `[]`, since `app` and `grants` are read; the usual fix is
      `[app, grants]`. Or the component is reused for another app without a `key`, the case 01 warns about.
@@ -77,11 +77,11 @@ from a run.
 ### 3. `download()`'s name is ignored by Chromium and WebKit: the embedder still names the saved file
 
 - **Phase:** 1 (blind), on review 1's finding 13 and its answer; run. **Breaks:** I9's companion claim in
-  [02](02-what-an-app-hands-over.md#guestbytes) ("a `File` ... under a name the library chose") and the README's row 13.
+  [02](../../design/02-what-an-app-hands-over.md#guestbytes) ("a `File` ... under a name the library chose") and the README's row 13.
 - **Attacker model:** the guest, and a mistaken embedder.
 - **Scenario:** the guest writes `report.html` (or `invoice.pdf.exe`). The embedder writes the natural download code:
   `a.href = URL.createObjectURL(w.content.download()); a.download = w.path; a.click()`, or leaves `download` empty.
-- **Evidence (run, [p2](review-2/p2-output.txt)).** A `File` typed `application/octet-stream` and named
+- **Evidence (run, [p2](design-review-2/p2-output.txt)).** A `File` typed `application/octet-stream` and named
   `report.html.download`, handed to the browser five ways:
 
   | Handed over as | Chromium 159 | Firefox 159 | WebKit 27.2 |
@@ -107,7 +107,7 @@ from a run.
 - **Phase:** 2, on the answer to review 1's finding 3. **Breaks:** I15 ("before any guest content is sent, in the view
   and the worker") and I18 (the worker's half of the check), as specified.
 - **Attacker model:** the browser not behaving as assumed (4).
-- **Scenario:** [03](03-served-document.md#the-start-up-order) says the view and the worker run their gates and the
+- **Scenario:** [03](../../design/03-served-document.md#the-start-up-order) says the view and the worker run their gates and the
   policy check "before step 2 answers", and that the host sends "the files, the worker's source, the second port" only
   in step 3. The worker is started from a `blob:` URL that C mints from the worker's source, which in sealed mode holds
   the guest's entry and files, and the policy refuses code from strings, so a library-only worker cannot be given the
@@ -118,7 +118,7 @@ from a run.
   - or run them in a second, library-only worker. That proves things about another worker, by inference.
   Neither file says which, or what the host waits for before `ready` and before the first `call()` (which carries the
   embedder's data) is posted.
-- **Evidence:** reading. [03](03-served-document.md#the-policies-in-force) item 2, the start-up order's steps 2 and 3,
+- **Evidence:** reading. [03](../../design/03-served-document.md#the-policies-in-force) item 2, the start-up order's steps 2 and 3,
   and the gates' table; research 28's Q7 had the worker's gates run after F and C ran theirs, but before any guest
   content existed only because its worker held none.
 - **Effect:** correctness of a claimed check, with an order that decides whether embedder data reaches a worker whose
@@ -148,11 +148,11 @@ from a run.
 ### 6. Step 4 and "one bootstrap" leave the build with the network modes underspecified
 
 - **Phase:** 2, on the answers to review 1's findings 7 and 9. **Breaks:** unspecified; an implementer following
-  [05](05-build-order.md) step 4 to the letter breaks the network build.
+  [05](../../design/05-build-order.md) step 4 to the letter breaks the network build.
 - **Scenario and evidence (reading):**
   - Step 4 deletes "the per-build policy generator, the `srcdoc` path and its Trusted Types handling, the host page's
     copies of the passes that moved". Strict and cooperative mode keep their `srcdoc` documents
-    ([03](03-served-document.md#the-network-build)) and use all three: `setLibrarySrcdoc` and `buildWrapperDocument`
+    ([03](../../design/03-served-document.md#the-network-build)) and use all three: `setLibrarySrcdoc` and `buildWrapperDocument`
     (`src/lib/network-host.ts:166`), `cooperativePolicy` and `strictViewPolicy` (`:205-206`), and strict mode's host
     passes (`HOST_PASSES` rows whose modes include `strict`). Only sealed mode's uses can go.
   - With sealed mode's bootstrap in its form without the bridge in both builds, the network build carries two view
@@ -199,7 +199,7 @@ from a run.
 - **Scenario:** T frames the host page H. As soon as `H.frames.length` is 1, T sets `H.frames[0].location` to a page of
   its own, whose child frame answers the handshake. At that page's load H posts its port to `frames[0]` with `'*'`,
   accepts the public hash and "passed", and sends the app, the logic port and then `call('load', state)`.
-- **Evidence (run, [p1](review-2/p1-output.txt)).** A model of 03's start-up order (F served after 800 ms, as a network
+- **Evidence (run, [p1](design-review-2/p1-output.txt)).** A model of 03's start-up order (F served after 800 ms, as a network
   would), H on one site and T on another:
   - with the frame in a closed shadow root, H's `window.length` read 0 and T never saw a frame, on all three engines.
     The genuine C answered. That holds with and without `frame-src 'self'` on H;
@@ -250,9 +250,9 @@ from a run.
 ### 11. The passes that move into C put more guest-text parsing next to I16's value model than they need to
 
 - **Phase:** 1 (blind). **Breaks:** nothing; a placement that raises what a compromised view gains.
-- **Scenario:** [03](03-served-document.md#a-thinner-host) moves the entry scan, the module rewrite, the stylesheet
+- **Scenario:** [03](../../design/03-served-document.md#a-thinner-host) moves the entry scan, the module rewrite, the stylesheet
   scans and the worker-source assembly into C. C also holds the value model (I16), which in the served document is the
-  only layer between Chromium's address and card autofill and the guest ([04](04-forms-and-autofill.md)); it also holds
+  only layer between Chromium's address and card autofill and the guest ([04](../../design/04-forms-and-autofill.md)); it also holds
   the `links` index and the view port. A parser bug in C driven by guest text breaks I16, and from then on one
   autofill choice gives the guest the whole address or card.
 - **Evidence:** reading. Research 28 Q5 offers "C or the worker's prelude"; only the stylesheet cut must be where the
@@ -316,7 +316,7 @@ limit (03); caching and the query (03); `defineWebSandbox()` twice (03); which e
 3.5).
 
 Review 1's open question on framing pages is settled by finding 8. Its claim that the host's Service Worker never sees
-the sandboxed frame's navigation is confirmed ([p3](review-2/p3-output.txt)): a Service Worker that answers
+the sandboxed frame's navigation is confirmed ([p3](design-review-2/p3-output.txt)): a Service Worker that answers
 `/sealed-document.html` served the frame framed with `allow-scripts allow-same-origin` or with no attribute, and never
 the frame framed with `allow-scripts allow-forms`, on all three engines. So a cache-first or app-shell Service Worker
 does not decide what F is.

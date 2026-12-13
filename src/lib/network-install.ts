@@ -1,5 +1,5 @@
 /**
- * Installs the network modes (research 24, D9; ADR-009): their methods on the element's prototype (network-host.ts,
+ * Installs the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009): their methods on the element's prototype (network-host.ts,
  * NetworkMethods), and their part of the config schema and of the hashed bootstrap in the seam's slot
  * (network-modes.ts). The network build's entry (src/network.ts) calls it once, as it is imported, before any element
  * exists; a test of a network mode gets it the same way, by importing that entry.

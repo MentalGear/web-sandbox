@@ -6,7 +6,7 @@
  * - **Resolved against the document's own URL** (`document.URL`), never its base URL: a `<base>` element, which markup
  *   injection can add without any script, would otherwise point every element of the page at another host (review 2,
  *   finding 1). The URL is resolved and checked before anything is stored, and what is stored is its serialisation.
- * - **One rule** (`documentUrlRefusal`, design 05's row 3.10, the owner's decision 3): `http:` or `https:` on any host
+ * - **One rule** (`documentUrlRefusal`, design 05's row 3.10, OR-2026-11-19-review-2-answers, 3): `http:` or `https:` on any host
  *   page; any other URL only where its scheme, host and port are the host page's own origin and that origin is neither
  *   opaque nor a browser extension's; no user name or password, no fragment; a query and any path are the embedder's.
  * - **One registration.** The element class is registered under one name, so there is one value per page: the

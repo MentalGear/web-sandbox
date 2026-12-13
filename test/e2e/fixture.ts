@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Frame, type Page } from '@playwright/test';
 import { test as base } from './browser-checked';
 import type { SandboxConfig, SandboxConfigOptions } from '@src/host';
 import type { SandboxOrigins } from '@src/lib/csp/origins';
@@ -121,15 +121,28 @@ export type CallOutcome =
  * the running element (live()), so that no spec reads a running app as if it had what it was never given.
  */
 export class SandboxDriver {
-    constructor(readonly page: Page) {}
+    /**
+     * `page` is the test's page; the driver talks to the element of `target`, the page itself or one of its frames
+     * (framed()), whose document a server sent and whose init scripts are the page's.
+     */
+    constructor(readonly page: Page, private readonly target: Page | Frame = page) {}
+
+    /**
+     * A driver of the element in `frame`, a frame of this driver's page whose document is a harness page of its own: a
+     * page that a test serves as another page's frame (a cross-site app inside a platform's page,
+     * test/e2e/realistic-host.ts, `framedBy`).
+     */
+    framed(frame: Frame): SandboxDriver {
+        return new SandboxDriver(this.page, frame);
+    }
 
     // The config of the last mount(), which load() starts its markup with.
     private lastMount: MountConfig | null = null;
 
     /** Opens the harness; `suffix` (a query and/or fragment) lets a spec give the host page a distinctive URL. */
     async open(suffix = '') {
-        await this.page.goto(HARNESS + suffix);
-        await this.page.waitForFunction(() => (window as any).harnessReady === true);
+        await this.target.goto(HARNESS + suffix);
+        await this.target.waitForFunction(() => (window as any).harnessReady === true);
     }
 
     /**
@@ -139,7 +152,7 @@ export class SandboxDriver {
      */
     async mount(config: MountConfig = {}): Promise<MountResult> {
         this.lastMount = config;
-        return this.page.evaluate((merged) => startFresh(merged), mounted(config) as any);
+        return this.target.evaluate((merged) => startFresh(merged), mounted(config) as any);
     }
 
     /**
@@ -154,7 +167,7 @@ export class SandboxDriver {
     /** Recreates the environment (reset()) and waits for it to settle. */
     async reset(): Promise<MountResult> {
         await this.live();
-        return this.page.evaluate(() => whenSettled(s => s.reset()));
+        return this.target.evaluate(() => whenSettled(s => s.reset()));
     }
 
     /**
@@ -162,7 +175,7 @@ export class SandboxDriver {
      * test that then fails shows why the sandbox ended (the fixture attaches them), even if the page navigates after.
      */
     async state(): Promise<string> {
-        const { state, terminations } = await this.page.evaluate(() => ({
+        const { state, terminations } = await this.target.evaluate(() => ({
             state: (document.querySelector('web-sandbox') as any).state as string,
             terminations: [...((window as any).sandboxTerminations ?? [])] as TerminationRecord[],
         }));
@@ -175,7 +188,7 @@ export class SandboxDriver {
      * (recorded by the fixture's init script, from before the page's own scripts run; a navigation starts a new list).
      */
     async terminations(): Promise<TerminationRecord[]> {
-        return this.page.evaluate(() => [...((window as any).sandboxTerminations ?? [])]);
+        return this.target.evaluate(() => [...((window as any).sandboxTerminations ?? [])]);
     }
 
     /** What state() returned 'terminated' with: the terminations recorded at each such read. */
@@ -187,7 +200,7 @@ export class SandboxDriver {
      * no host method. Its log lines land in sandboxLogs too (the harness hears them on window, in the capture phase).
      */
     async mountSecond(config: MountConfig = {}, files: Record<string, FileSpec> = {}): Promise<MountResult> {
-        return this.page.evaluate(({ merged, files }) => startFresh(merged, { id: 'second', files: sandboxFileEntries(files), methods: {} }), { merged: mounted(config) as any, files });
+        return this.target.evaluate(({ merged, files }) => startFresh(merged, { id: 'second', files: sandboxFileEntries(files), methods: {} }), { merged: mounted(config) as any, files });
     }
 
     /**
@@ -198,7 +211,7 @@ export class SandboxDriver {
      * nothing.
      */
     async registerFiles(files: Record<string, FileSpec>): Promise<string> {
-        return this.page.evaluate((files) => sandboxCollectFiles(sandboxFileEntries(files)), files);
+        return this.target.evaluate((files) => sandboxCollectFiles(sandboxFileEntries(files)), files);
     }
 
     /**
@@ -207,7 +220,7 @@ export class SandboxDriver {
      * embedder registers its own copy of bytes it validated). Resolves with the paths collected.
      */
     async collectWrites(): Promise<string[]> {
-        return this.page.evaluate(() => {
+        return this.target.evaluate(() => {
             const files: Record<string, unknown> = {};
             for (const write of (document.querySelector('web-sandbox') as any).listGuestWrites()) {
                 if (write.change === 'write') files[write.path] = { content: write.content.bytes(), type: write.type };
@@ -220,7 +233,7 @@ export class SandboxDriver {
 
     /** Forgets the files collected so far: the next mount's app has only those registered after this. */
     async forgetFiles() {
-        await this.page.evaluate(() => { (window as any).sandboxNext.files = {}; });
+        await this.target.evaluate(() => { (window as any).sandboxNext.files = {}; });
     }
 
     /**
@@ -232,9 +245,9 @@ export class SandboxDriver {
      */
     async run(code: string) {
         await this.live();
-        const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
+        const mode = await this.target.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
         if (buildOfPage(this.page) === 'default' || mode === 'sealed') throw new Error(SEALED_RUN_REFUSED);
-        await this.page.evaluate((source) => (document.querySelector('web-sandbox') as any).execute(source), code);
+        await this.target.evaluate((source) => (document.querySelector('web-sandbox') as any).execute(source), code);
     }
 
     /**
@@ -244,7 +257,7 @@ export class SandboxDriver {
      */
     async renderFromGuest(html: string, into?: string | null) {
         await this.live();
-        const mode = await this.page.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
+        const mode = await this.target.evaluate(() => (document.querySelector('web-sandbox') as any)._config?.mode);
         if (mode === 'sealed') {
             await this.call(GUEST_RENDERER, html, into);
             return;
@@ -304,7 +317,7 @@ export class SandboxDriver {
      */
     async call(method: string, ...args: unknown[]): Promise<unknown> {
         await this.live();
-        return this.page.evaluate(
+        return this.target.evaluate(
             ({ method, args }) => (document.querySelector('web-sandbox') as any).call(method, ...args),
             { method, args },
         );
@@ -322,7 +335,7 @@ export class SandboxDriver {
 
     private async hostOutcome(timeoutMs: number | null, method: unknown, args: unknown[]): Promise<CallOutcome> {
         await this.live();
-        return this.page.evaluate(async ({ timeoutMs, method, args }) => {
+        return this.target.evaluate(async ({ timeoutMs, method, args }) => {
             const el = document.querySelector('web-sandbox') as any;
             try {
                 const value = await (timeoutMs === null ? el.call(method, ...args) : el.callWithTimeout(timeoutMs, method, ...args));
@@ -348,7 +361,7 @@ export class SandboxDriver {
      * sandboxed): start() takes it in the grants' `methods`, which refuses a name `sandbox:` reserves.
      */
     async exposeHost(name: string, fnSource: string) {
-        await this.page.evaluate(({ name, fnSource }) => sandboxCollectMethod(name, new Function('return (' + fnSource + ')')()), { name, fnSource });
+        await this.target.evaluate(({ name, fnSource }) => sandboxCollectMethod(name, new Function('return (' + fnSource + ')')()), { name, fnSource });
     }
 
     /**
@@ -357,7 +370,7 @@ export class SandboxDriver {
      * method or a file as its subject's.
      */
     private async live() {
-        const pending = await this.page.evaluate(() => (window as any).sandboxNext?.pending === true);
+        const pending = await this.target.evaluate(() => (window as any).sandboxNext?.pending === true);
         if (pending) throw new Error('[e2e] files or host methods were collected after the element started: they reach the next mount() only (one app per element). Register and expose them before mount().');
     }
 
@@ -367,11 +380,11 @@ export class SandboxDriver {
     }
 
     async logs(): Promise<string[]> {
-        return this.page.evaluate(() => [...(window as any).sandboxLogs]);
+        return this.target.evaluate(() => [...(window as any).sandboxLogs]);
     }
 
     async clearLogs() {
-        await this.page.evaluate(() => { (window as any).sandboxLogs.length = 0; });
+        await this.target.evaluate(() => { (window as any).sandboxLogs.length = 0; });
     }
 
     // ---- CSP violation reports (backlog S5) ---------------------------------------------------
@@ -382,11 +395,11 @@ export class SandboxDriver {
      * refused load, never proof that nothing else happened.
      */
     async violations(): Promise<ViolationRecord[]> {
-        return this.page.evaluate(() => [...(window as any).sandboxViolations]);
+        return this.target.evaluate(() => [...(window as any).sandboxViolations]);
     }
 
     async clearViolations() {
-        await this.page.evaluate(() => { (window as any).sandboxViolations.length = 0; });
+        await this.target.evaluate(() => { (window as any).sandboxViolations.length = 0; });
     }
 
     /**
@@ -394,7 +407,7 @@ export class SandboxDriver {
      * (browsers may reduce a URL to its origin, e.g. for frame-src); throws on timeout.
      */
     async waitForViolation(directive: string, blocked: string, timeout = 5000): Promise<ViolationRecord> {
-        const handle = await this.page.waitForFunction(({ directive, blocked }) => {
+        const handle = await this.target.waitForFunction(({ directive, blocked }) => {
             const all: ViolationRecord[] = (window as any).sandboxViolations;
             return all.find(v => v.directive === directive && v.blockedURI.startsWith(blocked));
         }, { directive, blocked }, { timeout });
@@ -405,12 +418,12 @@ export class SandboxDriver {
 
     /** Every 'fetch' event the sandboxes on the page dispatched so far, in order. */
     async fetches(): Promise<FetchEventRecord[]> {
-        return this.page.evaluate(() => [...(window as any).sandboxFetches]);
+        return this.target.evaluate(() => [...(window as any).sandboxFetches]);
     }
 
     /** Resolves with the first 'fetch' event whose url starts with `url`; throws on timeout. */
     async waitForFetch(url: string, timeout = 5000): Promise<FetchEventRecord> {
-        const handle = await this.page.waitForFunction((url) => {
+        const handle = await this.target.waitForFunction((url) => {
             const all: FetchEventRecord[] = (window as any).sandboxFetches;
             return all.find(record => record.url.startsWith(url));
         }, url, { timeout });
@@ -428,7 +441,7 @@ export class SandboxDriver {
     async waitForLog(pattern: string | RegExp, timeout = 5000): Promise<string> {
         const source = typeof pattern === 'string' ? pattern : pattern.source;
         const isRegExp = typeof pattern !== 'string';
-        const handle = await this.page.waitForFunction(({ source, isRegExp }) => {
+        const handle = await this.target.waitForFunction(({ source, isRegExp }) => {
             const logs: string[] = (window as any).sandboxLogs;
             return logs.find(line => isRegExp ? new RegExp(source).test(line) : line.includes(source));
         }, { source, isRegExp }, { timeout });

@@ -94,7 +94,7 @@ for (const [mode, config] of Object.entries(MODES)) {
     });
 }
 
-// A resizable ArrayBuffer (docs/design/REVIEW-3.md, finding 5): its length is not what its clone carries, which keeps its
+// A resizable ArrayBuffer (docs/archive/reviews/DESIGN-REVIEW-3.md, finding 5): its length is not what its clone carries, which keeps its
 // maxByteLength, so the measure refuses it, and a typed array or a DataView over one, with the kind named. The guest's
 // worker says whether it has resizable buffers, and every engine's has (Chromium's, Firefox's and WebKit's): an
 // engine without them would fail here, not skip.

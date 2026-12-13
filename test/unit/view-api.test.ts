@@ -2,6 +2,7 @@ import '@src/network'; // the network build: this file tests modes and options t
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { runBootstrap } from './sandbox-environment';
 import { startWith } from './start-app';
+import { VIEW_UNPREVENTABLE_FOCUS_TYPES } from '@src/lib/in-sandbox-view';
 
 /**
  * R1:R4-5, the owner's decision on an open finding:
@@ -143,13 +144,16 @@ describe('R4-5: sandboxView.text() and sandboxView.set() in the worker', () => {
         const { view, ack, lines } = await startPrelude();
         view.text('a', 'x');
         view.set('b', { focus: true });
+        view.set('d', { focus: true });
         view.render('<p>', 'c');
         ack(['VIEW_MAX_CHARACTERS']);
         ack(['VIEW_FOCUS']);
+        ack(['VIEW_FOCUS_SCROLLS']);
         ack(['VIEW_MAX_ELEMENTS']);
         expect(lines).toEqual([
             '[Sandbox] sandboxView.text: the view refused it: the view would hold more than 1000 characters; nothing of it was applied.',
             "[Sandbox] sandboxView.set: the view refused focus: the user's focus is not in the sandbox (they last interacted with the host page, or the window is not focused); the rest was applied.",
+            "[Sandbox] sandboxView.set: the view refused focus: it focuses no date, month, week, time or datetime-local input, which a browser scrolls the host page to whatever the view asks; the user's own press focuses one; the rest was applied.",
             '[Sandbox] sandboxView.render: the view refused a render: the view would hold more than 100 elements; nothing of it was applied.',
         ]);
     });
@@ -282,5 +286,26 @@ describe('R4-5: the view applies text and set: text is assigned, never parsed; v
         expect(document.activeElement).toBe($('b'));
         expect(await send({ type: 'VIEW_SET', id: 'b', focus: false })).toEqual({ type: 'VIEW_ACK' });
         expect(document.activeElement).toBe($('b'));
+    });
+
+    // BD13:EMBEDDER-1: Chromium scrolls the host page to a temporal input's field whatever `preventScroll` says, and the
+    // guest's focus is no act of the user's, so it is refused on every engine, by the type attribute in any case.
+    it('focus: never to an input of a type whose focus scrolls whatever it asks (VIEW_UNPREVENTABLE_FOCUS_TYPES); refused by name, and the rest applies', async () => {
+        const types = VIEW_UNPREVENTABLE_FOCUS_TYPES as readonly string[];
+        expect(types).toEqual(['date', 'month', 'week', 'time', 'datetime-local']);
+        const markup = types.map((type, i) => `<input id="u${i}" type="${type}"><input id="v${i}" type="${type.toUpperCase()}">`).join('');
+        const { send } = await startView(`<button id="b">b</button>${markup}<input id="t" type="text"><input id="n" type="number">`);
+        expect(await send({ type: 'VIEW_SET', id: 'b', focus: true })).toEqual({ type: 'VIEW_ACK' });
+        for (let i = 0; i < types.length; i++) {
+            for (const id of [`u${i}`, `v${i}`]) {
+                expect(await send({ type: 'VIEW_SET', id, focus: true, css: { top: '5px' } }), id).toEqual({ type: 'VIEW_ACK', refused: ['VIEW_FOCUS_SCROLLS'] });
+                expect(document.activeElement, id).toBe($('b'));
+                expect($(id).style.top, `${id}: the rest applied`).toBe('5px');
+            }
+        }
+        for (const id of ['t', 'n']) {
+            expect(await send({ type: 'VIEW_SET', id, focus: true })).toEqual({ type: 'VIEW_ACK' });
+            expect(document.activeElement).toBe($(id));
+        }
     });
 });

@@ -32,7 +32,7 @@ import { RPC_MAX_BYTES, type BudgetRefusal } from './rpc';
 import { MAX_TOTAL_BYTES } from './files';
 import { VIEW_RENDER_MAX_LENGTH } from './in-sandbox-view';
 import { defineData, hasOwnField, ownField, type Complete, type Holds } from './utils';
-import { watchdogBudget } from './watchdog';
+import { WATCHDOG_MIN_TIMEOUT_MS, watchdogBudget } from './watchdog';
 import { fixedDetail, joinDetails, reasonText, type LibraryDetail } from './reasons';
 import { mintUncodedError } from './minted-errors';
 import { LINK_RULES, NO_LINKS, readLinks } from './links';
@@ -172,8 +172,8 @@ export class ConfigRefusal extends Error {
 /**
  * In a build without the network modes (the default build: build-flag.ts), a config that asks for one of them (NETWORK_MODES)
  * or for an option that opens the network (NETWORK_OPTIONS, with any value but `undefined`) is refused whole, with a
- * reason that names the flag (`networkModesOff`): never read as sealed mode, and never stripped of the option (research
- * 24, D9; the mechanism of sealedNetworkRefusal). Decided before any option is read, so nothing of the config is applied.
+ * reason that names the flag (`networkModesOff`): never read as sealed mode, and never stripped of the option (OR-2026-11-07-network-modes-build-flag;
+ * the mechanism of sealedNetworkRefusal). Decided before any option is read, so nothing of the config is applied.
  */
 export function networkModesOffRefusal(mode: unknown, source: Record<string, unknown>): ConfigRefusal | null {
     if (networkModes() !== null) return null;
@@ -394,17 +394,24 @@ const literalTrue = (name: 'autoResize' | 'scriptUnsafe' | 'guestWrites') => ({ 
     return given === true;
 };
 
+/** What a delay with `minimum` takes besides 0, in the words of its refusal. */
+const delayForm = (minimum: number): string => (minimum > 0 ? `a finite number >= ${minimum} (milliseconds)` : 'a finite number > 0 (milliseconds)');
+
 /**
- * A delay in ms: a finite number > 0, else 0, off (watchdog.ts, watchdogBudget). Anything else than 0 or a left-out option
- * that gives off says so once (BD4:NEW-3), as a refused `callLimits` field does, unless the mode ignores the option.
+ * A delay in ms: a finite number > 0 and at least `minimum`, else 0, off (watchdog.ts, watchdogBudget). Anything else than
+ * 0 or a left-out option that gives off says so once (BD4:NEW-3), as a refused `callLimits` field does, unless the mode
+ * ignores the option; start() refuses it. `watchdogTimeout`'s minimum is WATCHDOG_MIN_TIMEOUT_MS (S70): a smaller budget
+ * ends a healthy guest, so it is never stored.
  */
-const delay = (name: 'watchdogTimeout' | 'workerExecutionTimeout', off: string) => ({ given, mode, invalid }: OptionInput): number => {
+const delay = (name: 'watchdogTimeout' | 'workerExecutionTimeout', off: string, minimum = 0) => ({ given, mode, invalid }: OptionInput): number => {
     const ms = watchdogBudget(given);
-    if (ms === 0 && given !== undefined && given !== 0 && !ignoredIn(name, mode)) {
+    const taken = ms >= minimum ? ms : 0;
+    if (taken === 0 && given !== undefined && given !== 0 && !ignoredIn(name, mode)) {
         const value = typeof given === 'number' ? String(given) : shown(given);
-        invalid(`[Sandbox] ${name} must be a finite number > 0 (milliseconds), or 0 for off; ${value} was ignored: ${off}.`, `[Sandbox] start(): ${name} must be a finite number > 0 (milliseconds), or 0 for off, not ${value}.`);
+        const takes = delayForm(minimum);
+        invalid(`[Sandbox] ${name} must be ${takes}, or 0 for off; ${value} was ignored: ${off}.`, `[Sandbox] start(): ${name} must be ${takes}, or 0 for off, not ${value}.`);
     }
-    return ms;
+    return taken;
 };
 
 /** `links` read by its rules (links.ts): the list, or a refusal of the config that names the rule it breaks. */
@@ -532,7 +539,7 @@ export const CONFIG_SCHEMA = {
     // not in cooperative mode: the guest document can share the host's thread, so no timer could fire meanwhile; not in
     // sealed mode, whose deadline would be an execute() call's, and sealed mode has no execute() (BD7:DOC-3)
     workerExecutionTimeout: { owner: 'embedder', default: 0, documented: '`0` (off)', modes: ['strict', 'worker'], ignoredIn: (mode) => mode === 'cooperative' || mode === 'sealed', read: delay('workerExecutionTimeout', 'no execute() deadline applies') },
-    watchdogTimeout: { owner: 'embedder', default: 0, documented: '`0` (off)', modes: ALL_MODES, read: delay('watchdogTimeout', 'no watchdog runs') },
+    watchdogTimeout: { owner: 'embedder', default: 0, documented: '`0` (off)', modes: ALL_MODES, read: delay('watchdogTimeout', 'no watchdog runs', WATCHDOG_MIN_TIMEOUT_MS) },
     guestWrites: { owner: 'embedder', default: false, documented: '`false`', modes: ALL_MODES, read: literalTrue('guestWrites') },
     // the view marks a link whose href is one of them, and the user's click on it opens the listed URL (design 02, I6;
     // links.ts): a list that breaks a rule refuses the config in every mode, before anything of it is stored
@@ -705,10 +712,10 @@ export const CONFIG_INVARIANTS: readonly ConfigInvariant[] = [
             && [config.capabilities, config.unsafeCapabilities, config.links].every(list => Array.isArray(list) && plainData(list, Array.prototype)),
     },
     {
-        name: 'every stored option has its type: switches are booleans, html a string, entry a string or nothing, hostContentSecurityPolicy a string, false or nothing, delays 0 or a finite number > 0, links a list of strings',
+        name: 'every stored option has its type: switches are booleans, html a string, entry a string or nothing, hostContentSecurityPolicy a string, false or nothing, delays 0 or a finite number > 0 (watchdogTimeout one of at least WATCHDOG_MIN_TIMEOUT_MS), links a list of strings',
         holds: ({ config }) => config.links.every(link => typeof link === 'string') && [config.scriptUnsafe, config.autoResize, config.guestWrites, config.allowAnimations, config.allowAutoplay].every(value => typeof value === 'boolean')
             && typeof config.html === 'string' && (config.entry === undefined || typeof config.entry === 'string')
-            && isDelay(config.watchdogTimeout) && isDelay(config.workerExecutionTimeout)
+            && isDelay(config.watchdogTimeout) && (config.watchdogTimeout === 0 || config.watchdogTimeout >= WATCHDOG_MIN_TIMEOUT_MS) && isDelay(config.workerExecutionTimeout)
             && (config.hostContentSecurityPolicy === undefined || config.hostContentSecurityPolicy === false || typeof config.hostContentSecurityPolicy === 'string'),
     },
     {

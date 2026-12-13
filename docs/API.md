@@ -5,22 +5,213 @@ globals the guest gets in each mode. For an overview start with the [README](../
 is built the way it is, follow the links to the decision records (ADRs); for what the sandbox defends and what it
 leaves to you, read the [threat model](THREAT-MODEL.md).
 
+- [Glossary](#glossary)
+- [Before you ship](#before-you-ship)
 - [Registering the element](#registering-the-element)
 - [The element](#the-element)
 - [Builds](#builds)
+- [Browsers](#browsers)
 - [Configuration](#configuration)
 - [Methods](#methods)
 - [Events](#events)
 - [Lifecycle](#lifecycle)
 - [Refusal codes](#refusal-codes)
+- [Files](#files)
 - [Guest globals](#guest-globals)
 - [Modes](#modes)
+- [Mode limits](#mode-limits)
 - [Building an app in sealed mode](#building-an-app-in-sealed-mode)
 - [Limits](#limits)
 - [The view's cost to the host page](#the-views-cost-to-the-host-page)
 - [Host page policy](#host-page-policy)
 - [Exports](#exports)
 - [Examples](#examples)
+- [Measured figures](#measured-figures)
+
+---
+
+## Glossary
+
+<a id="glossary"></a>The docs use one term for each of these, in headings too.
+
+| Term | Means |
+| :--- | :--- |
+| **embedder** | You: the developer of the page that embeds the sandbox. |
+| **host page** | The page the `<web-sandbox>` element is in, and its origin, policy, cookies and code. "Your page" is the host page, said to the embedder. |
+| **app** | What the element runs: the content you give `start()` as its first argument (`html`, `entry`, `files`). |
+| **guest** | The app's code while it runs, in its realm (a worker, or in cooperative mode a document), and what that code can reach. "Guest-chosen" is what only the guest decided. |
+| **grants** | What you allow the app: the second argument of `start()` (host methods, `guestWrites`, `origins`, the other options). |
+| **environment** | The frames and worker one build of the app makes. `reset()` makes a new one; the app's files and the grants stay. |
+| **view** | The library's own visible frame in sealed and strict mode. It runs only the library's script, admitted by its hash, and shows what the guest's worker renders. In sealed mode the view is an `about:srcdoc` frame inside the served file; strict mode's is a `srcdoc` document with the same bootstrap. |
+| **worker** | Where guest code runs in sealed and strict mode (and alone in worker mode). |
+| **served file** | `sealed-document.html`: the one static file you serve, which holds sealed mode's view. Other names for it in older text ("served document", "sealed document") mean the same file. |
+| **network modes** | Strict, cooperative and worker mode, with the options `origins` and `fetchBridge`. |
+| **default build** | The package as built by default: sealed mode alone. |
+| **network build** | The package built with `WEB_SANDBOX_NETWORK_MODES=1`: sealed mode and the network modes ([Builds](#builds)). Text that is only true of it says so (**network build**). |
+
+---
+
+## Before you ship
+
+<a id="before-you-ship"></a>One row for each risk of embedding an app you do not trust that the library cannot remove for you: what it is, where
+it holds, what to do and where the detail is. The rest of this reference says how each part works; this section is what
+to read before the page goes live. Rows marked **network build** are true only of the network build ([Builds](#builds)).
+
+| Risk | Modes and engines | What to do | Detail |
+| :--- | :--- | :--- | :--- |
+| <a id="ship-scroll"></a>**The guest scrolls your page and moves its layout.** The user's own acts on the app's controls and keys scroll it, and `autoResize` lets the app set the element's height. | Sealed and strict mode; the reveals by engine in the warnings. Cooperative mode: the guest's `focus()` scrolls as in any frame. | Give the element a fixed height no taller than your window and keep it wholly in the window; confirm a control with consequences in a `<dialog>` opened with `showModal()`, never beside or after the element; leave `autoResize` off for such a page. | [acts](#warning-acts-scroll), [keys](#warning-keys-scroll), [`autoResize`](#warning-auto-resize) |
+| <a id="ship-draws"></a>**The app's controls draw past the element's box.** A cursor image (at most 128 px past the edge, Firefox), a tooltip, a drop-down or a suggestion list, in text the app chose. | Every mode; the 128 px bound of a cursor image is sealed and strict mode's (an image only through a registered stylesheet); Firefox, Chromium and WebKit differ in what is drawn. | Put your page's own instructions, confirmations and permission prompts in a `<dialog>` opened with `showModal()`; where Firefox users matter keep controls that act more than 128 px from an edge. | [the pointer and the window](#warning-pointer-and-window) |
+| <a id="ship-prompts"></a>**A prompt of your page's beside the element can be covered or acted on through the app's popups.** | Every mode and engine. | Open every prompt that asks the user's trust with `showModal()`; a non-modal `<dialog>`, a popover or a fixed box leaves the element interactive. | [modal prompts](#warning-modal-prompts) |
+| <a id="ship-text"></a>**Every string the guest can set is attacker text.** A log line, a violation's `blockedURI`, a `fetch` record's `url`, a write's path and bytes, a call's result, the arguments of a host method. | Every mode. | Show it with `textContent`; never pass it to an HTML, URL, `eval`, template or `console` format-string sink; do not forward it to a network sink, an error reporter or analytics as if it were your page's own event. | [guest-chosen text](#guest-chosen-text), [in your console](#guest-text-in-the-console) |
+| <a id="ship-methods"></a>**The host methods you grant are the attack surface you add.** | Every mode. | Validate every argument, copy objects with spread (`{ ...arg }`), never `Object.assign` (it turns an own `__proto__` key into a prototype change) or `for…in`, and throw only errors whose message the guest may see. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-document-trust"></a>**Whoever answers `documentUrl` is trusted with every app.** | Sealed mode. | Serve the file from your own origin; on a second hostname (a CDN, a bucket behind a name) trust that host as you trust the host of the library's script. | [Registering the element](#registering-the-element) |
+| <a id="ship-document-headers"></a>**A policy header on the served file ends the build.** | Sealed mode. | Serve `sealed-document.html` unchanged as `text/html` with no `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `X-Frame-Options` or `frame-ancestors`, a site-wide header's path left out; for a file on another origin list those headers in `Access-Control-Expose-Headers`. | [Registering the element](#registering-the-element) |
+| <a id="ship-fetch-wrapper"></a>**A `fetch` wrapper installed before the library sends its token to `documentUrl`'s host.** | Sealed mode. | Load the library before such a wrapper, or have the wrapper leave `documentUrl` alone. | [Registering the element](#registering-the-element) |
+| <a id="ship-isolation"></a>**A cross-origin isolated host page is refused, and a `Cross-Origin-Embedder-Policy` without isolation can end the build on Firefox and WebKit.** | The refusal of isolation: every mode and engine. A COEP without isolation ends only sealed mode's build, on Firefox and WebKit. | Run the sandbox from a page that is not isolated (a cross-origin frame, Chromium only, or a popup without COOP and COEP). Under only a COEP, Firefox and WebKit refuse the frame of a file whose response does not opt in, and which header makes them frame it is not measured with the library: test the pair you ship on each engine. | [a cross-origin isolated host page](#cross-origin-isolated-host), [Host page policy](#host-page-policy) |
+| <a id="ship-policy"></a>**Your page's policy can refuse what the sandbox needs.** | Strict mode and the other **network build** modes (`srcdoc` frames inherit it); sealed mode needs only `documentUrl` in `frame-src`, and in `connect-src` so the element can check the file (without it there is no check, and one violation per build). | Allow the view bootstrap's hash (`viewScriptHash()`), `worker-src blob:` and the library's two style hashes; pass your page's policy as `hostContentSecurityPolicy` when you list `origins` or `fetchBridge.allow`; name the Trusted Types policy `web-sandbox`. | [Host page policy](#host-page-policy), [your `connect-src`](#your-connect-src) |
+| <a id="ship-unsafe-inline"></a>**Cooperative and worker mode cost your page its script policy.** They need `'unsafe-inline'` in your `script-src`, which a browser ignores next to a hash or a nonce. | **Network build**, cooperative and worker mode. | Prefer sealed mode (the default) or strict mode. | [Host page policy](#host-page-policy) |
+| <a id="ship-event-source"></a>**A cooperative guest can post to your page's window and creates frames of its own.** | **Network build**, cooperative mode. | Check `event.source` in your own `message` listeners; do not target named frames or windows on a page that embeds sandboxes. | [The element](#the-element), [cooperative-mode limits](#cooperative-mode-limits) |
+| <a id="ship-shared-memory"></a>**In cooperative mode on WebKit under your `Cross-Origin-Embedder-Policy: require-corp`, a Spectre-style read of your page's process is a remote possibility.** | **Network build**, cooperative mode, WebKit. | Where WebKit users matter and the content is not your own, do not combine cooperative mode with `require-corp`: use sealed or strict mode. | [the warning](#warning-cooperative-shared-memory) |
+| <a id="ship-links"></a>**A click or Enter in the view is a choice the app can steer among the URLs in `links`.** | Sealed and strict mode. | List only URLs you would let the app send the user to at any moment. | [`links`](#links) |
+| <a id="ship-animations"></a>**`allowAnimations: true` and `allowAutoplay: true` run the app's animations and media on your page's main thread, outside the view's time budget.** | Strict and sealed mode, where the browser runs the view on your page's thread (Firefox, WebKit, Android, the headless shell). | Leave both off, the defaults; the figures are in the view's cost. | [`allowAnimations`](#allowanimations-and-allowautoplay), [the view's cost](#the-views-cost-to-the-host-page) |
+| <a id="ship-thread"></a>**The view shares your page's thread** where the browser places it there, so what it renders is work on that thread. | Strict and sealed mode; Firefox, WebKit, Android, Chromium's headless shell. | Nothing to configure: the budgets bound the view's work, the costs outside them are listed, and `terminate()` ends the sandbox. | [the view's cost](#the-views-cost-to-the-host-page), [Budgets](#budgets) |
+| <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict, cooperative and worker mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
+| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
+
+### The warnings
+
+Each warning below has the same form: a bold risk, what is measured, and **What to do**.
+
+<a id="warning-acts-scroll"></a>**Warning: some acts of the user's on the app's controls scroll your page, and the app
+decides how far.** Three reveals of the browser's own that no call of the view can prevent, each the user's act on the
+app's control ([`OR-2026-12-12-unpreventable-reveal`](RULINGS.md#or-2026-12-12-unpreventable-reveal); the residual `unpreventableReveal` of the `scrollPosition` row in the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD13:EMBEDDER-1):
+- on Chromium, a press on a `date`, `month`, `week`, `time` or `datetime-local` input focuses one of its fields with a
+  scroll whatever the view asked;
+- on Chromium, a click, double click or held press on a customizable select (`appearance: base-select` on the select
+  and its `::picker(select)`) opens its picker and scrolls its selected option into view;
+- on Firefox, the user's drop of a drag of the app's own text into a field focuses the field and reveals its caret.
+
+How far: the app places the control anywhere in its own box, by a rule on `:focus`, `:focus-within`, `:has(:focus)` or
+`:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
+window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
+outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
+sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
+the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
+focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
+into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
+into a field fixed at `top: 3000px` about 2660 px on Firefox. Firefox and WebKit 27.2 focus a date input without a
+scroll, and Chromium and WebKit reveal nothing at a drop. A reveal past the box can move your page within one act of
+the user's: on Chromium, a double click on a customizable select whose picker the app placed past the element's end
+landed its second click on the control after the element. Only the user's act starts such a scroll: nothing the app
+does on its own scrolls your page.
+
+**What to do:** give the element a fixed height no taller than your page's window, and keep it wholly in the window
+while the user works in it, which leaves nothing of the sandbox's document to reveal. That does not stop a picker's or a
+fixed-position field's reveal, which the browser moves by its own offset (measured 2026-12-12, headless, a 400 × 600 px
+element wholly in a 1280 × 720 window: a picker at `top: 3000px` moved your page 2189 px on Chromium 159, a field fixed
+there 2655 px at a Tab and 2303 px at a key on Firefox 159, and nothing on WebKit 27.2); such a scroll stops only at the
+end of your page's scroll range. So confirm a control with consequences in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the
+scroll, but not the app's popups: [modal prompts](#warning-modal-prompts)), never by a control beside or after the
+element.
+
+<a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
+or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
+included, and their Tab reveals the control it lands on. The app places the field and its caret anywhere in its own box
+(`set({ css })`, a `render()`, a rule on `:focus`, a rule that moves the caret inside the field, such as a large
+`padding-top`), so it chooses the amount: up to what brings a point of the element's box into the window, at the
+window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
+sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
+past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
+2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
+field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
+[threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
+400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
+of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromium 159, 557 px on Firefox 159 and 911 px on
+WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. 
+
+**What to do:** the measures of [the warning above](#warning-acts-scroll):
+a fixed height no taller than the window, the element kept wholly in it, and a confirmation in a `<dialog>` opened with
+`showModal()`, never a control beside or after the element.
+
+<a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
+Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height
+decides its position. The library offers no control of its own for expanding, and the two protections of
+[`autoResize`](#autoresize) (the height never decreases, and a growth is held while the user points at the element)
+reduce the shift; they do not prevent it. A guest that observes the pointer leave can grow just after the hold, and a user
+who rests longer than the hold before clicking is not protected; a growth the hold does not hold, because your page heard
+of the pointer late (WebKit's wheel scroll) or saw no touch (cooperative mode's touch press, Chromium and WebKit), can move
+the element itself in a layout where a taller element does not cover its former box (a multi-column or wrapping
+container); and a guest can grow blindly, up to `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` times a second ([Limits](#limits)).
+And a page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out
+after the element reads the height's changes and can send them to its own server
+([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)).
+
+**What to do:** put such a control in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the
+shift, but not the app's popups: [modal prompts](#warning-modal-prompts)), or give the element a fixed height and leave
+`autoResize` off. The modal makes the element inert, so the app's tooltips, drop-downs and suggestion lists
+cannot be drawn or opened over it.
+
+<a id="warning-pointer-and-window"></a><a id="the-pointer-and-the-window"></a>**Warning: what the browser draws for the app's controls reaches past the element's box, in text the app chose.** The app's CSS keeps `cursor`, and an image of the
+app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
+no URL the view did not mint). The pointer is then inside the element and the image at most 128 × 128 px (the engines
+refuse a 256 px one), so its pixels reach at most 128 px outside the element's box, and a click lands in the sandbox,
+never on your page. Firefox draws the image across the element's edge; Chromium and WebKit show an image cursor only
+while it lies wholly inside the frame (the `cursorImage` row of the [threat model](THREAT-MODEL.md#the-host-pages-context);
+BD12:EMBEDDER-6). The 128 px are the cursor's: what the browser draws for a control of the app reaches further. A `title` tooltip, with the app's text,
+is drawn on hover (Firefox: up to 503 px past the element), and a `<select>`'s drop-down or an `<input list>`'s
+suggestions after the user's click (up to the window's height on Chromium); a click on one lands in the sandbox. The
+library does not restrict them (BD13:EMBEDDER-2): a tooltip's text is the app's. The
+app also learns which part of its own box your window shows or comes near, as any frame does: an image with
+`loading="lazy"` loads, and an element with `content-visibility: auto` is laid out, when your page scrolls near it, and
+the app reads the change back as layout. That is the frame's own knowledge, never your page's content (the `hostWindow`
+row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
+
+**What to do:** where Firefox users matter, keep controls that act more than 128 px from an edge of the element. Put your
+page's own instructions, confirmations and permission prompts in a `<dialog>` opened with `showModal()`
+([below](#modal-prompts)), never in a box beside the element.
+
+<a id="modal-prompts"></a><a id="warning-modal-prompts"></a>**Warning: the browser draws the app's tooltips, drop-downs and suggestion lists outside your page's rendering, so a prompt of yours beside the element can be covered or acted on through them.**
+
+**What to do:** ask for the user's trust in a modal `<dialog>`. A permission prompt, a confirmation, anything
+that asks the user to rely on your page, goes in a `<dialog>` opened with `showModal()` (or any top-layer modal that makes
+the rest of the page inert), never in a box beside the element:
+
+```js
+const prompt = document.querySelector('dialog#camera-prompt');
+prompt.showModal(); // the page behind it, the sandbox element included, is inert
+```
+
+[examples/modal-prompt/index.html](../examples/modal-prompt/index.html) is a page to open and try: a framed guest with a
+tooltip, a drop-down and a datalist, the prompt opened at once or on a timer, and a log of what the guest heard while
+it was open ([modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts) runs it on all three engines).
+
+Why it works is inertness, not stacking. What the browser draws for a tooltip, a drop-down or a suggestion list is drawn
+outside your page's rendering, so no `z-index` and no top layer covers it. While a modal dialog is open the element and
+its frame are inert: the user's hover over the element reaches the dialog's backdrop, so no tooltip of the app's shows,
+a click there lands on the backdrop, so no drop-down or suggestion list opens, and focus that was in the app has left it,
+so the app hears no key. The app does learn when the prompt opened if the pointer was over the element: every engine
+sends its frame the pointer's leave events at the last point inside it, and WebKit also sends it the pointer's first move after
+that, at a point still inside the frame (probed 2026-12-12; [modal-prompt-example.spec.ts](../test/e2e/modal-prompt-example.spec.ts));
+no engine sends it a point of your page, a click, a key or the focus. A popup the app had already opened closed when the dialog opened, where the capture could show it (Chromium). Measured headed, 2026-12-12,
+Chromium 159, Firefox 159 and WebKit 27.2, with the prompt opened on a timer while a `<select>`'s drop-down or an
+`<input list>`'s suggestions were open, and with the prompt open before the click:
+
+| | Chromium | Firefox | WebKit |
+| :--- | :--- | :--- | :--- |
+| `<select>` drop-down open, prompt opens | closed | not drawn in the capture, before or after | not drawn in the capture when the prompt opened |
+| `<input list>` suggestions open, prompt opens | closed | not drawn in the capture when the prompt opened | no list drawn in the capture, before or after |
+| prompt open, click where the control is | nothing opens | nothing opens | nothing opens |
+| prompt open, hover a `title` | no tooltip drawn in the capture, with the prompt or without it | none (without the prompt it is shown) | no tooltip drawn in the capture, with the prompt or without it |
+
+A cell that says "not drawn in the capture" is a measure with no control: that engine's popup did not show in the
+screenshot at that moment, so it says nothing of the prompt. What holds on all three engines is asserted headless
+([host-overlay.spec.ts](../test/e2e/host-overlay.spec.ts)): with the dialog open, the hover and the click over the element
+reach nothing of the app's, the focus stays in the dialog, and opening the dialog takes the focus out of a focused
+field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
+leaves the element interactive, and the popups stay possible.
 
 ---
 
@@ -34,7 +225,7 @@ defineWebSandbox({ documentUrl: '/static/sealed-document.html' });              
 defineWebSandbox({ tagName: 'my-sandbox', documentUrl: '/static/sealed-document.html' }); // or a tag of your own (instead, not as well)
 ```
 
-Sealed mode's view is a static file the package ships, `sealed-document.html`: the package exports it as
+Sealed mode's view is held by a static file the package ships, `sealed-document.html`: the package exports it as
 `web-sandbox/sealed-document.html` (`dist/sealed-document.html`). Serve it unchanged, from the origin that serves the
 library (copy it into the directory your site serves static files from), and give its URL once, here: every element of
 the page frames it.
@@ -55,14 +246,13 @@ the page frames it.
 - **Who is trusted with it.** Whoever answers `documentUrl` receives every app's files, its ports and, through them, the
   reach of its host methods: the host that serves it is trusted as the host of the library's own script is. On the origin
   that serves the library it adds no one.
-- **The host page's policy** must admit it in `frame-src` ([Host page policy](#host-page-policy)).
+- **The host page's policy** must admit it in `frame-src`, and should in `connect-src`, so that the element can check the
+  file (without it there is no check, and one violation per build: [Host page policy](#host-page-policy)).
 - **One load per build.** The element frames the file once per build (`start()`, `reset()`, an insertion), in its shadow
   root, with no referrer and the flags of the app's grants; a second load of that frame ends the build. The view speaks
   first: the element posts its ports only to the window that announced itself from the first frame of its frame, so a
   page at `documentUrl` that is not the file receives none, and the build ends with `the document at documentUrl did not
-  answer …` within `LOAD_TIMEOUT_MS`. Start-up, from insertion to `ready` with the file in the browser's cache, measured
-  2026-11-19 on a shared 4-core machine (medians of 24 starts, two runs): Chromium 159 31 and 37 ms, Firefox 159 64 and 70 ms,
-  WebKit 27.2 36 and 37 ms, against 34, 64 and 33 ms with the view as a `srcdoc` document.
+  answer …` within `LOAD_TIMEOUT_MS`. Start-up, from insertion to `ready`, is once per build ([measured](#measured-start-up)).
 - **The check of the file.** Before it frames the file for the first time, the element requests `documentUrl` itself,
   where it can read the answer (the page's own origin, or a server that allows the read with CORS), and compares the
   whole file with the one the library was built with. A missing file or one that is not `text/html`, other bytes (a dev
@@ -80,19 +270,15 @@ the page frames it.
   be read (another origin without CORS, a `connect-src` of the page's that does not admit `documentUrl`, a network
   failure) there is no check, the build goes on, and the next build asks again; such a `connect-src` raises one
   violation on the page per build that asks, so admit `documentUrl` there too. The request carries no cookie, no
-  referrer and no header of the page's: it is made with `fetch` as the library found it when it was loaded, so a `fetch`
+  referrer and no header of the page's, but for a `documentUrl` on another origin the browser's `Origin` (your page's
+  origin, never its path or query): it is made with `fetch` as the library found it when it was loaded, so a `fetch`
   wrapper of the app's installed later does not see it. One installed before the library is the page's `fetch` as far as
   the library can tell, and adds what it adds: a wrapper that puts the user's token on every request sends it to
   `documentUrl`'s host, which is trusted with the app already. Load the library before such a wrapper, or have the
   wrapper leave `documentUrl` alone. A Service Worker of the page's whose scope holds `documentUrl` can answer the
   request, and what it answers is what is checked (a page of its own ended the build with the reason for other bytes).
   Its cost is one request and one SHA-256 of the file per page, before the first frame, bounded by `LOAD_TIMEOUT_MS`
-  (a check that has not answered by then ends the build as the document that did not answer). Measured 2026-11-20 on a
-  4-core machine, loopback, from insertion to `ready` (medians of 12, two runs, the second on an idle machine), a page's
-  first build with a cold and a warm cache against a later build, which makes no check: Chromium 159 41 and 42 ms against
-  35 ms, then 36 and 33 against 28; Firefox 159 74 and 77 against 67, then 56 and 50 against 45; WebKit 27.2 90 and 82
-  against 38, then 46 and 48 against 26. With a cacheable file, Chromium's frame took the check's response from the
-  cache (one request reached the server); Firefox and WebKit requested the file again for the frame (two).
+  (a check that has not answered by then ends the build as the document that did not answer). The measured cost is in [Measured figures](#measured-the-check-of-the-file).
 - **The start-up order and gates.** The view announces itself with the version its file states (the file's digest,
   which the check of the file compares too) and the verdicts of its start-up gates; a view of another version, or with a
   failed gate, is given nothing, and the build ends with its reason. The guest's worker runs gates of its own before the
@@ -105,10 +291,7 @@ the page frames it.
   read or silence: a sealed start shows four to seven such lines there (a `blob:` connection, a `data:` image, an
   inline style, a `<base>` to `http://gate.invalid/`, and on Firefox the code-from-string canaries), all naming the file's
   own policy. Their cost, and the wait
-  for the worker's verdicts, are once per build and bounded by `LOAD_TIMEOUT_MS`. Measured 2026-11-20 on a 4-core
-  machine (load average 3.9), loopback, from insertion to `ready` for a later build of a page (the file checked, the
-  check kept), medians of 12: Chromium 159 41 ms, Firefox 159 74 ms, WebKit 27.2 31 ms, against 35, 67 and 38 ms
-  before them on the same machine (the first run above).
+  for the worker's verdicts, are once per build and bounded by `LOAD_TIMEOUT_MS`. The measured cost is in [Measured figures](#measured-the-start-up-gates).
 - **The policy check.** A `Content-Security-Policy` or `Content-Security-Policy-Report-Only` header on the file's
   response (a site-wide one reaches it too) applies to the view and its worker beside the file's own policy, and would
   report the view's loads to its endpoint. So, before it announces itself, the view makes per directive of its policy a
@@ -117,23 +300,29 @@ the page frames it.
   text and disposition it carries ([design 03](design/03-served-document.md#what-the-policy-check-provokes)): one of
   another policy ends the build with `viewCsp` or `viewCspReportOnly`, before anything of the app is sent, or whenever
   it comes after. Where the check of the file can read the answer it names the header first; an enforced header that
-  refuses the view's script stops the view before it runs (`the document … did not answer`). No canary reaches the
+  refuses the view's script stops the view before it runs (`the document … did not answer`). An enforced header whose
+  `base-uri` refuses `about:` (the `<meta>`'s own text among them) refuses the file's own `<base>`, which comes before its
+  `<meta>`, so the view's base URL is not `about:blank` and the build ends with `the sandbox document's base URL is not
+  about:blank …` before the check: its text names the host page's policy, and the cause is the header on the file (the
+  reason's row under [`terminated` reasons](#terminated-reasons) says so). No canary reaches the
   network, and the element dispatches no `violation` for one. What such an endpoint receives before the build ends are
   the canaries' own reports, library strings only, with no referrer; the check does not see a header that names
-  `canary.invalid` itself, any `form-action`, or `object-src` or `script-src-attr` alone, and under those no load of the
-  guest's exists to report. The check makes no `<object>`: one is loaded only while it is rendered, so a sandbox in a
+  `canary.invalid` itself, any `form-action`, or `object-src`, `script-src-attr` or `style-src-attr` alone, and under those no load of the
+  guest's exists to report (the view applies the guest's styles through the CSSOM, which `style-src-attr` does not check). On WebKit it
+  does not see a header that refuses code from strings alone (a `script-src` without `'unsafe-eval'` that admits everything else the
+  view loads, enforced or report-only): the engine files the refusal of the start-up gate's `new Function('')` under the file's
+  document, so the start is ready where Chromium and Firefox end it with `viewCsp` or `viewCspReportOnly`. No string of the
+  guest's is compiled either way, since the file's own policy refuses them too, and the endpoint receives only the gate's own
+  report, one a start, with no guest text (measured 2026-12-05, WebKit 27.2, a guest that reaches for every compiler of a string
+  it has; `string-code-header` in the [engine ledger](THREAT-MODEL.md#engine-string-code-header)). The check makes no `<object>`: one is loaded only while it is rendered, so a sandbox in a
   part of your page that is not shown (`display: none`) would never see it refused, and the check waits only for loads
   that start wherever the sandbox is. The browser logs each refusal to its developer console: a sealed start shows,
   besides the gates' lines,
   one or two per refused canary (`script`, `style`, `image`, `font`, `media`, `connect`, `frame` and `base`,
   each to a `*.canary.invalid` host, and a `data:` worker), all naming the file's own policy, and on Firefox one for
   the check's own font, which its font sanitizer rejects. Its cost is once per
-  build, bounded by `LOAD_TIMEOUT_MS`, with no time limit of its own. Measured 2026-11-20 on a shared 4-core
-  machine, loopback, from insertion to `ready` on a new page each (medians of 24, alternating with a file whose check
-  provokes nothing; three runs): Chromium 159 98 to 105 ms against 103 to 113, Firefox 159 157 to 167 against 144 to
-  151, WebKit 27.2 88 to 108 against 103 to 126: on Firefox 10 to 16 ms, on the others within the spread of a first start.
-  With three cores kept busy, 200 starts per engine were all `ready`, and none dispatched a `violation`.
-- **In the build with the network modes** it may be left out (`defineWebSandbox({})`): strict, cooperative and worker
+  build, bounded by `LOAD_TIMEOUT_MS`, with no time limit of its own. The measured cost is in [Measured figures](#measured-the-policy-check).
+- **In the network build** it may be left out (`defineWebSandbox({})`): strict, cooperative and worker
   mode keep documents of their own, and `start()` of a sealed app on such an element throws.
 
 <a id="define-refusals"></a>**`defineWebSandbox()`'s refusals.** Each is a `TypeError` whose message is
@@ -157,7 +346,7 @@ Registers `WebSandbox` as a custom element and returns the class. Importing the 
 the file sealed mode's view is served from, and may pick the tag.
 
 The definition is read and checked whole before anything is defined. A second call for a tag this element already
-has does nothing when its `documentUrl` is the same, and throws when it differs. In a build with the network modes an
+has does nothing when its `documentUrl` is the same, and throws when it differs. In the network build an
 element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.
 
 **Parameters**
@@ -181,7 +370,7 @@ a valid custom element name.
 The element has no observed attributes. An app is given to it once, with [`start(app, grants)`](#startapp-grants): the
 app's own content in the first argument, what you allow it in the second. No other member takes app content or a grant,
 and another app is another element. Until `start()` the element builds nothing: inserted, reset or terminated, it stays
-`idle`. In the build with the network modes it also has
+`idle`. In the network build it also has
 [`execute()`](#executecode). It has two properties:
 
 <!-- generated:begin api-element -->
@@ -233,7 +422,7 @@ The package has two builds, chosen by one build flag that is off by default
 <!-- generated:begin builds -->
 | Build | How it is built | Entry | Modes | What it has |
 | :--- | :--- | :--- | :--- | :--- |
-| default (the package as published) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 53 modules of `src/` |
+| default (the package as built by default) | `bun run build:lib` | `src/index.ts` | `sealed` | sealed mode alone; `origins` and `fetchBridge` are refused; 53 modules of `src/` |
 | network | `WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib` | `src/network.ts` | `sealed`, `strict`, `cooperative`, `worker` | every mode, with `origins` and `fetchBridge`; 79 modules of `src/` |
 <!-- generated:end -->
 
@@ -262,8 +451,36 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib
 - **`viewScriptHash()` is each build's own.** The default build's bootstrap is the view alone; the network build's also
   holds the fetch bridge frame's part. A host page's policy lists the hash of the build the page ships
   ([Host page policy](#host-page-policy)).
-- **Which build an export belongs to** is the Build column of [Exports](#exports), and which a mode or an option
-  belongs to the Modes column below: an option of the network modes only is one whose modes do not include `sealed`.
+- **Which build an export belongs to** is the Build column of [Exports](#exports); which build accepts an option is the
+  table of [Configuration](#configuration) it is in, and an option whose Modes do not include `sealed` takes effect only
+  in the network build, the one that has those modes.
+
+---
+
+## Browsers
+
+<a id="browsers"></a>What the library has been tested on, stated as a record and never as a promise of support: a browser not named under "Measured"
+is a browser nothing here was run on.
+
+- **CI runs** the whole e2e suite and the probes on every push to `main` and to a pull request, headless, on three
+  engines (`playwright.config.ts`: the projects `chromium`, `firefox` and `webkit`; `.github/workflows/ci.yml`): the
+  Chromium, Firefox and WebKit that the installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which
+  headless is its headless shell, Firefox 159.0 and WebKit 27.2). Each engine's suite runs in three shards, and a shard
+  whose inputs (every file but the Markdown ones) already passed on its engine is not run again
+  ([T10](BACKLOG.md#t10)). The suite refuses to run a browser of another version than the one the installed
+  Playwright expects (`test/e2e/browser-checked.ts`), so every result is of that version. The engines' differences that
+  change a guarantee are in [the engine ledger](THREAT-MODEL.md#engine-differences-that-change-a-guarantee).
+- **Measured beyond CI**, by hand or in a study, each where it is cited: headed Chromium 159, Firefox 159 and WebKit
+  27.2 (the browser-drawn popups and the modal prompt, 2026-12-12); desktop Chromium's full build for the process
+  isolation of the view ([S79](BACKLOG.md#s79) carries its probes) and for the popup blocker
+  ([research 30](research/30_links_popup/README.md)); Chromium 158 for the autofill state of a field
+  ([research 29](research/29_autofill/README.md): no CI job has a seeded profile); Electron 45.4.1 for the served file
+  on a `file:` page and on a custom scheme ([research 34](research/34_non_http_host/README.md)).
+- **Not measured:** Safari on macOS and iOS (its rules for third-party requests, the activation window of the popup blocker the
+  `links` request needs, the served file), Android (Chromium on Android and Android WebView: where the view runs there
+  is the browsers' documented process model, not a measurement), Edge, an Electron other than 45, and a browser with a
+  setting or an extension that blocks popups or changes what a page sees. A statement of the docs about such a browser
+  is the engine's documented behaviour, not a result here.
 
 ---
 
@@ -287,8 +504,9 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
   `fetchBridge` not in sealed mode. Options from JSON are held to the same rules at run time: an option outside its
   modes (the Modes column) is ignored and takes its default, with one warning for `entry`, `allowAnimations`,
   `allowAutoplay`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
-  option cannot take, in a mode that reads it, makes `start()` throw a `TypeError` that names the option; `links` that
-  break a rule do so in every mode.
+  option cannot take makes `start()` throw a `TypeError` that names the option, in every mode, except `autoResize`,
+  `workerExecutionTimeout`, `allowAnimations` and `allowAutoplay`, whose values are not checked where the mode ignores
+  them.
 - Sealed grants that name `origins` or `fetchBridge` (with any value but `undefined`), with `mode: 'sealed'` written
   or with no `mode`, are not ignored but refused, since either would open the network the mode does not have:
   `start()` throws, with the message
@@ -301,31 +519,179 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
 - Each option's default, accepted values, bounds, warnings and modes are declared once (`src/lib/config-schema.ts`), and
   so are the checks across options, which hold for every config: every call that `callLimits` can carry fits an empty
   window ([below](#calllimits)); a `fetchBridge` response of `maxBytes` fits one call result; a `fetchBridge` request
-  body of `maxBytes` bytes (a string body is measured at two bytes a character, so a string above about 16.5 MiB is refused
-  by the guest's broker: [S70](BACKLOG.md#s70)), and a guest write of the whole file quota, fit one call, unless a `maxBytesPerSecond` below
-  `RPC_MAX_BYTES` caps calls, which it says once. `watchdogTimeout` and `workerExecutionTimeout` are independent: either
-  may be the shorter.
+  body of `maxBytes` bytes (a string body is measured at two bytes a character with the rest of its call, so one longer
+  than `17301504` characters, half of `RPC_MAX_BYTES`, less half of what the rest measures, is refused
+  `ARGS_NOT_TRANSFERABLE` by the guest's broker whatever `maxBytes` allows: [`fetchBridge`](#fetchbridge)), and a guest
+  write of the whole file quota, fit one call, unless a `maxBytesPerSecond` below `RPC_MAX_BYTES` caps calls, which it
+  says once. `watchdogTimeout` and `workerExecutionTimeout` are independent: either may be the shorter.
 
 <!-- generated:begin configuration -->
-| Option | Type | Default | Modes | What it does |
-| :--- | :--- | :--- | :--- | :--- |
-| `mode` | `'strict' \| 'sealed' \| 'cooperative' \| 'worker'` | `'sealed'` | — | Where guest code runs; see [Modes](#modes). `'sealed'`, the default, is strict mode with no network: grants that name `origins` or `fetchBridge`, with the mode written or left out, make `start()` throw, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``. To open the network, name `mode: 'strict'`. Any other value makes `start()` throw a `TypeError`, with the message `unknown mode: not strict, sealed, cooperative or worker`; for `'iframe'` (the name of `'cooperative'` before) the message says so. |
-| `html` | `string` | `''` | strict, sealed, cooperative | The initial view (strict and sealed mode) or the guest document (cooperative mode). In strict and sealed mode its `<script>` elements and `on…` handler attributes never run, and markup that holds any warns once per element, once the view has rendered it: ``sealed mode (the default) runs no script in `html`; …`` (in strict mode ``strict mode runs no script in `html`; …``); and markup longer than `VIEW_RENDER_MAX_LENGTH` (262144) characters, the most one render takes,  makes `start()` throw a `TypeError` with its message, before anything reads it; so does a value that is not a string. Empty means `<div id="root"></div>`. Ignored in worker mode. |
-| `capabilities` | `SafeCapability[]` | `[]` | all | Sandbox flags that keep the guest inside the frame: `allow-orientation-lock`, `allow-scripts`. Anything else makes `start()` throw a `TypeError`. Worker mode always adds `allow-scripts`; strict and sealed mode always have `allow-scripts allow-forms` (listing either there changes nothing). |
-| `unsafeCapabilities` | `UnsafeCapability[]` | `[]` | cooperative, worker | Capabilities that act outside the frame: `allow-downloads`, `allow-forms`, `allow-modals`, `allow-pointer-lock`, `allow-popups`, `allow-presentation`, `fullscreen`. Each one enabled warns once. `allow-forms` lets guest forms submit: `form-action 'none'` refuses the submission inside the frame, but one opened in a new tab by a user's own modifier click is not checked against it in Chromium. `allow-pointer-lock` and `fullscreen` let a guest hide the cursor, capture relative input or draw over the whole screen, so each can imitate host or browser UI. `fullscreen` is granted as `allow="fullscreen *"` (a Permissions Policy feature), the rest as sandbox flags. Dropped with a warning in strict and sealed mode. Without `allow-popups` guest code opens no window, but in cooperative mode the user's own Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it in a new tab in Chromium and Firefox (platform behaviour of any sandboxed frame; see [Modes](#modes)). On Chromium the sandbox's frame is credentialless, so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though the page opens. |
-| `scriptUnsafe` | `boolean` | `false` | all | A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the build with the network modes, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'` ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`. |
-| `origins` | `SandboxOrigins` | none | strict, cooperative, worker (strict: no `scripts`) | The exact origins the guest may load each kind from: connections, images, styles, fonts, media, scripts. Not in sealed mode: sealed grants that name it make `start()` throw. See [below](#origins). |
-| `hostContentSecurityPolicy` | `string \| false` | none: `origins.connect` and `fetchBridge.allow` are dropped | all | Your page's Content-Security-Policy as text (one or more policies, as a header or `<meta>` carries them), so that the library drops the `origins.connect` and `fetchBridge.allow` entries it refuses, on every engine; `false` when your page sends none. Left out, every `origins.connect` and `fetchBridge.allow` entry is dropped, with one warning: the library never asks the page for its policy. A browser without Trusted Types (Firefox) applies your page's `require-trusted-types-for` and `trusted-types` only from the text you pass ([Trusted Types without the browser](#trusted-types-without-the-browser)). See [Host page policy](#host-page-policy). |
-| `entry` | `string` | none | strict, sealed | The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(`, in code, a string or a comment (`the guest entry calls import(), …`): the worker's policy admits no module, and your page's policy would report the URL. |
-| `watchdogTimeout` | `number` (ms) | `0` (off) | all | Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md) |
-| `workerExecutionTimeout` | `number` (ms) | `0` (off) | strict, worker | A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`. |
-| `autoResize` | `boolean` | `false` | strict, sealed, cooperative | A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So the guest cannot shrink the element to move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left; a guest can still grow blindly, so keep the controls that act away from directly below an auto-sized sandbox, or give it a fixed height or a `min-height` ([Auto-sizing](../README.md#auto-sizing)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS. |
-| `fetchBridge` | `FetchBridgeConfig` | off | strict, cooperative, worker | Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md) |
-| `callLimits` | `CallLimits` | 1000 calls and 64 MiB per second | all | The per-second budget of the calls the guest makes, per environment; see [below](#calllimits). |
-| `allowAnimations` | `boolean` | `false` | strict, sealed | Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
-| `allowAutoplay` | `boolean` | `false` | strict, sealed | Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (measured up to +6 points for 20 looping videos), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay). |
-| `guestWrites` | `boolean` | `false` | all | A boolean (anything else makes `start()` throw a `TypeError`). The guest's [`sandboxFiles.write()` and `remove()`](#sandboxfiles) are recorded by the element as pending changes of this environment; they reach the files only through [`commitGuestWrites()`](#commitguestwriteswrites-options). See [Guest writes](#guest-writes). |
-| `links` | `readonly string[]` | `[]` (no link opens) | strict, sealed | The `https:` URLs the user's click on a link of the app's opens, each in a new tab with no opener and no referrer: the app writes `<a href="…">` with a listed URL, character for character, and the element opens its own copy. At most `MAX_LINKS` (32) URLs, each equal to its own serialisation and without credentials; a list that breaks a rule makes `start()` throw a `TypeError` that names the rule, in every mode. Ignored with a warning in other modes. See [Links](#links). |
+### Options of both builds
+
+The default build (sealed mode alone) and the build with the network modes accept these.
+
+| Option | Type | Default | Modes |
+| :--- | :--- | :--- | :--- |
+| [`mode`](#option-mode) | `'strict' \| 'sealed' \| 'cooperative' \| 'worker'` | `'sealed'` | — |
+| [`html`](#option-html) | `string` | `''` | strict, sealed, cooperative |
+| [`capabilities`](#option-capabilities) | `SafeCapability[]` | `[]` | all |
+| [`unsafeCapabilities`](#option-unsafecapabilities) | `UnsafeCapability[]` | `[]` | cooperative, worker |
+| [`scriptUnsafe`](#option-scriptunsafe) | `boolean` | `false` | all |
+| [`hostContentSecurityPolicy`](#option-hostcontentsecuritypolicy) | `string \| false` | none: `origins.connect` and `fetchBridge.allow` are dropped | all |
+| [`entry`](#option-entry) | `string` | none | strict, sealed |
+| [`watchdogTimeout`](#option-watchdogtimeout) | `number` (ms) | `0` (off) | all |
+| [`workerExecutionTimeout`](#option-workerexecutiontimeout) | `number` (ms) | `0` (off) | strict, worker |
+| [`autoResize`](#option-autoresize) | `boolean` | `false` | strict, sealed, cooperative |
+| [`callLimits`](#option-calllimits) | `CallLimits` | 1000 calls and 64 MiB per second | all |
+| [`allowAnimations`](#option-allowanimations) | `boolean` | `false` | strict, sealed |
+| [`allowAutoplay`](#option-allowautoplay) | `boolean` | `false` | strict, sealed |
+| [`guestWrites`](#option-guestwrites) | `boolean` | `false` | all |
+| [`links`](#option-links) | `readonly string[]` | `[]` (no link opens) | strict, sealed |
+
+#### Option `mode`
+
+- **Type:** `'strict' | 'sealed' | 'cooperative' | 'worker'`
+- **Default:** `'sealed'`
+- **Modes:** —
+
+Where guest code runs; see [Modes](#modes). `'sealed'`, the default, is strict mode with no network: grants that name `origins` or `fetchBridge`, with the mode written or left out, make `start()` throw, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``. To open the network, name `mode: 'strict'`. Any other value makes `start()` throw a `TypeError`, with the message `unknown mode: not strict, sealed, cooperative or worker`; for `'iframe'` (the name of `'cooperative'` before) the message says so.
+
+#### Option `html`
+
+- **Type:** `string`
+- **Default:** `''`
+- **Modes:** strict, sealed, cooperative
+
+The initial view (strict and sealed mode) or the guest document (cooperative mode). In strict and sealed mode its `<script>` elements and `on…` handler attributes never run, and markup that holds any warns once per element, once the view has rendered it: ``sealed mode (the default) runs no script in `html`; …`` (in strict mode ``strict mode runs no script in `html`; …``); and markup longer than `VIEW_RENDER_MAX_LENGTH` (262144) characters, the most one render takes,  makes `start()` throw a `TypeError` with its message, before anything reads it; so does a value that is not a string. Empty means `<div id="root"></div>`. Ignored in worker mode.
+
+#### Option `capabilities`
+
+- **Type:** `SafeCapability[]`
+- **Default:** `[]`
+- **Modes:** all
+
+Sandbox flags that keep the guest inside the frame: `allow-orientation-lock`, `allow-scripts`. Anything else makes `start()` throw a `TypeError`. Worker mode always adds `allow-scripts`; strict and sealed mode always have `allow-scripts allow-forms` (listing either there changes nothing).
+
+#### Option `unsafeCapabilities`
+
+- **Type:** `UnsafeCapability[]`
+- **Default:** `[]`
+- **Modes:** cooperative, worker
+
+Capabilities that act outside the frame: `allow-downloads`, `allow-forms`, `allow-modals`, `allow-pointer-lock`, `allow-popups`, `allow-presentation`, `fullscreen`. Each one enabled warns once. `allow-forms` lets guest forms submit: `form-action 'none'` refuses the submission inside the frame, but one opened in a new tab by a user's own modifier click is not checked against it in Chromium. `allow-pointer-lock` and `fullscreen` let a guest hide the cursor, capture relative input or draw over the whole screen, so each can imitate host or browser UI. `fullscreen` is granted as `allow="fullscreen *"` (a Permissions Policy feature), the rest as sandbox flags. Dropped with a warning in strict and sealed mode. Without `allow-popups` guest code opens no window, but in cooperative mode the user's own Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it in a new tab in Chromium and Firefox (platform behaviour of any sandboxed frame; see [Modes](#modes)). On Chromium the sandbox's frame is credentialless, so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though the page opens.
+
+#### Option `scriptUnsafe`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** all
+
+A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the network build, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`.
+
+#### Option `hostContentSecurityPolicy`
+
+- **Type:** `string | false`
+- **Default:** none: `origins.connect` and `fetchBridge.allow` are dropped
+- **Modes:** all
+
+Your page's Content-Security-Policy as text (one or more policies, as a header or `<meta>` carries them), so that the library drops the `origins.connect` and `fetchBridge.allow` entries it refuses, on every engine; `false` when your page sends none. Left out, every `origins.connect` and `fetchBridge.allow` entry is dropped, with one warning: the library never asks the page for its policy. A browser without Trusted Types (such as Firefox 146; the measured Chromium 159, Firefox 159 and WebKit 27.2 have it) applies your page's `require-trusted-types-for` and `trusted-types` only from the text you pass ([Trusted Types without the browser](#trusted-types-without-the-browser)). See [Host page policy](#host-page-policy).
+
+#### Option `entry`
+
+- **Type:** `string`
+- **Default:** none
+- **Modes:** strict, sealed
+
+The path of a JavaScript file of the app's that the worker runs first. Ignored with a warning in other modes. One that names no JavaScript file of the app's makes `start()` throw a `TypeError`. A build ends with a reason if the files do not hold it (a commit can remove it: `the guest entry is not a registered JavaScript file`; the reason does not quote the entry), and if its text holds `import` followed by `(` or `.`, in code, a string or a comment (`the guest entry calls import() or a phase of it …`): the worker's policy admits no module, and your page's policy would report the URL.
+
+#### Option `watchdogTimeout`
+
+- **Type:** `number` (ms)
+- **Default:** `0` (off)
+- **Modes:** all
+
+Terminates a guest that stops answering for this long (`the guest stopped responding (watchdog)`). `0` is off; anything but `0` or a finite number of at least `WATCHDOG_MIN_TIMEOUT_MS` (1000) makes `start()` throw a `TypeError`: a smaller budget ends a healthy guest on the browser's timers and, under load, on the guest's thread waiting for a core. Bounds a looping guest in strict, sealed and worker mode on every browser, and in cooperative mode only where the browser runs the frame in its own process. Starts at `ready`, so it covers the guest's startup scripts too. Needs the guest bootstrap to run. [ADR-003](ADR-003-lifecycle-and-liveness.md)
+
+#### Option `workerExecutionTimeout`
+
+- **Type:** `number` (ms)
+- **Default:** `0` (off)
+- **Modes:** strict, worker
+
+A deadline for each `execute()`, this long after the element posts the code, at which the guest's event loop must be free: the element pings the guest, and if no answer arrives within `EXECUTION_TIMEOUT_GRACE_MS` the sandbox ends: a `sandbox-log` line `Execution Timeout` (`source: 'host'`), then `terminated` with `the executed code ran longer than workerExecutionTimeout`. See [`execute()`](#executecode). Sealed mode runs no `execute()`, so the option is ignored there, silently: `watchdogTimeout` is the bound for an app that loops. `0` is off; in worker and strict mode anything but `0` or a finite number `> 0` makes `start()` throw a `TypeError`.
+
+#### Option `autoResize`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed, cooperative
+
+A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So a shrink cannot move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left. **Warning: the guest decides the height, so it can shift your page's layout, and the hold reduces that and does not prevent it** (a guest that sees the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is not protected). Put confirmations and permission prompts in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the shift, but not the app's popups: [modal prompts](#warning-modal-prompts)), or give the element a fixed height ([Auto-sizing](#warning-auto-resize)). A page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out after the element can read the element's height changes and send them to its own server, so the height is a channel to it ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS.
+
+#### Option `callLimits`
+
+- **Type:** `CallLimits`
+- **Default:** 1000 calls and 64 MiB per second
+- **Modes:** all
+
+The per-second budget of the calls the guest makes, per environment; see [below](#calllimits).
+
+#### Option `allowAnimations`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed
+
+Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy** (measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)). `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `allowAutoplay`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** strict, sealed
+
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (up to +6 points for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `guestWrites`
+
+- **Type:** `boolean`
+- **Default:** `false`
+- **Modes:** all
+
+A boolean (anything else makes `start()` throw a `TypeError`). The guest's [`sandboxFiles.write()` and `remove()`](#sandboxfiles) are recorded by the element as pending changes of this environment; they reach the files only through [`commitGuestWrites()`](#commitguestwriteswrites-options). See [Guest writes](#guest-writes).
+
+#### Option `links`
+
+- **Type:** `readonly string[]`
+- **Default:** `[]` (no link opens)
+- **Modes:** strict, sealed
+
+The `https:` URLs the user's click on a link of the app's opens, each in a new tab with no opener and no referrer: the app writes `<a href="…">` with a listed URL, character for character, and the element opens its own copy. At most `MAX_LINKS` (32) URLs, each equal to its own serialisation and without credentials; a list that breaks a rule makes `start()` throw a `TypeError` that names the rule, in every mode. Ignored with a warning in other modes. See [Links](#links).
+
+### Options only the build with the network modes accepts
+
+The default build refuses a config that names one of these ([Builds](#builds)).
+
+| Option | Type | Default | Modes |
+| :--- | :--- | :--- | :--- |
+| [`origins`](#option-origins) | `SandboxOrigins` | none | strict, cooperative, worker (strict: no `scripts`) |
+| [`fetchBridge`](#option-fetchbridge) | `FetchBridgeConfig` | off | strict, cooperative, worker |
+
+#### Option `origins`
+
+- **Type:** `SandboxOrigins`
+- **Default:** none
+- **Modes:** strict, cooperative, worker (strict: no `scripts`)
+
+The exact origins the guest may load each kind from: connections, images, styles, fonts, media, scripts. Not in sealed mode: sealed grants that name it make `start()` throw. See [below](#origins).
+
+#### Option `fetchBridge`
+
+- **Type:** `FetchBridgeConfig`
+- **Default:** off
+- **Modes:** strict, cooperative, worker
+
+Opens [`sandboxFetch()`](#sandboxfetch); the host decides each request, and a hidden frame with an opaque origin makes it (the target sees `Origin: null`). A config without it turns the bridge off (`sandboxFetch()` rejects with `FETCH_NOT_ALLOWED`). Not in sealed mode: sealed grants that name it make `start()` throw. [ADR-006](ADR-006-fetch-bridge.md)
 <!-- generated:end -->
 
 ### `origins`
@@ -373,8 +739,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
     what the guest may see with a host method of the grants and [`call()`](#callmethod-args): your page decides what
     crosses, and the guest never holds the socket.
 - <a id="the-request-gate"></a>**The request gate: `fetch()`, `XMLHttpRequest` and `WebSocket` behave and report the same on
-  every engine.** In every mode that has a network (strict, cooperative and worker mode: the build with the network
-  modes) the guest's three request makers are the library's, put in its realm before any guest code runs. **Sealed mode
+  every engine.** In every mode that has a network (strict, cooperative and worker mode: the network
+  build) the guest's three request makers are the library's, put in its realm before any guest code runs. **Sealed mode
   has no gate because it has no network: its worker has no `fetch`, `XMLHttpRequest` or `WebSocket` at all** (nor
   `XMLHttpRequestEventTarget` or `XMLHttpRequestUpload`). They are not functions that refuse; the names are gone before
   the bootstrap runs, and the gate's code is not in the default build's bundle. `typeof fetch === 'undefined'` there, and
@@ -406,7 +772,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
   `crossorigin="anonymous"` before the element enters the document (the guest's own value, `use-credentials` included,
   is replaced), so each of their loads (`src`, `srcset`, a `<picture>`'s `<source>`, a media element's `<source>` and
   `<track>`) is a CORS request with no cookie of any kind, no HTTP authentication and `Origin: null`. The origin must
-  answer `Access-Control-Allow-Origin: *` (or `null`); for media WebKit also needs `206` answers to `Range` requests,
+  answer `Access-Control-Allow-Origin: *` (or `null`), and for a server you cannot give CORS, fetch the asset in your page
+  and give it as a file of the app's (the view shows it from a `blob:` URL); for media WebKit also needs `206` answers to `Range` requests,
   which a seek uses. A load that fails (no `Access-Control-Allow-Origin`, or a missing or undecodable file: the page
   cannot tell which) is reported as a [`violation`](#violation--sandboxviolation) with the directive of its kind
   (`img-src`, `media-src`) and its URL, within the view's cap. The loads no attribute reaches are dropped before
@@ -573,7 +940,7 @@ See [ADR-006](ADR-006-fetch-bridge.md).
 | Field | Type | Default | What it does |
 | :--- | :--- | :--- | :--- |
 | `allow` | `string[]` | (required) | The exact origins the guest may reach: scheme, host and optional port, like `https://api.example` or `http://localhost:8080`. An entry with a path, query, fragment, credentials or `*` is dropped with a warning, and so is a value that is not a list. An empty list refuses everything. Listing the host page's own origin or a loopback, private or link-local host works, with one warning each. The host page's `connect-src`, as `hostContentSecurityPolicy` gives it, narrows the list on every engine: an origin it does not admit by its scheme and host (`'self'` admits nothing) is dropped with a warning; without that option the whole list is dropped ([Your connect src](#your-connect-src)). |
-| `maxBytes` | `number` | `1048576` (1 MiB) | Most bytes of one response body, and of one request body. At most `33554432` (32 MiB). |
+| `maxBytes` | `number` | `1048576` (1 MiB) | Most bytes of one response body, and of one request body. At most `33554432` (32 MiB). A string request body is measured in the guest at two bytes a character, with the rest of its call, against the most one call carries, `34603008` bytes: so one longer than `17301504` characters, less half of what the rest of the call measures (its URL and headers at two bytes a character, and a few hundred bytes), is refused `ARGS_NOT_TRANSFERABLE` by `sandboxFetch()` before it reaches the bridge, whatever `maxBytes` allows. This binds with `maxBytes` above `17301504` less half of what the rest of the call measures; there, send a longer body as bytes (an `ArrayBuffer` or a typed array), which count one byte each. |
 | `timeoutMs` | `number` | `10000` | Most ms for one request, response body included. At most `120000`. |
 | `methods` | `string[]` | `['GET', 'HEAD', 'POST']` | The methods the guest may use, from `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`. Replaces the default list. |
 | `headers` | `string[]` | none | Header names the guest may set beyond `accept`, `accept-language`, `content-language` and `content-type`. `Authorization` only this way; `Cookie`, `Host`, `Origin`, `Referer`, `Sec-*`, `Proxy-*` and other forbidden names never. |
@@ -610,8 +977,8 @@ by the element if it arrives anyway; such a value gives one warning at `start()`
 
 ### `allowAnimations` and `allowAutoplay`
 
-Strict mode's view runs on your page's main thread wherever the browser places it there, and then everything it
-renders is work on that thread:
+The view (sealed and strict mode) runs on your page's main thread wherever the browser places it there, and then
+everything it renders is work on that thread:
 
 | Browser | Where the view runs |
 | :--- | :--- |
@@ -624,8 +991,8 @@ Rendering follows script: wherever the view's script runs on your page's thread,
 
 **`allowAnimations: true`, an opt-in: CSS animations and transitions in the view run on your page's main thread
 wherever the browser runs the view there, and the view's time budget does not bound them.** A guest can keep your page
-busy for as long as they run (measured with 5 000 animated elements: 80–98% of its main thread; scroll-driven
-animations and transitions too). The budget bounds what the view does when the guest renders; an animation, once
+busy for as long as they run (5 000 animated elements: 80–98% of its main thread; scroll-driven animations and
+transitions too; measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost, (d)](#d-outside-the-bound)). The budget bounds what the view does when the guest renders; an animation, once
 rendered, runs without the view doing anything. Left out, or `false`, the default, removes animations and transitions
 from the view: every element shows its end state, and the bound holds on every engine. With `false` the view puts a stylesheet of its own before
 anything the guest renders, one anonymous cascade layer that sets `animation` and `transition` to `none !important` on
@@ -644,13 +1011,13 @@ hash to allow.
 
 **`allowAutoplay: false`, the default**: the renderer removes `autoplay` from `<video>` and `<audio>`, so media plays
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
-thread where the view shares it, for as long as it plays, outside the time budget (measured: up to +6 points of your
-page's main thread for 20 looping videos).
+thread where the view shares it, for as long as it plays, outside the time budget (up to +6 points of your page's main thread
+for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [(d)](#d-outside-the-bound)).
 
-What neither switch removes: a pointer moving over many elements with `:hover` rules restyles them on every move
-(80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
+What neither switch removes (measured 2026-10-19 on headless Playwright 1.58.1, before the served view): a pointer moving over many elements with `:hover` rules
+restyles them on every move (80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
 APNG, WebP: WebKit +22 points for 2 000); indeterminate `<progress>` (up to +4 points for 5 000). See
-[Modes](#modes).
+[the view's cost, (d)](#d-outside-the-bound).
 
 ### `links`
 
@@ -682,7 +1049,9 @@ sandbox.start({ html, entry: 'main.js', files }, { links: ['https://docs.example
   (`LINK_ACTIVATION_WAIT_MS`), and asks then. Enter on a focused link is such a click; a middle click
   (`auxclick`), a script's `click()` and a dispatched event are not. The app's worker has nothing to call: no method of
   the guest's opens a link. The view still cancels the click, so the view itself navigates nowhere.
-- **One request a user action.** While a key is held, no click is a request: the first press of Enter on a focused
+- **One request a user action.** The app chooses which listed link is under the pointer or has the focus when the user
+  acts, so a click or an Enter in the view carries the listed URL the app steered it to: list only URLs you would let
+  the app send the user to at any moment. While a key is held, no click is a request: the first press of Enter on a focused
   link is one click, and its auto-repeats, which Firefox turns into a click and a tab each, are none, whichever link
   has the focus by then; a pointer's click during another key's repeat is none either. Your page also opens at most
   `LINK_TABS_PER_SECOND` (2) tabs for one element in any one-second window, whatever the browser allows; a request past
@@ -701,6 +1070,86 @@ can move the focus to a marked link at any time (`set({ focus })`), and the user
 anything, opens it. So a user's click or Enter in the view is a choice the app can steer among the listed URLs, one per
 user action: at most log₂ of their number in bits (5 at `MAX_LINKS`), and its time ([Budgets](#budgets)). List only
 URLs you would let the app send the user to at any moment.
+
+### `capabilities` and `unsafeCapabilities`
+
+`capabilities` takes the sandbox flags that keep the guest inside the frame: `allow-scripts`, `allow-orientation-lock`.
+Capabilities that let the guest act outside the frame (`allow-forms`, `allow-popups`, `allow-modals`,
+`allow-downloads`, `allow-presentation`, `allow-pointer-lock` and `fullscreen`) are refused in `capabilities`: `start()`
+throws a `TypeError` that names the flag and points to `unsafeCapabilities` (strict and sealed mode's view has
+`allow-forms` of its own, so listing it there changes nothing). If you really need one, pass it in `unsafeCapabilities` (**network build**: cooperative and worker mode; strict
+and sealed mode drop them); the sandbox logs a warning for each one enabled.
+
+```js
+sandbox.start({ html }, {
+    mode: 'cooperative',                                  // network build
+    capabilities: ['allow-scripts'],
+    unsafeCapabilities: ['allow-popups', 'fullscreen'],   // explicit opt-in, warns
+});
+```
+
+- **A popup** is a new top-level window that no CSP governs, so its URL is an exfiltration channel
+  ([research 13](research/13_popup_exfiltration/README.md)). Without `allow-popups` guest code opens no window, but in
+  cooperative mode the user still can: a Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens it
+  in a new tab in Chromium and Firefox, as for any sandboxed frame (strict mode's links are inert, and open only the
+  URLs the embedder lists in [`links`](#links), on the user's click). On Chromium the sandbox's frame is credentialless,
+  so a popup that `allow-popups` lets the guest open has no opener: the guest's `window.open()` returns `null`, though
+  the page opens.
+- **`allow-forms`** is among them because a submission opened in a new tab that way is not checked against
+  `form-action` in Chromium. Strict and sealed mode's view always has `allow-scripts allow-forms`: no guest script runs
+  there, and it cancels every submit.
+- **`fullscreen`** is not a sandbox flag but a Permissions Policy feature: it is set as `allow="fullscreen *"` (plus
+  the legacy `allowfullscreen`) on both the wrapper and the guest frame, since a feature reaches the guest only if
+  every frame on the way delegates it. The `*` is needed because a sandboxed `srcdoc` frame has a fresh opaque origin
+  that the default allowlist never matches. The risk is UI spoofing, since a fullscreen guest can draw a fake browser
+  window, which browsers soften by requiring a user gesture and showing an exit hint.
+- **`allow-pointer-lock`** is unsafe for the same reason: a guest that holds the pointer lock can hide the cursor and
+  capture relative input, so it can draw a cursor of its own over fake host UI.
+- **`allow-same-origin` and the `allow-top-navigation*` flags** are never accepted.
+- **`scriptUnsafe` is for testing.** It adds `'unsafe-eval'` to the guest policy, so guest code can run strings as code
+  (`eval`, `new Function`), and in the network build it enables `execute()`. The e2e suite and most playground presets
+  turn it on; content you do not trust should run without it. Enabling it logs one warning per element. Sealed mode,
+  the default, refuses it: its policy is the served file's constant one, which admits no string as code. Without it,
+  the worker of strict and sealed mode refuses every string itself, before the browser sees it, so a policy that
+  refuses one never reports it (in strict mode your page's policy, which the view inherits, with its endpoint).
+
+### `autoResize`
+
+With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
+content as it grows, a frame or two after the content changes (later while the user's pointer is over the element: see
+below), and never decreases while the app runs: content that gets shorter leaves empty space below it until `reset()`
+or the next `start()`.
+
+```js
+sandbox.start({ entry: 'main.js', files }, { autoResize: true });
+```
+
+**Read [the warning](#warning-auto-resize) first:** the guest decides the element's height.
+
+- **How.** The guest bootstrap watches the guest's root element with a `ResizeObserver` and reports its height over the
+  private port; the host sets the element's `style.height` in pixels (the element is a block, so the height applies).
+- **What is measured.** The root element's box, which follows content in normal flow, plus the scroll height when content
+  overflows the frame. A guest that pins its root to the viewport (`html { height: 100% }`) still grows the frame.
+- **Reports are untrusted.** Guest code cannot post on the private port, but it can make the bootstrap measure any height
+  (it can replace what the bootstrap reads), at most once per rendering update. The host accepts only a finite number
+  `>= 0`, rounds it up to whole pixels, clamps it to `AUTO_RESIZE_MAX_HEIGHT`, and writes at most once per animation frame
+  and at most `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` times a second ([Limits](#limits)), always ending at the tallest
+  report. So a guest that grows every frame costs the host page a bounded number of relayouts. Off, nothing a guest does
+  changes the element.
+- **Never shorter.** The guest sees the pointer while it is over the element, pressed there, or from a `wheel` event the
+  moment a scroll brings the element under a resting pointer (WebKit tells your page of that pointer 110 to 214 ms
+  later). A shrink then would move your page's content below the element up under the pointer, so that the user's click
+  lands on your control instead. So after the first height of a build, a report lower than the height applied is not a
+  change, and the tallest height reported applies: a pointer over the sandbox stays over it, whatever the guest knows of
+  the pointer, in a layout where a taller element covers its former box.
+- **Growth, held while the user points at it.** A growth moves your content below the element down, where the pointer
+  may be heading. It is held while the pointer is over the element, during a press that began there (a touch's too, in
+  sealed and strict mode, whose view holds it), and for `AUTO_RESIZE_POINTER_QUIET_MS` after the pointer left; then the
+  tallest height applies. The first height of a build applies at once, wherever the pointer is, and a growth while the
+  pointer is elsewhere applies at the next frame.
+- **Lifecycle.** The height stays across `reset()` until the new guest reports; its first height then applies as it is,
+  shorter or taller. Like the bridge, it needs the bootstrap to run (`allow-scripts`, inline `script-src`). In worker
+  mode it does nothing, with one warning.
 
 ---
 
@@ -1012,7 +1461,9 @@ or the guest's (`GUEST_VALUES`, src/lib/guest-values.ts, which a test holds to e
 among them is below: show it with `textContent`, never in an HTML, URL (such as a link `href`), `eval`, template or
 `console` format-string sink, and do not forward it to a network sink, an error reporter or analytics (`fetch`,
 `navigator.sendBeacon`) as if it were your page's own event: a sink the app's author can read makes what you forward a
-channel from the app to them, and a reporter of your own stores text an attacker chose. A number or a
+channel from the app to them, and a reporter of your own stores text an attacker chose. As the first argument of a
+`console` method a string is a format string, where `%c` styles the line and `%s` takes the next argument: put a fixed
+text first, as the examples do (`console.log('[guest]', ...e.detail.args)`). A number or a
 choice the guest makes within the library's bounds is the guest's too: a write's `size`, `change` and `type`,
 `GuestBytes`'s `size`, `FileInfo`'s `size` and `type`, a log line's `level`, an `RpcError`'s `code`. Each is bounded (by
 the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within that bound.
@@ -1035,7 +1486,7 @@ the quota, `MAX_TOTAL_BYTES`, or a closed set), and the guest picks it within th
 
 <a id="guest-text-in-the-console"></a>**Guest text in your console.** The library's own `console.warn` lines on your page can
 hold text the guest chose, each inside a line that starts with the library's own text, which the registry above does not
-list (it classifies what the API hands you, and a console line is none of that). Four kinds of line quote it:
+list (it classifies what the API hands you, and a console line is none of that). Three kinds of line quote it:
 - a guest write or removal the element refused, when its message names the path: the path, JSON-quoted and cut at 80
   characters, in at most `GUEST_WRITES_PER_SECOND` such lines a second (past that the lines say `FILES_BUSY` and quote
   nothing). It needs `guestWrites`;
@@ -1233,7 +1684,7 @@ type FetchRecord = {
 | `the sandbox document's origin is not opaque: it is not running in the frame the library built` | A bootstrap of the library's (strict mode's view, the cooperative guest's document, worker mode's frame, the fetch bridge's frame) read an origin other than `'null'`: its document is not in a frame the library sandboxed as built. It stayed inert, so nothing of the guest's ran. |
 | `the sandbox document is not an about:srcdoc document: it is not the document the library built` | A bootstrap of the library's read a document URL other than `about:srcdoc`: its document is not the srcdoc the library wrote. It stayed inert, so nothing of the guest's ran. |
 | `the sandbox document's base URL is not about:blank: the host page's Content-Security-Policy must allow the library's <base> (base-uri must include about: or be omitted; see docs/API.md#host-page-policy)` | A bootstrap of the library's read a base URL other than `about:blank`: the host page's `base-uri` refused the `<base>` the library's wrapper sets, so the sandbox would have seen the host page's URL. It stayed inert, so nothing of the guest's ran. Allow `about:` in `base-uri`, or omit the directive (see [Host page policy](#host-page-policy)). In sealed mode the view's base URL is the served file's own `<base>`, which the host page's policy does not reach: there the cause is an enforced `Content-Security-Policy` header on the file's response whose `base-uri` refuses it (the file's `<base>` comes before its `<meta>`); serve the file without that header (see [Registering the element](#registering-the-element)). |
-| `the host page is cross-origin isolated (COOP and COEP); a sandbox does not run there (see docs/API.md#host-page-policy)` | The host page reads `crossOriginIsolated === true` (it sends both `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`), and a guest never runs cross-origin isolated, on any engine. The element builds no frame (a bootstrap of the library's that reads it in its own document stays inert too), so nothing of the guest's ran. Serve the page that embeds a sandbox without COOP and COEP (see [Host page policy](#host-page-policy)). |
+| `the host page is cross-origin isolated or has its powers (crossOriginIsolated, SharedArrayBuffer); a sandbox does not run there (see docs/API.md#host-page-policy)` | The host page, or a frame of the library's, has what cross-origin isolation unlocks: it reads `crossOriginIsolated === true`, or it offers a `SharedArrayBuffer` constructor, which no engine offers a page it does not isolate. No sandbox runs there, on any engine. The power is checked, not the flag alone: COOP and COEP together isolate a top-level page; a cross-site frame that sends COEP `require-corp` inside an isolated page reads false on WebKit yet has the powers; Chromium's `Document-Isolation-Policy` isolates a page without COOP; and a `SharedArrayBuffer` of the page's own (a polyfill) is refused as well, since the check fails closed. The element reads the host page as its module was evaluated and builds no frame; a bootstrap of the library's that finds the same in its own document stays inert. Either way nothing of the guest's ran. Serve the page that embeds a sandbox, and the page that frames it, without what isolates it, and load no `SharedArrayBuffer` polyfill before the library (see [Host page policy](#host-page-policy)). |
 | `the guest entry is not a registered JavaScript file` | Strict and sealed mode: `entry` names no registered JavaScript file. |
 | `the guest entry calls import() or a phase of it (import.source()), which loads nothing in strict and sealed mode: bundle its modules into the entry` | Strict and sealed mode: the entry's text holds `import` followed by `(` or `.` (after any whitespace and comments), in code, a string or a comment: an `import()`, or a phase of one (`import.source()`, `import.defer()`); a static import and `import.meta` do not compile in the worker's classic script. The worker's policy admits no module script, so an import could load nothing, and a policy the worker inherits (strict mode's: the host page's) would report the URL it named to its report endpoint; the build refuses the entry instead, and nothing of the guest's runs. Strict mode scans the entry in the host page, before any frame exists; sealed mode in the worker's prelude, before the entry runs ([design 03](design/03-served-document.md#a-thinner-host)), so its build is never `ready`. Bundle the modules into the entry, and keep `import(` and `import.` out of its strings and comments. |
 | `the app's files, with the references of its stylesheets rewritten to the view's own URLs, would hold more than 8388608 bytes, the most the view takes: register smaller stylesheets, or ones that name fewer files` | Sealed mode: the app's files, as the view and the worker get them, would hold more than `MAX_REWRITTEN_BYTES` (8388608) bytes: every file's bytes as given, with each registered stylesheet's references to the app's files rewritten to the view's own `blob:` URLs (each 48 bytes) and the URLs the view cuts as `""`. `start()` and `commitGuestWrites()` count the bytes given, which they can count without reading a stylesheet; the view reads the stylesheets ([design 03](design/03-served-document.md#a-thinner-host)) and ends the build before it makes a file or starts the worker, so nothing of the guest's runs. |
@@ -1319,6 +1770,13 @@ There is no `running` state: nothing reports that guest code is running or that 
 | `terminated` | removed, moved, inserted into the document, adopted into another document | `terminated`: nothing is built and nothing is dispatched (a failed build's `terminated` still comes from its task); only `reset()` builds it again |
 | any but `terminated`, with its app | `terminate()`, watchdog, `workerExecutionTimeout`, the view's longest operation, integrity check | `terminated` |
 
+**The watchdog** (`watchdogTimeout`, opt-in) checks that the guest's event loop keeps answering. Where the frame shares the
+host page's thread, a guest stuck in a loop freezes the page and no watchdog runs until it stops; the watchdog then only
+guarantees that the host's own stall is never blamed on the guest. It is off by default because a guest doing long
+synchronous work on purpose would be stopped too: an `entry` that loops forever spins its worker until `terminate()`
+(the host page stays responsive) unless it is set. It checks liveness only; `terminate()` is how the host stops a guest
+at will.
+
 Every rebuild and teardown rejects pending calls with `TERMINATED`, aborts in-flight `sandboxFetch()` requests,
 and resets the per-environment caps (log rate, violations). Listeners run synchronously; a listener that calls
 `reset()` or `terminate()` is never undone by what the element was doing.
@@ -1380,7 +1838,7 @@ From `call()`, `callWithTimeout()` and, in the guest, `bridge.call()` / `bridge.
 | `ARGS_NOT_TRANSFERABLE` | local, reported | The arguments cannot be structured-cloned, measure more than `RPC_MAX_BYTES`, or hold a value the measure does not know (the message names it; see [`call()`](#callmethod-args)); nothing was sent. Reported by the other side for a call that arrived so: the method did not run. Guest calls only: the call is heavier than [`callLimits`](#calllimits)`.maxBytesPerSecond`, so no window could ever carry it. | no |
 | `SEND_FAILED` | local | The transport threw while sending. | no |
 | `INVALID_CALL` | local | The method name is not a string, or is longer than 256 characters. | no |
-| `UNKNOWN_METHOD` | reported | No method of that name is exposed on the other side. | no |
+| `UNKNOWN_METHOD` | reported | No method of that name is exposed on the other side; built-in names such as `toString` or `__proto__` are not methods, so they land here too. | no |
 | `HANDLER_ERROR` | reported | The handler threw or rejected; the message is its text, at most 65536 characters. A host method's text is the message of a plain `Error` or a thrown string; an error of the library's that it let through is its code and the library's fixed text for that code; any other throw is `the method failed (<name>)` (see [App to host](#app-to-host)). | depends on the handler |
 | `RESULT_NOT_TRANSFERABLE` | reported | The handler's result cannot be structured-cloned (the library's text, never the clone's error), measures more than `RPC_MAX_BYTES`, or holds a value the measure does not know (as above). | no |
 | `BUSY` | reported | The other side already runs `MAX_INBOUND_IN_FLIGHT` of your calls, or 64 MiB of their arguments; the method did not run. Guest calls only: the guest made more calls in the last second than [`callLimits`](#calllimits) allows (by default 1000 calls, or 64 MiB of calls); the guest's `bridge` refuses such a call before sending it, and the element answers one that arrives anyway. | yes |
@@ -1391,7 +1849,8 @@ message is its text (at most 65536 characters); any other code the other side cl
 `ARGS_NOT_TRANSFERABLE` is both: the side that made the call refuses such arguments before sending them, and the other
 side answers it for arguments that arrive anyway. The guest's `bridge` also refuses with `BUSY` itself, for the
 element's per-second budget, so that a call past it never crosses. `state === 'terminated'`
-confirms `TERMINATED` from the element's own state. [ADR-002](ADR-002-host-guest-broker.md)
+is a second, authoritative signal next to `TERMINATED`: the element sets both from its own state, so the guest can
+produce neither. [ADR-002](ADR-002-host-guest-broker.md)
 
 ### `sandboxFetch()`: `FetchErrorCode`
 
@@ -1431,9 +1890,108 @@ host page's console, and a path the guest chose is in it ([Guest text in your co
 
 ---
 
+## Files
+
+<a id="files"></a>The app's files go to `start()` with it (`SandboxApp.files`); the guest reads them through the global
+[`sandboxFiles`](#sandboxfiles), and its markup and styles name them by path. How the guest names a file, and what is
+the network build's alone, is here; why it is built this way is [ADR-004](ADR-004-files-as-blob-urls.md).
+
+```js
+const files = {
+    'main.js': 'sandboxFiles.text("data.json").then(JSON.parse);',  // the entry
+    'data.json': '{ "answer": 42 }',
+    'logo.png': pngBytes,                                            // a Uint8Array
+    'notes': { content: 'plain text', type: 'text/plain' },          // an explicit type
+    'css/site.css': '@import "base.css"; body { background: url(../logo.png); }',  // stylesheets too
+    'css/base.css': 'p { margin: 0; }',
+};
+sandbox.start({ entry: 'main.js', files });
+```
+
+- **The entry.** `entry` names a JavaScript file of the app's that the worker runs first, as a classic script in a function
+  scope of its own: its top-level declarations stay local (assign `globalThis.x` to share) and `this` is the global object.
+- **Files belong to the app.** They are validated as one batch and copied when `start()` is called, and survive
+  `reset()`, `terminate()` and removal. Each new environment gets a snapshot of them; a running guest never changes
+  them. They change only by the app's own writes you commit ([Guest writes](#guest-writes)), which reach the guest at
+  the next build.
+- **Host API.** The app's `files` (a string is stored as UTF-8, a `Uint8Array` is copied); `listFiles()` returns
+  `{ path, type, size }`. `fileschanged` fires with `{ paths }` when a commit changed something.
+- **Guest API.** `sandboxFiles.list()`, `url(path)`, `read(path)` (a `Uint8Array`) and `text(path)`. It always exists:
+  with no files, `list()` is empty and every lookup fails with `NOT_FOUND`. In worker mode (**network build**) the
+  worker has its own.
+- **Paths** are relative, like `src/main.js`: letters, digits and `._~!$&'()*+,;=@-`, separated by single slashes, at
+  most the path length of [Limits](#limits), no `.` or `..` segments. They are checked, never rewritten.
+- **Lookups are exact.** Anything other than a registered path (`../x`, `/x`, `%2e%2e/x`, another sandbox's path)
+  fails with `code: 'NOT_FOUND'`, the same as a missing file.
+- **Refusals** throw an `Error` with a `code` and change nothing: `INVALID_PATH`, `INVALID_FILE`, or
+  `FILES_QUOTA_EXCEEDED` past `MAX_TOTAL_BYTES` in total or `MAX_FILES` files ([Limits](#limits)).
+- **Types** come from the extension (`.js` is `text/javascript`, `.css` is `text/css`, …; unknown is
+  `application/octet-stream`). The policy gains `blob:` only for the kinds of load the registered types are for
+  (`.js` scripts, `.css` styles, `image/*` images, …; every file for `connect`).
+- **A reference names a file only for the kind of load its type is for**: `<script src>` and `modulepreload` only
+  JavaScript, a stylesheet `<link>` and `@import` only `text/css`, images (`img`, `srcset`, `poster`, icons, CSS
+  `url()`) only `image/*`, `@font-face` only `font/*`, media only `audio/*` and `video/*`, `<track>` only `text/vtt`.
+  Anything else stays as written, with a warning. This holds for files you register too: `x.js` registered as
+  `text/plain` is a text file, never a script.
+- **In strict and sealed mode** the view names files by path in `src`, `href` and `poster` of the markup it renders.
+  `srcset`, a `<style>`, a `style=""` attribute and `set({ css })` name no file by path: they keep only a URL the view
+  minted ([the URL rule](#the-url-rule)), and `srcset` in strict mode an origin `origins` lists.
+- **Stylesheets name files by `url()` and `@import`** in a registered `.css` file, relative to that file
+  (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`, `image-set()`). In cooperative mode (**network
+  build**) inline `<style>` and `style=""` do too, relative to the page, and `srcset` on `<img>` and `<source>` works
+  per candidate ([below](#files-network-build)). A CSS tokenizer finds the references (comments, strings like `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the
+  view, when it builds, so the host page reads no stylesheet. The guest writes its own `blob:` URLs in, each stylesheet
+  after the files it names. `read()` and `text()` return the stylesheet as you registered it; `url()` serves the
+  rewritten one. In sealed mode the cap counts the bytes you give, and the files as the view rewrites them are held to
+  the same total (past it the build ends with its reason).
+- **CSS: what does not work** (fails closed, left as written): a query or fragment (`url(bg.svg?v=2)`), an unregistered
+  path, and references that lie on a cycle (`a.css` imports `b.css` which imports `a.css`, or a sheet that imports
+  itself), which get one warning; the sheets' other rules and references still apply. URLs that only exist at run time
+  (`url(var(--x))`, styles set from script), `imagesrcset`, SVG `<style>`, at-rule preludes other than `@import`, and a
+  stylesheet that is not UTF-8 (delivered unchanged, with a warning).
+- **Not yet**: references inside `<template>`. Use `sandboxFiles.url()` for those, and for anything built at run time.
+
+### Network build: markup references and the module graph
+
+<a id="files-network-build"></a>**Network build.** Cooperative mode (when the bootstrap runs: with `allow-scripts`) names files from the guest's markup
+and modules, and the network modes' host rewrites a stylesheet when you register the file. Sealed mode rewrites no
+module (none is imported there).
+
+```js
+const html = `
+    <script type="module" src="app.js"></script>             <!-- markup names files by path -->
+    <link rel="stylesheet" href="css/site.css">
+    <img src="logo.png" srcset="logo.png 1x">`;
+sandbox.start({ html, files }, { mode: 'cooperative', capabilities: ['allow-scripts'] });
+```
+
+- **Markup references just work**: `<script src>` (classic or module), stylesheet, icon and preload `<link href>`, and
+  `src` of `img`, `source`, `video`, `audio`, `track` plus `video[poster]`, each candidate of `srcset` on `<img>` and
+  `<source>`, and `url()` and `@import` in inline `<style>` and `style=""`, when the URL resolves to a registered
+  path: `app.js`, `./app.js`, `/app.js`, `img/logo.svg`. Scripts keep their order (`defer`, `async`, modules and
+  `document.currentScript` behave as if served). Anything else (an unregistered path, another case, a query or
+  fragment such as `logo.svg?v=2`) stays as written and fails closed: it loads nothing and sends no request. The
+  matched attribute reads as the `blob:` URL.
+- **Modules import each other by relative path** (same conditions): `import { a } from './lib/a.js'`, `'../x.js'`,
+  `'/x.js'`, `export * from …`, and `import('./lazy.js')` with a string literal, from a registered module or an inline
+  `<script type="module">`. The host rewrites those specifiers to `https://vfs.invalid/<path>` when you register the
+  file, and the guest gets one import map from those URLs to its `blob:` URLs, so a module is evaluated once however
+  it is reached. `read()` and `text()` return the file as you registered it; `url()` serves the rewritten module. A
+  guest `<script type="importmap">` is merged into that one map (entries for `https://vfs.invalid/` are ignored), so
+  it works the same in every engine.
+- **Modules: what does not work** (fails closed): `import()` of a computed string, `new URL('./x', import.meta.url)`
+  (`import.meta.url` is a `blob:` URL; use `sandboxFiles.url()`), module workers, and module graphs in worker mode (no
+  import map there). A relative import of an unregistered file is refused by the policy. A file the lexer cannot
+  parse is delivered unchanged, with a warning. A rewritten JavaScript file counts its registered bytes plus what the
+  rewrite adds against the total cap.
+- **Stylesheets, in the network modes**: the host finds the references with the same tokenizer when you register the
+  file, and each reference that could name a file counts its path plus 72 bytes against the total cap.
+
+---
+
 ## Guest globals
 
-<!-- describes: worker-globals sig:8d70 -->
+<!-- describes: worker-globals sig:0b1e -->
 What guest code can use, by mode. Everything here is installed by the library's bootstrap before any guest code
 runs; in cooperative mode that needs `allow-scripts` (the policy always admits it).
 
@@ -1443,7 +2001,7 @@ runs; in cooperative mode that needs `allow-scripts` (the policy always admits i
 | `sandboxFiles` | ✓ | ✓ | ✓ | ✓ |
 | `sandboxFetch` | ✓ (always refused: `FETCH_NOT_ALLOWED`, sealed mode has no network) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) |
 | `sandboxView` | ✓ | ✓ | — | — |
-| `console` relayed | every method ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method | every method | every method |
+| `console` relayed | every method that logs ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method that logs | every method that logs | every method that logs |
 
 Sealed mode is strict mode's view and worker with no network, so what is said below of strict mode's worker and view holds
 in sealed mode too, except the request makers: a sealed worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (nor the two
@@ -1454,6 +2012,32 @@ also `WebAssembly` unless `scriptUnsafe` (WebKit compiles it without `'wasm-unsa
 nothing runs there either; deleting it keeps WebKit's compiler away from guest bytes, [research 24](research/24_sealed_mode/README.md);
 cooperative mode keeps it, a frozen limit), and in strict and sealed mode `URL.createObjectURL`. In strict and sealed mode the view document
 runs no guest code at all, and acts only on trusted events: a synthetic event is never forwarded to `sandboxView.on`.
+
+**One agent** (strict, sealed and worker mode): the guest's worker has no `Worker`, `SharedWorker` or `postMessage` of
+its own, and no `crossOriginIsolated` or `SharedArrayBuffer`, so its code runs in that one worker. WebKit makes a `blob:`
+worker read as cross-origin isolated under its document's `Cross-Origin-Embedder-Policy: require-corp` alone (sealed
+mode: the served file's; strict and worker mode: your page's), while your page does not; without those names a sealed
+guest reads the same on every engine, and has no shared memory at all (it has no `WebAssembly` either). `Atomics` stays,
+for plain typed arrays. With `scriptUnsafe` a guest can make shared memory (WebAssembly's), and on WebKit under that header it can
+learn that you send it, by posting the memory on a channel of its own; no call, result, log line or write carries shared
+memory out of the worker, on any engine. Cooperative mode keeps `Worker`: under that header on WebKit, the workers its
+guest document starts read as isolated and can share memory with one another.
+
+<a id="warning-cooperative-shared-memory"></a>**Warning: in cooperative mode on WebKit, under your page's `Cross-Origin-Embedder-Policy: require-corp`, a Spectre-style read of your page's process is a remote possibility.** Two
+workers of the same guest share memory, so the guest can build a clock far finer than the 1 ms timer WebKit gives it
+(one worker counts while another reads the count). A clock that fine is the tool of Spectre-style attacks, which time
+the CPU's cache to read memory of the same process, and WebKit runs the guest's frame in your page's process. Reading
+your page's memory this way is a remote possibility, not a demonstrated attack, and it needs all three conditions.
+The case that remains is a page that sends `require-corp` and is not cross-origin isolated: a top-level page without
+COOP, or a frame of a page that is not isolated. Such a page and the guest's document read not isolated and have no
+`SharedArrayBuffer`, so cooperative mode runs, and only the workers the guest's document starts get the shared memory.
+A page that has what isolation unlocks runs no sandbox at all, in any mode: an isolated page, and a cross-site frame
+that sends `require-corp` inside an isolated page, which on WebKit reads `crossOriginIsolated` false yet has
+`SharedArrayBuffer` and the isolated clock (the build ends with the isolation reason; see
+[Host page policy](#host-page-policy)). Where WebKit users matter and the content is not your own, do not combine
+cooperative mode with `require-corp`: use sealed or strict mode, whose guest runs in one agent and has no shared memory
+to build such a clock (above). Different sandboxes on your page never share memory with each other: each guest's opaque
+origin is an agent cluster of its own.
 
 **The same on every engine, whatever your page's URL** (strict and sealed mode's worker): a worker is a secure context
 when its page's top-level URL is `https:` or a loopback host, and on Firefox and WebKit the guest's worker follows your
@@ -1524,6 +2108,9 @@ document by which guest activity can make work on your page's thread is listed, 
 | `expose` | `(name: string, fn: (...args) => unknown) => void` | Publishes a guest method the host calls with `sandbox.call(name, ...)`. Last registration wins; `sandbox:` names, and names longer than 256 characters, are ignored: nothing is published, and nothing is logged. |
 | `call` | `(method: string, ...args) => Promise<unknown>` | Calls a host method of the grants (`start()`'s `methods`). 30 s timeout. At most [`callLimits`](#calllimits) calls in any one second (by default 1000 calls and 64 MiB), per environment: past that a call is refused with `BUSY` and not sent. |
 | `callWithTimeout` | `(timeoutMs: number, method: string, ...args) => Promise<unknown>` | With a timeout for this call; `0` disables it. |
+
+The object has more keys than these three (it is the broker's own; S108 is open to remove them): only these are documented, and
+a guest that calls another one can post answers the host never asked for, outside the budgets of the [Budgets](#budgets) table.
 
 Usable at once: calls and exposes made before the channel is connected are buffered. Rejections carry the
 [`RpcErrorCode`](#calls-rpcerrorcode)s. Guest methods belong to one environment and are gone after a rebuild.
@@ -1636,12 +2223,13 @@ with `TIMEOUT`, and the change is listed all the same). A listener's `reset()` d
 which it decides under the [`fetchBridge`](#fetchbridge) rules and the bridge's frame makes; without `fetchBridge` every request rejects with
 `FETCH_NOT_ALLOWED`. Only `method`, `headers` and `body` are read from `init`, each once;
 the body is a string, an `ArrayBuffer` or a typed array. Resolves with a whole `Response` (no streaming, no
-`AbortSignal`); rejects with a [`FetchErrorCode`](#sandboxfetch-fetcherrorcode). `fetch` itself is untouched;
+`AbortSignal`); a response whose declared `Content-Length` is over `maxBytes` is refused unread, and an undeclared body is
+abandoned as soon as it passes the cap; rejects with a [`FetchErrorCode`](#sandboxfetch-fetcherrorcode). `fetch` itself is untouched;
 assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](ADR-006-fetch-bridge.md)
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue sig:7329ee0cf6ced5b39f62b689f003b322330931f95934 -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f959347ce5 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -1678,9 +2266,10 @@ goes with its content.
 ones it needs (form controls, tables, lists, media, links; SVG geometry and presentation; MathML presentation).
 Never an event handler. <a id="the-url-rule"></a>Every URL the guest writes where the view would load it is kept by
 one rule, an allowlist: a registered file's URL the view minted, and nothing else, whatever its scheme or spelling.
-`src` and `srcset` keep a registered file's path (which becomes that URL) or, in strict mode, an `https:` or `http:` URL
-of an origin [`origins`](#origins) lists for that load (`images` for `img` and `srcset`, `media` for `audio`, `video`,
-their `source` and `track`); `poster` keeps a registered file's path only. Never a relative URL that names no registered
+`src` keeps a registered file's path (which becomes that URL) or, in strict mode, an `https:` or `http:` URL of an
+origin [`origins`](#origins) lists for that load (`images` for `img`, `media` for `audio`, `video`, their `source` and
+`track`); `srcset` keeps no path, only a URL the view minted or, in strict mode, an `https:` or `http:` URL of an origin
+`origins.images` lists; `poster` keeps a registered file's path only. Never a relative URL that names no registered
 file, a fragment, `data:`, `javascript:` or any other scheme. A URL the view's policy might refuse is dropped before
 insertion, so the browser never loads or refuses it: an `https:` or `http:` URL is kept only when its scheme, host and
 port are exactly those of a listed origin (an `http:` URL of a listed `https:` origin is refused by every engine, so it is
@@ -1909,27 +2498,40 @@ output's as their text); past the budget the operation is dropped and the guest'
 the user's focus is in it (the view's `document.hasFocus()`: the user last clicked or tabbed into the sandbox, and the
 window is focused). Otherwise it is refused, the host page keeps its focused element and its keystrokes, and the log
 says `[Sandbox] sandboxView.set: the view refused focus: …`; a `value` or `checked` in the same call still applies. A
-non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
+`date`, `month`, `week`, `time` or `datetime-local` input is never focused by `set({ focus })`, on any engine: Chromium
+scrolls your page to one of its fields whatever the focus asks, so the view refuses it (`VIEW_FOCUS_SCROLLS`) and the
+log says `[Sandbox] sandboxView.set: the view refused focus: it focuses no date, month, week, time or datetime-local
+input, …`, the rest of the call applied; the user's own press focuses one. A non-focusable element is left as it is. Without this rule a sandboxed frame's `focus()` takes focus from the host
 page in Chromium and Firefox, with no user activation (measured; cooperative mode's limit).
 
-A focus never scrolls your page. A browser scrolls an element it focuses into view through every scrolling ancestor,
-the host page's included, so a guest whose box is partly outside the window could move your page under the user's
-resting pointer, and their next click would land on a control of yours. In the view, focus moves to an element that is
-not under the user's pointer only through one function of the view's, which focuses without scrolling and then brings
-the element into view inside the sandbox only (the sandbox's own scrolled boxes and its document; the least movement
-that shows it): `set({ focus })`, and a click on a `<label>`, whose activation the view runs itself (the control is
-focused and clicked, and the guest hears the label's click, then the control's `click`, `input` and `change`, as
-before). The browser's form validation, the other focus of its own, does not run ([Forms](#forms-and-the-browsers-autofill)).
-So a focused element in the part of the sandbox that is outside the window stays there until the user scrolls your page.
-The user's own keys still scroll your page, as in any frame: Tab to a control of the sandbox that is off-screen, and
-typing in a focused field whose caret is off-screen, bring it into the window (the `scrollPosition` row of the
-[threat model](THREAT-MODEL.md#the-host-pages-context)).
+A focus the guest or the view causes never scrolls your page, nor does the user's pointer but for the acts
+[the warning](#warning-acts-scroll) names. A browser scrolls an element it focuses
+into view through every scrolling ancestor, the host page's included, so a guest whose box is partly outside the window
+could move your page under the user's resting pointer, and their next click would land on a control of yours. In the
+view, focus moves only through one function of the view's, which focuses without scrolling. `set({ focus })` and a click
+on a `<label>`, whose activation the view runs itself (the control is focused and clicked, and the guest hears the
+label's click, then the control's `click`, `input` and `change`, as before), then bring the element into view inside the
+sandbox only (the sandbox's own scrolled boxes and its document; the least movement that shows it). On the user's press
+(a mouse button, a pen, a tap), before the browser's own default action, the view focuses the element the browser would
+focus (the nearest one under the pointer that takes the focus; a select for anything inside it), so the browser's focus,
+and the one a select, a list box or a search field's clear button gives again on a press, finds it focused and scrolls
+nothing, whatever the app's CSS does on `:focus`, `:focus-within`, `:has(:focus)` or `:active`, and however tall the
+control (BD13:EMBEDDER-1). That focus is one walk up from the pressed element, a focus tried only on an element that
+can take one: measured 2026-12-12, headless, a press costs the view at most 0.05 ms on Chromium 159, 0.9 ms on Firefox
+159 (the focus change itself, which the browser's press makes anyway) and 0.05 ms on WebKit 27.2, the pressed element
+250 deep or a text field. A click on a label whose control is a `date`, `month`, `week`, `time` or `datetime-local`
+input clicks the control without focusing it. The browser's form validation, the other focus of its own, does not run
+([Forms](#forms-and-the-browsers-autofill)). So a focused element in the part of the sandbox that is outside the window
+stays there until the user scrolls your page.
+
+The warnings on what the user's acts and the app's controls do to your page (the reveals, the keys, the cursor and the
+tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship](#before-you-ship).
 
 ---
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:537870285454 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:537870287ce5 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -1967,7 +2569,8 @@ see included.
   [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
   replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
   a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
-  drag that started in the view's own document. Every other insertion is cancelled before the browser applies it: a
+  drag that started in the view's own document (on Firefox it reveals the field's caret through your page:
+  [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
   middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
@@ -1983,7 +2586,7 @@ see included.
   preview turns `:placeholder-shown` off. The guest's CSS may name them, and `field-sizing`, as any other CSS (a floating
   label, a field that grows with what it holds), so it can lay a field out by whether the user's saved address or card
   holds a value for it, and read that back (`rect`, scroll extents): one bit a field. That is not a leak, by the owner's
-  decision (2026-11-29): the values and their lengths do not reach the guest. The value model above forwards no value of
+  decision ([`OR-2026-11-29-autofill-presence`](RULINGS.md#or-2026-11-29-autofill-presence)): the values and their lengths do not reach the guest. The value model above forwards no value of
   a field the user is not in, and Chromium lays a `field-sizing: content` field it previews or fills out at the fixed
   size, not by the suggestion's text (210 px wide against 10 px unfilled, measured on Chromium 158.0.8127.36 on
   2026-11-29, [research 29](research/29_autofill/README.md); no CI job has a seeded profile, so a new Chromium is measured
@@ -2010,7 +2613,7 @@ only when it is built with its flag ([Builds](#builds)).
 | Guest markup | `html` is the initial view, rendered without scripts or handlers; then `sandboxView.render()` | as sealed | `html` | none |
 | How code starts | `entry` | `entry`, `execute()` | markup scripts, `execute()` | `execute()` |
 | Strings run as code | never: `eval`, `Function`, the other function constructors and a timer given a string throw the library's `EvalError`; an entry that calls `import()` is refused; `scriptUnsafe: true` makes `start()` throw | as sealed, unless `scriptUnsafe` | with `scriptUnsafe` | with `scriptUnsafe` |
-| The host page's policy | does not reach the view or its worker (the served file holds the view and sets its policy in its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | as sealed, unless `scriptUnsafe` | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
+| The host page's policy | does not reach the view or its worker (the served file holds the view and sets its policy in its own `<meta>`): the browser checks nothing of it for guest code and sends your page's report endpoint nothing | reaches the view and its worker, which inherit it, but guest code never makes the browser check it (only the view's loads of registered files are checked); with `scriptUnsafe` each string run as code is checked, and reported to the guest and to your endpoint ([your report endpoint](#your-report-endpoint)) | checked, and reported to the guest and to your endpoint | checked (`execute()`'s strings), and reported to your endpoint |
 | Network | none: the view's fetch directives are `'none'` or `blob:` for registered files, `connect-src 'none'`; grants that name `origins` or `fetchBridge` make `start()` throw | `origins`, `fetchBridge` | `origins`, `fetchBridge` | `origins`, `fetchBridge` |
 | `autoResize` | ✓ | ✓ | ✓ | — |
 | `workerExecutionTimeout` | — (no `execute()`) | ✓ | — | ✓ |
@@ -2035,74 +2638,164 @@ refusal of it to the realm that tried and to your endpoint (see [Host page polic
 `'iframe'` is not a mode; it starts nothing, like any value that is not a mode. [ADR-005](ADR-005-strict-mode.md),
 [ADR-008](ADR-008-sealed-mode.md)
 
-### Migrating to one app per element
+### Embeds written for an earlier version
 
-What changes for an embed written against `setConfig()`:
+<a id="migrating-to-one-app-per-element"></a><a id="migrating-to-sealed-as-the-default"></a><a id="migrating-to-the-served-document"></a>The three migration tables (to one app per element, to sealed mode as the default, and to the served file) are kept in
+[the archive](archive/api-migrations.md); the package is not published, so no released version needs them.
 
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| `setConfig(config)`, with `registerFiles()` before or after it | [`start(app, grants)`](#startapp-grants), once per element. The app is its own content (`html`, `entry`, `files`); the grants are everything you decide (`mode` and its options, `methods`) | split the config: what the app's author wrote goes in the first argument, what you allow in the second |
-| `expose(name, fn)` and `unexpose()` | `grants.methods`, copied when `start()` is called | give every host method to `start()` |
-| a second `setConfig()`, a `load()`, or other files, on the same element | an element runs one app; `reset()` builds that app again, and a second `start()` throws | make a new element for another app or other grants; `started` says whether an element has its app |
-| a config the element could not take ended with `terminated` | `start()` throws a `TypeError` and nothing is stored | catch it where you call `start()` |
-| `execute(code)` | only in the build with the network modes ([Builds](#builds)) | call a method the app publishes with `bridge.expose()`, or use that build |
-| a listener for `sandbox-log`, `violation`, `fileswritten`, `fileschanged` or `fetch` on an ancestor or on `window` | these events do not bubble | listen on the element, or in the capture phase |
-| `commitGuestWrites(paths)` | [`commitGuestWrites(writes)`](#commitguestwriteswrites-options) takes the values `listGuestWrites()` returned and commits all of them or none; it answers `false` when one is stale | list, check and commit the values; on `false`, list again |
-| a pending write's `content` as a `Uint8Array`, or a write posted or cloned as it is | `content` is a `GuestBytes`, which is not cloneable | `content.bytes()` for the bytes (post these), `text()`, `image()` to show a raster image, `save()` to let the user keep the file |
-| in the guest, `sandboxFiles.write(path, { content, type })` | refused with `INVALID_FILE`: a write's type is its path's | name the file by the type it has |
-| a `Blob` or a `File` among the arguments or the result of `call()` or of a host method, in either direction | refused (`ARGS_NOT_TRANSFERABLE`, `RESULT_NOT_TRANSFERABLE`), and so is a resizable `ArrayBuffer` | send the bytes (`await blob.arrayBuffer()`) |
-| `call<T>()` and `callWithTimeout<T>()` | both answer `Promise<unknown>` | narrow the result in your code: it is the guest's data |
+The limits of the modes are in [Mode limits](#mode-limits).
 
-### Migrating to sealed as the default
+---
 
-What changes for an embed written when strict mode was the default:
+## Mode limits
 
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| no `mode`, and no `origins`, `fetchBridge`, `scriptUnsafe: true`, no `execute()` and `html` of at most 262144 characters | sealed mode: the same view, worker and API, nothing visible changes. A `<script>` or `on…` handler in `html` behaves as in strict mode: it never runs, and the one warning says `sealed mode (the default) runs no script in html; …`. A sealed guest has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), so a guest that calls `fetch()` throws a `ReferenceError` where it was refused before: read a file with `sandboxFiles.read()` or `text()`, and feature-detect the names rather than catching | an app that fetched its own files, or that tried the network and handled the refusal: read the files with `sandboxFiles`, drop the network code, or use `mode: 'strict'` in the build with the network modes |
-| no `mode`, with `origins` or `fetchBridge`, in a build with the network modes | refused: `start()` throws, nothing is stored, with the message `` origins and fetchBridge open the network, which sealed mode (the default) does not have: set `mode: 'strict'` ``; in TypeScript, a type error | add `mode: 'strict'` |
-| no `mode`, with `origins` or `fetchBridge`, or any config with `mode: 'strict'`, `'cooperative'` or `'worker'`, in the default build (the package as published: [Builds](#builds)) | refused: `start()` throws, nothing is stored, with the message `strict, cooperative and worker mode, origins and fetchBridge are the network modes, which this build of the package does not have: build it with WEB_SANDBOX_NETWORK_MODES=1 (WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib)`; in TypeScript, a type error | build the package with the flag, or drop the network options and stay in sealed mode |
-| no `mode`, with `scriptUnsafe: true` (which `execute()` needs) | refused: `start()` throws, nothing is stored, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; in TypeScript, a type error. Sealed mode runs only the app's `entry`: without `scriptUnsafe`, `execute()` does nothing | add `mode: 'strict'`, in a build with the network modes |
-| no `mode` (or `mode: 'strict'`), with `html` longer than 262144 characters (`VIEW_RENDER_MAX_LENGTH`) | refused in both modes: `start()` throws, nothing is stored, with the message `html is longer than 262144 characters, the most the view renders at once: render the rest from the entry` | render the rest from the entry, in renders of at most that size |
-| no `mode` (or `mode: 'strict'`), with `links` that break one of its rules | refused in both modes: `start()` throws, nothing is stored, with the message `links is refused: …` and the rule (see [Links](#links)) | list each URL as `new URL(url).href` spells it, `https:` and without credentials, at most `MAX_LINKS` of them |
-| no `mode`, in a build with the network modes, on an element registered without `documentUrl` (`defineWebSandbox({})`) | refused: `start()` throws, nothing is stored, with the message `sealed mode's view is the served sealed-document.html, and this element was registered without documentUrl: pass it to defineWebSandbox() (see docs/API.md#registering-the-element)` | serve the file and pass its URL to `defineWebSandbox()`, or name a network mode |
-| `mode: 'strict'`, `'cooperative'` or `'worker'`, in a build with the network modes | unchanged | nothing |
-| TypeScript that types a config with no mode as `StrictSandboxConfig` | `mode` is required there | add `mode: 'strict'`, or type it `SealedSandboxConfig` |
-| a host page policy that lists origins for the sandbox in `img-src`, `connect-src` and so on | sealed mode needs none of them | keep `blob:`; drop the origins if nothing else of the page needs them |
+<!-- describes: mode-limits sig:92a9 -->
+<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); the README links here.
 
-### Migrating to the served document
+<a id="what-sealed-and-strict-mode-do-not-cover"></a>
+### What sealed and strict mode do not cover
 
-What changes for an embed written when sealed mode's view was a document the element wrote into your page
-([Registering the element](#registering-the-element) has each rule in full):
+What remains for strict mode and for sealed mode, the default, which shares its view and worker (sealed mode has no
+network, so the items about requests and cookies are strict mode's):
 
-| You have | Now | What to do |
-| :--- | :--- | :--- |
-| `defineWebSandbox()`, or `defineWebSandbox('my-sandbox')` | `defineWebSandbox({ tagName, documentUrl })`: one object. In the default build `documentUrl` is required, and anything else throws a `TypeError` that names the rule ([the refusals](#define-refusals)) | serve the package's `sealed-document.html` (`web-sandbox/sealed-document.html`, `dist/sealed-document.html`) from your site, unchanged, and give its URL once: `defineWebSandbox({ documentUrl: '/static/sealed-document.html' })` |
-| nothing to serve for the sandbox | sealed mode's view is that file, framed by its URL. The element compares it with the digest the library was built with where it can read it, and the view states its version; a file of another version, or a changed one, ends the build with its own reason | copy the file with every version of the package, to a URL that changes with the version, served as `text/html` |
-| a site-wide `Content-Security-Policy`, `Content-Security-Policy-Report-Only` or `X-Frame-Options` header | on the file's response it ends the build: the view and its worker would run under it, and its endpoint would receive their refusals (`the file at documentUrl is served with …`, or `the view of the file at documentUrl runs under …`) | serve the file's path without those headers, and with no `frame-ancestors`, whatever its sources; on another origin, list them in `Access-Control-Expose-Headers` so that the check of the file names them |
-| for sealed mode, the view bootstrap's hash in your page's `script-src`, `blob:` in its `worker-src`, the library's style hashes | your page's policy does not reach sealed mode's view, which runs under the file's own policy. It must admit `documentUrl` in `frame-src`; admitting it in `connect-src` too lets the element check the file before it frames it | add `documentUrl` to `frame-src` (and `connect-src`); keep the hashes only for strict mode ([Host page policy](#host-page-policy)) |
-| a build with the network modes, registered with no argument | an element registered without `documentUrl` runs the network modes only: `start()` of a sealed app throws | pass `documentUrl` if the page starts sealed apps |
-| a host page that is not on `http:` or `https:` (a `file:` page, an extension's page, an app shell's own scheme) | `documentUrl` is `http(s)`, or a URL of the page's own origin where that origin is neither opaque nor an extension's | where the refusal says so, name an `http(s)` copy of the file |
-| a listener that waits for `ready` and then for `terminated` when the guest's worker cannot start (your page's policy refuses `blob:` workers, or the entry is refused) | such a build is never `ready`: it ends with `terminated` alone, since `ready` waits for the worker's start-up verdicts | listen for `terminated` from the start, not only after `ready` |
-| code that matches the reason of a strict view that reloaded (`the sandbox view stopped responding`, after the liveness budget) | it ends at once, with `the guest frame announced itself again (it reloaded or rewrote its document)` | match the new reason |
-| a quiet browser console on a sealed start | each sealed start logs the refusals of the library's own canaries (its start-up gates and its policy check), which no script can read or silence | nothing in production; a test that asserts a quiet console leaves out the lines that name `canary.invalid`, `gate.invalid` and the file's own policy |
-| a page with `Cross-Origin-Embedder-Policy: require-corp` and no `Cross-Origin-Opener-Policy: same-origin` | Chromium frames the file; Firefox and WebKit refuse the frame of a file whose response does not opt in | see [the row of that header](#host-page-policy) |
+<!-- generated:begin mode-limits-sealed-strict -->
+- **The host page's availability.**
+  Strict mode protects confidentiality and egress. It does not protect the host page's availability wherever the
+  view shares the host page's thread: Firefox, Safari and every WebKit browser, Android WebView, and Chromium
+  without sandboxed-iframe isolation (the headless shell). There the view's cost is one stated bound, [The view's
+  cost to the host page](#the-views-cost-to-the-host-page), measured on every engine by
+  `test/e2e/view-bound.spec.ts`: an average share of the thread of at most 20% for the view's own work
+  (`VIEW_APPLY_MS_PER_SECOND`, 200 ms a second) plus at most 20 points for the browser's work on
+  the loads it makes (`VIEW_URLS_PER_SECOND`, 200 loads a second); at most one stall past
+  `VIEW_MAX_OPERATION_MS` (2000 ms) per `VIEW_OVERRUN_WINDOW_MS` (5 minutes) beyond the first (the second operation past it within the window ends the sandbox),
+  each that operation's own cost, which nothing can interrupt; the rates and caps that bound the rest; and a
+  closed list of what is outside it: animations and transitions while `allowAnimations` is `true` (an opt-in),
+  animated images, indeterminate `<progress>` and autoplaying media, relayout after image decodes and font swaps,
+  the documented single-operation stalls (CSS filters, bidirectional text, small CSS changes over many elements,
+  Chromium's `<img>`, WebKit's 250 000-character textarea), memory, `:hover` restyles while the user's pointer
+  moves, and Firefox's cost of unhandled rejections.
 
-**What strict mode does not cover**: the host page's availability wherever the view shares the host page's thread
-(Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation; desktop Chromium 127+ runs it in a
-process apart from the page's, which the page's other sandboxes can share): there the view's cost is the bound stated in [The view's cost to the host page](#the-views-cost-to-the-host-page),
-and what it lists as outside it. Cooperative mode is no better there. Also
-CSS probing the view's own content (CSS loads nothing from the network there), the worker's own `violation` reports beyond the [request gate's](#the-request-gate) (per engine, guest-influenced), a worker that closes itself (only the watchdog notices) and memory. No request of strict mode carries a cookie: its worker opens [no `WebSocket`](#strict-no-websocket), and its view's loads carry none ([The view's loads](#the-views-loads)).
+  One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
+  one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
+  frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
+  ([research 16](research/16_view_isolation/README.md)). `terminate()` ends such a flood, after the reports
+  already queued are processed.
 
-**Cooperative-mode limits**, a frozen list (cooperative content only: the library adds no guest-realm patches for
-new findings there, it lists them): same-thread execution; frames and workers the guest creates; WebKit's preconnect;
-requests the gate does not cover (`sendBeacon()`, `EventSource`, `<a ping>`: [their cookies](#cookie-carriers));
-focus and the clipboard (guest code takes focus from the host page and receives the user's keystrokes in Firefox (in Chromium and WebKit the host page keeps focus), and after a click in the guest writes the clipboard (`writeText()` in Firefox and WebKit, `execCommand('copy')` in Chromium and Firefox)); messages to the host window; the user's link actions and the modifier clicks the guest's script
-synthesizes (a new top-level tab without `allow-popups`, in Firefox; with `allow-forms`, a user's own modifier click in Chromium submits a form that way past
-`form-action`); session history; guest-only stalls; forgeable reports; the host page's URL and origin; the host page's
-Trusted Types requirement. Each is described in the
-[README](../README.md#cooperative-mode-limits). Worker mode shares only the reports: the worker's are per engine, as
-in strict mode.
+  Cooperative mode is no better: there a guest `while (true) {}` freezes the host page wherever the frame shares
+  its thread.
+- **CSS probing the view's own content.**
+  CSS loads nothing from the network in the view, but it can still read the view's own content by style.
+- **Worker `violation` reports (`source: 'logic'`).**
+  The request gate's are the same on every engine; the browser's own worker reports (a redirect it refuses) are
+  per engine (WebKit raises none in workers); all are influenced by guest code. The view's reports are complete
+  and unforgeable up to the cap.
+- **A worker that closes itself, and memory.**
+  A worker that closes itself is noticed only by the watchdog; memory is not bounded.
+- **The user's own keys scroll the host page.**
+  As in any frame: their typing reveals the focused field's caret, and their Tab the control it lands on, by an
+  amount the app chooses within the element's box; so do their press on a date or time input or a customizable
+  select on Chromium and their drop of the app's own text into a field on Firefox ([the
+  warning](#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a customizable
+  select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
+  ([S111](BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
+  What to do: [the warning](#warning-keys-scroll).
+- **The pointer and the window.**
+  On Firefox a cursor image of the app's is drawn up to 128 px outside the element, while the click lands in the
+  sandbox (what to do: [the warning](#warning-pointer-and-window)). And the app learns which part of its own box
+  the window shows or comes near (`loading="lazy"`, `content-visibility: auto`), as any frame does; nothing of the
+  host page's content.
+- **Cookies.**
+  No request of strict mode carries one, on any engine: `fetch()` and `XMLHttpRequest` send none, the worker opens
+  no WebSocket, and the view's elements load as CORS requests without credentials while its CSS keeps no network
+  URL. The sandbox's frame is credentialless, which only some engines honour, for the requests of the other modes
+  the library cannot strip: a WebSocket handshake in cooperative and worker mode (a listed `wss://` server must
+  check `Origin`), in cooperative mode also the loads of rendered markup and CSS, `sendBeacon()`, `EventSource`,
+  an `<a ping>` click and a nested frame's requests. Every mode drops an `origins` entry on the host page's site
+  from every kind, with a warning. The site is decided from the page's origin (`self.origin`) with no probe: the
+  page's host and every host that shares its last two labels (`api.example.com` for `app.example.com`), which can
+  refuse another site under a suffix such as `github.io`. A loopback, private or link-local host is kept, with a
+  warning, only when the host page is itself on one, and dropped otherwise. Use the fetch bridge for an API that
+  knows the user: it sends no credentials. What the engines would send is in [the cookies by
+  engine](#cookies-by-engine), and the requests the gate does not cover in [the cookie
+  carriers](#cookie-carriers).
+<!-- generated:end -->
+
+What the cookies limit comes to, rendered from the same facts as [the tables](#cookies-by-engine):
+
+<!-- generated:begin cookie-sentence -->
+`fetch()` and `XMLHttpRequest` of the sandbox carry no cookie in any engine: the library sends them without credentials. No request of strict mode carries a cookie, on any engine: its view's elements load as CORS requests without credentials (`crossorigin="anonymous"`), its CSS and posters keep no network URL, and its worker opens no WebSocket. A request the library cannot strip in the other modes (a WebSocket handshake in cooperative and worker mode; in cooperative mode also a load of the guest's markup or CSS, `navigator.sendBeacon()`, `EventSource` with `withCredentials`, an `<a ping>` click and the requests of a frame the guest creates) to an origin on the host page's site carries these cookies: Chromium: none (the sandbox's frame is credentialless); Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None, Lax and Strict`. To an origin on another site it carries that site's own cookies: Chromium: none; Firefox: `SameSite=None` (none with Total Cookie Protection, Firefox's default); WebKit: `SameSite=None` (none with Safari, which blocks third-party cookies; not measured). The host page's site is the site of its own origin, of its top-level URL and of every page that frames it: an engine may decide a request's site from any of them (Chromium: not measured: it sends no cookie with a request of the sandbox; Firefox: not measured: in every layout it sends `SameSite=None` only, as to any third party; WebKit: the top-level document's URL and the frame's own URL, whatever the host page's own origin). An `origins` entry on it is dropped in every mode. Where one of those origins is opaque (a sandboxed document) or cannot be read (a page of another origin above the host page, on an engine without `location.ancestorOrigins`: ), the site is undecided, and every entry that such a request can reach in the mode is dropped as well, with a warning that says why: the `wss://` entries of `connect` in worker mode, every entry in cooperative mode, none in strict mode. The fetch bridge sends none in any engine. The browser may attach credentials that are not cookies to the same requests when it holds them for the origin: cached HTTP authentication (Basic, Digest, integrated Windows or Kerberos) and a TLS client certificate; the tables do not state what each engine sends (not measured), so do not list an origin for a guest that it recognises the user by.
+<!-- generated:end -->
+
+<a id="cooperative-mode-limits"></a>
+### Cooperative-mode limits
+
+Cooperative mode is for cooperative content. Its limits are a frozen list: the library adds no new guest-realm
+patches there, and a new finding in cooperative mode is added here as a limit. None of them applies in sealed mode,
+the default, or in strict mode. Measured per engine and asserted by tests; worker mode shares the reporting item
+(forgeable reports), and nothing else here.
+
+<!-- generated:begin mode-limits-cooperative -->
+- **Same-thread execution.**
+  Where the browser runs the guest frame on the host page's thread (WebKit always, Chromium in some environments),
+  a guest loop freezes the host page and no watchdog can stop it.
+- **A frame the guest creates.**
+  From markup (`srcdoc`, `about:blank`) it is a realm of its own, with the platform's WebRTC (its ICE leaves), `fetch` (Firefox's `keepalive` fetch), history traversal (moves the host page in Firefox and WebKit) and naming (do not use named targets on a host page that embeds sandboxes); in WebKit it reads the
+  host page URL as its referrer. `frame-src 'none'` refuses only frames that load a URL, not frames made
+  from markup.
+- **A worker the guest creates.**
+  From the guest document or a frame it creates, it is a realm of its own, which the library never reaches; its
+  `EventSource` and `FontFace` meet the policy on the engines measured on 2026-11-14. On WebKit under your page's
+  `Cross-Origin-Embedder-Policy: require-corp`, two of the guest's workers share memory, from which it can build a
+  fine clock: a Spectre-style read of your page's process is a remote possibility ([the
+  warning](#warning-cooperative-shared-memory), BD12:REALM-1, OR-2026-12-12-cooperative-shared-memory).
+- **WebKit's preconnect.**
+  `<link rel=preconnect>` opens a connection to any origin.
+- **Requests the gate does not cover.**
+  They carry the browser's cookies where the engine sends them: `navigator.sendBeacon()`, `new EventSource(url, {
+  withCredentials: true })`, an `<a ping>` click (a POST; Firefox sends none) and the requests of a frame or
+  worker the guest creates (their own `fetch()` with `credentials: 'include'`). The request gate covers `fetch()`,
+  `XMLHttpRequest` and `WebSocket` only. [The table](#cookie-carriers) lists them (`COOKIE_CARRIERS`, `src/lib/cookie-facts.ts`; BD3:DOC-1), and [the cookies by
+  engine](#cookies-by-engine) say what each engine sends.
+- **Focus and the clipboard.**
+  Guest code takes focus from the host page and receives the user's keystrokes in Firefox (in Chromium and WebKit
+  the host page keeps focus), and after a click in the guest writes the clipboard (`writeText()` in Firefox and
+  WebKit, `execCommand('copy')` in Chromium and Firefox).
+- **Messages.**
+  The guest can post to the host window; check `event.source`.
+- **The user's link actions.**
+  Ctrl-, Shift- or middle-click, or Ctrl/Shift+Enter, on a guest link opens a new tab at the guest's URL in
+  Chromium and Firefox, without `allow-popups` (Playwright's WebKit opens none, a measurement limit). A modifier
+  click the guest's own script synthesizes opens one in Firefox within a user's activation, and in no other
+  engine; on a submit button (with `allow-forms`, an unsafe capability) a user's own modifier click makes
+  Chromium open the submission in a new tab past `form-action`.
+- **Trusted Types.**
+  Under a host page's `require-trusted-types-for 'script'` the guest inherits the requirement, so its own scripts,
+  the import map and the markup the bootstrap writes for registered files need Trusted Types too (strict mode
+  renders as usual: its view assigns through its own policy; in every mode `execute()` is refused). A browser
+  without Trusted Types applies a page's requirement only from `hostContentSecurityPolicy` ([Trusted Types without
+  the browser](#trusted-types-without-the-browser)).
+- **Session history.**
+  The guest's fragment navigations add entries to the tab's history (the back button walks them first), and in
+  Chromium so does a navigation the wrapper refuses.
+- **Guest-only stalls.**
+  A guest that never finishes its document (BR:CB3) stays `ready`, and its calls time out; Firefox replaces a guest's
+  `<meta refresh>` with a document that announces nothing. The watchdog ends either where it is on.
+- **Forgeable reports.**
+  Every `violation` report comes from the guest's realm, so guest code can forge or suppress it; a frame the guest
+  creates reports to itself (worker mode: per engine, as in strict mode's worker).
+- **The host page's URL and origin.**
+  The pre-policy window of a `<meta>` policy over guest markup; the host origin in `ancestorOrigins` and,
+  when the guest asks, in image `Referer` (Firefox, WebKit); WebKit's full host URL to same-site origins when
+  the guest asks. Strict mode's view holds no guest markup when its policy arrives, and no guest request
+  carries a `Referer`.
+<!-- generated:end -->
+
+Each guarantee that holds names its code and the test that keeps it closed in [THREAT-MODEL.md](THREAT-MODEL.md). The
+adversarial reviews of the design are kept in [the archive](archive/README.md):
+[adversarial review report](archive/reviews/ADVERSARIAL-REVIEW-2026-10.md),
+[focused review](archive/reviews/FOCUSED-REVIEW-2026-10-14.md), [broad review](archive/reviews/BROAD-REVIEW-2026-10-14.md),
+[independent verification](archive/reviews/VERIFICATION-2026-10-14.md).
 
 ---
 
@@ -2444,7 +3137,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Use a `<canvas>`, SVG animation, SVG filters, `contenteditable`, popovers | draw with `OffscreenCanvas` and write a raster image; inline `<svg>` for static vector graphics; `<textarea>` or `<input>` for editing; CSS animations with [`allowAnimations`](#allowanimations-and-allowautoplay) |
 | Use WebAssembly (`WebAssembly` is removed from the worker, [research 24](research/24_sealed_mode/README.md)) | write the code in JavaScript. A module **you** wrote and trust may run in your page and hand its results over with `call()` as copies of exactly the bytes they cover (a view arrives with a buffer of its own bytes, not the module's heap). Never the app's own module: running the app's code in your page gives it your page's rights, and the JavaScript glue a toolchain such as Emscripten ships would run as your page |
 | Evaluate strings (`eval`, `new Function`, a timer given a string: each throws the library's `EvalError`) or call `execute()` | write the code in the entry. `mode: 'strict'` with `scriptUnsafe`, for testing: sealed mode refuses it, because a string run as code is checked against your page's policy, which reports the refusal with its text to the guest and with the string to your report endpoint |
-| Load a module with `import()` (the build refuses an entry whose text holds `import` followed by `(`, in a string or a comment too, with the reason `entryImport`) | bundle the modules into the entry |
+| Load a module with `import()` (the build refuses an entry whose text holds `import` followed by `(` or `.`, in a string or a comment too, with the reason `entryImport`) | bundle the modules into the entry |
 | Open a link or a window by itself | list the URL in [`links`](#links): the user's click on a link to it opens it in a new tab; or an exposed method that takes a key and opens the address you hold for it (the `openExternal` example), which lets the app choose the moment within the browser's 5 seconds of any click ([research 30](research/30_links_popup/README.md)) |
 | Be stopped by a deadline of `execute()` (`workerExecutionTimeout` is ignored: sealed mode has no `execute()`) | an app that loops is bounded by `watchdogTimeout` (the sandbox ends when the worker stops answering), and `terminate()` ends it at any time |
 
@@ -2502,6 +3195,7 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Strict: characters of one style value (or custom property name) of `set({ css })` | 1024 | — |
 | Strict: view liveness budget (ms) | 5000 | `VIEW_LIVENESS_TIMEOUT_MS` |
 | Longest `loading`, until the guest checks in (ms of host time) | 5000 | `LOAD_TIMEOUT_MS` |
+| Smallest `watchdogTimeout` besides `0` (off); a smaller one makes `start()` throw (ms) | 1000 | — |
 | `workerExecutionTimeout`: how long the event loop may stay busy past a deadline (ms) | 1000 | `EXECUTION_TIMEOUT_GRACE_MS` |
 | Files: total bytes | 8388608 (8 MiB) | — |
 | Sealed: bytes of the files as the view rewrites them (a slot of a registered stylesheet as its URL, a URL it cuts as `""`); past it the build ends with `viewFilesTooLarge` | 8388608 (8 MiB) | — |
@@ -2565,10 +3259,10 @@ or a constant. Measured figures stand in the note under the table, with their da
 | Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | test/unit/relay-and-rpc-budgets.test.ts (R3-3); test/unit/structural.test.ts |
 | Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters of their names and messages in any second; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | test/e2e/error-cost-and-queued-calls.spec.ts (N-1); test/unit/egress.test.ts |
 | Calls the guest makes (`bridge.call`), to the embedder's methods | `callLimits.maxPerSecond` in any second, by default `GUEST_CALLS_PER_SECOND` (1000), counted by the guest and again by the host; `MAX_INBOUND_IN_FLIGHT` (256) running at once | `RPC_MAX_BYTES` (34603008) a call, its whole frame measured by both ends; `callLimits.maxBytesPerSecond` a second, by default `GUEST_CALL_BYTES_PER_SECOND` (67108864); `RPC_MAX_INBOUND_BYTES` (67108864) of arguments running at once; a method name of at most `MAX_NAME_LENGTH` (256) characters | none of its own: the embedder's methods run as long as they take | none beyond the count and the bytes | none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach | test/unit/rpc-bounds-and-call-limits.test.ts (M-2, C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts |
-| Answers to the host's calls (`bridge.expose`) | one a call the host made: the host's pending calls | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (C-1); test/unit/structural.test.ts |
+| Answers to the host's calls (`bridge.expose`) | one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open) | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (C-1); test/unit/structural.test.ts |
 | Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
 | `sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf | `fetchBridge.maxConcurrent` at once, at most `MAX_MAX_CONCURRENT` (16); and each as a call | `fetchBridge.maxBytes` a response, at most `MAX_MAX_BYTES` (33554432); its status text and headers at most `MAX_RESPONSE_HEAD` (262144) characters together | `fetchBridge.timeoutMs` a request, at most `MAX_TIMEOUT_MS` (120000) ms | none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it | none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built | src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
-| CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so the host page's own policy, which the worker inherits, is never asked and its report endpoint receives nothing the worker caused (INHERITED_CONTEXT.cspReporting). The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: what the host page's policy can still refuse there, and report to its endpoint, is a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
+| CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so no refusing check is asked and no report is sent for what the worker did (INHERITED_CONTEXT.cspReporting). The host page's own policy does not reach the view or its worker, so its report endpoint receives nothing from them. The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: the only report that can still reach an endpoint is one a policy on the served file's response makes, for a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
 | Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; after the first size, only a growth is a change (the height never decreases within one environment, so no change moves the host page's content up under a pointer over the element), and a growth is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left (only the tallest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
 | Liveness answers (PONG, VIEW_PONG), to the host's probes | one a probe of the host's | a number | `VIEW_LIVENESS_TIMEOUT_MS` (5000) ms for the view to answer; `EXECUTION_TIMEOUT_GRACE_MS` (1000) ms past a deadline for the worker (`workerExecutionTimeout`) | none: the library's own | none | src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts |
 | Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log` | `LOG_EVENTS_PER_SECOND` (1000) a second, counted in the view | each cut at `VIEW_OPTIONS.guestText.maxLength` (2048) characters in the view, before it is posted; each uncaught one counted whole against `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, as the worker counts the ones it sees (WebKit mutes those of a revoked script there); past it the sandbox ends | none of its own: one line each | none beyond the count and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (C-4); test/e2e/worker-port-and-view-cost.spec.ts (M-5) |
@@ -2577,14 +3271,14 @@ or a constant. Measured figures stand in the note under the table, with their da
 | Strict: the view's events, to the guest's `sandboxView.on` handlers | of the types a handler listens to: the discrete ones as they are raised (by the user; `focusin` and `focusout` also by the guest's `set({ focus })`, one `set` a flush); pointer moves, wheel and scroll events coalesced to one per pointer or element, sent at most once per animation frame while fewer than `VIEW_INPUT_IN_FLIGHT` (1) frames are unacknowledged; `VIEW_EVENT_LIMITS.maxIds` (32) ids and `VIEW_EVENT_LIMITS.maxFields` (1000) form fields a detail | each string cut at `VIEW_EVENT_LIMITS.maxString` (65536) characters, all of one frame at `VIEW_EVENT_LIMITS.maxTotal` (262144); the rest numbers and constants | the event path charged to the view's `VIEW_APPLY_MS_PER_SECOND` (200) ms a second; continuous events wait while that budget is in debt | within the view's share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged, with its operations; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/e2e/strict-events.spec.ts; test/e2e/strict-pointer-events.spec.ts; test/e2e/strict-scroll-and-wheel.spec.ts; test/e2e/strict-focus-events.spec.ts; test/unit/view-input.test.ts |
 | Strict: the view's overrun notices (VIEW_FIRST_OVERRUN, VIEW_OVERRUN), to `sandbox-log` and `terminated` | a first overrun's at most once per 9 s of its debt, and one host line an environment; the second ends the sandbox | none: no field | none of its own: the count | a stall past `VIEW_MAX_OPERATION_MS` (2000) ms at most once per `VIEW_OVERRUN_WINDOW_MS` (300000) ms beyond the first; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/unit/strict-view-budget.test.ts (the repeated-overrun rule); test/e2e/view-bound.spec.ts |
 | Strict and sealed: the user's click on a link the view marked (`links`), to a new tab of a listed URL | one request a user action: a trusted click on a marked link, sent by the view, and none while a key is held (a repeat's click is none); at most `LINK_TABS_PER_SECOND` (2) tabs in any one-second window per element, counted by the host page, whatever the browser allows; none without a user activation; at most `MAX_LINKS` (32) URLs listed | an index of the list, an integer: a choice among the listed URLs, at most log₂ of their number in bits a user action (5 at `MAX_LINKS` (32)), and at most `LINK_TABS_PER_SECOND` (2) times that in any second; no text of the guest's is part of the URL | the user's action: each request is a click on the link itself, or Enter on it while it has the focus; the app chooses which listed URL each link carries, and which link is under the pointer or has the focus when the user acts, and the browser allows the tab for its 5 seconds of activation | one `window.open` a request, and a tab only for a click; the marking (each link's href looked up once among the listed URLs) and the click's walk to its link (at most `VIEW_MAX_DEPTH` (256) elements) run in the view, within its share of at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | only the URLs the embedder lists in `links`: each a new tab of the browser's, opened by the host page with no opener and no referrer, on the user's click; what a listed site's server learns is which listed URL the click carried, and when | test/unit/links.test.ts; test/unit/view-links.test.ts; test/e2e/links.spec.ts; test/e2e/links-popup-blocker.spec.ts |
-| Cooperative: the guest's own document | none: the guest runs on the host page's thread wherever the engine puts its frame there | none | none: one loop can freeze the host page ([Modes](#modes)) | unbounded: a cooperative-mode limit | not a channel of sealed mode | README (cooperative-mode limits) |
+| Cooperative: the guest's own document | none: the guest runs on the host page's thread wherever the engine puts its frame there | none | none: one loop can freeze the host page ([Modes](#modes)) | unbounded: a cooperative-mode limit | not a channel of sealed mode | docs/API.md (cooperative-mode limits) |
 <!-- generated:end -->
 
 **What `terminate()` waits for.** It ends any flood, but only after the reports already queued are processed (a queue the
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:2416 -->
+<!-- describes: budgets sig:c51c -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;
@@ -2593,27 +3287,22 @@ strict view's figures are in [its own section](#the-views-cost-to-the-host-page)
 shared 4-core VM, 2026-11-19, `test/e2e/links.spec.ts`): a render of 262 075 characters of 4 765 links, every one
 looked up among 32 listed URLs and missing them all, parsed and cleaned in 20.9 ms against 20.4 ms with no list on
 Chromium, 23.3 ms against 23.7 ms on Firefox and 26.8 ms against 25.2 ms on WebKit, inside the view's time budget; the
-walk of a click from an element 256 deep to its link, 38 to 58 µs. The view's held-key listeners (a keydown's, a
-keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and
-0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to
-3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's
-builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns
-(Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and
-0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held growth
-keeps one height, the tallest, however many reports arrive.
+walk of a click from an element 256 deep to its link, 38 to 58 µs. The listeners' costs are in [Measured figures](#measured-listeners). A held growth keeps one height, the tallest, however many reports arrive.
 
 ---
 
 ## The view's cost to the host page
 
 Strict mode's one statement of what the view can cost the thread it runs on. Every other place that speaks
-of the view's cost (the [README's limits](../README.md#what-strict-mode-does-not-cover), [ADR-005](ADR-005-strict-mode.md),
+of the view's cost ([the mode limits](#what-sealed-and-strict-mode-do-not-cover), [ADR-005](ADR-005-strict-mode.md),
 the comments of `src/lib/in-sandbox-view.ts`) links here. `test/e2e/view-bound.spec.ts` measures (a) and (b) on every
 engine CI runs, and `test/unit/view-bound.test.ts` keeps the constants named below equal to the code's. The view's
 channels, with the other channels of guest activity, are in [Budgets](#budgets).
 
 Measured on headless Playwright 1.58.1 (Chromium's headless shell, Firefox, WebKit) on a shared 4-core VM, 2026-10-19,
-unless a row names another source. The shapes are what the statement rests on; the absolute numbers are that machine's.
+unless a row names another source. **These figures predate the served view:** they were taken before sealed mode's view
+became the served file ([ADR-010](ADR-010-served-document.md)), and the suite that asserts the bounds
+(`test/e2e/view-bound.spec.ts`) now runs on Playwright 1.65.1; they have not been taken again. The shapes are what the statement rests on; the absolute numbers are that machine's.
 Busy share is `1 − ticks / idle ticks` of a 10 ms interval on the host page, the idle baseline the best of 3 windows on
 the same page right before, the loaded figure the best of 2 windows once the flood is under way (the table below). The
 suite asserts with each loaded window between two such baselines, taken with the flood paused, against their mean, so
@@ -2787,7 +3476,9 @@ page with one loop where it shares its thread ([Modes](#modes)).
 Sealed mode's frame is the served file, `sealed-document.html` at your `documentUrl` ([Registering the
 element](#registering-the-element)), which holds the view ([the two frames](#the-two-frames)): a document of its own, whose one policy is the file's own `<meta>`, so your
 page's policy does not reach it. What your page's policy decides for sealed mode is only whether the element may frame
-the file: `frame-src` (or `child-src`, or `default-src`, which it falls back to) must admit `documentUrl`. The frames of
+the file and check it: `frame-src` (or `child-src`, or `default-src`, which it falls back to) must admit `documentUrl`,
+and so should `connect-src`, so that the element can check the file (without it there is no check, and one violation per
+build: [the check of the file](#registering-the-element)). The frames of
 strict, cooperative and worker mode are `srcdoc` documents, and a `srcdoc` document inherits the policies of the page
 that made it: a copy of its Content-Security-Policy list, its Trusted Types requirement and its
 Cross-Origin-Embedder-Policy. Every policy in the list must allow a load, so your page's policy narrows those modes'
@@ -2798,20 +3489,51 @@ sandboxes, never widens them. What your page's policy must allow:
 | `script-src` | nothing: the view's script runs under the file's policy | the view bootstrap's hash, `'sha256-…'` (below), or `'unsafe-inline'`; `'unsafe-eval'` for `execute()` | `'unsafe-inline'` (the bootstrap and the guest's inline scripts; its hash changes with every build), plus what the guest loads | `'unsafe-inline'`, `'unsafe-eval'` for `execute()` |
 | `worker-src` (or `script-src` without it) | nothing | `blob:` | — (`blob:` for workers the guest makes) | `blob:` |
 | `style-src` | nothing: the file sizes the view with a stylesheet its own policy admits | `'unsafe-inline'`, or the wrapper style's hash `'sha256-jKvfmEYIGlm8DGk4pp05gJ0MwYdTY+NU6tSvyPZyDow='`; while `allowAnimations` is `false` (the default), also the view's animation stylesheet's hash `'sha256-+xgty2clGX4Uw4d4EP9TmDH+dSL1A5dfieXcAO96Zec='`. Nothing for the guest's own styles: the view applies its `style` attributes, `<style>` elements and `set({ css })` through the CSSOM, which no `style-src` checks ([below](#your-report-endpoint)); `blob:` where the guest links a registered stylesheet | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet); `'unsafe-inline'` for the guest's own inline styles, which its document holds as written | `'unsafe-inline'`, or the wrapper style's hash (no animation stylesheet) |
-| `img-src`, `media-src`, `font-src`, `connect-src` | nothing: the view's loads are the file's policy's (`blob:` for registered files, `connect-src 'none'`) | `blob:` for registered files of that kind; every origin in `origins` (in `connect-src`, named by scheme and host, not `'self'`: [below](#your-connect-src)) | `blob:` for registered files of that kind; every origin in `origins` | the same |
+| `img-src`, `media-src`, `font-src`, `connect-src` | `connect-src`: `documentUrl`, so that the element can check the file (without it there is no check, and one violation per build); nothing else: the view's loads are the file's policy's (`blob:` for registered files, `connect-src 'none'`) | `blob:` for registered files of that kind; every origin in `origins` (in `connect-src`, named by scheme and host, not `'self'`: [below](#your-connect-src)) | `blob:` for registered files of that kind; every origin in `origins` | the same |
 | `frame-src` / `child-src` | `documentUrl` (`'self'` when the file is on your page's origin); a policy that refuses it ends the build with `the document at documentUrl did not answer …` | nothing (a `srcdoc` frame loads no URL) | the same | the same |
 | `base-uri` | nothing: the file sets its own base | `about:` (for example `base-uri 'self' about:`), or omit the directive: the wrapper sets `<base href="about:blank">` so the guest never sees your page's URL, and a policy that refuses it (`'self'`, `'none'`) ends the build, because every bootstrap first checks its document's base URL | the same | the same |
 | With `fetchBridge` | — (sealed mode has none) | the bridge's frame runs the view bootstrap too: the same hash, or `'unsafe-inline'`, admits it; `connect-src`: every origin in `fetchBridge.allow` (the frame's requests inherit your policy; name each origin by scheme and host, [below](#your-connect-src)) | the same: `'unsafe-inline'` admits the frame's script | the same |
 | Trusted Types | nothing: the element writes no HTML for sealed mode's view (it sets the frame's URL), and the file's document has no Trusted Types requirement of yours, so `require-trusted-types-for` and a `trusted-types` list change nothing there | `require-trusted-types-for 'script'` works: the element and the view assign through one policy named `web-sandbox` from their first write (so the page gets no violation, console error or report from them), which blesses only the sandbox's own documents; a `trusted-types` directive must name it (add `'allow-duplicates'` if two copies of the library share the page). Strings are not evaluated: `execute()` and the guest's `eval` are refused. A browser without Trusted Types (Firefox 146; Chromium 159, Firefox 159 and WebKit 27.2, measured 2026-11-14, all have it) cannot do this itself: pass your page's policy as `hostContentSecurityPolicy` and the library refuses as the others do (a `trusted-types` list that does not name the policy ends the build with the Trusted Types reason, and `execute()` warns and does nothing); without it nothing is applied there ([Trusted Types without the browser](#trusted-types-without-the-browser)) | the guest inherits the requirement: its scripts, the import map and the markup the bootstrap writes for registered files need Trusted Types too; `execute()` is refused | works (the frame starts the worker through the policy); `execute()` is refused |
-| `Cross-Origin-Embedder-Policy: require-corp` (without `Cross-Origin-Opener-Policy: same-origin`) | Chromium frames the file (the element's frame is `credentialless`); Firefox and WebKit refuse the frame of a file whose response does not opt in, and the build ends with `the document at documentUrl did not answer …` (measured 2026-11-19, Chromium 159, Firefox 159, WebKit 27.2); with `credentialless` instead, Firefox refuses it the same way | works on every engine measured on 2026-11-14 (Chromium 159, Firefox 159, WebKit 27.2); an engine that applies a CORP check to the view's `blob:` worker refuses it | works; resources from `origins` need CORP or CORS headers | as strict |
-| `Cross-Origin-Opener-Policy: same-origin` with `Cross-Origin-Embedder-Policy` (`require-corp` or `credentialless`), when the browser makes the page cross-origin isolated (`crossOriginIsolated` is `true`) | not supported (as strict mode: the element builds no frame) | **not supported, on any engine**: a guest never runs cross-origin isolated. The element reads `crossOriginIsolated` of your page before it creates a frame and, when it is `true`, ends the build with `the host page is cross-origin isolated …`; no frame exists and nothing of the guest runs. The outcome follows your page's isolation, not the engine (which pairs isolate a page is the browser's: COOP with `require-corp` does everywhere, and with `credentialless` in Chromium and Firefox but not in WebKit, where the sandbox then runs). The library's own bootstraps check the same value in their documents as well | not supported (the same) | not supported (the same) |
+| `Cross-Origin-Embedder-Policy: require-corp` (without `Cross-Origin-Opener-Policy: same-origin`) | Chromium frames the file (the element's frame is `credentialless`); Firefox and WebKit refuse the frame of a file whose response does not opt in, and the build ends with `the document at documentUrl did not answer …` (measured 2026-11-19, Chromium 159, Firefox 159, WebKit 27.2); with `credentialless` instead, Firefox refuses it the same way | works on every engine measured on 2026-11-14 (Chromium 159, Firefox 159, WebKit 27.2); an engine that applies a CORP check to the view's `blob:` worker refuses it. WebKit's `blob:` workers then read as cross-origin isolated (the page and the view do not); the guest's code runs in its one worker, which has no `crossOriginIsolated`, `Worker` or `SharedWorker`, and no call, result, log line or write carries shared memory out of it: the library refuses a `SharedArrayBuffer` and a `WebAssembly.Memory` by kind, whatever the engine's copy would do. With `scriptUnsafe` the guest can still tell that you send the header, on WebKit, by posting a shared memory on a channel of its own | works; resources from `origins` need CORP or CORS headers. On WebKit the workers your guest's document starts read as cross-origin isolated and can share memory with one another (WebAssembly's shared memory), as they could on an isolated page | as strict |
+| `Cross-Origin-Opener-Policy: same-origin` with `Cross-Origin-Embedder-Policy` (`require-corp` or `credentialless`), when the browser makes the page cross-origin isolated; any other isolation (Chromium's `Document-Isolation-Policy`); and your page as a cross-site frame that sends `require-corp` inside an isolated page | not supported (as strict mode: the element builds no frame) | **not supported, on any engine**: no sandbox runs on a page that has what cross-origin isolation unlocks. The element reads your page as its module was evaluated, before it creates a frame: when it reads `crossOriginIsolated === true` or offers a `SharedArrayBuffer` constructor, it ends the build with `the host page is cross-origin isolated or has its powers …`; no frame exists and nothing of the guest runs. The powers are checked, not the flag alone: WebKit's frame of an isolated page reads `crossOriginIsolated` false yet has `SharedArrayBuffer` and the isolated clock, and is refused by it; Firefox's reads true; Chromium's has neither and runs. A `SharedArrayBuffer` polyfill your page loads before the library is refused the same way (the check fails closed). The outcome follows your page's isolation, not the engine (which pairs isolate a page is the browser's: COOP with `require-corp` does everywhere, and with `credentialless` in Chromium and Firefox but not in WebKit, where the sandbox then runs). The library's own bootstraps check the same in their documents as well, so a page that hides its own flag and constructor is still refused where its frames have the powers | not supported (the same) | not supported (the same) |
 
+- <a id="cross-origin-isolated-host"></a>**A cross-origin isolated host page: why it is refused, and what to do.** No mode gives the guest a
+  `SharedArrayBuffer` shared with another agent, or WebAssembly threads: the guest's worker is one agent, with no
+  `Worker`, `SharedWorker`, `crossOriginIsolated` or `SharedArrayBuffer` (["One agent"](#guest-globals)); sealed mode
+  has no `WebAssembly` at all; the library's port refuses a `SharedArrayBuffer` and a `WebAssembly.Memory` by kind, so
+  with `scriptUnsafe` none crosses it. A host page that is cross-origin isolated, or that has the powers
+  isolation unlocks (`SharedArrayBuffer`, a fine clock built on it), is refused in every mode, on every engine, with
+  `the host page is cross-origin isolated or has its powers …`: the guest's frame would share a process with a
+  high-resolution clock and shared memory, the tools of a Spectre-class read of your page's memory, and on Firefox
+  and WebKit the guest's frame runs in your page's own process
+  ([The view's cost to the host page](#the-views-cost-to-the-host-page)). The reasoning is the `coep` row of the
+  [host page's context](THREAT-MODEL.md#the-host-pages-context) (`INHERITED_CONTEXT`, `BD12:REALM-1`). There is no
+  option that lifts the refusal ([`OR-2026-10-23-isolation`](RULINGS.md#or-2026-10-23-isolation)), and hiding the flag or the constructor does not work: the library checks the powers,
+  not the flag, in the page and in its own frames. What an embedder on an isolated page can do is **run the sandbox from
+  a page that is not isolated**:
+  - *A cross-origin frame.* Serve the embedding page from another origin that sends no `Cross-Origin-Opener-Policy`
+    and frame it from your isolated page without `allow="cross-origin-isolated"` on the `<iframe>`. To be framed under
+    your page's `Cross-Origin-Embedder-Policy`, the frame sends its own COEP and `Cross-Origin-Resource-Policy:
+    cross-origin`, and `crossOriginIsolated` is `false` in it for want of that permission. **Chromium only**: on
+    Chromium such a frame has no `SharedArrayBuffer` and a 0.1 ms clock, and the sandbox runs in it; on Firefox it
+    reads isolated and on WebKit it reads `crossOriginIsolated` false yet has `SharedArrayBuffer` and the isolated
+    clock, so both refuse it too (the engine ledger's [`nested-isolation-flag`](THREAT-MODEL.md#engine-nested-isolation-flag):
+    measured 2026-12-12 on Chromium 159, Firefox 159 and WebKit 27.2). Test the pair you ship on each engine you support.
+  - *A popup, or another tab.* Open the sandbox page as a top-level page with no COOP and no COEP: a page that sends
+    neither is not isolated. A page that sends `Cross-Origin-Opener-Policy: same-origin` severs `window.opener` to
+    the page it opened, so the two pages talk through a channel of your own, not through the opener.
+  - *Without `Document-Isolation-Policy`.* Chromium's `Document-Isolation-Policy` (Chromium only) isolates a document
+    with no COOP, so it is refused like the pair: the page that embeds a sandbox sends none.
+  - *What does not work.* A frame of the sandbox's own page inside the isolated page that sends `require-corp` is the
+    nested case above; a page that sends only `Cross-Origin-Embedder-Policy` is not isolated and is supported
+    ([the row above](#host-page-policy)).
+  The page that embeds the sandbox is the one that must not be isolated: the app around it may be.
 - **What a refusal looks like**: in sealed mode, a `frame-src` that refuses `documentUrl` ends the build with `the
   document at documentUrl did not answer …`, whose text lists the other causes that look the same from outside the
   frame. In the other modes the build ends with a reason that names your page's policy: `the sandbox's startup
   script did not run …` (a refused bootstrap), `the sandbox's worker could not be loaded …` (a refused `blob:` worker),
   `… does not allow the policy name 'web-sandbox' …` (Trusted Types), `the sandbox document's base URL is not about:blank
-  …` (a `base-uri` without `about:`; the bootstrap stays inert, so nothing of the guest's runs), `the host page is cross-origin isolated …` (COOP and COEP together: an isolated host page; no frame is created). The fetch bridge's frame and the strict view run
+  …` (a `base-uri` without `about:`; the bootstrap stays inert, so nothing of the guest's runs), `the host page is cross-origin isolated or has its powers …` (an isolated host page, or one with `SharedArrayBuffer`; no frame is created). The fetch bridge's frame and the strict view run
   one bootstrap under one hash and one policy, so a host policy that refuses one refuses the other, and strict mode then
   ends the build with the startup reason above. A bridge frame that fails to start alone (its script refused while the
   sandbox runs) leaves the sandbox running and fails the bridge closed: every `sandboxFetch()` rejects with `FETCH_FAILED`,
@@ -2904,6 +3626,10 @@ open connections, the same on every engine: every origin in `origins.connect` an
 bridge's policies are written. A `wss://` entry whose `https://` twin was dropped goes with it. Nothing else changes:
 the other directives, the sandbox's own policy and the rest of the configuration are as configured, and an origin your
 policy admits is kept, as is every origin when your policy governs no connections.
+
+<!-- generated:begin connect-sentence -->
+Without the library's own rules the engines disagree: a `'self'` source of the host page's `connect-src` admits origins it does not name in no engine measured (an engine may), a `wss://host` source also admits `https://host` requests in WebKit only, and a host written without a scheme is read differently by each. The library applies the page's policy and these two rules itself, so `origins.connect` and `fetchBridge.allow` mean the same everywhere.
+<!-- generated:end -->
 
 **The library takes your policy only from [`hostContentSecurityPolicy`](#configuration).** No browser API returns a
 page's policy, and the library does not guess it from the page: it makes no request, adds no frame and listens for no
@@ -3067,7 +3793,7 @@ Types:
 | Type | Build | What it is |
 | :--- | :--- | :--- |
 | `CallLimits` | every build | The per-second budget of the calls the guest makes (`SandboxConfigOptions.callLimits`). |
-| `CooperativeSandboxConfig` | network | The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the documented limits of the mode (README, "Cooperative-mode limits"). |
+| `CooperativeSandboxConfig` | network | The configuration of cooperative mode, for content that cooperates: guest code runs in the guest document, within the documented limits of the mode ([Cooperative mode limits](#cooperative-mode-limits)). |
 | `FetchBridgeConfig` | network | The `fetchBridge` option: what `sandboxFetch()` in the guest may reach. |
 | `FetchErrorCode` | network | Why `sandboxFetch()` rejected: the rejection's `code`, and the `code` of a `FetchRecord`. |
 | `FetchRecord` | network | The `detail` of a `fetch` event: one request through the bridge, reported once when it settled. |
@@ -3184,3 +3910,32 @@ sandbox.addEventListener('terminated', (e) => console.warn(e.detail.reason));
 sandbox.addEventListener('sandbox-log', (e) => console.log(`[${e.detail.source}]`, e.detail.level, ...e.detail.args));
 sandbox.addEventListener('violation', (e) => console.warn('violation', e.detail.directive, e.detail.blockedURI));
 ```
+
+---
+
+## Measured figures
+
+<a id="measured-figures"></a>Examples that stand beside a bound, never part of it: each is dated, names its engines and machine, and no test pins it
+(the bounds themselves are stated where they apply, and each has its test). The figures of [the view's cost to the host
+page](#the-views-cost-to-the-host-page) and of [Budgets](#budgets) stay with their bounds, but for the costs of the
+listeners, which Budgets links ([below](#measured-listeners)).
+
+### Start-up
+
+<a id="measured-start-up"></a>Start-up of a sealed build ([Registering the element](#registering-the-element)), from insertion to `ready` with the file in the browser's cache, measured 2026-11-19 on a shared 4-core machine (medians of 24 starts, two runs): Chromium 159 31 and 37 ms, Firefox 159 64 and 70 ms, WebKit 27.2 36 and 37 ms, against 34, 64 and 33 ms with the view as a `srcdoc` document.
+
+### The check of the file
+
+<a id="measured-the-check-of-the-file"></a>The cost of [the check of the file](#registering-the-element). Measured 2026-11-20 on a 4-core machine, loopback, from insertion to `ready` (medians of 12, two runs, the second on an idle machine), a page's first build with a cold and a warm cache against a later build, which makes no check: Chromium 159 41 and 42 ms against 35 ms, then 36 and 33 against 28; Firefox 159 74 and 77 against 67, then 56 and 50 against 45; WebKit 27.2 90 and 82 against 38, then 46 and 48 against 26. With a cacheable file, Chromium's frame took the check's response from the cache (one request reached the server); Firefox and WebKit requested the file again for the frame (two).
+
+### The start-up gates
+
+<a id="measured-the-start-up-gates"></a>The cost of the start-up gates and the wait for the worker's verdicts. Measured 2026-11-20 on a 4-core machine (load average 3.9), loopback, from insertion to `ready` for a later build of a page (the file checked, the check kept), medians of 12: Chromium 159 41 ms, Firefox 159 74 ms, WebKit 27.2 31 ms, against 35, 67 and 38 ms before them on the same machine (the first run above).
+
+### The policy check
+
+<a id="measured-the-policy-check"></a>The cost of the policy check. Measured 2026-11-20 on a shared 4-core machine, loopback, from insertion to `ready` on a new page each (medians of 24, alternating with a file whose check provokes nothing; three runs): Chromium 159 98 to 105 ms against 103 to 113, Firefox 159 157 to 167 against 144 to 151, WebKit 27.2 88 to 108 against 103 to 126: on Firefox 10 to 16 ms, on the others within the spread of a first start. With three cores kept busy, 200 starts per engine were all `ready`, and none dispatched a `violation`.
+
+### Listeners
+
+<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; Playwright 1.65.1's builds, shared 4-core VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners).

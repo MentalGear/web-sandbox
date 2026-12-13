@@ -2,7 +2,7 @@
  * Review 3, probe 5 (I7): the one measure against the places a Blob or a File can hide in a snapshot, and against the
  * other kinds the allow-list does not name. Each value is structured-cloned first (Node's structuredClone, which carries
  * Node's Blob and File), as every sender and receiver measures a clone. Run:
- *   bunx vitest run -c docs/design/review-3/vitest.config.ts
+ *   bunx vitest run -c docs/archive/reviews/design-review-3/vitest.config.ts
  */
 import { describe, it, expect } from 'vitest';
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';

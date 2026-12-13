@@ -34,6 +34,8 @@ export const PREFIXED_SOURCES = [
     { prefix: 'BD9', file: 'docs/archive/reviews/BOARD-PASS-9-2026-11-29.md', title: 'The S74 review board, pass 9', example: 'BD9:ISO-1' },
     { prefix: 'BD10', file: 'docs/archive/reviews/BOARD-PASS-10-2026-11-30.md', title: 'The S74 review board, pass 10', example: 'BD10:OPEN-1' },
     { prefix: 'BD11', file: 'docs/archive/reviews/BOARD-PASS-11-2026-12-01.md', title: 'The S74 review board, pass 11', example: 'BD11:EMBEDDER-1' },
+    { prefix: 'BD12', file: 'docs/archive/reviews/BOARD-PASS-12-2026-12-04.md', title: 'The S74 review board, pass 12', example: 'BD12:EMBEDDER-1' },
+    { prefix: 'BD13', file: 'docs/archive/reviews/BOARD-PASS-13-2026-12-12.md', title: 'The S74 review board, pass 13', example: 'BD13:EMBEDDER-1' },
     { prefix: 'AR', file: 'docs/archive/reviews/ADVERSARIAL-REVIEW-2026-10.md', title: 'The adversarial review', example: 'AR:B1' },
     { prefix: 'BR', file: 'docs/archive/reviews/BROAD-REVIEW-2026-10-14.md', title: 'The broad review', example: 'BR:CB1' },
     { prefix: 'FR', file: 'docs/archive/reviews/FOCUSED-REVIEW-2026-10-14.md', title: 'The focused review', example: 'FR:W1' },
@@ -51,7 +53,7 @@ export const BACKLOG_ARCHIVE_FILE = 'docs/archive/backlog/BACKLOG-done.md';
  * (test/unit/doc-links.test.ts) compares the list with the anchors of docs/BACKLOG.md.
  */
 export const OPEN_BACKLOG_ITEMS: readonly string[] = [
-    'S8', 'S25', 'S36', 'S44', 'S49', 'S60', 'S69', 'S70', 'S74', 'S76', 'S79', 'S81', 'S82', 'S83', 'S84', 'S85', 'S87', 'S89', 'S90', 'S91', 'S92', 'S93', 'S94', 'S95', 'S96', 'S97', 'S98', 'S99', 'S100', 'S101', 'S102', 'S103', 'S105', 'S108', 'T10', 'T11',
+    'S8', 'S25', 'S36', 'S44', 'S49', 'S60', 'S69', 'S74', 'S76', 'S79', 'S81', 'S82', 'S83', 'S84', 'S85', 'S87', 'S89', 'S90', 'S91', 'S92', 'S93', 'S94', 'S95', 'S96', 'S97', 'S98', 'S99', 'S100', 'S101', 'S103', 'S105', 'S108', 'S109', 'S111', 'T10', 'T11', 'T12',
 ];
 
 /** The file that holds a backlog item: the backlog while it is open, the archive once it is done. */
@@ -76,16 +78,19 @@ export const ADRS = {
 /** The lifecycle model's findings (research 17), cited bare: `LM-2`. */
 export const MODEL_FINDINGS_FILE = 'docs/research/17_formal_methods/lifecycle-model.md';
 
+/** The owner's rulings (docs/RULINGS.md), cited as `OR-2026-12-06-keys`: the date and a slug, each entry's anchor. */
+export const RULINGS_FILE = 'docs/RULINGS.md';
+
 export type IdPrefix = (typeof PREFIXED_SOURCES)[number]['prefix'];
 
 const PREFIXES = PREFIXED_SOURCES.map(source => source.prefix).join('|');
 
 /**
  * Every ID in the registry's formats, wherever it is cited: a prefixed finding, a backlog S or T item, an ADR (with its
- * optional `#anchor`) or a model finding. Global: use with matchAll.
+ * optional `#anchor`), a model finding or a ruling. Global: use with matchAll.
  */
 export const ID_CITATION = new RegExp(
-    `\\b(?:(?:${PREFIXES}):[A-Z][A-Za-z0-9]*(?:-\\d+)?|[ST]\\d{1,3}|ADR-\\d{3}(?:#[a-z0-9-]+)?|LM-\\d+)\\b`, 'g');
+    `\\b(?:(?:${PREFIXES}):[A-Z][A-Za-z0-9]*(?:-\\d+)?|[ST]\\d{1,3}|ADR-\\d{3}(?:#[a-z0-9-]+)?|LM-\\d+|OR-\\d{4}-\\d{2}-\\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)\\b`, 'g');
 
 /**
  * A finding ID cited bare, with no prefix: `M-2`, and round 1's `R3-6`. Each names a row in up to four reports, so it
@@ -108,6 +113,7 @@ export function resolveId(id: string): { file: string; anchor?: string } | undef
     }
     if (/^[ST]\d{1,3}$/.test(id)) return { file: backlogFile(id), anchor: idAnchor(id) };
     if (/^LM-\d+$/.test(id)) return { file: MODEL_FINDINGS_FILE, anchor: idAnchor(id) };
+    if (/^OR-\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return { file: RULINGS_FILE, anchor: idAnchor(id) };
     const adr = /^(ADR-\d{3})(?:#([a-z0-9-]+))?$/.exec(id);
     if (adr) {
         const file = (ADRS as Record<string, string>)[adr[1]!];

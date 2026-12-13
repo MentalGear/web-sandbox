@@ -20,8 +20,8 @@ predicts what the browser will do on the host page, and each prediction was a ne
 Research 22's trigger asked for a default whose review does not depend on that code.
 [Research 24](research/24_sealed_mode/README.md) measured what would remain if the default had no network at all: the
 same view, worker, renderer and bootstrap, with no network code on the build's path, and a policy that admits no network
-source. About 2 500 lines of `src/` leave the default's path, and the host page is asked one value, `crossOriginIsolated`,
-only to refuse.
+source. About 2 500 lines of `src/` leave the default's path, and the host page is asked one fact, whether it has what
+cross-origin isolation unlocks (`crossOriginIsolated`, or a `SharedArrayBuffer` constructor), only to refuse.
 
 ## Decision
 

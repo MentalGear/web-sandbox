@@ -3,7 +3,7 @@ import { escapeAttribute, FRAME_REFERRER_POLICY, WRAPPER_BASE, WRAPPER_STYLE } f
 import { mintUncodedError } from './minted-errors';
 
 /**
- * The `srcdoc` documents of the network modes (research 24, D9; ADR-009), which the element writes through the one HTML
+ * The `srcdoc` documents of the network modes (OR-2026-11-07-network-modes-build-flag; ADR-009), which the element writes through the one HTML
  * sink of the library's (html-sinks.ts, setLibrarySrcdoc):
  *
  *   host page
@@ -52,7 +52,7 @@ export function buildGuestDocument(parts: GuestDocumentParts): string {
         `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(parts.csp)}">`,
         // No CSP directive governs <link rel=dns-prefetch> or rel=preconnect: they resolve a host name, or open a
         // connection, to any origin (BR:PD3). This turns DNS prefetching off for the guest
-        // document where an engine honours it (Firefox); what remains is a residual (README), closed by strict mode.
+        // document where an engine honours it (Firefox); what remains is a residual (docs/API.md, "Mode limits"), closed by strict mode.
         `<meta http-equiv="x-dns-prefetch-control" content="off">`,
         `<script>${parts.bootstrapScript}</script>`,
     ].join('');

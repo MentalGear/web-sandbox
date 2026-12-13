@@ -3,8 +3,8 @@ import { BRIDGE_PREFIX, WRAPPER_PREFIX } from './srcdoc-documents';
 import { TRUSTED_TYPES_POLICY, TrustedTypesRefusal } from './trusted-types';
 
 /**
- * The element's HTML sinks on a host page that enforces Trusted Types, which only the network modes write (research 24,
- * D9; ADR-009: sealed mode's view is the served file, which the element frames by its URL). Under the host page's
+ * The element's HTML sinks on a host page that enforces Trusted Types, which only the network modes write (OR-2026-11-07-network-modes-build-flag;
+ * ADR-009: sealed mode's view is the served file, which the element frames by its URL). Under the host page's
  * `require-trusted-types-for 'script'`, Chromium and WebKit throw a TypeError when a string reaches an HTML sink
  * (measured; R1:R3-1), and the element has three: the wrapper's `srcdoc`, the fetch bridge's frame's `srcdoc`, and the inert parse of guest markup it reads before a
  * build of cooperative mode (DOMParser: its script warning and its file references; a strict or sealed build reads no markup, BD7:LIM-1). Without a policy the build fails with "could not

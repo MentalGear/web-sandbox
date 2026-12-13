@@ -11,6 +11,11 @@ import { builtinEnvironments, type Environment } from 'vitest/environments';
  * tests replace) declares it, `// @vitest-environment-options {"unitFetch":"refuse"}`: its global then has a `fetch`
  * that refuses every request, as a network failure does. Node's is put back at the teardown.
  *
+ * Not cross-origin isolated: the global has no `SharedArrayBuffer`, as no page an engine does not isolate has one (Node's
+ * is left on the global by vitest). The element reads the host page's isolation from that name as its module is evaluated
+ * (src/lib/environment-check.ts, `holdsIsolationPowers`), and with Node's there every build would be refused. A test
+ * that makes shared memory takes the constructor from test/unit/shared-memory.ts. Node's is put back at the teardown.
+ *
  * A unit test that runs a bootstrap runs it on jsdom's global, and the bootstrap stays as it would in a sandbox document:
  *
  * - its request gate pins `fetch`, `XMLHttpRequest` and `WebSocket` there as not configurable (src/lib/in-sandbox-script.ts).
@@ -28,7 +33,9 @@ export default <Environment>{
     viteEnvironment: 'client',
     async setup(global, options) {
         const nodeFetch = Object.getOwnPropertyDescriptor(global, 'fetch');
+        const nodeSharedArrayBuffer = Object.getOwnPropertyDescriptor(global, 'SharedArrayBuffer');
         const { teardown } = await builtinEnvironments.jsdom.setup(global, options);
+        Reflect.deleteProperty(global, 'SharedArrayBuffer');
         if (asksForFetch(options)) Object.defineProperty(global, 'fetch', { value: unitFetch, writable: true, configurable: true });
         else Reflect.deleteProperty(global, 'fetch');
         const clearTimers = trackTimers(global);
@@ -44,6 +51,7 @@ export default <Environment>{
                 await teardown(view);
                 const left = Object.getOwnPropertyDescriptor(global, 'fetch');
                 if (nodeFetch && (left === undefined || left.value === unitFetch)) Object.defineProperty(global, 'fetch', nodeFetch);
+                if (nodeSharedArrayBuffer && !Object.hasOwn(global, 'SharedArrayBuffer')) Object.defineProperty(global, 'SharedArrayBuffer', nodeSharedArrayBuffer);
             },
         };
     },
