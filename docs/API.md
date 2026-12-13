@@ -42,9 +42,9 @@ leaves to you, read the [threat model](THREAT-MODEL.md).
 | **guest** | The app's code while it runs, in its realm (a worker, or in cooperative mode a document), and what that code can reach. "Guest-chosen" is what only the guest decided. |
 | **grants** | What you allow the app: the second argument of `start()` (host methods, `guestWrites`, `origins`, the other options). |
 | **environment** | The frames and worker one build of the app makes. `reset()` makes a new one; the app's files and the grants stay. |
-| **view** | The library's own visible frame in sealed and strict mode. It runs only the library's script, admitted by its hash, and shows what the guest's worker renders. Sealed mode's view is the served file; strict mode's is a `srcdoc` document with the same bootstrap. |
+| **view** | The library's own visible frame in sealed and strict mode. It runs only the library's script, admitted by its hash, and shows what the guest's worker renders. In sealed mode the view is an `about:srcdoc` frame inside the served file; strict mode's is a `srcdoc` document with the same bootstrap. |
 | **worker** | Where guest code runs in sealed and strict mode (and alone in worker mode). |
-| **served file** | `sealed-document.html`: the one static file you serve, which is sealed mode's view. Other names for it in older text ("served document", "sealed document") mean the same file. |
+| **served file** | `sealed-document.html`: the one static file you serve, which holds sealed mode's view. Other names for it in older text ("served document", "sealed document") mean the same file. |
 | **network modes** | Strict, cooperative and worker mode, with the options `origins` and `fetchBridge`. |
 | **default build** | The package as built by default: sealed mode alone. |
 | **network build** | The package built with `WEB_SANDBOX_NETWORK_MODES=1`: sealed mode and the network modes ([Builds](#builds)). Text that is only true of it says so (**network build**). |
@@ -225,7 +225,7 @@ defineWebSandbox({ documentUrl: '/static/sealed-document.html' });              
 defineWebSandbox({ tagName: 'my-sandbox', documentUrl: '/static/sealed-document.html' }); // or a tag of your own (instead, not as well)
 ```
 
-Sealed mode's view is a static file the package ships, `sealed-document.html`: the package exports it as
+Sealed mode's view is held by a static file the package ships, `sealed-document.html`: the package exports it as
 `web-sandbox/sealed-document.html` (`dist/sealed-document.html`). Serve it unchanged, from the origin that serves the
 library (copy it into the directory your site serves static files from), and give its URL once, here: every element of
 the page frames it.
