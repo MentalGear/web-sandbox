@@ -1014,7 +1014,7 @@ page's main thread for 20 looping videos).
 What neither switch removes: a pointer moving over many elements with `:hover` rules restyles them on every move
 (80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
 APNG, WebP: WebKit +22 points for 2 000); indeterminate `<progress>` (up to +4 points for 5 000). See
-[Modes](#modes).
+[the view's cost, (d)](#d-outside-the-bound).
 
 ### `links`
 
