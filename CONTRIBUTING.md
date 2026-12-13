@@ -103,6 +103,10 @@ All specs run on the shared harness in `test/e2e/fixture.ts`; drive the sandbox 
 
 ## Fixing a finding
 
+No fix starts before the owner agrees to it (`OR-2026-12-13-ask-before-fix`): the finding is presented with its
+exploit steps, its impact and scope, and the cost-to-fix trade-off of each option, fixing it or documenting it
+([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). Once agreed:
+
 Every fix names the class of its finding ([research 18](docs/research/18_finding_classes/README.md)), and extends
 that class's single list or chokepoint and its structural test. A fix for one instance only is not done. The classes
 that stopped producing findings were each closed by replacing a list of bad cases with a list of allowed ones, plus a
@@ -139,8 +143,8 @@ generated from.
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
-gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense
-(`OR-2026-10-21-board-clean`).
+gaps and correctness bugs with no data effect do not count either, and are fixed where that makes sense
+(`OR-2026-10-21-board-clean`), once the owner agrees (`OR-2026-12-13-ask-before-fix`).
 
 What else does not count, or counts as low, is ruled and cited by ID: a field of the autofill data holding a value
 (`OR-2026-11-29-autofill-presence`), leaks that are low by their nature (`OR-2026-11-30-low-by-nature`), a cooperating

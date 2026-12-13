@@ -65,6 +65,15 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Documented for embedders in:** [THREAT-MODEL, "Availability"](THREAT-MODEL.md#availability) and [the resource limits' open gaps](THREAT-MODEL.md#resource-limits)
 - **Recorded in:** the S74 entry of the backlog, on pass 1 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history)); THREAT-MODEL, "Availability" states it as "In the S74 review board's fix batches, a finding that leaks data is fixed; every denial-of-service or availability finding, including a budget that fails open with only an availability effect, is backlogged. Backlogged is not mitigated and not downgraded"
 
+### <a id="or-2026-12-13-ask-before-fix"></a>`OR-2026-12-13-ask-before-fix` · The owner approves every fix before it starts
+
+- **Date:** 2026-12-13
+- **Rule:** before starting any fix, the user (I) must be asked and a cost-to-fix trade-off presented with the possible exploit steps and impact / scope.
+- **Reason:** "it appears we have come to a point where we only find small issues."
+- **Covers:** every fix of a finding, whatever found it (a board pass, a review, a test, CI, a reading of the docs), at any severity; it comes before the "fixed right away" of [`OR-2026-10-21-board-clean`](#or-2026-10-21-board-clean) and the "fix now" of [`OR-2026-10-21-fix-leaks-first`](#or-2026-10-21-fix-leaks-first), which say what is fixed once the owner agrees. The procedure is CLAUDE.md, "Before starting a fix", and CONTRIBUTING.md, "Fixing a finding"
+- **Documented for embedders in:** — (a rule of the work, not of the library)
+- **Recorded in:** the owner's answer in this session, after board pass 14
+
 ## Availability
 
 ### <a id="or-2026-10-20-availability"></a>`OR-2026-10-20-availability` · Slowing the host page is documented, not mitigated
