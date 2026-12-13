@@ -150,7 +150,7 @@ Specs under `test/e2e/` and `docs/research/` run on Chromium, Firefox and WebKit
 
 ### The host page's context
 
-<!-- describes: inherited-context sig:d71a -->
+<!-- describes: inherited-context sig:cf6f -->
 The documents of strict, cooperative and worker mode are `srcdoc` frames, so each starts from what its parent has: a copy of the host page's policy container
 (its CSP list, Trusted Types requirement and embedder policy), the base URL, the site its cookies belong to, the
 Service Worker's reach, whether it is a secure context and the browser's shared UI surfaces; every frame of the page, `srcdoc` or not, evaluates its media features from the host page's presentation (its colour scheme, its CSS `zoom`, its fullscreen); an engine may answer a realm
@@ -177,7 +177,11 @@ the values or their lengths, which is not a leak (the `fieldPresence` residual; 
 only by the user's own act in it (`VIEW_INSERTIONS`), read from the state of the buttons (`VIEW_BUTTON_EVENTS`), so
 the PRIMARY selection a middle press pastes, in any order with another button, and a drag from outside the view enter no
 control, and what the user pastes by their own key, context menu or primary press is theirs
-(the `userPaste` residual); `fileHeaders` is sealed mode's own
+(the `userPaste` residual); `undoHistory` remains, documented and not handled
+([`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history)): on WebKit the user's own undo and redo keys in a
+guest's field, past their edits there, undo or redo their typing in the host page's fields, which the guest cannot start
+and learns nothing of; the embedder keeps no unsaved typed input beside the element on WebKit, keeps it restorable, or
+refuses the undo on its own fields ([API.md](API.md#warning-undo-history); the `userUndo` residual); `fileHeaders` is sealed mode's own
 and reduced: a policy on the served file's response that the policy check sees ends the build, and one it cannot
 provoke finds no load of the guest's to report; `scrollPosition` is reduced: with no act of the user's nothing of the
 view scrolls the host page, and a press, a click or a drop scrolls it only where the engine reveals the guest's control
@@ -223,6 +227,7 @@ so nothing of it depends on the page's URL).
 | [`uiSurfaces`](#channel-uisurfaces) | all | N/A |
 | [`autofill`](#channel-autofill) | Chromium, Firefox | reduced |
 | [`insertion`](#channel-insertion) | all | reduced |
+| [`undoHistory`](#channel-undohistory) | WebKit | remains |
 | [`scrollPosition`](#channel-scrollposition) | all | reduced |
 | [`eventDispatch`](#channel-eventdispatch) | all | remains |
 | [`hostWindow`](#channel-hostwindow) | all | remains |
@@ -460,6 +465,16 @@ The browser's stores a control can be filled from that are not the view's: Linux
 - **Sealed mode:** reduced: no PRIMARY selection, and no drag from outside the view, enters a control of the view; what the user pastes into the field they are in by their own key, context menu or primary press (a touch's callout, the browser's Edit menu) is theirs
 - **Covered by:** [view-insertions.spec.ts](../test/e2e/view-insertions.spec.ts), [view-insertions.test.ts](../test/unit/view-insertions.test.ts), [view-autofill.test.ts](../test/unit/view-autofill.test.ts), [sealed-reach.spec.ts](../test/e2e/sealed-reach.spec.ts)
 
+#### Channel `undoHistory`
+
+The browser's undo history: WebKit keeps one for the page, every frame's edits in it, so the user's own Undo or Redo key in a field of the sandbox, once their edits there are undone, undoes or redoes what they typed into a field of the host page, which hears trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) and changes its value. Chromium and Firefox keep the history within the frame (the ledger row `undo-history-scope`)
+
+- **Inherited by:** strict and sealed mode's view, whose text fields WebKit gives the page's undo history; cooperative mode's guest document, whose fields share it
+- **How the library neutralises it:** Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine, so the user's undo and redo in a guest's field are the browser's, as in any frame. The guest cannot start it in strict and sealed mode: its code runs in a worker, which has no document and no edit command, and the view runs no edit command (no `execCommand`); only the user's key does, and it changes a field of the host page, nothing of which reaches the guest. The embedder on WebKit keeps no unsaved typed input on the host page beside the element, or keeps it where it can restore it, or cancels `beforeinput` of the kinds `historyUndo` and `historyRedo` on its own fields while the element has the focus (docs/API.md#warning-undo-history). Cooperative mode's guest document runs the guest's script, which can run the command itself (documented)
+- **Engines:** WebKit
+- **Sealed mode:** remains: the user's own undo and redo keys in a field of the view walk WebKit's undo history of the page into the host page's fields; the guest cannot start it, and nothing of it reaches the guest (the residual `userUndo`)
+- **Covered by:** [view-undo-history.spec.ts](../test/e2e/view-undo-history.spec.ts), [view-insertions.test.ts](../test/unit/view-insertions.test.ts)
+
 #### Channel `scrollPosition`
 
 The host page's scroll position: a framed document that focuses an element has the browser scroll it into view through every scrolling ancestor, across frames, the host page's viewport included. A guest whose box is partly outside the window could so move the host page under the user's resting pointer, and their next click would land on a control of the host page (BD11:EMBEDDER-1): by the guest's `set({ focus })`, by a label's activation on the user's click, and by the browser's interactive validation of a submitted form; and with a pointer act of the user's alone, no key (BD13:EMBEDDER-1), by the browser's own focus of a press and the focus a control's default action gives again (Chromium: a select, a list box, a search field's clear button, a number field's spin button, a date or time input's field, a customizable select's picker; WebKit: the clear button), and by a drop into a field (Firefox), each after a guest's `:focus`, `:focus-within`, `:has(:focus)` or `:active` rule moved the control, or of a control taller than the window. The user's own key in a focused field has the browser reveal its caret the same way, wherever in its box the guest placed the field and the caret (BD12:EMBEDDER-1, BD12:EMBEDDER-3)
@@ -523,7 +538,7 @@ The host page's thread and process: the strict view and the cooperative frame ca
 
 ### What a sealed guest can reach, row by row
 
-<!-- describes: sealed-reach sig:f3cb -->
+<!-- describes: sealed-reach sig:066d -->
 The inventory above lists the channels found so far; this one closes the class by enumeration
 ([research 18](research/18_finding_classes/README.md#class-a-closed-by-enumeration)). In sealed mode guest code reaches the
 browser through two allowlists only: the worker's globals (`SEALED_WORKER_GLOBALS`, which has no `fetch`, `XMLHttpRequest` or
@@ -554,7 +569,9 @@ while they are in it, is the row's residual `userField`, and which fields of the
 guest's CSS may lay out by the browser's states of a field, is the residual `fieldPresence`: not a leak
 ([`OR-2026-11-29-autofill-presence`](RULINGS.md#or-2026-11-29-autofill-presence)). The `insertion` column classifies the same controls against what the browser inserts into them: an
 insertion enters one only by the user's own act in the view (`viewInsertions`), and what the user pastes by that act is
-the row's residual `userPaste`. The `scrollPosition` column classifies every surface of the view on its own (the test
+the row's residual `userPaste`. The `undoHistory` column classifies them against the user's own undo and redo keys: on
+WebKit those keys in a text field of the view walk the page's one history, into the host page's fields once the user's
+edits in the view are undone, the row's residual `userUndo`; neither the view nor the worker runs an edit command. The `scrollPosition` column classifies every surface of the view on its own (the test
 fails on one it does not name): a label and its `for` are neutralised by the view's one focus function, which reveals its
 target inside the view (`viewFocusFunction`, `labelActivation`) and focuses no input whose focus an engine scrolls
 whatever it asks (`unpreventableFocusRefusal`), and every value constraint by `novalidate` on every form (`forcedNoValidate`), so the browser's
@@ -599,7 +616,7 @@ sends every way the guest styles markup and an absolute `<base>` through `start(
 element's insertion, on the same host page, and the page's endpoint and its listener receive nothing.
 
 <!-- generated:begin sealed-reach -->
-730 names × 29 rows = 21170 cells.
+730 names × 30 rows = 21900 cells.
 
 | Row | None | Neutralised | Remains |
 | :--- | :--- | :--- | :--- |
@@ -626,6 +643,7 @@ element's insertion, on the same host page, and the page's endpoint and its list
 | [`uiSurfaces`](#row-uisurfaces) | 716 | 14 | 0 |
 | [`autofill`](#row-autofill) | 710 | 10 | 10 |
 | [`insertion`](#row-insertion) | 723 | 1 | 6 |
+| [`undoHistory`](#row-undohistory) | 724 | 0 | 6 |
 | [`scrollPosition`](#row-scrollposition) | 683 | 20 | 27 |
 | [`eventDispatch`](#row-eventdispatch) | 715 | 15 | 0 |
 | [`hostWindow`](#row-hostwindow) | 722 | 0 | 8 |
@@ -776,6 +794,13 @@ element's insertion, on the same host page, and the page's endpoint and its list
 - **Neutralised:** 1, by `valueModel`, `viewInsertions`
 - **Remains:** 6
     - `userPaste` (from `form`, `viewApi`): what the user pastes into the control they are in by their own act in the view (a key such as Control+V or Shift+Insert, the context menu's Paste, or the browser's Edit menu and a touch's paste callout after a primary press) reaches the guest as typing does: the clipboard, or the kill buffer a yank inserts, is what the user chose to put there
+
+#### Row `undoHistory`
+
+- **None:** 724
+- **Neutralised:** 0
+- **Remains:** 6
+    - `userUndo` (from `form`, `viewApi`): on WebKit (27.2, Linux, measured), the user's own Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) key in a field of the guest's, once their own edits there are undone, undoes or redoes their typing in the host page's fields, step by step, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there; Chromium 159 and Firefox 159 keep the history within the frame. The guest cannot start it: its code has no document or edit command, and the view calls none. It does not count as a finding (OR-2026-12-13-undo-history). Safari on macOS and iOS (Command+Z, the Edit menu, iOS's undo gestures) is not measured. The host page's cancel of `beforeinput` of the two kinds on its own fields while the element has the focus keeps them, on every engine (measured)
 
 #### Row `scrollPosition`
 
@@ -1069,6 +1094,13 @@ states it as the browser's own bug and does not mitigate it; Safari's media stac
   [research 34](research/34_non_http_host/README.md)'s fixture, under `connect-src 'none'`), so a strict-mode guest with a
   network option could detect installed extensions; with the library this is not yet measured ([S90](BACKLOG.md#s90)).
 - **UI spoofing inside the element's box**, and what the user chooses to do with what the view shows.
+- **The user's own undo and redo keys on WebKit** (documented, not handled,
+  [`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history); the `undoHistory` row's residual `userUndo`).
+  WebKit keeps one undo history for the page, so the user's Undo or Redo in a guest's field, past their own edits there,
+  undoes or redoes their typing in the host page's fields, with trusted `historyUndo` and `historyRedo` input events
+  there; Chromium and Firefox keep it within the frame ([view-undo-history.spec.ts](../test/e2e/view-undo-history.spec.ts)).
+  The guest cannot start it (no document, no edit command; the view runs none) and learns nothing of it. Cancelling the
+  keys would take keyboard undo from the user in the guest's fields. What to do: [docs/API.md](API.md#warning-undo-history).
 - **The user's own keys scrolling the host page** (a stated limit, [`OR-2026-12-06-keys`](RULINGS.md#or-2026-12-06-keys) for a key in a field and [`OR-2026-12-05-focus-navigation`](RULINGS.md#or-2026-12-05-focus-navigation) for Tab and the keys that move focus; the `scrollPosition` row's residual
   `userKeys`; [BD12:EMBEDDER-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-1),
   [BD12:EMBEDDER-3](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-3),
@@ -1306,6 +1338,7 @@ the test tooling. Each branch of a spec on the engine cites its row (`// ledger:
 | <a id="engine-touch-on-the-view"></a>`touch-on-the-view` | Whether the host page hears a touch on a sandbox's frame, which `autoResize`'s pointer hold reads | No pointer event of the touch reaches the element; the guest's frame gets the press, and the tap's click is hit-tested at its end, so content moved under the finger during the press takes it (measured 2026-11-30) | `pointerover` and `pointerenter` (`pointerType` touch) on the element at the touch, and its `pointerleave` only at a later touch elsewhere | No pointer event of the touch reaches the element | The engines' routing of a touch to a frame of another origin. Made uniform where it matters: the host page's hold follows no touch, and in sealed and strict mode the view, which forwards every press to the guest, holds its height reports while a press that began in it lasts (auto-resize.ts, in-sandbox-view.ts). Cooperative mode's touch press stays unheld on Chromium and WebKit for a growth (documented); a shrink is no change in any mode, since the height never decreases within one environment (auto-resize.ts, BD11:OPEN-1). The suite holds a touch down through Chromium's DevTools protocol: Playwright has no touch held down on Firefox or WebKit | [auto-resize.spec.ts](../test/e2e/auto-resize.spec.ts) |
 | <a id="engine-wheel-under-resting-pointer"></a>`wheel-under-resting-pointer` | When the host page hears `pointerenter`, and the guest a `wheel` event, as a wheel scroll brings a sandbox's frame under a pointer that does not move (`autoResize`'s pointer hold reads the first) | `pointerenter` during the scroll; the guest gets the next `wheel` event, with the pointer's coordinates | `pointerenter` 60 to 110 ms after the scroll stopped; the guest gets no `wheel` event of that gesture | `pointerenter` 110 to 214 ms after the scroll stopped; the guest gets the next `wheel` event, with the pointer's coordinates, before it (BD11:OPEN-1, measured 2026-12-01) | The engines' order of hover updates after a scroll. Made harmless for a shrink: the auto height never decreases within one environment, so no report moves the host page's content up under the pointer, whatever the host page has heard (auto-resize.ts). What stays: a growth WebKit's late `pointerenter` does not hold, which can move the element itself only in a layout where a taller element does not cover its former box | [auto-resize.spec.ts](../test/e2e/auto-resize.spec.ts) |
 | <a id="engine-primary-selection-paste"></a>`primary-selection-paste` | Whether a middle-click pastes Linux's PRIMARY selection (what the user last selected, on any page) into the control under the pointer | `pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux); a middle button pressed while another is down raises no `pointerdown` (a `pointermove` and `mousedown` of button 1), and released after the other no `auxclick` (`pointerup` and `mouseup` of button 1), before the same `paste` | The same events as Chromium for a middle-click (Firefox 159, Linux); an `auxclick` of button 1 in every order of a chord | Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE) | The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path | [view-insertions.spec.ts](../test/e2e/view-insertions.spec.ts) |
+| <a id="engine-undo-history-scope"></a>`undo-history-scope` | Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history | The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's | The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's | The page's: once the user's own edits in the guest's field are undone, their Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there | The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured | [view-undo-history.spec.ts](../test/e2e/view-undo-history.spec.ts), [sealed-reach.spec.ts](../test/e2e/sealed-reach.spec.ts) |
 | <a id="engine-drag-into-a-frame"></a>`drag-into-a-frame` | Which drag from outside the view the suite can release over a sandboxed frame | Playwright's mouse drag of the host page reaches no sandboxed frame; the DevTools protocol's `Input.dispatchDragEvent` is an external drag, which no document of the page started, and reaches the view's control | Playwright's mouse drag of the host page's item, link or selection reaches the view's control under the pointer | Playwright's mouse drag reaches no sandboxed frame, and the driver has no external drag: the evidence is the view's cancel of a dispatched `dragover` and `drop` | The drivers' drag-and-drop, not the engines' rule: the view refuses every drag it did not start on every engine (VIEW_INSERTIONS, BD10:EMBEDDER-2), and admits a drop of its own drag, which Firefox reveals through the host page (the row `drop-caret-reveal`); each engine's spec drives the drag its driver has | [view-insertions.spec.ts](../test/e2e/view-insertions.spec.ts) |
 | <a id="engine-temporal-input-focus-scroll"></a>`temporal-input-focus-scroll` | Whether a focus of a `date`, `month`, `week`, `time` or `datetime-local` input scrolls it into view whatever `preventScroll` says | It does: the view's `focus({ preventScroll: true })` of one, and the user's press on one after the view's own focus, focus one of its fields with a scroll through every scrolling ancestor, the host page included (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves it 1290 px in a 1400 px element, 1020 px with an `:active` one) | It does not: `preventScroll` holds, and the press the view focused first scrolls nothing; `month` and `week` are text fields | It does not: `preventScroll` holds, and the press the view focused first scrolls nothing | Chromium's focus of the input's inner field, which no call of the view's reaches. The view never focuses such an input itself, on every engine alike (VIEW_UNPREVENTABLE_FOCUS_TYPES: the guest's `set({ focus })` is refused, a label's activation clicks without focusing); the user's press on one is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal) | [view-focus-scroll.spec.ts](../test/e2e/view-focus-scroll.spec.ts) |
 | <a id="engine-drop-caret-reveal"></a>`drop-caret-reveal` | Whether the user's drop of a drag of the view's own text into a field reveals the field's caret through the host page | It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page | It does: the drop focuses the field and reveals the caret of its insertion through every scrolling ancestor, the host page included, in the same task (1010 px with a `:focus`, `:focus-within` or `:has(:focus)` rule that moves the field 1290 px in a 1400 px element); `month` and `week` inputs are text fields that take the drop | It does not: a drop into a field that a `:focus` rule of the guest's moved scrolls nothing of the host page | Firefox's default action of a drop, which no call of the view's reaches. The view admits a drop of its own drag (VIEW_INSERTIONS, BD10:EMBEDDER-2), and the scroll is the residual `unpreventableReveal` of INHERITED_CONTEXT.scrollPosition (OR-2026-12-12-unpreventable-reveal) | [view-focus-scroll.spec.ts](../test/e2e/view-focus-scroll.spec.ts) |

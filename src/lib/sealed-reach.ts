@@ -1014,6 +1014,14 @@ export const SEALED_REACH = {
             'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
         },
     },
+    undoHistory: {
+        rest: "runs no edit command and is no field the user edits: the worker has no document, and the view calls no `execCommand`",
+        cells: {
+            host: HOST_NOTHING,
+            form: remains(['userUndo'], "its text fields are where the user's own undo and redo keys walk WebKit's undo history of the page, into the host page's fields once their edits there are undone; the guest's code cannot run the command, and nothing of it reaches the guest"),
+            viewApi: remains(['userUndo'], "what it renders: its text fields, where the user's own undo and redo keys walk WebKit's undo history of the page; no operation runs an edit command"),
+        },
+    },
     scrollPosition: {
         rest: "focuses nothing and scrolls no frame: the worker has no document, and the host realm's passes show nothing",
         // Every surface of the view, and the view's API, has a cell of its own here (test/unit/sealed-reach.test.ts), so a

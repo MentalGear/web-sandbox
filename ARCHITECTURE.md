@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebd71a31a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebcf6f31a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -198,6 +198,10 @@ with its network options left empty: the sealed path never reaches the code that
   - *Insertions.* What enters a control at all is an insertion the user's own act in the view admits
     (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from outside the view are
     cancelled before the browser applies them.
+  - *Undo.* The user's undo and redo keys in a guest's field are the browser's, as in any frame: on WebKit, whose undo
+    history is the page's, they reach the host page's fields past the user's edits in the view, which the guest cannot
+    start (it has no edit command); documented, not handled (the `undoHistory` row,
+    [`OR-2026-12-13-undo-history`](docs/RULINGS.md#or-2026-12-13-undo-history)).
   - *Scroll.* With no act of the user's, nothing of the view scrolls the host page. Focus moves to an element that is not
     under the user's pointer only through the view's one focus function (`focusInView`, with `preventScroll`, revealing
     its target inside the view), which `set({ focus })` and a label's activation use, and every form has `novalidate`,

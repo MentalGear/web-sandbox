@@ -101,6 +101,23 @@ const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
     return `${scheme}; ${zoom}; ${fullscreen}`;
 };
 
+/**
+ * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
+ * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
+ * history for the page, every frame's edits in it, so once the user's own edits in the guest's field are undone, their
+ * Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input`
+ * (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
+ */
+export const UNDO_HISTORY_FACTS = {
+    chromium: { historyIsThePage: false },
+    firefox: { historyIsThePage: false },
+    webkit: { historyIsThePage: true },
+} as const;
+
+const undoHistory = (engine: keyof typeof UNDO_HISTORY_FACTS) => UNDO_HISTORY_FACTS[engine].historyIsThePage
+    ? "The page's: once the user's own edits in the guest's field are undone, their Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
+    : "The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's";
+
 const E2E = 'test/e2e/';
 
 /** The ledger, by row id. */
@@ -584,6 +601,14 @@ export const ENGINE_DIFFERENCES = {
         webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
         why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'undo-history-scope': {
+        what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",
+        chromium: undoHistory('chromium'),
+        firefox: undoHistory('firefox'),
+        webkit: undoHistory('webkit'),
+        why: "The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
+        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}sealed-reach.spec.ts`],
     },
     'drag-into-a-frame': {
         what: "Which drag from outside the view the suite can release over a sandboxed frame",

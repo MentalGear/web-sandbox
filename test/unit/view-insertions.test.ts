@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RENDER_ATTRIBUTES, VIEW_BUTTON_EVENTS, VIEW_INSERTION_ACTS, VIEW_INSERTION_KINDS, VIEW_INSERTIONS, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { inSandboxView, RENDER_ATTRIBUTES, VIEW_BUTTON_EVENTS, VIEW_INSERTION_ACTS, VIEW_INSERTION_KINDS, VIEW_INSERTIONS, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { SEALED_WORKER_GLOBALS } from '@src/lib/worker-globals';
 
 /**
  * The insertions the view admits (VIEW_INSERTIONS; INHERITED_CONTEXT.insertion; BD10:EMBEDDER-1, BD10:EMBEDDER-2), held to
@@ -89,6 +90,11 @@ describe('VIEW_INSERTIONS', () => {
     it('reads the button state of every pointer and mouse event that can report a button pressed or released, and of no other', () => {
         const changes = Object.keys(BUTTON_CHANGE_DOMAIN).filter(type => BUTTON_CHANGE_DOMAIN[type as keyof typeof BUTTON_CHANGE_DOMAIN]);
         expect([...VIEW_BUTTON_EVENTS].sort()).toEqual(changes.sort());
+    });
+
+    it("no undo or redo is the guest's to start (INHERITED_CONTEXT.undoHistory): the view runs no edit command, and the sealed worker has no document", () => {
+        expect(inSandboxView.toString()).not.toMatch(/execCommand/);
+        expect(SEALED_WORKER_GLOBALS as readonly string[]).not.toContain('document');
     });
 
     it('the view is given them', () => {
