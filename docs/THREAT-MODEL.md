@@ -982,10 +982,10 @@ cost column of its channel in [Budgets](API.md#budgets). A host page that can ne
 nothing the library states, the library's own limits ending a healthy sandbox, and a flood that breaks a security
 property are not availability findings, and are fixed as any other.
 
-**The board's rule ([`OR-2026-10-21-fix-leaks-first`](RULINGS.md#or-2026-10-21-fix-leaks-first)).** In the S74 review board's fix batches, a finding that leaks data is fixed;
+**The fix-batch rule ([`OR-2026-10-21-fix-leaks-first`](RULINGS.md#or-2026-10-21-fix-leaks-first)).** In the S74 review board's fix batches, a finding that leaks data is fixed;
 every denial-of-service or availability finding, including a budget that fails open with only an availability effect,
 is backlogged. Backlogged is not mitigated and not downgraded: the gaps that remain are listed under [Resource limits](#resource-limits).
-Its scope is sealed mode, the default ([above](#assets-and-parties)): a data finding that reaches only strict mode's
+The board's scope is sealed mode, the default ([`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope); [above](#assets-and-parties)): a data finding that reaches only strict mode's
 network options does not count against a clean pass.
 
 **Where the view runs.** Firefox, WebKit and Safari, Android WebView and Chromium's headless shell run the strict view on
