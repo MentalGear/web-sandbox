@@ -38,7 +38,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S97](#s97) | ⏳ open (P3 · M) · low, availability only | WebKit: each sealed start adds about 3.5 MB and one `CryptoQueue` thread to the web process |
 | [S98](#s98) | ⏳ open (P3 · S) · low | The media-src canary's fallback on Firefox rests on Firefox not fetching a preloaded track |
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
-| [S100](#s100) | ⏳ open (P3 · M) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
+| [S100](#s100) | ⏳ open (P3 · S) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
 | [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
 | [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
@@ -74,7 +74,7 @@ logged, so the resource is blocked from use, but a request whose URL is the payl
 Structured clone keeps an own `__proto__` key (measured in all three engines), so call arguments, results and
 `sandbox-log` args from the guest can hold one. Reading such an object is safe, and it never changes
 `Object.prototype`; merging it with `Object.assign` sets the target's prototype. Documented next to `bridge.expose()` and
-`sandbox-log` in the README ("Lifecycle" and "Calling between host and guest"). The element merges no guest data into its own state: its configuration goes through the
+`sandbox-log` in docs/API.md ("Before you ship", the [ship-methods](API.md#ship-methods) row). The element merges no guest data into its own state: its configuration goes through the
 config schema, which stores own data keys only (S20; `deepMerge` in `src/lib/utils.ts` is not used by the element). Asserted:
 `test/e2e/channel-isolation.spec.ts` ("B8").
 
@@ -86,7 +86,7 @@ Guest code takes focus from the host page and receives the user's keystrokes in 
 host page keeps focus) and, after a user's click in the guest, writes the clipboard (`writeText()` in Firefox and
 WebKit, `execCommand('copy')` in Chromium and Firefox): measured and asserted per engine
 (`FOCUS_AND_CLIPBOARD_FACTS`, `src/lib/engine-ledger.ts`). The
-guest can post messages to the host window; README and API.md say to act on a message only by `event.source`.
+guest can post messages to the host window; API.md says to act on a message only by `event.source` ([ship-event-source](API.md#ship-event-source)).
 
 ### <a id="s44"></a>S44 · Cooperative-mode limits, one frozen list — **documented** (limits)
 
@@ -414,7 +414,7 @@ findings").
 **Path.** `list()` in `src/lib/guest-writes.ts` returns `content: file.bytes.slice()` for every pending write, and
 `GUEST_WRITES_PER_SECOND = 100` bounds the events. An app keeps one 8 MiB write pending, then writes tiny new paths, 100 a
 second: that stays within both rates, since the byte window is 8 MiB a second. An embedder that answers each `fileswritten`
-with `listGuestWrites()` (the README's snippet puts the two side by side) copies about 8 MiB per event, up to about 800 MiB a
+with `listGuestWrites()` copies about 8 MiB per event, up to about 800 MiB a
 second on the host thread, and leaves the garbage.
 
 **Fix, by construction** (a new public name or option, so it needs the owner's approval first). Give `listGuestWrites()` a
@@ -424,7 +424,7 @@ with the write rate; state the cost in the docs of `fileswritten`. Unit test: wi
 
 ### <a id="s89"></a>S89 · A resizable `ArrayBuffer`'s maximum is reserved by the browser before any receiver measures it — ⏳ **open** (P3 · S · low, availability only)
 
-*[REVIEW-3.md](archive/reviews/DESIGN-REVIEW-3.md), finding 5, its probe 6 ([p6-output.txt](archive/reviews/design-review-3/p6-output.txt)).* Class P,
+*Design review 3 ([the report](archive/reviews/DESIGN-REVIEW-3.md)), finding 5, its probe 6 ([p6-output.txt](archive/reviews/design-review-3/p6-output.txt)).* Class P,
 the snapshot measure (a length counted for a buffer whose clone carries more; research 18), and E-cpu for the browser's work before it. Availability only: no data moves, the host page kept control in every run measured, and `terminate()` or
 removing the element ends it (CONTRIBUTING.md, "Availability findings").
 
