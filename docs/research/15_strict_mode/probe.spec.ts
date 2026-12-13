@@ -526,12 +526,18 @@ test('P7 render flood: host responsiveness while the worker renders as fast as i
         // The process model varies by Chromium build and environment (the full browser keeps sandboxed frames out
         // of process here; the headless shell on CI runners keeps them in the host's), so it is measured, not assumed.
         if (browserName === 'chromium') m.outOfProcess = (await chromiumOutOfProcessFrames(page)) > 0;
+        // removeMs is the removal's own stall of the host thread, timed in the page; reachMs adds the wait for the
+        // host thread, which the flood keeps busy where the view shares it (the flood's lag, without flow control).
         const t = Date.now();
-        await page.evaluate(() => document.getElementById('outer')!.remove());
-        const removeMs = Date.now() - t;
+        const removeMs = await page.evaluate(() => {
+            const start = performance.now();
+            document.getElementById('outer')!.remove();
+            return Math.round(performance.now() - start);
+        });
+        const reachMs = Date.now() - t;
         await startLag(page);
         await page.waitForTimeout(1500);
-        m.endless = { removeMs, hostLagAfterMs: await lag(page) };
+        m.endless = { removeMs, reachMs, hostLagAfterMs: await lag(page) };
     }
     for (const [key, html] of Object.entries(renders)) applyBound[key] = Math.max(applyBound[key]!, (await oneApplyStall(page, html, 1)).bound);
     const quietAfter = Math.max(quiet, await quietStall(page));
@@ -539,8 +545,9 @@ test('P7 render flood: host responsiveness while the worker renders as fast as i
     log(browserName, 'P7', m);
 
     // All engines: every render arrives; the view applies only a handful (latest wins per frame);
-    // removing the frame stops an endless flood and the host is quiet afterwards. The removal itself
-    // took ≤ ~20 ms in Chromium and Firefox, but 0.17–2.7 s of blocked host thread in WebKit.
+    // removing the frame stops an endless flood and the host is quiet afterwards. The bound is on the removal's own
+    // stall, timed in the page (S102): reachMs, which adds the wait for a host thread the flood keeps busy, is the
+    // flood's lag without flow control, a measured figure that depends on the machine and is not bounded here.
     expect(m.burst.stats.received).toBe(200);
     expect(m.burst.stats.applied).toBeLessThanOrEqual(20);
     const sharedThread = browserName !== 'chromium' || !m.outOfProcess;
@@ -555,7 +562,7 @@ test('P7 render flood: host responsiveness while the worker renders as fast as i
         }
     } else if (browserName === 'chromium') {
         // measured (headless shell, view in the host's process): the view shares the host's thread like Firefox's;
-        // a 1 MiB apply ≈ 0.25–0.5 s of host lag, removal of a flooding frame ≈ 1 s; flow control still bounds it
+        // a 1 MiB apply ≈ 0.25–0.5 s of host lag, the removal itself ≈ 0.5 s, reached after ≈ 3–5 s of the flood's lag; flow control still bounds it
         expect(m.ackedOneWord1MiB.hostLagMaxMs).toBeLessThan(applyBound.oneWord1MiB!);
         expect(m.ackedMarkup1MiB.hostLagMaxMs).toBeLessThan(applyBound.markup1MiB!);
         expect(m.ackedOneWord64KiB.hostLagMaxMs).toBeLessThan(applyBound.oneWord64KiB!);

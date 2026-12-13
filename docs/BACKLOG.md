@@ -40,7 +40,6 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S99](#s99) | ⏳ open (P3 · S) · low, cosmetic | Console noise and one start error text that names only the host page's policy |
 | [S100](#s100) | ⏳ open (P3 · S) · low | The library's own console lines name the broken rule and quote no guest text (BD8:CHL-1, the code side; no data effect) |
 | [S101](#s101) | ⏳ open (P3 · S) · low, correctness | An entry that leaves its scope with a top-level `let` of a global name posts clean verdicts, so the build is `ready` and then ends (BD8:CHL-2) |
-| [S102](#s102) | ⏳ open (P3 · S) · low, test infrastructure | Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms; a loaded runner took 5 371 ms |
 | [S103](#s103) | ⏳ open (P3 · S) · low, to measure | A WebVTT `STYLE` block is CSS the view never cuts (a suspicion of pass 8's isolation reviewer; no request or violation measured) |
 | [S105](#s105) | ⏳ open (P3 · S) · low, availability only, to measure | The worker's source holds the entry twice, once as a JSON literal that can be 6 times the entry (an observation of pass 9's channels reviewer) |
 | [S108](#s108) | ⏳ open (P2 · S) · medium, availability only | The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget (S74 board BD11:CHANNEL2-1) |
@@ -609,17 +608,6 @@ start". The entry never runs and no data moves; the cost is that `ready` promise
 before the entry, so a prelude that throws has posted none. **Test:** each escape form (`function`, `let`, `const`,
 `class`, over a name the prelude reads) never yields `ready`; the reproduction is `test/e2e/zz-p8chl-early.spec.ts` of the
 pass 8 reviewer (not committed).
-
-### <a id="s102"></a>S102 · Research 15's probe P7 bounds a flooding frame's removal by a fixed 5 000 ms — ⏳ **open** (P3 · S · low, test infrastructure)
-
-`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) expects the removal of an endlessly rendering frame
-under 5 000 ms on WebKit and on Chromium where the view shares the thread. The library's specs measure against the
-machine's own idle baseline instead ([T7](archive/backlog/BACKLOG-done.md#t7), `test/e2e/host-share.ts`). A loaded CI
-runner took 5 371 ms on 9cebf20; locally the removal takes 11 to 13 ms.
-
-**By construction.** The bound is a multiple of the same page's idle stall, measured in the run (`quietStall`), as the
-specs of `host-share.ts` do, and the probe stays out of the specs' meters (`test/unit/host-share.test.ts` covers
-`test/e2e/` and does not cover the research folder: extend it to).
 
 ### <a id="s103"></a>S103 · A WebVTT `STYLE` block is CSS the view never cuts — ⏳ **open** (P3 · S · low, to measure)
 

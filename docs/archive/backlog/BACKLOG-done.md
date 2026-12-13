@@ -1757,6 +1757,19 @@ statement instead of repeating it.
 3. *`mode: null`: kept as it is.* Its capabilities are filtered as strict mode's before every build refuses the mode;
    nothing is stored or built, so the point is closed.
 
+### <a id="s102"></a>S102 · Research 15's probe P7 bounds the removal's own stall, timed in the page — ✅ **done**
+
+`docs/research/15_strict_mode/probe.spec.ts` (P7, `m.endless.removeMs`) timed the removal of an endlessly rendering frame
+from the test runner, around `page.evaluate`. Where the view shares the host page's thread (WebKit, Firefox, Chromium's
+headless shell), that time is mostly the wait for a host thread the flood keeps busy: CI's headless shell took 2.6 to
+5.4 s, against the 5 000 ms bound. Timed in the page, the removal itself took 461 ms on the headless shell, 4 ms on
+WebKit and 66 ms on Firefox, while the runner saw 3.0 s, 0.88 s and 71 ms.
+
+**Done.** `removeMs` is the removal's own stall, timed in the page, and keeps its bound (5 000 ms where the view shares the
+thread, 1 000 ms out of process). `reachMs`, the runner's time with the wait, is the flood's lag without flow control: it
+is logged as a measured figure and not bounded. The probe's other upper bounds stay relative to the run (`applyBound`,
+`quietStall`, [T7](#t7)).
+
 ### <a id="s72"></a>S72 · The repeated-overrun rule (owner's decision on the 2 s limit) — ✅ **done**
 
 Class P, a budget that counts a proxy: the meter measures wall time, a stand-in for the view's own cost, so under

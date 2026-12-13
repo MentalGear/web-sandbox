@@ -117,6 +117,7 @@ PLAYWRIGHT_BROWSERS_PATH=<dir with firefox/webkit> bunx playwright test -c docs/
 | **P7** | Burst of 200 × 1 MiB renders, no flow control: applied / max host lag / max worker round trip | 3–5 applies / ≤ 30 ms / 115–130 ms | 7–11 / 145–255 ms / **0.85–1.1 s** | 1–2 / **1.2–1.4 s** / **1.2–1.5 s** |
 | P7 | One render in flight, 3 s: 1 MiB one word / 1 MiB markup / 64 KiB one word (max host lag) | ≤ 30 ms each | 180–255 / 210–265 / 15–55 ms | **1.2–1.6 s** / 0.3–0.43 s / 120–200 ms |
 | P7 | Endless flood stopped by removing the frame: removal (host blocked) / host lag after | ≤ 21 ms / quiet | ≤ 15 ms / quiet | **0.17–2.7 s** / quiet |
+| P7 | The same, re-measured with the removal timed in the page (2026-12-13, Playwright 1.65.1): the removal itself / with the wait for the host thread | 3 ms / 10 ms (full browser, out of process); headless shell, in process: 461 ms / 3.0 s (CI: 2.6–5.4 s) | 66 ms / 71 ms | 4 ms / 0.88 s |
 | **P8** | Referer, markup asks nothing (inherited no-referrer) | ✓ none | ✓ none | ✓ none |
 | P8 | Referer, `referrerpolicy=unsafe-url` or `<meta name=referrer>` in the view, or in a nested frame with/without forced `sandbox=""`: cross-site / same-site target | none / none | host origin / host origin | host origin / ✗ **full host URL incl. path and query** |
 | P8 | Host-page control with `unsafe-url`: cross-site / same-site | full URL / full URL | origin / full URL | origin / full URL |
@@ -142,11 +143,13 @@ Ordered by importance. **Holds**, **holds with changes**, or **fails**, with the
    - Every queued 1 MiB message is still deserialised on the view's thread, which is the host's thread
      in Firefox and WebKit.
    - In WebKit, one apply of a 1 MiB single word stalls the host for 1.2–1.6 s, and removing a
-     flooded frame stalled it for up to 2.7 s.
+     flooded frame stalled it for up to 2.7 s, timed from the test runner: most of that is the wait for the
+     host thread, which the flood keeps busy. Timed in the page, the removal itself takes a few ms.
    - In Chromium the view is out of process: no measurable host cost.
 
-   Stopping still works everywhere: removing the frame ends an endless flood. In WebKit, though, the
-   removal itself blocked the host for 0.17–2.7 s.
+   Stopping still works everywhere: removing the frame ends an endless flood. Where the view shares the host's
+   thread, the host reaches the removal only after the flood's lag (0.88 s in WebKit, 2.6–5.4 s in Chromium's
+   headless shell on CI); the removal itself takes 4 ms in WebKit and about 0.5 s in the headless shell.
    Changes:
    - Add flow control in the worker. `sandboxView.render` keeps the latest html per target and posts
      only after `VIEW_ACK` (one in flight). The render port must stay in a closure that guest code cannot
