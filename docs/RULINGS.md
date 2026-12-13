@@ -97,7 +97,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** The host decides liveness; nothing the view reports can extend a deadline indefinitely, since the view's thread is busy with renders the guest asks for. A design that meets it uses only what the host knows itself: while the host has a render in flight to its view, the per-operation rule applies instead of the ping; one registry on the host page, shared by every sandbox, records a render in flight anywhere on the page, so another sandbox's stall is told apart; and the host's own hard cap always holds. Availability-only and failing closed, so it stays here until the owner picks it up.
 - **Covers:** [S79](BACKLOG.md#s79)
 - **Documented for embedders in:** [API, "The single-operation bound"](API.md#b-the-single-operation-bound); [THREAT-MODEL, "Resource limits"](THREAT-MODEL.md#resource-limits)
-- **Recorded in:** the S79 entry of the backlog, "Design constraint for a fix (owner, 2026-10-23)"
+- **Recorded in:** the S79 entry of the backlog, "Design constraint for a fix (owner, 2026-10-23)", as it stood at `f2cc623` (docs/BACKLOG.md); the entry now cites this ID
 
 ## The host page's scroll and overlap
 
@@ -178,7 +178,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** the API behaves the same on every engine.
 - **Covers:** the rows of [the capabilities clipped because of a finding](research/22_review_trajectory/clipped-capabilities.md) driven by it after board pass 2 (`upgrade-insecure-requests`, the host page's `connect-src` and `'self'`, loopback and private origins, the Blob type limit, the `allowAnimations` default); [`OR-2026-10-23-isolation`](#or-2026-10-23-isolation) applies it to cross-origin isolation
 - **Documented for embedders in:** [API, "Mode limits"](API.md#mode-limits)
-- **Recorded in:** [research 22, clipped-capabilities.md](research/22_review_trajectory/clipped-capabilities.md), as "the owner's 2026-10-23 ruling that the API behaves the same on every engine"; that sentence is the only text of it
+- **Recorded in:** [research 22, clipped-capabilities.md](research/22_review_trajectory/clipped-capabilities.md), as "the owner's 2026-10-23 ruling that the API behaves the same on every engine", as it stood at `80cf489` (it now cites this ID); that sentence is the only text of it
 
 ### <a id="or-2026-10-24-sealed-default"></a>`OR-2026-10-24-sealed-default` · Sealed mode is the default
 
@@ -327,7 +327,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** The binding method is named `start`.
 - **Covers:** [the design](design/README.md); `WebSandbox.start`
 - **Documented for embedders in:** [API, "Registering the element"](API.md#registering-the-element)
-- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner"
+- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner", as it stood at `80cf489` ("The binding method is named `start` (2026-11-18)"); the index now cites this ID
 
 ### <a id="or-2026-11-18-design-in-outline"></a>`OR-2026-11-18-design-in-outline` · The design is accepted in outline
 
@@ -335,7 +335,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** The owner accepted the rest of the design in outline on 2026-11-18, before its review.
 - **Covers:** [the design](design/README.md), files 01 to 05, as they stood before their review (the review's answers are the next two rulings)
 - **Documented for embedders in:** [API](API.md)
-- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner"
+- **Recorded in:** [design/README.md](design/README.md), "Decided by the owner", as it stood at `80cf489` ("The owner accepted the rest of the design in outline on 2026-11-18, before its review"); the index now cites this ID
 
 ### <a id="or-2026-11-18-review-1-answers"></a>`OR-2026-11-18-review-1-answers` · The five answers of the design's review 1
 
@@ -369,7 +369,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** an independent adversarial review board of the whole repository and its docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in), once S65, the rest of S61, S76 and S60 are merged.
 - **Covers:** [S74](BACKLOG.md#s74), [S60](BACKLOG.md#s60)
 - **Documented for embedders in:** [THREAT-MODEL, "Accepted risks and open items"](THREAT-MODEL.md#accepted-risks-and-open-items) (the S74 row)
-- **Recorded in:** the heading and first paragraph of S74 in the backlog ("owner, 2026-10-19"), and S60
+- **Recorded in:** the heading of S74 in the backlog as it stood, kept in [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history) ("after every phase is done (owner, 2026-10-19)"), the first paragraph of [S74](BACKLOG.md#s74), and S60
 
 ### <a id="or-2026-10-24-board-scope"></a>`OR-2026-10-24-board-scope` · The board's scope is sealed mode
 
