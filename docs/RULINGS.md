@@ -41,7 +41,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-11-30
 - **Rule:** Some leaks are low severity by their nature: the state of a permission the user granted the host page's origin (granted, denied or prompt, with no data behind it), and data the user moves into the sandbox by their own gesture on it (a drop of their drag, as the operating system delivers it to any frame). They are rated low and still fixed or documented, as the board's rule says.
 - **Covers:** —
-- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context) (the `permissionState` and `insertion` rows)
 
 ### <a id="or-2026-12-01-cooperating-frame"></a>`OR-2026-12-01-cooperating-frame` · A cooperating frame of another site
 
