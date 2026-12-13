@@ -509,8 +509,10 @@ export interface SandboxConfigOptions {
      * URL as the `href` would reach its site on a press, before any click: docs/research/33_link_href). The request is
      * the user's trusted `click` on a marked link or inside one, not on a form control inside it (Enter on a focused link
      * is such a click; a middle click is not): the view sends the link's index in the list, and the element calls
-     * `window.open(url, '_blank', 'noopener,noreferrer')` in the task of that message, where the browser's popup blocker
-     * allows it for the click. The guest's worker has nothing to call. While a key is held, no click is a request, and
+     * `window.open(url, '_blank', 'noopener,noreferrer')`: in the task of that message where your page already reads
+     * the click's activation as its own (`navigator.userActivation`), so the browser's popup blocker allows it for the
+     * click; where it does not yet (the view's message can arrive first), at the first reading that finds it active, or
+     * after `LINK_ACTIVATION_WAIT_MS` (500 ms), whichever is first. The guest's worker has nothing to call. While a key is held, no click is a request, and
      * the element opens at most {@link LINK_TABS_PER_SECOND} tabs in any one-second window. The app chooses which listed
      * URL each link carries and how it looks, and which listed link is under the pointer or has the focus when the user
      * acts (it can move the focus to a marked link at any time, and the user's next Enter in the view opens it): a user's
