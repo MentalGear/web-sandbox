@@ -282,7 +282,7 @@ export const CHOKEPOINTS = {
         token: 'const entered = (element: Element, kind: number): boolean => {',
     },
     viewInsertions: {
-        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu, or a drop by a drag the view's own document started; a press of another button admits nothing, so Linux's PRIMARY selection and a drag from outside the view never enter a control",
+        what: "the view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS, VIEW_INSERTION_KINDS): each `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, is cancelled in capture unless its kind is admitted by the user's latest key, composition, primary press or context menu, or a drop by a drag the view's own document started; any button but the primary and the secondary one, pressed, held or released in any order with them, admits nothing (VIEW_BUTTON_EVENTS), so Linux's PRIMARY selection and a drag from outside the view never enter a control",
         file: 'src/lib/in-sandbox-view.ts',
         token: 'export const VIEW_INSERTIONS = {',
     },

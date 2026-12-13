@@ -579,10 +579,10 @@ export const ENGINE_DIFFERENCES = {
     },
     'primary-selection-paste': {
         what: "Whether a middle-click pastes Linux's PRIMARY selection (what the user last selected, on any page) into the control under the pointer",
-        chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux)',
-        firefox: 'The same events as Chromium (Firefox 159, Linux)',
+        chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux); a middle button pressed while another is down raises no `pointerdown` (a `pointermove` and `mousedown` of button 1), and released after the other no `auxclick` (`pointerup` and `mouseup` of button 1), before the same `paste`',
+        firefox: 'The same events as Chromium for a middle-click (Firefox 159, Linux); an `auxclick` of button 1 in every order of a chord',
         webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
-        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: a press of any button but the primary one, and the middle button's `auxclick`, admit no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), so no engine pastes the selection into a control of the view; WebKit is the control of an engine without the path",
+        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path",
         tests: [`${E2E}view-insertions.spec.ts`],
     },
     'drag-into-a-frame': {

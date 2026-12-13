@@ -11,7 +11,8 @@ import { VIEW_INSERTIONS } from '@src/lib/in-sandbox-view';
  *   - Linux's PRIMARY selection (BD10:EMBEDDER-1): the user selects text on the host page and middle-clicks inside the
  *     sandbox, where the guest laid an invisible textarea over its whole box. Chromium and Firefox paste the selection into
  *     a control of the host page's own on that click (the positive control); WebKit pastes it nowhere, and is the control
- *     of the engine that never had the path.
+ *     of the engine that never had the path. The same for the middle button with the primary or the secondary one, in
+ *     every order of a chord, at once and rolled (the last tests).
  *   - A drag from outside the view (BD10:EMBEDDER-2): Firefox drops an app's drag item and a dragged link of the host page
  *     into the view; on Chromium the same is an external drag (the DevTools protocol's `Input.dispatchDragEvent`, which is
  *     a drag no document of the page started); WebKit's driver reaches no sandboxed frame with a drag, so there the
@@ -194,3 +195,61 @@ test('a drag from outside the view dropped on the sandbox reaches nothing: the v
     expect(dispatched).toEqual({ over: true, effect: 'none', drop: true });
     await expectListedInputTypes(page, browserName);
 });
+
+/**
+ * Two buttons pressed and released over the sandbox in every order (a chord, and the same rolled, 40 ms between each
+ * change): the primary or the secondary button with the middle one, either pressed first, either released first. An
+ * engine raises no `pointerdown` for a button pressed while another is down, and Chromium no `auxclick` for the middle
+ * button released after the other, so the view reads the act from the buttons (VIEW_BUTTON_EVENTS): no order makes the
+ * middle release's paste of the PRIMARY selection the user's act. The first test of this file, a plain middle click, is
+ * their control.
+ */
+type Button = 'left' | 'right' | 'middle';
+const ROLL_MS = 40;
+const CHORD_ORDERS: readonly { name: string; steps: readonly [Button, 'down' | 'up'][] }[] = (() => {
+    const orders: { name: string; steps: [Button, 'down' | 'up'][] }[] = [];
+    for (const other of ['left', 'right'] as const) {
+        const name = other === 'left' ? 'primary' : 'secondary';
+        orders.push(
+            { name: `${name} down, middle down, ${name} up, middle up`, steps: [[other, 'down'], ['middle', 'down'], [other, 'up'], ['middle', 'up']] },
+            { name: `${name} down, middle down, middle up, ${name} up`, steps: [[other, 'down'], ['middle', 'down'], ['middle', 'up'], [other, 'up']] },
+            { name: `middle down, ${name} down, ${name} up, middle up`, steps: [['middle', 'down'], [other, 'down'], [other, 'up'], ['middle', 'up']] },
+            { name: `middle down, ${name} down, middle up, ${name} up`, steps: [['middle', 'down'], [other, 'down'], ['middle', 'up'], [other, 'up']] },
+        );
+    }
+    return orders;
+})();
+
+/** Plays `steps` at (x, y), every change at once or `rolled` (ROLL_MS between each). */
+async function playChord(page: Page, x: number, y: number, steps: readonly [Button, 'down' | 'up'][], rolled: boolean) {
+    await page.mouse.move(x, y);
+    for (const [button, change] of steps) {
+        if (change === 'down') await page.mouse.down({ button });
+        else await page.mouse.up({ button });
+        if (rolled) await page.waitForTimeout(ROLL_MS);
+    }
+}
+
+for (const rolled of [false, true]) {
+    for (const order of CHORD_ORDERS) {
+        test(`a ${rolled ? 'rolled ' : ''}chord in the sandbox, ${order.name}, pastes nothing of the user's selection on the host page`, async ({ sandbox, page, browserName }) => {
+            await mountGuest(sandbox, page, browserName, TRAP);
+            await hostControls(page);
+            const box = await boxOf(page);
+            await selectHostText(page);
+            await playChord(page, box.x + 200, box.y + 100, order.steps, rolled);
+            expect(await guestSaw(sandbox, page, browserName)).toEqual({ values: [], shown: '' });
+            // the positive control: the same chord on the host page's own textarea pastes the selection, where the engine has
+            // the path (Chromium and Firefox on Linux, in every order); WebKit pastes it nowhere
+            await page.keyboard.press('Escape');
+            await selectHostText(page);
+            const h = await page.evaluate(() => { const b = document.getElementById('hostT')!.getBoundingClientRect(); return { x: b.x + 10, y: b.y + 10 }; });
+            await playChord(page, h.x, h.y, order.steps, rolled);
+            await sleep(300);
+            // ledger: primary-selection-paste
+            if (browserName === 'webkit') expect(await hostValue(page)).toBe('');
+            else expect((await hostValue(page)).trim()).toBe(SECRET);
+            await expectListedInputTypes(page, browserName);
+        });
+    }
+}

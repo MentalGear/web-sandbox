@@ -2573,7 +2573,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53787028d71a -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53788926d71a -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -2613,7 +2613,9 @@ see included.
   a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
   drag that started in the view's own document (on Firefox it reveals the field's caret through your page:
   [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
-  middle-click (any press but the primary button's) pastes nothing and makes no field the user's, and a drag from
+  middle-click (any press but the primary button's), and the middle button pressed or released in any order with the
+  primary or the secondary one (a chord, a rolled press), pastes nothing and makes no field the user's, since the view
+  reads the user's act from the state of the buttons, whichever events the browser raises around it; and a drag from
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
@@ -3988,4 +3990,4 @@ listeners, which Budgets links ([below](#measured-listeners)).
 
 ### Listeners
 
-<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; Playwright 1.65.1's builds, shared 4-core VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners).
+<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; Playwright 1.65.1's builds, shared 4-core VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). The view's reading of the button state for the user's latest act (`VIEW_BUTTON_EVENTS`; Playwright 1.65.1's builds, shared 4-core VM, 2026-12-13): 5 to 30 ns for its body, and 0.4 µs (Chromium) to 0.8 µs (Firefox, WebKit) more on the dispatch of a `pointermove`, the one of its events that comes in a stream.

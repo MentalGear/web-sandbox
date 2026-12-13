@@ -809,12 +809,25 @@ export const VIEW_NAME_PREFIX_DIGITS = 18;
  *   menu         the context menu (`contextmenu`, by the secondary button or its key);
  *   drag         a drag the view's own document started (a trusted `dragstart` not cancelled), until it ends (`dragend`,
  *                or the next press).
- * The view keeps the latest of the first four. A press of any other button, and the middle button's `auxclick`, in whose
- * task Linux pastes the PRIMARY selection (what the user last selected, on any page), make the latest act none: they
- * admit nothing (BD10:EMBEDDER-1).
+ * The view keeps the latest of the first four. A press of any other button makes the latest act none, and so does any
+ * button but the primary and the secondary one in the button state of a pointer or mouse event (VIEW_BUTTON_EVENTS): the
+ * middle button's release, in whose task Linux pastes the PRIMARY selection (what the user last selected, on any page),
+ * admits nothing, whatever other button was pressed or released around it (BD10:EMBEDDER-1).
  */
 export const VIEW_INSERTION_ACTS = ['key', 'composition', 'press', 'menu', 'drag'] as const;
 export type ViewInsertionAct = (typeof VIEW_INSERTION_ACTS)[number];
+
+/**
+ * The pointer and mouse events whose button state the view reads for the user's latest act (VIEW_INSERTION_ACTS): every
+ * event of UI Events and Pointer Events that reports a button pressed or released (`button`), a chorded press or release
+ * (a second button while another is down) included, which is a `pointermove` and the `mousedown` or `mouseup` of its
+ * button, with no `pointerdown`, `pointerup` or `auxclick` of its own. A trusted one whose `button` is any button but
+ * the primary (0) and the secondary (2), or whose `buttons` holds one, makes the latest act none. So the act is derived
+ * from the buttons, not from which events an engine raises in which order: a middle button pressed or released while
+ * another is down, or released after it, admits no insertion (BD10:EMBEDDER-1; Chromium raises no `auxclick` for the
+ * middle button released after the other).
+ */
+export const VIEW_BUTTON_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'] as const;
 
 /**
  * The kinds of insertion into a control of the view, each with the user's acts in the view that admit it
@@ -826,7 +839,8 @@ export type ViewInsertionAct = (typeof VIEW_INSERTION_ACTS)[number];
  *                (Firefox): a key, a composition, a press or the menu;
  *   history      undo and redo: a key, a press (the browser's Edit menu, a touch's gesture) or the menu;
  *   clipboard    the clipboard pasted, cut or yanked by the user's deliberate act: a key, a press (the Edit menu, a touch's
- *                callout) or the menu; never after a press of another button (Linux's PRIMARY selection, BD10:EMBEDDER-1);
+ *                callout) or the menu; never after the middle button or another one but the primary and the secondary,
+ *                in any order with them (Linux's PRIMARY selection, BD10:EMBEDDER-1; VIEW_BUTTON_EVENTS);
  *   drag         a drop, and the deletion a move makes at its source, only of a drag the view's own document started
  *                (BD10:EMBEDDER-2): a drag from your page, another page or the desktop is refused;
  *   none         nothing admits it: rich-text structure and formatting, which only a `contenteditable` takes, and the
@@ -1998,6 +2012,8 @@ export interface ViewOptions {
     unpreventableFocusTypes: readonly string[];
     /** VIEW_VALUE_KINDS: the kind of each input type in the view's value model. */
     values: { readonly [Kind in keyof typeof VIEW_VALUE_KINDS]: readonly string[] };
+    /** VIEW_BUTTON_EVENTS: the pointer and mouse events whose button state the view reads for the user's latest act. */
+    buttonEvents: readonly string[];
     /** VIEW_INSERTION_KINDS: the acts that admit each kind of insertion. */
     insertionKinds: { readonly [Kind in ViewInsertionKind]: readonly string[] };
     /** VIEW_INSERTIONS: the kind of each insertion the view can see, by `inputType` and by event type. */
@@ -2645,8 +2661,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     const KIND_OF_INPUT_TYPE = nullRecord<string>(options.insertions.inputTypes);
     const KIND_OF_EVENT = nullRecord<string>(options.insertions.events);
     // The user's latest act in the view that can admit an insertion (VIEW_INSERTION_ACTS: `key`, `composition`, `press`,
-    // `menu`), '' before any and after a press of another button; and the source of the drag the view's own document
-    // started, until it ends (the `drag` act).
+    // `menu`), '' before any and after any button but the primary and the secondary (otherButton); and the source of the
+    // drag the view's own document started, until it ends (the `drag` act).
     let latestAct = '';
     let viewDrag: unknown = null;
     const admits = (kind: string | undefined): boolean => {
@@ -2672,10 +2688,20 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         if (event.button === 0) actOn(event, 'press', true);
         else latestAct = '';
     };
-    // the middle button's release, in whose task Linux pastes its PRIMARY selection (after the `auxclick`, on Chromium and
-    // Firefox): no key's event between the press and the paste stands for an act
-    const middleReleased = (event: any) => {
-        if (event.isTrusted && event.button === 1) latestAct = '';
+    // The button state of a pointer or mouse event (VIEW_BUTTON_EVENTS): a button pressed or released (`button`; -1 is none)
+    // or held (`buttons`, whose primary bit is 1 and secondary bit 2) that is neither the primary nor the secondary one.
+    const ACT_BUTTONS_HELD = 1 | 2;
+    const otherButton = (event: any): boolean => {
+        const button = event.button;
+        if (typeof button === 'number' && button !== -1 && button !== 0 && button !== 2) return true;
+        const buttons = event.buttons;
+        return typeof buttons === 'number' && (buttons & ~ACT_BUTTONS_HELD) !== 0;
+    };
+    // The middle button, pressed, held or released in any order with another (a chord, a rolled press), makes the latest
+    // act none: its release is the task in which Linux pastes the PRIMARY selection, and no act before it admits that
+    // paste. It hears its events after the acts' listeners, so it has the last word on each.
+    const buttonsOn = (event: any) => {
+        if (event.isTrusted && otherButton(event)) latestAct = '';
     };
     const dragEnded = (event: Event) => {
         if (event.isTrusted) viewDrag = null;
@@ -2729,8 +2755,8 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         else notTheUsers.add(event);
     };
     addEventListener('pointerdown', pressOn, true);
-    addEventListener('auxclick', middleReleased, true);
     addEventListener('contextmenu', (event: Event) => actOn(event, 'menu', true), true);
+    for (let i = 0; i < options.buttonEvents.length; i++) addEventListener(options.buttonEvents[i]!, buttonsOn, true);
     addEventListener('keydown', keyOn, true);
     addEventListener('keyup', keyOn, true);
     addEventListener('compositionstart', (event: Event) => actOn(event, 'composition', false), true);
@@ -5773,6 +5799,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     namePrefixDigits: VIEW_NAME_PREFIX_DIGITS,
     unpreventableFocusTypes: VIEW_UNPREVENTABLE_FOCUS_TYPES,
     values: VIEW_VALUE_KINDS,
+    buttonEvents: VIEW_BUTTON_EVENTS,
     insertionKinds: VIEW_INSERTION_KINDS,
     insertions: VIEW_INSERTIONS,
     linkStops: VIEW_LINK_CLICK_STOPS,
