@@ -249,7 +249,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-11-07
 - **Rule:** Cooperative mode, worker mode and strict mode's network options (`origins`, `fetchBridge`) stay as they are, behind a build flag that is off by default.
-- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md); the default build is sealed mode alone
+- **Covers:** [ADR-009](ADR-009-network-modes-build-flag.md); that strict mode is behind the flag whole, so that the default build is sealed mode alone, is ADR-009's reading, awaiting the owner's confirmation
 - **Documented for embedders in:** [API, "Builds"](API.md#builds)
 - **Recorded in:** [research 24](research/24_sealed_mode/README.md), "Decisions of the owner (2026-11-07)", D9
 
