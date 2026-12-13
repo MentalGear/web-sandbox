@@ -461,10 +461,12 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib
 <a id="browsers"></a>What the library has been tested on, stated as a record and never as a promise of support: a browser not named under "Measured"
 is a browser nothing here was run on.
 
-- **CI runs** the whole e2e suite and the probes on every push, headless, on three engines (`playwright.config.ts`: the
-  projects `chromium`, `firefox` and `webkit`; `.github/workflows/ci.yml`): the Chromium, Firefox and WebKit that the
-  installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which headless is its headless shell,
-  Firefox 159.0 and WebKit 27.2). The suite refuses to run a browser of another version than the one the installed
+- **CI runs** the whole e2e suite and the probes on every push to `main` and to a pull request, headless, on three
+  engines (`playwright.config.ts`: the projects `chromium`, `firefox` and `webkit`; `.github/workflows/ci.yml`): the
+  Chromium, Firefox and WebKit that the installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which
+  headless is its headless shell, Firefox 159.0 and WebKit 27.2). Each engine's suite runs in three shards, and a shard
+  whose inputs (every file but the Markdown ones) already passed on its engine is not run again
+  ([T10](BACKLOG.md#t10)). The suite refuses to run a browser of another version than the one the installed
   Playwright expects (`test/e2e/browser-checked.ts`), so every result is of that version. The engines' differences that
   change a guarantee are in [the engine ledger](THREAT-MODEL.md#engine-differences-that-change-a-guarantee).
 - **Measured beyond CI**, by hand or in a study, each where it is cited: headed Chromium 159, Firefox 159 and WebKit
