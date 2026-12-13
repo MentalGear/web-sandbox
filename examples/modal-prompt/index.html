@@ -58,13 +58,13 @@ dialog .allow{background:var(--brick);border-color:var(--brick);color:#fff}
 <body>
 <section class="band"><div class="wrap">
   <h1>A modal prompt makes the sandbox inert</h1>
-  <p class="lede">A guest's tooltip, drop-down or suggestion list is drawn by the browser above your page, so no <code>z-index</code> covers it. A prompt opened with <code>showModal()</code> still wins: while it is open the framed guest hears no pointer, no click and no key, and loses focus. This page uses a plain frame in place of the sandbox element; inertness is the browser's, so it behaves the same (docs/API.md, "Ask for the user's trust in a modal dialog", and test/e2e/host-overlay.spec.ts, which asserts it on the library's sealed view).</p>
+  <p class="lede">A guest's tooltip, drop-down or suggestion list is drawn by the browser above your page, so no <code>z-index</code> covers it. A prompt opened with <code>showModal()</code> still wins: while it is open the framed guest hears no click and no key, and loses focus (WebKit may still send the first pointer move, at a point inside the frame). This page uses a plain frame in place of the sandbox element; inertness is the browser's, so it behaves the same (docs/API.md#modal-prompts, and test/e2e/host-overlay.spec.ts, which asserts it on the library's sealed view).</p>
 
   <div class="bench">
     <div class="host">
       <div class="host-head"><span><b>Your page</b> · the host</span><span id="focus-where">Focus: your page</span></div>
       <div class="frame-box" id="frame-box"><span class="tag">the guest's frame</span></div>
-      <p class="hint">Make each popup appear first, so you see it escape the frame. Then open the prompt and try the same three things: nothing appears, and the log stays empty.</p>
+      <p class="hint">Make each popup appear first, so you see it escape the frame. Then open the prompt and try the same three things: nothing appears, and the log gets no line from the guest (the marked lines are your page's; WebKit may log one pointer move).</p>
     </div>
 
     <div class="side">
