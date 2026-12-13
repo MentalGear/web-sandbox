@@ -1928,12 +1928,13 @@ sandbox.start({ entry: 'main.js', files });
   `url()`) only `image/*`, `@font-face` only `font/*`, media only `audio/*` and `video/*`, `<track>` only `text/vtt`.
   Anything else stays as written, with a warning. This holds for files you register too: `x.js` registered as
   `text/plain` is a text file, never a script.
-- **In strict and sealed mode** the view names files in `src`, `href` and `poster` of the markup it renders
-  ([the URL rule](#the-url-rule)).
-- **Stylesheets name files by `url()` and `@import`**: in a registered `.css` file, relative to that file
-  (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`, `image-set()`), and in inline `<style>` and
-  `style=""`, relative to the page. `srcset` on `<img>` and `<source>` works per candidate. A CSS tokenizer finds the
-  references (comments, strings like `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the
+- **In strict and sealed mode** the view names files by path in `src`, `href` and `poster` of the markup it renders.
+  `srcset`, a `<style>`, a `style=""` attribute and `set({ css })` name no file by path: they keep only a URL the view
+  minted ([the URL rule](#the-url-rule)), and `srcset` in strict mode an origin `origins` lists.
+- **Stylesheets name files by `url()` and `@import`** in a registered `.css` file, relative to that file
+  (`url(../img/bg.svg)`, `@import "base.css"`, `@font-face` `src`, `image-set()`). In cooperative mode (**network
+  build**) inline `<style>` and `style=""` do too, relative to the page, and `srcset` on `<img>` and `<source>` works
+  per candidate ([below](#files-network-build)). A CSS tokenizer finds the references (comments, strings like `content: "x.png"`, `format()` and `local()` are left alone): in sealed mode the
   view, when it builds, so the host page reads no stylesheet. The guest writes its own `blob:` URLs in, each stylesheet
   after the files it names. `read()` and `text()` return the stylesheet as you registered it; `url()` serves the
   rewritten one. In sealed mode the cap counts the bytes you give, and the files as the view rewrites them are held to
@@ -1960,7 +1961,8 @@ sandbox.start({ html, files }, { mode: 'cooperative', capabilities: ['allow-scri
 ```
 
 - **Markup references just work**: `<script src>` (classic or module), stylesheet, icon and preload `<link href>`, and
-  `src` of `img`, `source`, `video`, `audio`, `track` plus `video[poster]`, when the URL resolves to a registered
+  `src` of `img`, `source`, `video`, `audio`, `track` plus `video[poster]`, each candidate of `srcset` on `<img>` and
+  `<source>`, and `url()` and `@import` in inline `<style>` and `style=""`, when the URL resolves to a registered
   path: `app.js`, `./app.js`, `/app.js`, `img/logo.svg`. Scripts keep their order (`defer`, `async`, modules and
   `document.currentScript` behave as if served). Anything else (an unregistered path, another case, a query or
   fragment such as `logo.svg?v=2`) stays as written and fails closed: it loads nothing and sends no request. The
@@ -2259,9 +2261,10 @@ goes with its content.
 ones it needs (form controls, tables, lists, media, links; SVG geometry and presentation; MathML presentation).
 Never an event handler. <a id="the-url-rule"></a>Every URL the guest writes where the view would load it is kept by
 one rule, an allowlist: a registered file's URL the view minted, and nothing else, whatever its scheme or spelling.
-`src` and `srcset` keep a registered file's path (which becomes that URL) or, in strict mode, an `https:` or `http:` URL
-of an origin [`origins`](#origins) lists for that load (`images` for `img` and `srcset`, `media` for `audio`, `video`,
-their `source` and `track`); `poster` keeps a registered file's path only. Never a relative URL that names no registered
+`src` keeps a registered file's path (which becomes that URL) or, in strict mode, an `https:` or `http:` URL of an
+origin [`origins`](#origins) lists for that load (`images` for `img`, `media` for `audio`, `video`, their `source` and
+`track`); `srcset` keeps no path, only a URL the view minted or, in strict mode, an `https:` or `http:` URL of an origin
+`origins.images` lists; `poster` keeps a registered file's path only. Never a relative URL that names no registered
 file, a fragment, `data:`, `javascript:` or any other scheme. A URL the view's policy might refuse is dropped before
 insertion, so the browser never loads or refuses it: an `https:` or `http:` URL is kept only when its scheme, host and
 port are exactly those of a listed origin (an `http:` URL of a listed `https:` origin is refused by every engine, so it is
