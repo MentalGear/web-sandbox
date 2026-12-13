@@ -949,7 +949,7 @@ See [ADR-006](ADR-006-fetch-bridge.md).
 
 ### `callLimits`
 
-<!-- describes: api:CallLimits sig:2e9a -->
+<!-- describes: api:CallLimits, option:callLimits, limit:RPC_MAX_BYTES sig:2e9a4b5a2670 -->
 The per-second budget of the calls the guest makes (`bridge.call()`, and `sandboxFetch()` and guest writes, which are
 calls too), per environment, in every mode: in any one-second window (a sliding window), at most `maxPerSecond` calls
 and `maxBytesPerSecond` bytes of them, each call's whole message measured as [`call()`](#callmethod-args) measures it.
@@ -977,6 +977,7 @@ by the element if it arrives anyway; such a value gives one warning at `start()`
 
 ### `allowAnimations` and `allowAutoplay`
 
+<!-- describes: option:allowAnimations, option:allowAutoplay sig:a6447ce4 -->
 The view (sealed and strict mode) runs on your page's main thread wherever the browser places it there, and then
 everything it renders is work on that thread:
 
@@ -1021,6 +1022,7 @@ APNG, WebP: WebKit +22 points for 2 000); indeterminate `<progress>` (up to +4 p
 
 ### `links`
 
+<!-- describes: option:links, limit:MAX_LINKS, limit:MAX_LINK_LENGTH, limit:LINK_TABS_PER_SECOND, limit:LINK_ACTIVATION_WAIT_MS sig:ff0ebbe1e50948de5c8d -->
 Strict and sealed mode: the URLs the user's click on a link of the app's opens. You list them in the grants; the app
 writes an ordinary link to one of them in its markup:
 
@@ -1073,6 +1075,7 @@ URLs you would let the app send the user to at any moment.
 
 ### `capabilities` and `unsafeCapabilities`
 
+<!-- describes: capabilities, option:capabilities, option:unsafeCapabilities, option:scriptUnsafe sig:5a252021651b8eec -->
 `capabilities` takes the sandbox flags that keep the guest inside the frame: `allow-scripts`, `allow-orientation-lock`.
 Capabilities that let the guest act outside the frame (`allow-forms`, `allow-popups`, `allow-modals`,
 `allow-downloads`, `allow-presentation`, `allow-pointer-lock` and `fullscreen`) are refused in `capabilities`: `start()`
@@ -1115,6 +1118,7 @@ sandbox.start({ html }, {
 
 ### `autoResize`
 
+<!-- describes: option:autoResize, limit:AUTO_RESIZE_MAX_HEIGHT, limit:AUTO_RESIZE_MAX_UPDATES_PER_SECOND, limit:AUTO_RESIZE_POINTER_QUIET_MS sig:0c624c3e8135fd17 -->
 With `autoResize: true` (sealed, strict and cooperative mode, off by default) the element's height follows the guest's
 content as it grows, a frame or two after the content changes (later while the user's pointer is over the element: see
 below), and never decreases while the app runs: content that gets shorter leaves empty space below it until `reset()`
@@ -1783,6 +1787,7 @@ and resets the per-environment caps (log rate, violations). Listeners run synchr
 
 ### `ready` and the startup gate
 
+<!-- describes: lifecycle:states, limit:LOAD_TIMEOUT_MS, limit:MAX_INBOUND_IN_FLIGHT, reason:documentSilent sig:204efda4d83bc3e0 -->
 `ready` means the guest's startup script checked in: the bootstrap, the first script of the guest document (cooperative
 mode), announced its port; in worker mode the worker's frame announced it once its worker runs; in strict and sealed
 mode the view's bootstrap announced itself to the host page with the version its document states and its start-up
@@ -1892,6 +1897,7 @@ host page's console, and a path the guest chose is in it ([Guest text in your co
 
 ## Files
 
+<!-- describes: api:SandboxApp, api:SandboxFiles, codes:files, limit:MAX_TOTAL_BYTES, limit:MAX_FILES, limit:MAX_PATH_LENGTH, load-kinds sig:199230aa43e6c4c84d75d6567a66 -->
 <a id="files"></a>The app's files go to `start()` with it (`SandboxApp.files`); the guest reads them through the global
 [`sandboxFiles`](#sandboxfiles), and its markup and styles name them by path. How the guest names a file, and what is
 the network build's alone, is here; why it is built this way is [ADR-004](ADR-004-files-as-blob-urls.md).
@@ -2603,6 +2609,7 @@ see included.
 
 ## Modes
 
+<!-- describes: options, csp:sealed, reason:sealedNetwork, reason:sealedScriptUnsafe, worker-globals sig:77eb8de801eef72f0b1e -->
 Sealed mode is in every build of the package; strict, cooperative and worker mode are the network modes, in the package
 only when it is built with its flag ([Builds](#builds)).
 
@@ -3320,6 +3327,7 @@ that the machine's other load is the same in the baseline as in the window.
 
 ### (a) The long-run bound
 
+<!-- describes: limit:VIEW_APPLY_MS_PER_SECOND, limit:VIEW_URLS_PER_SECOND, limit:VIEW_MAX_URLS, limit:VIEW_MAX_DISTINCT_URLS, limit:VIEW_INPUT_IN_FLIGHT sig:51d3bdbaf2f0e7833309 -->
 For operations (a `render()`, `text()` or `set()` applied), whatever each costs (an overrun of (b) is charged in full
 like any other), the view's share of the thread, averaged over runs long against a second, is at most
 
@@ -3387,6 +3395,7 @@ guest received 27 to 62 a second, 0–8%.
 
 ### (b) The single-operation bound
 
+<!-- describes: limit:VIEW_MAX_OPERATION_MS, limit:VIEW_OVERRUN_WINDOW_MS, limit:VIEW_APPLY_MS_PER_SECOND, limit:VIEW_LIVENESS_TIMEOUT_MS, limit:VIEW_MAX_URLS, limit:VIEW_MAX_DISTINCT_URLS, reason:viewOverrun, reason:viewLost sig:90ecd2e951d3669af2f0e7834e07d657 -->
 An operation that took longer than `VIEW_MAX_OPERATION_MS` (2000) ms as the meter measures it (its flush, forced layout
 and rendering update) is an **overrun**. The view charges it in full, like any other, so the next operation waits until
 the debt is repaid (at least 9 s, five times its cost less the 200 ms the budget held), and goes on; the first overrun of

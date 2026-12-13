@@ -134,6 +134,7 @@ a library code there.
 
 ### Bounds
 
+<!-- describes: limit:MAX_INBOUND_IN_FLIGHT, limit:RPC_MAX_BYTES, limit:RPC_MAX_INBOUND_BYTES, limit:MAX_NAME_LENGTH, limit:MAX_TEXT_LENGTH, limit:GUEST_CALLS_PER_SECOND, limit:GUEST_CALL_BYTES_PER_SECOND, limit:LOG_MAX_BYTES, limit:LOG_EVENTS_PER_SECOND, limit:LOG_BYTES_PER_SECOND sig:d83b26701668d33cf2e05b00ce77cb89c10605a9 -->
 - **At most 256 inbound calls run at once per channel** (`MAX_INBOUND_IN_FLIGHT`). A further request is answered at
   once with `BUSY`, before its method runs. The count is kept per reply channel and the host passes one per port, so
   calls that never settle in one environment do not starve the next. Both sides run the same broker, so the host's
