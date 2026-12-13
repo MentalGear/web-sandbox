@@ -3908,7 +3908,7 @@
             {
               "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!SealedSandboxConfig#mode:member",
-              "docComment": "/**\n * Names the mode; sealed when left out. A value that is not a mode starts no environment: the sandbox terminates\n * with a reason that names it (AR:A4).\n */\n",
+              "docComment": "/**\n * Names the mode; sealed when left out. A value that is not a mode makes `start()` throw a `TypeError` that names\n * it (AR:A4).\n */\n",
               "excerptTokens": [
                 {
                   "kind": "Content",

@@ -83,8 +83,8 @@ export interface SandboxConfigByMode {
  */
 export interface SealedSandboxConfig extends SandboxConfigOptions {
     /**
-     * Names the mode; sealed when left out. A value that is not a mode starts no environment: the sandbox terminates
-     * with a reason that names it (AR:A4).
+     * Names the mode; sealed when left out. A value that is not a mode makes `start()` throw a `TypeError` that names
+     * it (AR:A4).
      */
     mode?: 'sealed';
     /** Not in sealed mode, which has no network: `start()` throws for grants that name it. */
