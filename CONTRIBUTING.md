@@ -221,8 +221,9 @@ stand beside the bound as an example, with its date and engine; it is never gene
 - `bun run docs:check`: every generated region equals what the code renders, and no handwritten section is stale
   ([below](#generated-docs-and-their-markers)).
 - `test/unit/doc-links.test.ts`: every relative link and anchor in the Markdown files, and every ID in the registry's
-  forms cited in `src/`, `test/` and the docs, resolves.
-- `test/unit/history-ratchet.test.ts`: per file of `src/` and `test/`, the comment lines that tell history and the bare
+  forms cited in the code (the directories the ratchet below reads) and the docs, resolves.
+- `test/unit/history-ratchet.test.ts`: per file of the code (`src/`, `test/`, `scripts/`, `tools/`, `playground/`,
+  `examples/`), the comment lines that tell history and the bare
   finding IDs, counted against `test/unit/history-ratchet.baseline.json`. A count may only fall; when one does, the
   test prints how to lower the baseline.
 

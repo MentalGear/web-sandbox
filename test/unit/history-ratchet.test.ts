@@ -7,8 +7,8 @@ import { count, type Counts } from './history-scan';
 
 /**
  * The history ratchet (CONTRIBUTING.md, "Code and docs: the current state"): comments say what holds now, so the
- * comment lines that tell the code's story, and the finding IDs cited with no prefix, are counted per file of src/ and
- * test/, and no count may rise above its baseline. The patterns are the strict ones only: each matches history in
+ * comment lines that tell the code's story, and the finding IDs cited with no prefix, are counted per file of the code
+ * (src/, test/, and the scripts, tools, playground and examples around it), and no count may rise above its baseline. The patterns are the strict ones only: each matches history in
  * nearly every use. Plain "before" and "was" are left out, as they are mostly current-state prose.
  *
  * When counts fall, the test passes and prints how to lower the baseline:
@@ -18,9 +18,11 @@ import { count, type Counts } from './history-scan';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE_FILE = 'test/unit/history-ratchet.baseline.json';
+// every directory of code the repository holds, docs/ids.ts aside (its comments explain the ID forms with examples)
+const SCANNED = ['src', 'test', 'scripts', 'tools', 'playground', 'examples'];
 
 describe('the history ratchet', () => {
-    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'test'], { cwd: ROOT, encoding: 'utf8' })
+    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...SCANNED], { cwd: ROOT, encoding: 'utf8' })
         .split('\n').filter(file => /\.(ts|mjs|js)$/.test(file) && existsSync(path.join(ROOT, file))).sort();
     const current = count(files, file => readFileSync(path.join(ROOT, file), 'utf8'));
     const baseline = JSON.parse(readFileSync(path.join(ROOT, BASELINE_FILE), 'utf8')) as Counts;

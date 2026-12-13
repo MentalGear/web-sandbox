@@ -125,7 +125,7 @@ function adrFiles(): string[] {
     return names.sort();
 }
 
-/** The ADR's status as a phrase: `Accepted, 2026-08-29, amended by [ADR-010](…)`. */
+/** The ADR's status as a phrase: `Accepted, <date>, amended by [ADR-010](…)`. */
 function statusPhrase(adr: Adr): string {
     const parts = [adr.status];
     if (adr.date) parts.push(adr.date);

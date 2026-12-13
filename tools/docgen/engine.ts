@@ -6,8 +6,8 @@
  *    are rewritten from the extractor named NAME. Nothing outside a region is ever touched.
  *  - a marker, `<!-- describes: ID, ID sig:HASH -->`, before a handwritten section: the items the section describes. HASH
  *    holds 4 hex digits per item, in the order written, from the item's ID and semantic signature (names, types, values,
- *    transitions; an extractor never puts formatting in a signature). A marker fails when an item's signature no longer
- *    hashes to its digits; the failure names the section and the items, and `accept` writes the new digits once the
+ *    transitions; an extractor never puts formatting in a signature). A marker fails when an item's signature does not
+ *    hash to its digits; the failure names the section and the items, and `accept` writes the new digits once the
  *    section has been read.
  *
  * Fenced code blocks outside regions are skipped, so a doc can show the syntax.

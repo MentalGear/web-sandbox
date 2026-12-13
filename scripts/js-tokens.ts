@@ -4,7 +4,7 @@
  * comments on their own (comments(), read by test/unit/history-ratchet.test.ts). Shared by
  * scripts/declaration-specifiers.ts (R2:C-11: only real import and export specifiers are rewritten, never
  * text in a comment or a string that looks like one) and by the unit test that scans the guest-realm functions for
- * intrinsics read after their capture point (C-1).
+ * intrinsics read after their capture point (R2:C-1).
  *
  * The scanner alone cannot tell two ambiguities apart, which a parser resolves from context; this resolves them the way
  * a parser would for the texts it is given:

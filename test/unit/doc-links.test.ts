@@ -133,9 +133,9 @@ function citingTexts(file: string): { text: string; offset: number }[] {
 }
 
 describe('the stable IDs', () => {
-    const citing = FILES.filter(file => /^(src|test|docs)\//.test(file) && /\.(ts|mjs|js|md)$/.test(file) || /^[^/]+\.md$/.test(file));
+    const citing = FILES.filter(file => /^(src|test|scripts|tools|playground|examples|docs)\//.test(file) && /\.(ts|mjs|js|md)$/.test(file) || /^[^/]+\.md$/.test(file));
 
-    it('every ID cited in src/, test/ and the docs resolves to a file and an anchor in it', () => {
+    it('every ID cited in the code (src/, test/, scripts/, tools/, playground/, examples/) and the docs resolves to a file and an anchor in it', () => {
         const broken: string[] = [];
         let cited = 0;
         for (const file of citing) {

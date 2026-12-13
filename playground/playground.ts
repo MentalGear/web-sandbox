@@ -434,7 +434,7 @@ window.resetSandbox = async () => {
     started(() => startSandbox({}));
 }
 
-// Listen for reset completion, from this page only. Every guest frame can post to this window (broad review PD7: its
+// Listen for reset completion, from this page only. Every guest frame can post to this window (BR:PD7: its
 // messages reach the embedder's listeners), so a listener acts only on a sender it knows: event.source is checked,
 // never the message's shape. The guest's own window is `sandbox.shadowRoot.querySelector('iframe').contentWindow.frames[0]`.
 window.addEventListener('message', (event) => {
