@@ -500,8 +500,9 @@ keys, over the defaults, copied, validated whole, and what it refuses) is under 
   `fetchBridge` not in sealed mode. Options from JSON are held to the same rules at run time: an option outside its
   modes (the Modes column) is ignored and takes its default, with one warning for `entry`, `allowAnimations`,
   `allowAutoplay`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
-  option cannot take, in a mode that reads it, makes `start()` throw a `TypeError` that names the option; `links` that
-  break a rule do so in every mode.
+  option cannot take makes `start()` throw a `TypeError` that names the option, in every mode, except `autoResize`,
+  `workerExecutionTimeout`, `allowAnimations` and `allowAutoplay`, whose values are not checked where the mode ignores
+  them.
 - Sealed grants that name `origins` or `fetchBridge` (with any value but `undefined`), with `mode: 'sealed'` written
   or with no `mode`, are not ignored but refused, since either would open the network the mode does not have:
   `start()` throws, with the message
