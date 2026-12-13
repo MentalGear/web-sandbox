@@ -69,7 +69,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 ### <a id="or-2026-10-20-availability"></a>`OR-2026-10-20-availability` · Slowing the host page is documented, not mitigated
 
-- **Date:** 2026-10-20
+- **Date:** 2026-10-19 (exception 1 amended 2026-10-20)
 - **Rule:** A finding whose only effect is that the guest slows the host page (CPU share, stalls, memory) is **documented, not mitigated further**, when both hold: the cost is bounded, by a documented limit or by the caps on what the view and the guest can hold; and the embedder can end it, since `terminate()`, or removing the element, gives the host page back. Such a finding is at most medium.
 - **Reason:** The view shares the host page's thread on Firefox, WebKit, Safari, Android WebView and Chromium's headless shell, so no budget of the library's removes that cost: past a stated bound, chasing it gives diminishing returns.
 - **Covers:** [S69](BACKLOG.md#s69)
@@ -81,7 +81,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** deferred. The floods it would move are already bounded (the worker's `postMessage()` is gone; the uncaught budget ends the sandbox), so under the rule for availability findings (CONTRIBUTING.md) the remaining cost is documented. The design is kept for the case where a bound is found not to hold (backlog S69).
 - **Covers:** [S69](BACKLOG.md#s69)
 - **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page)
-- **Recorded in:** [research 19](research/19_relay_worker/README.md), "Decision (owner, 2026-10-19)", and the heading of S69. The rule it applies, [`OR-2026-10-20-availability`](#or-2026-10-20-availability), is dated a day later in CONTRIBUTING.md and the entry above
+- **Recorded in:** [research 19](research/19_relay_worker/README.md), "Decision (owner, 2026-10-19)", and the heading of S69. The rule it applies is [`OR-2026-10-20-availability`](#or-2026-10-20-availability)
 
 ### <a id="or-2026-10-19-repeated-overrun"></a>`OR-2026-10-19-repeated-overrun` · The sandbox ends only after repeated overruns
 
