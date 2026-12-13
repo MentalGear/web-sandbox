@@ -27,7 +27,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-10-21
 - **Rule:** A board pass is **clean** when none of its confirmed findings leaks data or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does not count against a pass and keeps the severity the verifier confirmed. Docs drift, test gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
 - **Covers:** [S74](BACKLOG.md#s74)
-- **Documented for embedders in:** [THREAT-MODEL, "Reporting and fixing a finding"](THREAT-MODEL.md#reporting-and-fixing-a-finding)
+- **Documented for embedders in:** [THREAT-MODEL, "Accepted risks and open items"](THREAT-MODEL.md#accepted-risks-and-open-items) (the S74 row)
 
 ### <a id="or-2026-11-29-autofill-presence"></a>`OR-2026-11-29-autofill-presence` · Whether an autofill field holds a value
 
@@ -113,14 +113,14 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-05
 - **Rule:** The shift of the host page's layout by `autoResize` is a stated limit of that opt-in: the library offers no control of its own for expanding, the option's docs say to put confirmations in an overlay or to fix the height, and it does not count.
 - **Covers:** [BD12:EMBEDDER-5](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-5), [BD11:OPEN-1](archive/reviews/BOARD-PASS-11-2026-12-01.md#bd11-open-1), [BD10:EGRESS-1](archive/reviews/BOARD-PASS-10-2026-11-30.md#bd10-egress-1)
-- **Documented for embedders in:** [API, the `autoResize` option](API.md#registering-the-element)
+- **Documented for embedders in:** [API, "Warning: with `autoResize` the guest decides the element's height"](API.md#warning-auto-resize)
 
 ### <a id="or-2026-12-05-focus-navigation"></a>`OR-2026-12-05-focus-navigation` · Tab and the keys that move focus
 
 - **Date:** 2026-12-05
 - **Rule:** Tab and the other keys that move focus to another control are the user's own navigation: their reveal scrolls the host page as in any frame, wherever the guest placed the control, and does not count.
 - **Covers:** —
-- **Documented for embedders in:** [API, "Warning: some acts of the user's on the app's controls scroll your page"](API.md#warning-acts-scroll)
+- **Documented for embedders in:** [API, "Warning: the user's own keys scroll your page, as in any frame"](API.md#warning-keys-scroll)
 
 ### <a id="or-2026-12-06-keys"></a>`OR-2026-12-06-keys` · A user's key in a field of the sandbox
 
@@ -128,7 +128,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** A user's key in a field of the sandbox scrolls the host page to that field's caret, as in any frame: the guest places the field and its caret anywhere in its own box, so it chooses the amount, within what brings a point of the element's box into the window, and the library does not check a key against where the field is, since a caret's place inside a field cannot be read. It is documented with the embedder's measures and does not count. A scroll of the host page with no act of the user's is not this, and is fixed.
 - **Reason:** A caret's place inside a field cannot be read, so a key cannot be checked against where the field is.
 - **Covers:** [BD12:EMBEDDER-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-1), [BD12:EMBEDDER-3](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-3)
-- **Documented for embedders in:** [API, "Warning: some acts of the user's on the app's controls scroll your page"](API.md#warning-acts-scroll)
+- **Documented for embedders in:** [API, "Warning: the user's own keys scroll your page, as in any frame"](API.md#warning-keys-scroll)
 - **Limited by:** [`OR-2026-12-12-fixed-picker`](#or-2026-12-12-fixed-picker): a field the guest fixes outside the frame's viewport is revealed past the element's box.
 
 ### <a id="or-2026-12-12-fixed-picker"></a>`OR-2026-12-12-fixed-picker` · A fixed field or picker outside the frame's viewport
@@ -151,7 +151,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-12
 - **Rule:** What the browser draws for a guest's control past the element's edge, a `title` tooltip on hover, a `<select>`'s drop-down or an `<input list>`'s suggestions, is documented, not handled, as the cursor is ([OR-2026-12-05-cursor-image](#or-2026-12-05-cursor-image)), and does not count.
 - **Covers:** [BD13:EMBEDDER-2](archive/reviews/BOARD-PASS-13-2026-12-12.md#bd13-embedder-2)
-- **Documented for embedders in:** [THREAT-MODEL, "Out of scope, and what the embedder must do"](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do); [API, "Ask for the user's trust in a modal dialog"](API.md#modal-prompts)
+- **Documented for embedders in:** [THREAT-MODEL, "Out of scope, and what the embedder must do"](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do); [API, "Warning: the browser draws the app's tooltips, drop-downs and suggestion lists outside your page's rendering"](API.md#modal-prompts)
 
 ### <a id="or-2026-12-12-scroll-overlap-default"></a>`OR-2026-12-12-scroll-overlap-default` · A new scroll or overlap finding is documented by default
 
@@ -202,7 +202,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** No WebAssembly in sealed v1; an `allowWebAssembly` opt-in later. **Decision: (c) for sealed v1.** `WebAssembly` stays deleted.
 - **Reason:** The WebKit result breaks "the host can always stop the guest", and no library code repairs it short of instrumenting every module ([research 24](research/24_sealed_mode/README.md), M4).
 - **Covers:** [research 24](research/24_sealed_mode/README.md), D2 and §3.3
-- **Documented for embedders in:** [API, "What the guest has"](API.md#guest-globals)
+- **Documented for embedders in:** [API, "Guest globals"](API.md#guest-globals)
 - **Recorded in:** [research 24](research/24_sealed_mode/README.md), D2 (the table) and §3.3 ("Decision (owner, 2026-10-24): (c) for sealed v1")
 
 ### <a id="or-2026-10-24-sealed-public-names"></a>`OR-2026-10-24-sealed-public-names` · `SealedSandboxConfig` and `NetworkSandboxOptions`
@@ -368,7 +368,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-10-19
 - **Rule:** an independent adversarial review board of the whole repository and its docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in), once S65, the rest of S61, S76 and S60 are merged.
 - **Covers:** [S74](BACKLOG.md#s74), [S60](BACKLOG.md#s60)
-- **Documented for embedders in:** [THREAT-MODEL, "Reporting and fixing a finding"](THREAT-MODEL.md#reporting-and-fixing-a-finding)
+- **Documented for embedders in:** [THREAT-MODEL, "Accepted risks and open items"](THREAT-MODEL.md#accepted-risks-and-open-items) (the S74 row)
 - **Recorded in:** the heading and first paragraph of S74 in the backlog ("owner, 2026-10-19"), and S60
 
 ### <a id="or-2026-10-24-board-scope"></a>`OR-2026-10-24-board-scope` · The board's scope is sealed mode
