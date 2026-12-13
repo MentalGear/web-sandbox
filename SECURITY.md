@@ -19,7 +19,7 @@ Please include:
 
 ## Supported versions
 
-There are no releases yet (the package is private), so the **`main` branch** is what is supported: fixes are made on
+There are no releases yet, so the **`main` branch** is what is supported: fixes are made on
 it. A release line is named here once one exists.
 
 ## What is in scope
