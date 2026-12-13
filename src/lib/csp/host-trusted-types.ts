@@ -20,9 +20,10 @@
  *
  * Host-side only, never stringified into a guest.
  */
+import type { SandboxMode } from '../config-schema';
 import { splitPolicies } from './policy-text';
 
-export type TrustedTypesMode = 'strict' | 'sealed' | 'cooperative' | 'worker';
+export type TrustedTypesMode = SandboxMode;
 
 /** What a policy list says of Trusted Types. */
 export interface TrustedTypesStance {

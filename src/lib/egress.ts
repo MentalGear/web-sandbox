@@ -22,6 +22,7 @@
  * Host-side only, never stringified into the guest, so it may use module scope freely.
  */
 import { mintUncodedError } from './minted-errors';
+import type { SandboxMode } from './config-schema';
 import { LOG_BYTES_PER_SECOND } from './sandbox-log';
 
 /** Where the surface is. */
@@ -68,7 +69,7 @@ export type EgressHandling = 'relayed' | 'cancelled' | 'budgeted' | 'capped' | '
  * strict mode's with no network (docs/research/24_sealed_mode), so it has every surface of strict mode's but the fetch
  * bridge's frame, which it never builds.
  */
-export type EgressMode = 'strict' | 'sealed' | 'worker' | 'cooperative';
+export type EgressMode = SandboxMode;
 
 export interface EgressRow {
     readonly realm: EgressRealm;

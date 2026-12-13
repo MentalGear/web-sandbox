@@ -12,7 +12,7 @@
 import { UNSAFE_PERMISSIONS } from '../csp-directives';
 import { EXECUTION_TIMEOUT_GRACE_MS, hostNotice, LOAD_TIMEOUT_MS, viewStylesheetWarning, workerGlobalsCall, type BootstrapFeatures } from '../host';
 import { BRIDGE_FRAME_REFUSED, createBridgeFrame, prepareBridgeFrame } from './bridge-frame';
-import { hasStrictView } from './config-schema';
+import { hasStrictView, type NetworkMode } from './config-schema';
 import { connectSources, cooperativePolicy, fileKinds, strictViewPolicy, type PolicyInput } from './csp/csp-generator';
 import { hostReach, type NarrowedReach } from './csp/host-connect';
 import { buildRefused, executeRefused, trustedTypesStance, type TrustedTypesMode, type TrustedTypesStance } from './csp/host-trusted-types';
@@ -381,7 +381,7 @@ export class NetworkMethods {
     // `postToFrame` (worker mode): the expression that names the worker's platform postMessage, which the globals
     // allowlist handed over (worker-globals.ts, R4:M-1); the bootstrap's one WORKER_STARTED uses it.
     // `connect`: the sources of the guest policy's connect-src (_gateConnect), which the bootstrap's request gate admits.
-    private _getSandboxCommsScript(mode: 'cooperative' | 'worker', files: FileSnapshotEntry[], plan: GuestMarkupPlan = NO_MARKUP_PLAN, postToFrame = 'null', connect: readonly string[] = []) {
+    private _getSandboxCommsScript(mode: Extract<NetworkMode, 'cooperative' | 'worker'>, files: FileSnapshotEntry[], plan: GuestMarkupPlan = NO_MARKUP_PLAN, postToFrame = 'null', connect: readonly string[] = []) {
         // communication, logs and RPC bridge template that any content running in the sandbox uses.
         // createBroker is stringified in too, so the guest runs the identical dispatcher (see rpc.ts).
         // The features as one literal: the opt-in ones only when on, and the call budget always (R3:M-2).

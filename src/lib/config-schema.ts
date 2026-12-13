@@ -147,6 +147,7 @@ export const isSandboxMode = (mode: unknown): mode is SandboxMode => (SANDBOX_MO
  * strict with no network (docs/research/24_sealed_mode). They share the view, its worker, the renderer and the bootstrap.
  */
 export const STRICT_VIEW_MODES = ['strict', 'sealed'] as const satisfies readonly SandboxMode[];
+export type StrictViewMode = (typeof STRICT_VIEW_MODES)[number];
 export const hasStrictView = (mode: unknown): boolean => (STRICT_VIEW_MODES as readonly unknown[]).includes(mode);
 
 /**
@@ -154,6 +155,7 @@ export const hasStrictView = (mode: unknown): boolean => (STRICT_VIEW_MODES as r
  * the network modes, which a build has only with its flag on (build-flag.ts).
  */
 export const NETWORK_MODES = NETWORK_MODES_FLAG.modes satisfies readonly SandboxMode[];
+export type NetworkMode = (typeof NETWORK_MODES)[number];
 
 /** The options that open the network, which sealed mode does not have. */
 export const NETWORK_OPTIONS = NETWORK_MODES_FLAG.options;

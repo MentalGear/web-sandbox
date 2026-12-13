@@ -1,3 +1,4 @@
+import type { NetworkMode } from './config-schema';
 import type { GATE_SOURCE_FILE } from './violation';
 
 /**
@@ -15,7 +16,7 @@ import type { GATE_SOURCE_FILE } from './violation';
  * @param connect - The sources of the guest policy's connect-src, exactly (csp-generator.ts, connectSources).
  * @param report - The bootstrap's report of a refusal as a VIOLATION frame, within its limit: the URL as the engines report it, and the gate's source.
  */
-export function requestGate(g: any, mode: 'cooperative' | 'worker' | 'strict', connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void): void {
+export function requestGate(g: any, mode: NetworkMode, connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void): void {
     // ---- The captured list: the platform's request makers, taken once, and the platform's own members the gate works
     // them with. These are the originals: nothing after this list hands one out, and the gate removes every other
     // reference to them from the realm before guest code runs.

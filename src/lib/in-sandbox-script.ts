@@ -2,6 +2,7 @@
  * The guest bootstrap of every mode: stringified into the realm, it makes the guest's end of the logic port, relays
  * console output and installs the bridge.
  */
+import type { NetworkMode } from './config-schema';
 import type { createBroker } from './rpc';
 import type { createSizeOf } from './structured-size';
 import type { FrameType } from './frames';
@@ -38,7 +39,7 @@ export const ANNOUNCEMENT_TYPE = 'SANDBOX_PORT' satisfies FrameType;
  */
 export function inSandboxScript(
     scriptUnsafe: boolean,
-    mode: 'cooperative' | 'worker' | 'strict',
+    mode: NetworkMode,
     sandboxConsole: Console,
     createBrokerFn?: typeof createBroker,
     // The features, one literal from the host: the opt-in ones only when on. `externalPort` (strict mode): no INIT_PORT
@@ -69,7 +70,7 @@ export function inSandboxScript(
     postToFrameFn?: ((message: unknown) => void) | null,
     // The network modes' request gate (request-gate.ts), stringified in like createBroker and called once, below, before any
     // guest code: strict, cooperative and worker mode are given it, sealed mode never (it has no network: no names to gate).
-    requestGateFn?: ((g: object, mode: 'cooperative' | 'worker' | 'strict', connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void) => void) | null,
+    requestGateFn?: ((g: object, mode: NetworkMode, connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void) => void) | null,
 ): {
     attach(port: MessagePort): void;
     writeFiles: ((request: unknown) => Promise<unknown>) | null;

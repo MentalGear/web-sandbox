@@ -28,7 +28,7 @@ import { networkModes, type FetchHandler, type NetworkElement, type PreparedBuil
 import { setWrapperFrameIsolation, toInlineScriptLiteral } from "./lib/frame-documents";
 import { scriptHashSource } from "./lib/csp/script-hash";
 import { TrustedTypesRefusal } from "./lib/trusted-types";
-import { admitGuestCall, DEFAULT_CALL_BUDGET, defaultConfig, hasStrictView, NO_HOST_PAGE, STRICT_VIEW_FLAGS, unknownModeReason, type AppOptionName, type CallBudget, type EmbedderOptionName, type StoredConfig } from "./lib/config-schema";
+import { admitGuestCall, DEFAULT_CALL_BUDGET, defaultConfig, hasStrictView, NO_HOST_PAGE, STRICT_VIEW_FLAGS, unknownModeReason, type AppOptionName, type CallBudget, type EmbedderOptionName, type StoredConfig, type StrictViewMode } from "./lib/config-schema";
 import { readStart, type StartValues } from "./lib/app-start";
 import { hostPage, readDocumentUrl, registeredDocumentUrl, storeRegistration } from "./lib/document-url";
 import { canCheckDocument, checkDocument, keptDocumentCheck } from "./lib/document-check";
@@ -710,7 +710,7 @@ export interface BootstrapFeatures {
 // at all (strict mode: the host page's reading, network-host.ts, _viewInit; sealed mode: the view's notes,
 // viewFileNoteWarning): once per element and text, as the build's other warnings about the files (_warnOnce). Sealed mode
 // has no origin to show such a file from, so it names none.
-export function viewStylesheetWarning(mode: 'strict' | 'sealed', path: string, firstUrl: string, count: number, unreadable: string | null): string {
+export function viewStylesheetWarning(mode: StrictViewMode, path: string, firstUrl: string, count: number, unreadable: string | null): string {
     const file = `[Sandbox] ${mode} mode: the registered stylesheet ${JSON.stringify(path.slice(0, 256))}`;
     if (unreadable !== null) return `${file} gets no URL in the view: ${unreadable}, so the view could not read the URLs it names.`;
     const first = JSON.stringify(firstUrl.slice(0, 256));
