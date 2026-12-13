@@ -847,10 +847,11 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `secureContextRemoval` | strict and sealed mode's worker has nothing only a secure context has, and reads `isSecureContext` as false, on every engine and page (SECURE_CONTEXT_ONLY): its globals and navigator members are off the strict allowlists, and the prelude deletes its members and pins `isSecureContext`; the surface Chromium's worker has on every page | `src/lib/worker-globals.ts` |
 <!-- generated:end -->
 
-So what a sealed guest reaches of the host page's context is: the view's checks of the page's fetch directives against
-the registered files its markup names (refused where the page refuses `blob:`; Chromium and Firefox report each to the
-page's endpoint, naming only `blob` as blocked, WebKit sends no report from the view: [the ledger](#engine-view-report-delivery));
-and the view's rendering on the host page's thread (availability). Not its `style-src`: the view applies the guest's
+So what a sealed guest reaches of the host page's context is the view's rendering on the host page's thread
+(availability). The host page's policy does not reach the served view, so none of the page's fetch directives checks a
+load of it; what can is a policy on the served file's own response: where one refuses `blob:`, it checks the registered
+files the view loads (Chromium and Firefox report each refusal to that policy's endpoint, naming only `blob` as blocked;
+WebKit sends no report from the opaque view: [the ledger](#engine-opaque-reports); the `blobLoads` residual). Not its `style-src`: the view applies the guest's
 styles through the CSSOM, which no `style-src` checks (`styleEncoding`, `cssomDeclaration`, `adoptedSheets`). Nothing of the page's own state: the worker's surface is the same on every engine whatever the page's URL
 (it has nothing only a secure context has, and `isSecureContext` reads false, as Chromium's worker does on every page).
 The request gate of the modes that have a network hands the platform's `send()` an `XMLHttpRequest` it admitted only, so a

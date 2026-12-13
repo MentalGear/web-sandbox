@@ -660,7 +660,7 @@ const REQUESTS_ABSENT = neutralised(['sealedWorkerAllowlist'], 'the sealed worke
 const NO_FETCH_BRIDGE = neutralised(['sealedFetchRefusal'], 'refused in the guest; nothing reaches the host');
 const NO_GUEST_URL = neutralised(['createObjectUrlRemoval'], 'the sealed worker does not have it');
 const SECURE_CONTEXT_REMOVED = neutralised(['secureContextRemoval'], 'only a secure context has it: the sealed worker does not, on any engine and whatever the host page');
-const VIEW_RUNS_NO_GUEST_CODE = neutralised(['viewPolicy', 'viewViolationRelay'], "the view's checks of the host page's policy raise violations in the view, which runs no guest code and relays no policy text");
+const VIEW_RUNS_NO_GUEST_CODE = neutralised(['viewPolicy', 'viewViolationRelay'], "the host page's policy does not reach the served view; the checks of a policy on the served file's response raise violations in the view, which runs no guest code and relays no policy text");
 const NO_NETWORK_RENDERED = neutralised(['urlKeepRule', 'rendererUrlDrop', 'cssUrlDrop', 'inertHref'], 'what it renders keeps no URL but a registered file\'s, in markup or CSS, and no link navigates');
 const VIEW_FOCUS_ON_TEARDOWN = neutralised(['teardownDetach'], 'a focused element of the view makes the browser dispatch focus and blur into the host page when the frame goes');
 // The guest's styles, applied through the CSSOM: no check of the host page's `style-src`, so no refusal, violation or report.
@@ -674,8 +674,8 @@ const TAB_REVEAL = "the user's own Tab reveals the control it lands on through t
 const TEXT_CONTROL_CARET = "a press on it is focused by the view first, without a scroll, so the browser's own focus and its controls' (a search field's clear button, a number field's spin button) scroll nothing, wherever a `:focus` rule moves it, but where the engine reveals it whatever the view asks: Chromium's press on a date or time input, which focuses its field with a scroll, and Firefox's drop of the view's own drag into a field, which reveals the caret (unpreventableReveal); a form's validation never focuses it (`novalidate` on every form); the user's key in it once focused has the browser reveal its caret through the host page, wherever in its box the guest placed the control and the caret";
 
 // What the guest's styles load: only the URLs the one rule keeps (BD7:ISO-1), so only a registered file's `blob:` URL.
-const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the page's directive of its kind");
-const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load the page refuses raises its violation in the view, which runs no guest code and relays no policy text");
+const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does not keep becomes `\"\"` before the view applies the style (urlKeepRule, cssUrlDrop: whatever its scheme, so no report names one); a registered file it names loads as a `blob:` URL, under the directive of its kind of a policy on the served file's response");
+const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load that a policy on the served file's response refuses raises its violation in the view, which runs no guest code and relays no policy text");
 const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
@@ -757,8 +757,8 @@ export const SEALED_REACH = {
             host: HOST_PURE,
             ...REQUEST_MAKERS,
             preludeRemoved: NO_GUEST_URL,
-            urlAttribute: remains(['blobLoads'], "every URL but one the view minted is dropped before insertion, whatever its scheme (urlKeepRule, rendererUrlDrop); a registered file's `blob:` URL loads under the host page's directive of its kind"),
-            loadKind: remains(['blobLoads'], "the load of a registered file is checked against the host page's directive of its kind"),
+            urlAttribute: remains(['blobLoads'], "every URL but one the view minted is dropped before insertion, whatever its scheme (urlKeepRule, rendererUrlDrop); a registered file's `blob:` URL loads under the directive of its kind of a policy on the served file's response, never the host page's"),
+            loadKind: remains(['blobLoads'], "the load of a registered file is checked against the directive of its kind of a policy on the served file's response, never the host page's"),
             styleElement: STYLE_LOADS,
             styleAttribute: STYLE_LOADS,
             linkRelation: neutralised(['linkRelations'], 'no relation that preloads, prefetches or preconnects is kept'),
