@@ -156,8 +156,10 @@ document.createElement('web-sandbox').start({ entry: 'main.js', files }); // sea
   `Cross-Origin-Resource-Policy: cross-origin` on it, WebKit only with `Cross-Origin-Embedder-Policy: require-corp`, and
   Chromium with `Cross-Origin-Embedder-Policy` alone. The check of the file passes both headers.
 - **What the host page's policy does not reach:** the view and its worker. The element's own code still runs in the
-  host page's realm: the passes over guest content listed in `HOST_PASSES` stay there until they move into the worker
-  and the view (design 05, step 3.7), and the code of sealed mode's `srcdoc` path that no build reaches goes with step 4.
+  host page's realm: the passes over guest content listed in `HOST_PASSES` (`src/lib/host-passes.ts`). The passes that
+  read guest text (the entry scan, the module rewrite, the stylesheet scans and cut, the worker's source) run in the
+  worker's prelude and the view in sealed mode, and in the host page only for the network modes (the build with
+  `WEB_SANDBOX_NETWORK_MODES=1`); the `srcdoc` path is code of those modes' build alone (design 05, steps 3.7 and 4).
 - **What it adds** (design 03, "What the served document does not change, and what it adds"): a URL any site can frame
   (the guard keeps that content opaque, and the address bar is then the other site's: a documented limit), a deployment
   step, a policy the file's server can add (the check and the policy check), a host trusted with the app, and, on

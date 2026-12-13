@@ -132,8 +132,8 @@ and parsing the markup on the host runs nothing.
 
 ## The module graph
 
-A relative specifier never resolves inside a `blob:` module, and no import map is consulted for it, so registered
-JavaScript is rewritten at registration, on the host: every relative specifier of a static or string-literal import
+A relative specifier never resolves inside a `blob:` module, and no import map is consulted for it, so in the network build
+registered JavaScript is rewritten at registration, on the host: every relative specifier of a static or string-literal import
 becomes a full URL under `https://vfs.invalid/`, and the guest's one import map, registered by the bootstrap, maps each such
 URL to the file's own `blob:` URL (`src/lib/module-specifiers.ts`, `src/lib/import-map.ts`, `src/lib/in-sandbox-files.ts`).
 `read()` stays faithful to the registered bytes, the quota counts what the rewrite adds, and what the rewrite cannot read
@@ -142,11 +142,12 @@ URL to the file's own `blob:` URL (`src/lib/module-specifiers.ts`, `src/lib/impo
 
 ## CSS references and `srcset`
 
-A relative URL inside a `blob:` stylesheet resolves against an opaque base, so a registered stylesheet's `url()` and
-`@import`, the guest's inline styles and `srcset` candidates are cut at the host, by a CSS tokenizer, into slots the guest
+A relative URL inside a `blob:` stylesheet resolves against an opaque base, so in the network build a registered
+stylesheet's `url()` and `@import`, the guest's inline styles and `srcset` candidates are cut at the host, by a CSS tokenizer, into slots the guest
 fills with its own `blob:` URLs (`src/lib/css-references.ts`, `src/lib/srcset.ts`). A reference to anything but a
 registered file of the right type is left as written and loads nothing under the policy; the quota counts what the slots
-add. The mechanism, the engines' reports and the alternatives are in [the ADR's archive](archive/adr/ADR-004-history.md#css-references-and-srcset).
+add. In sealed mode the view cuts the references itself (`src/lib/view-passes.ts`; design 03, "A thinner host"). The
+mechanism, the engines' reports and the alternatives are in [the ADR's archive](archive/adr/ADR-004-history.md#css-references-and-srcset).
 
 ## Guest writes
 
