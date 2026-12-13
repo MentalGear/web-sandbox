@@ -521,7 +521,7 @@ export interface SandboxConfigOptions {
      * sites with its time (docs/API.md#budgets). List only URLs you would let the app send the user to at any moment.
      * The element cannot see a tab the browser blocked: with `noopener`, `window.open` returns `null` either way.
      *
-     * @defaultValue none: no link opens
+     * @defaultValue `[]` (no link opens)
      */
     links?: readonly string[];
     /**
@@ -530,7 +530,7 @@ export interface SandboxConfigOptions {
      * its default; one that is not a finite number of at least 1, or a `callLimits` that is not an object, makes
      * `start()` throw. There is no way to turn the budget off.
      *
-     * @defaultValue `{ maxPerSecond: 1000, maxBytesPerSecond: 67108864 }`
+     * @defaultValue 1000 calls and 64 MiB per second
      */
     callLimits?: CallLimits;
 }
