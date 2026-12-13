@@ -450,8 +450,9 @@ WEB_SANDBOX_NETWORK_MODES=1 bun run build:lib
 - **`viewScriptHash()` is each build's own.** The default build's bootstrap is the view alone; the network build's also
   holds the fetch bridge frame's part. A host page's policy lists the hash of the build the page ships
   ([Host page policy](#host-page-policy)).
-- **Which build an export belongs to** is the Build column of [Exports](#exports), and which a mode or an option
-  belongs to the Modes column below: an option of the network modes only is one whose modes do not include `sealed`.
+- **Which build an export belongs to** is the Build column of [Exports](#exports); which build accepts an option is the
+  table of [Configuration](#configuration) it is in, and an option whose Modes do not include `sealed` takes effect only
+  in the network build, the one that has those modes.
 
 ---
 
