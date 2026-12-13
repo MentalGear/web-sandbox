@@ -53,7 +53,7 @@ describe('BD5:NEW-3: the renderer notes, once each, the scripts it dropped and t
 
     // BD7:LIM-1: the element's warning about scripts in `html` is said from the initial view's notes (VIEW_INITIAL), so the
     // renderer notes every handler it meets, in every namespace and on every element it keeps, unwraps or removes, as it
-    // notes every <script>; and nothing the old host-side reading (markup-scripts.ts) did not count either.
+    // notes every <script>.
     it.each([
         ['a handler in HTML', '<img alt="" onerror="1">'],
         ['a handler, upper case', '<p ONCLICK="1">p</p>'],

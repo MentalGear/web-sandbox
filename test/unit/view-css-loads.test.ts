@@ -485,7 +485,7 @@ describe('S73: the view prepays the CSS each operation applies, and a reported l
         const limit = VIEW_OPTIONS.violationLimit;
         for (let i = 0; i < limit + 5; i++) await refused('img-src', `https://a.example/${i}.png`);
         await refused('script-src-attr', 'inline');
-        // unlisted names, each reported twice: one shared bucket, however many distinct names (the old rule kept 32 apart)
+        // unlisted names, each reported twice: one shared bucket, however many distinct names
         for (let name = 0; name < 150; name++) for (let again = 0; again < 2; again++) await refused(`made-up-${name}`, `https://a.example/${name}.png`);
         close();
         const count = (directive: string) => reported.filter(name => name === directive).length;
