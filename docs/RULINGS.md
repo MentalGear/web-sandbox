@@ -176,7 +176,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-23
 - **Rule:** the API behaves the same on every engine.
-- **Covers:** the rows of [the capabilities clipped because of a finding](research/22_review_trajectory/clipped-capabilities.md) driven by it after board pass 2 (`upgrade-insecure-requests`, the host page's `connect-src` and `'self'`, loopback and private origins, the Blob type limit, the `allowAnimations` default); [`OR-2026-10-23-isolation`](#or-2026-10-23-isolation) applies it to cross-origin isolation
+- **Covers:** the rows of [the capabilities clipped because of a finding](research/22_review_trajectory/clipped-capabilities.md) driven by it after board pass 2 (`upgrade-insecure-requests`, the host page's `connect-src` and `'self'`, the strict part of origins on the host page's site, loopback and private origins, the Blob type limit, the `allowAnimations` default); [`OR-2026-10-23-isolation`](#or-2026-10-23-isolation) applies it to cross-origin isolation
 - **Documented for embedders in:** [API, "Mode limits"](API.md#mode-limits)
 - **Recorded in:** [research 22, clipped-capabilities.md](research/22_review_trajectory/clipped-capabilities.md), as "the owner's 2026-10-23 ruling that the API behaves the same on every engine", as it stood at `80cf489` (it now cites this ID); that sentence is the only text of it
 
