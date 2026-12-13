@@ -1,5 +1,6 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { DEFAULT_CALL_BUDGET } from '@src/lib/config-schema';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -357,7 +358,7 @@ describe('5:N-4 and 5:L-4 (class D): one diff of the guest-write state', () => {
 
 describe('5:N-6 (class G): a guest value is read once, at the boundary', () => {
     it('sandboxFetch reads init.method, headers and body once each, and sends what it read', async () => {
-        const { sent, close } = attachedStrictComms({ calls: 1000, bytes: 67108864 });
+        const { sent, close } = attachedStrictComms(DEFAULT_CALL_BUDGET);
         const reads: Record<string, number> = { method: 0, headers: 0, body: 0 };
         const init = {
             get method() { reads.method!++; return reads.method === 1 ? 'GET' : { toString: () => 'x'.repeat(1 << 20) }; },
