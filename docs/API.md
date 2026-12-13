@@ -2646,7 +2646,7 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 <!-- describes: mode-limits sig:4ec5 -->
 <a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
-(`src/lib/mode-limits.ts`); the README and the threat model link here.
+(`src/lib/mode-limits.ts`); the README links here.
 
 <a id="what-sealed-and-strict-mode-do-not-cover"></a>
 ### What sealed and strict mode do not cover

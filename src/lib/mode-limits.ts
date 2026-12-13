@@ -1,6 +1,6 @@
 /**
- * The limits of the modes, each stated once (docs/API.md, "Mode limits", is rendered from this registry; the README, the
- * backlog's S44 and the threat model link to it).
+ * The limits of the modes, each stated once (docs/API.md, "Mode limits", is rendered from this registry; the README and
+ * the backlog link to it).
  *
  * - `sealed-strict`: what remains for strict mode and for sealed mode, the default, which shares its view and worker
  *   (sealed mode has no network, so the items about requests and cookies are strict mode's).
