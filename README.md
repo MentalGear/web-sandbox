@@ -61,7 +61,8 @@ the browser ([Host page policy](docs/API.md#host-page-policy)). `bun run dev` se
 (`strictPort`).
 
 **Your page's own policy.** Sealed mode's frame is the served file, whose one policy is its own `<meta>`: your page's
-policy does not reach it, and needs only to admit `documentUrl` in `frame-src`. The frames of the other modes are
+policy does not reach it, and needs only to admit `documentUrl` in `frame-src`, and in `connect-src` so that the element
+can check the file (without it there is no check, and one violation per build). The frames of the other modes are
 `srcdoc` documents, which inherit the host page's policy; what to allow, per mode, and the refusal each missing piece ends
 with: [API.md, "Host page policy"](docs/API.md#host-page-policy).
 
