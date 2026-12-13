@@ -3912,7 +3912,8 @@ sandbox.addEventListener('violation', (e) => console.warn('violation', e.detail.
 
 <a id="measured-figures"></a>Examples that stand beside a bound, never part of it: each is dated, names its engines and machine, and no test pins it
 (the bounds themselves are stated where they apply, and each has its test). The figures of [the view's cost to the host
-page](#the-views-cost-to-the-host-page) and of [Budgets](#budgets) stay with their bounds.
+page](#the-views-cost-to-the-host-page) and of [Budgets](#budgets) stay with their bounds, but for the costs of the
+listeners, which Budgets links ([below](#measured-listeners)).
 
 ### Start-up
 
@@ -3932,4 +3933,4 @@ page](#the-views-cost-to-the-host-page) and of [Budgets](#budgets) stay with the
 
 ### Listeners
 
-<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; same builds and VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners). A held growth
+<a id="measured-listeners"></a>The view's held-key listeners (a keydown's, a keyup's and the click's check of the flag; Playwright 1.65.1's builds, shared 4-core VM, 2026-11-19): 0.3 to 3 ns for the three bodies, and 0.5 µs (Chromium) to 1.1 µs (Firefox, WebKit) more on the dispatch of a keydown, a click and a keyup, and up to 3.1 µs (Firefox) in a run beside another suite's. The pointer hold of the content heights' row (Playwright 1.65.1's builds, shared 4-core VM, 2026-11-30): the body of the element's `pointerenter` and `pointerleave` listeners, 70 ns (Firefox, WebKit) to 98 ns (Chromium) a crossing with a height held; the view's bookkeeping of a press, 10 to 36 ns, and 0.5 µs (Chromium) to 2.6 µs (Firefox) the first time an element is pressed (its two release listeners).
