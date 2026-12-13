@@ -246,7 +246,8 @@ the page frames it.
 - **Who is trusted with it.** Whoever answers `documentUrl` receives every app's files, its ports and, through them, the
   reach of its host methods: the host that serves it is trusted as the host of the library's own script is. On the origin
   that serves the library it adds no one.
-- **The host page's policy** must admit it in `frame-src` ([Host page policy](#host-page-policy)).
+- **The host page's policy** must admit it in `frame-src`, and should in `connect-src`, so that the element can check the
+  file (without it there is no check, and one violation per build: [Host page policy](#host-page-policy)).
 - **One load per build.** The element frames the file once per build (`start()`, `reset()`, an insertion), in its shadow
   root, with no referrer and the flags of the app's grants; a second load of that frame ends the build. The view speaks
   first: the element posts its ports only to the window that announced itself from the first frame of its frame, so a
