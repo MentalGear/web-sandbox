@@ -108,8 +108,9 @@ The boundaries those tables cross:
    no Service Worker controls and no host script reaches ([BD1:ISO-1](#bridge-frame)).
 7. **The sandbox and a new tab.** In strict and sealed mode the one tab a guest's app can lead to is one of the URLs the
    embedder lists in `links`, and only on the user's click on a link the view marked: the view sends the link's index
-   (`VIEW_LINK`), and the host page opens its own copy of the URL with no opener and no referrer, in the task of that
-   message. The guest's worker has nothing to call. The app chooses which listed link is under the pointer or has the
+   (`VIEW_LINK`), and the host page opens its own copy of the URL with no opener and no referrer: in the task of that
+   message where the page reads the click's activation or cannot read it, else at its first reading of it as active or
+   after `LINK_ACTIVATION_WAIT_MS`, whichever is first (`openWhenActivated`, `src/lib/links.ts`). The guest's worker has nothing to call. The app chooses which listed link is under the pointer or has the
    focus when the user acts (it can focus a marked link at any time, and the user's next Enter in the view opens it), so
    a click or an Enter in the view is a choice the app can steer among the listed URLs, one per user action: what it
    carries to a listed site is that choice, and when ([Budgets](API.md#budgets)). The embedder lists only URLs it would
@@ -822,7 +823,7 @@ The chokepoints the cells name, each a declaration or a statement of the code:
 | `inertHref` | every hyperlink's href becomes `about:blank#` before insertion: no URL of the guest's to navigate to, copy or open | `src/lib/in-sandbox-view.ts` |
 | `navigationCancel` | the view cancels every click and auxclick on a link and every submit: no navigation from rendered markup | `src/lib/in-sandbox-view.ts` |
 | `listedLinkMark` | the renderer marks an HTML `a` whose href, as written, is one of the embedder's `links` character for character, and the view sends the host page that link's index, an integer, on the user's trusted click on it, and nothing else: no URL of the guest's crosses (design 02, I6) | `src/lib/in-sandbox-view.ts` |
-| `listedLinkOpen` | the host page opens a URL of its own `links` for an integer index within them, in the task of the view's request, with no opener and no referrer: a new tab of the browser's, on the user's click, which nothing of the guest's is part of | `src/host.ts` |
+| `listedLinkOpen` | the host page opens a URL of its own `links` for an integer index within them, with no opener and no referrer: in the task of the view's request where the page reads the click's activation or cannot read it, else at its first reading of it as active or after LINK_ACTIVATION_WAIT_MS, whichever is first (openWhenActivated, links.ts); a new tab of the browser's, on the user's click, which nothing of the guest's is part of | `src/host.ts` |
 | `forcedNoReferrer` | the renderer gives every `a`, `area`, `img` and `link` `referrerpolicy="no-referrer"`, whatever the guest wrote | `src/lib/in-sandbox-view.ts` |
 | `forcedCrossorigin` | the renderer gives every `img`, `video`, `audio` and `link` `crossorigin="anonymous"` before it is connected: no load carries credentials | `src/lib/in-sandbox-view.ts` |
 | `forcedMediaControls` | the renderer gives every `video` `disablepictureinpicture` and every `video` and `audio` `disableremoteplayback`, whatever the guest wrote, before it is connected: the user agent offers no picture-in-picture and no remote playback for the guest's media (BD7:ISO-3) | `src/lib/in-sandbox-view.ts` |

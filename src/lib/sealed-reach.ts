@@ -177,7 +177,7 @@ export const CHOKEPOINTS = {
         token: 'const markListed = (element: Element) => {',
     },
     listedLinkOpen: {
-        what: "the host page opens a URL of its own `links` for an integer index within them, in the task of the view's request, with no opener and no referrer: a new tab of the browser's, on the user's click, which nothing of the guest's is part of",
+        what: "the host page opens a URL of its own `links` for an integer index within them, with no opener and no referrer: in the task of the view's request where the page reads the click's activation or cannot read it, else at its first reading of it as active or after LINK_ACTIVATION_WAIT_MS, whichever is first (openWhenActivated, links.ts); a new tab of the browser's, on the user's click, which nothing of the guest's is part of",
         file: 'src/host.ts',
         token: "window.open(url, '_blank', LINK_WINDOW_FEATURES);",
     },
