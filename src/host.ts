@@ -437,8 +437,8 @@ export interface SandboxConfigOptions {
      * **Warning: the guest decides the element's height, so it moves the content your page lays out after, and beside,
      * the element (BD12:EMBEDDER-5).** This is a stated limit of the opt-in, which stays off by default; the library has
      * no control of its own for expanding. Put a confirmation, a permission prompt or any control the user must hit
-     * accurately in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a
-     * fixed-position layer), or give the element a fixed height and leave this option off.
+     * accurately in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the shift, but not the
+     * app's popups: docs/API.md#warning-modal-prompts), or give the element a fixed height and leave this option off.
      *
      * The first height of a build applies at once, wherever the pointer is, lower or higher than the element's height
      * before it; after it, a report lower than the height applied is not a change, and the tallest height reported

@@ -59,8 +59,8 @@ to read before the page goes live. Rows marked **network build** are true only o
 
 | Risk | Modes and engines | What to do | Detail |
 | :--- | :--- | :--- | :--- |
-| <a id="ship-scroll"></a>**The guest scrolls your page and moves its layout.** The user's own acts on the app's controls and keys scroll it, and `autoResize` lets the app set the element's height. | Sealed and strict mode; the reveals by engine in the warnings. Cooperative mode: the guest's `focus()` scrolls as in any frame. | Give the element a fixed height no taller than your window and keep it wholly in the window; confirm a control with consequences in an overlay that does not move with your page (a modal `<dialog>`), never beside or after the element; leave `autoResize` off for such a page. | [acts](#warning-acts-scroll), [keys](#warning-keys-scroll), [`autoResize`](#warning-auto-resize) |
-| <a id="ship-draws"></a>**The app's controls draw past the element's box.** A cursor image (at most 128 px past the edge, Firefox), a tooltip, a drop-down or a suggestion list, in text the app chose. | Sealed and strict mode; Firefox, Chromium and WebKit differ in what is drawn. | Put your page's own instructions, confirmations and permission prompts in a modal `<dialog>`; where Firefox users matter keep controls that act more than 128 px from an edge. | [the pointer and the window](#warning-pointer-and-window) |
+| <a id="ship-scroll"></a>**The guest scrolls your page and moves its layout.** The user's own acts on the app's controls and keys scroll it, and `autoResize` lets the app set the element's height. | Sealed and strict mode; the reveals by engine in the warnings. Cooperative mode: the guest's `focus()` scrolls as in any frame. | Give the element a fixed height no taller than your window and keep it wholly in the window; confirm a control with consequences in a `<dialog>` opened with `showModal()`, never beside or after the element; leave `autoResize` off for such a page. | [acts](#warning-acts-scroll), [keys](#warning-keys-scroll), [`autoResize`](#warning-auto-resize) |
+| <a id="ship-draws"></a>**The app's controls draw past the element's box.** A cursor image (at most 128 px past the edge, Firefox), a tooltip, a drop-down or a suggestion list, in text the app chose. | Sealed and strict mode; Firefox, Chromium and WebKit differ in what is drawn. | Put your page's own instructions, confirmations and permission prompts in a `<dialog>` opened with `showModal()`; where Firefox users matter keep controls that act more than 128 px from an edge. | [the pointer and the window](#warning-pointer-and-window) |
 | <a id="ship-prompts"></a>**A prompt of your page's beside the element can be covered or acted on through the app's popups.** | Every mode and engine. | Open every prompt that asks the user's trust with `showModal()`; a non-modal `<dialog>`, a popover or a fixed box leaves the element interactive. | [modal prompts](#warning-modal-prompts) |
 | <a id="ship-text"></a>**Every string the guest can set is attacker text.** A log line, a violation's `blockedURI`, a `fetch` record's `url`, a write's path and bytes, a call's result, the arguments of a host method. | Every mode. | Show it with `textContent`; never pass it to an HTML, URL, `eval`, template or `console` format-string sink; do not forward it to a network sink, an error reporter or analytics as if it were your page's own event. | [guest-chosen text](#guest-chosen-text), [in your console](#guest-text-in-the-console) |
 | <a id="ship-methods"></a>**The host methods you grant are the attack surface you add.** | Every mode. | Validate every argument, copy objects with spread (`{ ...arg }`), never `Object.assign` (it turns an own `__proto__` key into a prototype change) or `for…in`, and throw only errors whose message the guest may see. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
@@ -113,9 +113,9 @@ while the user works in it, which leaves nothing of the sandbox's document to re
 fixed-position field's reveal, which the browser moves by its own offset (measured 2026-12-12, headless, a 400 × 600 px
 element wholly in a 1280 × 720 window: a picker at `top: 3000px` moved your page 2189 px on Chromium 159, a field fixed
 there 2655 px at a Tab and 2303 px at a key on Firefox 159, and nothing on WebKit 27.2); such a scroll stops only at the
-end of your page's scroll range. So confirm a control with consequences in an overlay whose position does not move with
-your page (a modal `<dialog>`, a `position: fixed` layer) or by a confirmation of your page's own, never by a control
-beside or after the element.
+end of your page's scroll range. So confirm a control with consequences in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the
+scroll, but not the app's popups: [modal prompts](#warning-modal-prompts)), never by a control beside or after the
+element.
 
 <a id="warning-keys-scroll"></a>**Warning: the user's own keys scroll your page, as in any frame, and the app decides how far.** At the user's key, edit
 or composition in a focused field the browser reveals the field's caret through every scrolling ancestor, your page
@@ -133,8 +133,8 @@ of `padding-top: 1200px` on a 1300 px textarea moved your page 556 px on Chromiu
 WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px. 
 
 **What to do:** the measures of [the warning above](#warning-acts-scroll):
-a fixed height no taller than the window, the element kept wholly in it, and a confirmation in an overlay that does not
-move with your page or of your page's own, never a control beside or after the element.
+a fixed height no taller than the window, the element kept wholly in it, and a confirmation in a `<dialog>` opened with
+`showModal()`, never a control beside or after the element.
 
 <a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
 Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height
@@ -149,10 +149,10 @@ And a page that hands a sealed app data that must not leave shows no frame of a 
 after the element reads the height's changes and can send them to its own server
 ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)).
 
-**What to do:** put such a control in an overlay whose position does not depend on the element's height (a modal
-`<dialog>`, a popover, a fixed-position layer), or give the element a fixed height and leave `autoResize` off. Open a
-prompt with `showModal()`: the modal makes the element inert, so the app's tooltips, drop-downs and suggestion lists
-cannot be drawn or opened over it ([modal prompts](#warning-modal-prompts)).
+**What to do:** put such a control in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the
+shift, but not the app's popups: [modal prompts](#warning-modal-prompts)), or give the element a fixed height and leave
+`autoResize` off. The modal makes the element inert, so the app's tooltips, drop-downs and suggestion lists
+cannot be drawn or opened over it.
 
 <a id="warning-pointer-and-window"></a><a id="the-pointer-and-the-window"></a>**Warning: what the browser draws for the app's controls reaches past the element's box, in text the app chose.** The app's CSS keeps `cursor`, and an image of the
 app's as a cursor only through a registered stylesheet it links (a `<style>`, a style attribute and `set({ css })` keep
@@ -170,8 +170,8 @@ the app reads the change back as layout. That is the frame's own knowledge, neve
 row; BD12:EMBEDDER-2, BD12:EMBEDDER-4).
 
 **What to do:** where Firefox users matter, keep controls that act more than 128 px from an edge of the element. Put your
-page's own instructions, confirmations and permission prompts in a modal `<dialog>` ([below](#modal-prompts)), never in
-a box beside the element.
+page's own instructions, confirmations and permission prompts in a `<dialog>` opened with `showModal()`
+([below](#modal-prompts)), never in a box beside the element.
 
 <a id="modal-prompts"></a><a id="warning-modal-prompts"></a>**Warning: the browser draws the app's tooltips, drop-downs and suggestion lists outside your page's rendering, so a prompt of yours beside the element can be covered or acted on through them.**
 
@@ -621,7 +621,7 @@ A deadline for each `execute()`, this long after the element posts the code, at 
 - **Default:** `false`
 - **Modes:** strict, sealed, cooperative
 
-A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So a shrink cannot move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left. **Warning: the guest decides the height, so it can shift your page's layout, and the hold reduces that and does not prevent it** (a guest that sees the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is not protected). Put confirmations and permission prompts in an overlay whose position does not depend on the element's height (a modal `<dialog>`, a popover, a fixed-position layer), or give the element a fixed height ([Auto-sizing](#warning-auto-resize)). A page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out after the element can read the element's height changes and send them to its own server, so the height is a channel to it ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS.
+A boolean (anything else makes `start()` throw a `TypeError`, except in worker mode, which ignores it). The element's height follows the guest's content height as it grows, from `ready` on (the guest document may still be loading then); see [Limits](#limits) for the bounds. Within one build the height never decreases: content that gets shorter leaves empty space below it until `reset()` or the next `start()`, whose first size applies as it is. So a shrink cannot move your page's content up under the pointer. A growth is held while the user's pointer is over the element and for `AUTO_RESIZE_POINTER_QUIET_MS` after it left. **Warning: the guest decides the height, so it can shift your page's layout, and the hold reduces that and does not prevent it** (a guest that sees the pointer leave can grow just after the hold, and a user who rests longer than the hold before clicking is not protected). Put confirmations and permission prompts in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the shift, but not the app's popups: [modal prompts](#warning-modal-prompts)), or give the element a fixed height ([Auto-sizing](#warning-auto-resize)). A page that hands a sealed app data that must not leave shows no frame of a site it does not trust: a frame laid out after the element can read the element's height changes and send them to its own server, so the height is a channel to it ([threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do)). In worker mode it does nothing, with one warning. Without it, the height is left to your CSS.
 
 #### Option `callLimits`
 
