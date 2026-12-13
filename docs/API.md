@@ -2644,7 +2644,7 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 ## Mode limits
 
-<!-- describes: mode-limits sig:4ec5 -->
+<!-- describes: mode-limits sig:138d -->
 <a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
 (`src/lib/mode-limits.ts`); the README links here.
 
@@ -2660,9 +2660,10 @@ network, so the items about requests and cookies are strict mode's):
   view shares the host page's thread: Firefox, Safari and every WebKit browser, Android WebView, and Chromium
   without sandboxed-iframe isolation (the headless shell). There the view's cost is one stated bound, [The view's
   cost to the host page](#the-views-cost-to-the-host-page), measured on every engine by
-  `test/e2e/view-bound.spec.ts`: an average share of the thread for the view's own work plus a share for the
-  browser's work on the loads it makes; at most one stall past `VIEW_MAX_OPERATION_MS` per
-  `VIEW_OVERRUN_WINDOW_MS` beyond the first (the second operation past it within the window ends the sandbox),
+  `test/e2e/view-bound.spec.ts`: an average share of the thread of at most 20% for the view's own work
+  (`VIEW_APPLY_MS_PER_SECOND`, 200 ms a second) plus at most 20 points for the browser's work on
+  the loads it makes (`VIEW_URLS_PER_SECOND`, 200 loads a second); at most one stall past
+  `VIEW_MAX_OPERATION_MS` (2000 ms) per `VIEW_OVERRUN_WINDOW_MS` (5 minutes) beyond the first (the second operation past it within the window ends the sandbox),
   each that operation's own cost, which nothing can interrupt; the rates and caps that bound the rest; and a
   closed list of what is outside it: animations and transitions while `allowAnimations` is `true` (an opt-in),
   animated images, indeterminate `<progress>` and autoplaying media, relayout after image decodes and font swaps,

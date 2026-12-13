@@ -13,6 +13,13 @@
  *
  * Not imported by the library: a registry, read by the tests and the docs (src/lib/build-modules.ts).
  */
+import { VIEW_APPLY_MS_PER_SECOND, VIEW_MAX_OPERATION_MS, VIEW_OVERRUN_WINDOW_MS, VIEW_URLS_PER_SECOND } from './in-sandbox-view';
+
+// The view's long-run bound in shares of the thread (docs/API.md, "(a) The long-run bound"): its own time a second, and
+// the browser's work on its loads at about 1 ms of the thread each.
+const VIEW_OWN_SHARE_PERCENT = VIEW_APPLY_MS_PER_SECOND / 10;
+const VIEW_LOAD_POINTS = VIEW_URLS_PER_SECOND / 10;
+const OVERRUN_WINDOW_MINUTES = VIEW_OVERRUN_WINDOW_MS / 60_000;
 
 /** Which list a limit is on. */
 export type ModeLimitScope = 'sealed-strict' | 'cooperative';
@@ -32,9 +39,10 @@ export const MODE_LIMITS = {
 view shares the host page's thread: Firefox, Safari and every WebKit browser, Android WebView, and Chromium
 without sandboxed-iframe isolation (the headless shell). There the view's cost is one stated bound, [The view's
 cost to the host page](#the-views-cost-to-the-host-page), measured on every engine by
-\`test/e2e/view-bound.spec.ts\`: an average share of the thread for the view's own work plus a share for the
-browser's work on the loads it makes; at most one stall past \`VIEW_MAX_OPERATION_MS\` per
-\`VIEW_OVERRUN_WINDOW_MS\` beyond the first (the second operation past it within the window ends the sandbox),
+\`test/e2e/view-bound.spec.ts\`: an average share of the thread of at most ${VIEW_OWN_SHARE_PERCENT}% for the view's own work
+(\`VIEW_APPLY_MS_PER_SECOND\`, ${VIEW_APPLY_MS_PER_SECOND} ms a second) plus at most ${VIEW_LOAD_POINTS} points for the browser's work on
+the loads it makes (\`VIEW_URLS_PER_SECOND\`, ${VIEW_URLS_PER_SECOND} loads a second); at most one stall past
+\`VIEW_MAX_OPERATION_MS\` (${VIEW_MAX_OPERATION_MS} ms) per \`VIEW_OVERRUN_WINDOW_MS\` (${OVERRUN_WINDOW_MINUTES} minutes) beyond the first (the second operation past it within the window ends the sandbox),
 each that operation's own cost, which nothing can interrupt; the rates and caps that bound the rest; and a
 closed list of what is outside it: animations and transitions while \`allowAnimations\` is \`true\` (an opt-in),
 animated images, indeterminate \`<progress>\` and autoplaying media, relayout after image decodes and font swaps,
