@@ -345,7 +345,7 @@ Registers `WebSandbox` as a custom element and returns the class. Importing the 
 the file sealed mode's view is served from, and may pick the tag.
 
 The definition is read and checked whole before anything is defined. A second call for a tag this element already
-has does nothing when its `documentUrl` is the same, and throws when it differs. In a build with the network modes an
+has does nothing when its `documentUrl` is the same, and throws when it differs. In the network build an
 element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.
 
 **Parameters**
@@ -583,7 +583,7 @@ Capabilities that act outside the frame: `allow-downloads`, `allow-forms`, `allo
 - **Default:** `false`
 - **Modes:** all
 
-A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the build with the network modes, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`.
+A boolean (anything else makes `start()` throw a `TypeError`). Adds `'unsafe-eval'` to the guest policy (strings run as code; WebAssembly too) and, in the network build, enables [`execute()`](#executecode). For testing; warns once per element. Your page's policy still applies to every string, and reports each one it refuses, to the guest's realm with its text and to your report endpoint with a sample ([Host page policy](#host-page-policy)). Not in sealed mode: sealed grants with `true` make `start()` throw, with the message `` scriptUnsafe runs strings as code, which sealed mode (the default) does not: set `mode: 'strict'`, in a build with the network modes (WEB_SANDBOX_NETWORK_MODES=1) ``; without it, strict and sealed mode's worker refuses every string run as code itself, with the library's `EvalError`.
 
 #### Option `hostContentSecurityPolicy`
 
@@ -736,8 +736,8 @@ sandbox.start(app, { mode: 'strict', origins: { connect: ['https://api.example.c
     what the guest may see with a host method of the grants and [`call()`](#callmethod-args): your page decides what
     crosses, and the guest never holds the socket.
 - <a id="the-request-gate"></a>**The request gate: `fetch()`, `XMLHttpRequest` and `WebSocket` behave and report the same on
-  every engine.** In every mode that has a network (strict, cooperative and worker mode: the build with the network
-  modes) the guest's three request makers are the library's, put in its realm before any guest code runs. **Sealed mode
+  every engine.** In every mode that has a network (strict, cooperative and worker mode: the network
+  build) the guest's three request makers are the library's, put in its realm before any guest code runs. **Sealed mode
   has no gate because it has no network: its worker has no `fetch`, `XMLHttpRequest` or `WebSocket` at all** (nor
   `XMLHttpRequestEventTarget` or `XMLHttpRequestUpload`). They are not functions that refuse; the names are gone before
   the bootstrap runs, and the gate's code is not in the default build's bundle. `typeof fetch === 'undefined'` there, and

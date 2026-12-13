@@ -62,7 +62,7 @@ export type SandboxConfig = SandboxConfigByMode[keyof SandboxConfigByMode];
  * The configuration of each mode this build of the package has, by the mode's name.
  *
  * @remarks
- * The package as built by default has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds
+ * The package as built by default has sealed mode alone. The network build (ADR-009; docs/API.md#builds) adds
  * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build
  * takes and nothing else type-checks.
  */
@@ -406,7 +406,7 @@ export interface SandboxConfigOptions {
      */
     allowAutoplay?: boolean;
     /**
-     * A deadline in ms for each `execute()`, in worker and strict mode (a build with the network modes). At the
+     * A deadline in ms for each `execute()`, in worker and strict mode (the network build). At the
      * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within
      * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).
      * `0` is off; anything but `0` or a finite number above 0 makes `start()` throw. Not read in cooperative mode, nor
@@ -2445,8 +2445,8 @@ export type WebSandboxDefinition = WebSandboxDefinitionByBuild[keyof WebSandboxD
  * The definitions {@link defineWebSandbox} takes, by the build that takes them.
  *
  * @remarks
- * The package as built by default has sealed mode alone, whose view is the served file, so its definition requires
- * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a
+ * The package as built by default has sealed mode alone, whose view the served file holds, so its definition requires
+ * `documentUrl` ({@link SealedSandboxDefinition}). The network build (ADR-009; docs/API.md#builds) adds a
  * definition without it here, for an element that runs only those modes, which keep documents of their own.
  */
 export interface WebSandboxDefinitionByBuild {
@@ -2489,7 +2489,7 @@ export interface SealedSandboxDefinition {
  *
  * @remarks
  * The definition is read and checked whole before anything is defined. A second call for a tag this element already
- * has does nothing when its `documentUrl` is the same, and throws when it differs. In a build with the network modes an
+ * has does nothing when its `documentUrl` is the same, and throws when it differs. In the network build an
  * element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.
  *
  * @param definition - The tag name and the served file's URL; see {@link WebSandboxDefinition}.

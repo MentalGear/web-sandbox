@@ -556,7 +556,7 @@
         {
           "kind": "Function",
           "canonicalReference": "web-sandbox!defineWebSandbox:function(1)",
-          "docComment": "/**\n * Registers `WebSandbox` as a custom element and returns the class. Importing the package registers nothing, so you name\n * the file sealed mode's view is served from, and may pick the tag.\n *\n * @remarks\n *\n * The definition is read and checked whole before anything is defined. A second call for a tag this element already\n * has does nothing when its `documentUrl` is the same, and throws when it differs. In a build with the network modes an\n * element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.\n *\n * @param definition - The tag name and the served file's URL; see {@link WebSandboxDefinition}.\n *\n * @returns The `WebSandbox` class.\n *\n * @throws\n *\n * A `TypeError` for a definition that is not an object or whose `tagName` is not a string, for a missing\n * `documentUrl` (in the default build), for one that breaks its rules (the message names the rule), and for a tag this\n * element already has with another `documentUrl`; an `Error` if the name is already defined by another element; the\n * browser's `NotSupportedError` for a second, different name of this class, and its `SyntaxError` for a name that is not\n * a valid custom element name.\n */\n",
+          "docComment": "/**\n * Registers `WebSandbox` as a custom element and returns the class. Importing the package registers nothing, so you name\n * the file sealed mode's view is served from, and may pick the tag.\n *\n * @remarks\n *\n * The definition is read and checked whole before anything is defined. A second call for a tag this element already\n * has does nothing when its `documentUrl` is the same, and throws when it differs. In the network build an\n * element registered without `documentUrl` runs those modes only: `start()` of a sealed app throws.\n *\n * @param definition - The tag name and the served file's URL; see {@link WebSandboxDefinition}.\n *\n * @returns The `WebSandbox` class.\n *\n * @throws\n *\n * A `TypeError` for a definition that is not an object or whose `tagName` is not a string, for a missing\n * `documentUrl` (in the default build), for one that breaks its rules (the message names the rule), and for a tag this\n * element already has with another `documentUrl`; an `Error` if the name is already defined by another element; the\n * browser's `NotSupportedError` for a second, different name of this class, and its `SyntaxError` for a name that is not\n * a valid custom element name.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",
@@ -2329,7 +2329,7 @@
         {
           "kind": "Interface",
           "canonicalReference": "web-sandbox!SandboxConfigByMode:interface",
-          "docComment": "/**\n * The configuration of each mode this build of the package has, by the mode's name.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone. A build with the network modes (ADR-009; docs/API.md#builds) adds\n * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build\n * takes and nothing else type-checks.\n */\n",
+          "docComment": "/**\n * The configuration of each mode this build of the package has, by the mode's name.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone. The network build (ADR-009; docs/API.md#builds) adds\n * strict, cooperative and worker mode here, with their configurations, so that {@link SandboxConfig} is what the build\n * takes and nothing else type-checks.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",
@@ -2720,7 +2720,7 @@
             {
               "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!SandboxConfigOptions#workerExecutionTimeout:member",
-              "docComment": "/**\n * A deadline in ms for each `execute()`, in worker and strict mode (a build with the network modes). At the\n * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within\n * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).\n * `0` is off; anything but `0` or a finite number above 0 makes `start()` throw. Not read in cooperative mode, nor\n * in sealed mode, which runs no `execute()` (ignored silently; `watchdogTimeout` bounds a sealed app that loops).\n *\n * @defaultValue `0` (off)\n */\n",
+              "docComment": "/**\n * A deadline in ms for each `execute()`, in worker and strict mode (the network build). At the\n * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within\n * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).\n * `0` is off; anything but `0` or a finite number above 0 makes `start()` throw. Not read in cooperative mode, nor\n * in sealed mode, which runs no `execute()` (ignored silently; `watchdogTimeout` bounds a sealed app that loops).\n *\n * @defaultValue `0` (off)\n */\n",
               "excerptTokens": [
                 {
                   "kind": "Content",
@@ -5710,7 +5710,7 @@
         {
           "kind": "Interface",
           "canonicalReference": "web-sandbox!WebSandboxDefinitionByBuild:interface",
-          "docComment": "/**\n * The definitions {@link defineWebSandbox} takes, by the build that takes them.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone, whose view is the served file, so its definition requires\n * `documentUrl` ({@link SealedSandboxDefinition}). A build with the network modes (ADR-009; docs/API.md#builds) adds a\n * definition without it here, for an element that runs only those modes, which keep documents of their own.\n */\n",
+          "docComment": "/**\n * The definitions {@link defineWebSandbox} takes, by the build that takes them.\n *\n * @remarks\n *\n * The package as built by default has sealed mode alone, whose view the served file holds, so its definition requires\n * `documentUrl` ({@link SealedSandboxDefinition}). The network build (ADR-009; docs/API.md#builds) adds a\n * definition without it here, for an element that runs only those modes, which keep documents of their own.\n */\n",
           "excerptTokens": [
             {
               "kind": "Content",
