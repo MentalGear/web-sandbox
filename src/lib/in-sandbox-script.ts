@@ -1020,7 +1020,7 @@ export function inSandboxScript(
     };
     // The browser's own console is given a line only in cooperative mode, for debugging the guest document in its frame
     // (R2:M-5). In a worker (worker and strict mode) the relay is the only sink: Chromium keeps a worker's
-    // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within the 4 MiB/s budget), and the
+    // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within LOG_BYTES_PER_SECOND), and the
     // host's 'sandbox-log' is the documented place to read them.
     const toBrowserConsole = mode === 'cooperative';
     for (let i = 0; i < CONSOLE_METHODS.length; i++) {

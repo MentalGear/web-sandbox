@@ -22,6 +22,7 @@
  * Host-side only, never stringified into the guest, so it may use module scope freely.
  */
 import { mintUncodedError } from './minted-errors';
+import { LOG_BYTES_PER_SECOND } from './sandbox-log';
 
 /** Where the surface is. */
 export type EgressRealm =
@@ -139,7 +140,7 @@ export const WINDOW_EVENT_TYPES: readonly string[] = [
 export const REPORTED_EVENT_TYPES: readonly string[] = ['error', 'unhandledrejection', 'rejectionhandled', 'messageerror', 'securitypolicyviolation', 'message'];
 
 const UNCAUGHT_BOUND = `UNCAUGHT_PER_SECOND (${UNCAUGHT_PER_SECOND}) and UNCAUGHT_CHARACTERS_PER_SECOND (${UNCAUGHT_CHARACTERS_PER_SECOND}) in any one second, with the other uncaught errors and rejections; past either the sandbox ends`;
-const RELAY_BOUND = 'one guest line each, through the console relay: LOG_EVENTS_PER_SECOND lines and 4 MiB per second, cut at LOG_MAX_STRING';
+const RELAY_BOUND = `one guest line each, through the console relay: LOG_EVENTS_PER_SECOND lines and ${LOG_BYTES_PER_SECOND / 1048576} MiB per second, cut at LOG_MAX_STRING`;
 const N1 = 'test/e2e/error-cost-and-queued-calls.spec.ts (N-1); test/unit/egress.test.ts';
 const ALL_MODES: readonly EgressMode[] = ['strict', 'sealed', 'worker', 'cooperative'];
 // the modes of the strict view and its worker
