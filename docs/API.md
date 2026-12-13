@@ -639,7 +639,7 @@ The per-second budget of the calls the guest makes, per environment; see [below]
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy.** `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether CSS animations and transitions run in the view. **While `true`, they run on your page's main thread wherever the browser runs the view there (Firefox, Safari and WebKit, Android, Chromium without sandboxed-iframe isolation), and the view's time budget does not bound them: a guest can keep your page 80–98% busy** (measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)). `false` removes them (elements show their end state). Left out or `false` removes them; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
 
 #### Option `allowAutoplay`
 
@@ -647,7 +647,7 @@ Whether CSS animations and transitions run in the view. **While `true`, they run
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (measured up to +6 points for 20 looping videos), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it (up to +6 points for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost](#d-outside-the-bound)), outside the time budget. Left out or `false` keeps it off; a value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
 
 #### Option `guestWrites`
 
@@ -988,8 +988,8 @@ Rendering follows script: wherever the view's script runs on your page's thread,
 
 **`allowAnimations: true`, an opt-in: CSS animations and transitions in the view run on your page's main thread
 wherever the browser runs the view there, and the view's time budget does not bound them.** A guest can keep your page
-busy for as long as they run (measured with 5 000 animated elements: 80–98% of its main thread; scroll-driven
-animations and transitions too). The budget bounds what the view does when the guest renders; an animation, once
+busy for as long as they run (5 000 animated elements: 80–98% of its main thread; scroll-driven animations and
+transitions too; measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [the view's cost, (d)](#d-outside-the-bound)). The budget bounds what the view does when the guest renders; an animation, once
 rendered, runs without the view doing anything. Left out, or `false`, the default, removes animations and transitions
 from the view: every element shows its end state, and the bound holds on every engine. With `false` the view puts a stylesheet of its own before
 anything the guest renders, one anonymous cascade layer that sets `animation` and `transition` to `none !important` on
@@ -1008,11 +1008,11 @@ hash to allow.
 
 **`allowAutoplay: false`, the default**: the renderer removes `autoplay` from `<video>` and `<audio>`, so media plays
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
-thread where the view shares it, for as long as it plays, outside the time budget (measured: up to +6 points of your
-page's main thread for 20 looping videos).
+thread where the view shares it, for as long as it plays, outside the time budget (up to +6 points of your page's main thread
+for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [(d)](#d-outside-the-bound)).
 
-What neither switch removes: a pointer moving over many elements with `:hover` rules restyles them on every move
-(80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
+What neither switch removes (measured 2026-10-19 on headless Playwright 1.58.1, before the served view): a pointer moving over many elements with `:hover` rules
+restyles them on every move (80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
 APNG, WebP: WebKit +22 points for 2 000); indeterminate `<progress>` (up to +4 points for 5 000). See
 [the view's cost, (d)](#d-outside-the-bound).
 
