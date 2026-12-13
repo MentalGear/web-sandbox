@@ -92,7 +92,7 @@ the build is `ready` only once both have come ([design 03](design/03-served-docu
   WebKit; a `<base>`: Chromium; BD7:LIM-1; [research 25](research/25_cssom_styles/README.md)). `html` longer than `VIEW_RENDER_MAX_LENGTH`, the most
   one render takes, is refused at configuration (`htmlTooLong`).
 - **Cooperative mode's limits are a frozen list.** No new guest-realm patch is made in cooperative mode; a new finding there
-  is documented as a limit (README "Cooperative-mode limits", the same in API.md and backlog S44). The list: the
+  is documented as a limit (docs/API.md, "Mode limits"; backlog S44 names where each limit came from). The list: the
   same-thread execution budget (S6); the pre-policy window over guest markup (S8); frames the guest creates (S13: WebRTC;
   S35: Firefox keepalive, history traversal, naming) and workers it creates (Firefox `EventSource`, `FontFace`); the host
   URL in WebKit's created frames (S17) and to same-site origins (S18), with S15's platform limits; WebKit's preconnect;
@@ -133,7 +133,7 @@ the build is `ready` only once both have come ([design 03](design/03-served-docu
   click on or inside a link (HTML and SVG `a`, `area`, anything with an `href`, including fragment links, which resolve
   against the inherited `about:blank` base and so are navigations) and of every submit; `form-action 'none'` and the
   wrapper's `frame-src 'none'` stand behind that, and `<meta http-equiv=refresh>` cannot exist (A1). Rendered links are
-  inert (below).
+  inert ([the renderer](#the-renderer)).
 - **G5 — nothing guest code can read reveals the host URL.** Guest code runs only in the worker. Every request the worker or
   rendered markup makes carries no `Referer`: the renderer forces `referrerpolicy="no-referrer"` and removes
   `<meta name=referrer>`, which closes S17 and S18 here.
@@ -216,8 +216,10 @@ refused if it contains any, or anything that would end or re-enter the script el
 
 The view renders only an allowlist: `RENDER_ELEMENTS` and `RENDER_ATTRIBUTES` (`src/lib/in-sandbox-view.ts`; the lists and
 what guests lose are in [API.md](API.md#sandboxview-strict-mode)). A list of what to remove leaves open every mechanism it
-does not name, and one of what is kept does not. A URL attribute keeps only `https:`, `http:`, a URL the view minted or a
-relative one, and no load of the view carries credentials. The rest of the renderer (per-kind rules, the inert template,
+does not name, and one of what is kept does not. A URL attribute (`src`, `srcset` and the minted `link` `href`) keeps only
+`https:`, `http:`, a URL the view minted or a relative one (`poster` keeps no network URL, `RENDER_NETWORK_DROPPED`), and no
+load of the view carries credentials. Every hyperlink's `href` is replaced by the constant `about:blank#` (`INERT_HREF`)
+before insertion; `links` lists the URLs that may leave ([API.md](API.md#sandboxview-strict-mode), "Links are inert"). The rest of the renderer (per-kind rules, the inert template,
 styles, SMIL and `<use>`) is in [the ADR's archive](archive/adr/ADR-005-history.md#the-renderer).
 
 ### Flow control, files, clobbering, liveness
@@ -417,7 +419,7 @@ labelled A1–A9 where the code and its tests cite them:
   `blob:` URL the worker minted unreadable and mutes its error messages. The revocation waits for `VIEW_STARTED`.
 - **Default mode's own markup parser for rendering (`DOMParser` on the host).** It would put the host on the render path; the
   view has the document and an inert template parser of its own.
-- **Removing `href` from rendered links, or rewriting the element.** See "Links are inert".
+- **Removing `href` from rendered links, or rewriting the element.** See "Links are inert" in [the renderer](#the-renderer).
 
 ## Consequences
 
