@@ -56,9 +56,9 @@ WEB_SANDBOX_E2E_PORT=24000 bun run test:e2e        # pick the port yourself
 CI serves on port 4444; locally the port is derived from the checkout's absolute path (20000 to 29999) and
 `WEB_SANDBOX_E2E_PORT` overrides it. Specs never name a port. Put every e2e and probe run behind one lock (see
 [One e2e run at a time](#gates-and-work-in-several-checkouts)), and write its whole output to a file. The harness
-(the browser-version check, the bundles, the served file, the realistic host page, the canaries, how a spec names its
-build and drives a guest's code in every mode, discovery) is in [test/e2e/README.md](test/e2e/README.md), which a spec
-author reads first.
+(the browser-version check, the bundles, the served file, the realistic host page, the canaries, how a spec drives a
+guest's code in every mode, discovery) is in [test/e2e/README.md](test/e2e/README.md), which a spec author reads first;
+how a spec names its build is in [Two builds](#two-builds).
 
 ## Gates, and work in several checkouts
 
