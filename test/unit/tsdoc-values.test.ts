@@ -52,8 +52,8 @@ describe('the values the public TSDoc writes', () => {
         const options = ITEMS.filter(item => item.doc.defaultValue !== '' && item.name in CONFIG_SCHEMA);
         expect(options.length).toBeGreaterThan(15);
         for (const option of options) {
-            const documented = CONFIG_SCHEMA[option.name as keyof typeof CONFIG_SCHEMA].documented;
-            expect(oneLine(option.doc.defaultValue), option.path).toBe(documented);
+            const rule = CONFIG_SCHEMA[option.name as keyof typeof CONFIG_SCHEMA];
+            expect('documented' in rule ? rule.documented : 'a removed option', option.path).toBe(oneLine(option.doc.defaultValue));
         }
     });
 
