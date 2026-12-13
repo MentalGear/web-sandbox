@@ -187,7 +187,7 @@ Chromium so does a navigation the wrapper refuses.`,
     guestStalls: {
         scope: 'cooperative',
         title: `Guest-only stalls`,
-        text: `A guest that never finishes its document (the CB3 class) stays \`ready\`, and its calls time out; Firefox replaces a guest's
+        text: `A guest that never finishes its document (BR:CB3) stays \`ready\`, and its calls time out; Firefox replaces a guest's
 \`<meta refresh>\` with a document that announces nothing. The watchdog ends either where it is on.`,
     },
     forgeableReports: {

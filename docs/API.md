@@ -2644,7 +2644,7 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 ## Mode limits
 
-<!-- describes: mode-limits sig:138d -->
+<!-- describes: mode-limits sig:92a9 -->
 <a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
 (`src/lib/mode-limits.ts`); the README links here.
 
@@ -2774,7 +2774,7 @@ the default, or in strict mode. Measured per engine and asserted by tests; worke
   The guest's fragment navigations add entries to the tab's history (the back button walks them first), and in
   Chromium so does a navigation the wrapper refuses.
 - **Guest-only stalls.**
-  A guest that never finishes its document (the CB3 class) stays `ready`, and its calls time out; Firefox replaces a guest's
+  A guest that never finishes its document (BR:CB3) stays `ready`, and its calls time out; Firefox replaces a guest's
   `<meta refresh>` with a document that announces nothing. The watchdog ends either where it is on.
 - **Forgeable reports.**
   Every `violation` report comes from the guest's realm, so guest code can forge or suppress it; a frame the guest
