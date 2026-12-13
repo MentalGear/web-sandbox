@@ -1070,8 +1070,9 @@ URLs you would let the app send the user to at any moment.
 
 `capabilities` takes the sandbox flags that keep the guest inside the frame: `allow-scripts`, `allow-orientation-lock`.
 Capabilities that let the guest act outside the frame (`allow-forms`, `allow-popups`, `allow-modals`,
-`allow-downloads`, `allow-presentation`, `allow-pointer-lock` and `fullscreen`) are dropped from `capabilities` with a
-warning. If you really need one, pass it in `unsafeCapabilities` (**network build**: cooperative and worker mode; strict
+`allow-downloads`, `allow-presentation`, `allow-pointer-lock` and `fullscreen`) are refused in `capabilities`: `start()`
+throws a `TypeError` that names the flag and points to `unsafeCapabilities` (strict and sealed mode's view has
+`allow-forms` of its own, so listing it there changes nothing). If you really need one, pass it in `unsafeCapabilities` (**network build**: cooperative and worker mode; strict
 and sealed mode drop them); the sandbox logs a warning for each one enabled.
 
 ```js
