@@ -1,4 +1,4 @@
-# Web Sandbox
+# supra-web-sandbox
 
 A secure, local-first sandbox for untrusted web content, built on opaque origins and a Content-Security-Policy no
 guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and one header
