@@ -73,6 +73,39 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
+### <a id="or-2026-12-18-undo-opt-out"></a>`OR-2026-12-18-undo-opt-out` · An option that turns off the browser's undo in the guest's fields
+
+- **Date:** 2026-12-18
+- **Rule:** Document it, but also add an option to deacticate undo on the guest and recommend the guest to handle its own undo.
+- **Covers:** [BD15:DOCS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-1) to [BD15:DOCS-4](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-4), the gaps in the measure that [`OR-2026-12-13-undo-history`](#or-2026-12-13-undo-history) documents: an embedder option, off by default, with which the view cancels the browser's undo and redo in the guest's fields, so WebKit's per-page undo history is never reached from them; the guest that sets it handles its own undo. The default stays the browser's undo, as `OR-2026-12-13-undo-history` rules
+- **Documented for embedders in:** — (the option's docs, once it exists)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-media-primary-paste"></a>`OR-2026-12-18-media-primary-paste` · A middle click on the guest's media player (Chromium on Linux)
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Reason:** "This seems quite far-fetched exfiltration vector." Its reach is Linux with a Chromium browser (about 2 to 3% of desktop visitors) and then a middle click the guest must lure onto its player.
+- **Covers:** [BD15:EMBEDDER-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-2) and [BD15:EMBEDDER-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-1): the view hears no press or release on the controls of the guest's `<video controls>` or `<audio controls>`, so a middle click there with the guest re-rendering the player and refocusing its field pastes the primary selection into the field. Documented as a residual of the `insertion` row, not fixed; a later pass reports this route again only where it reaches past it (another element that hides the press, or no lure needed)
+- **Documented for embedders in:** — (the `insertion` row's residual, once written)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-autoplay-activation"></a>`OR-2026-12-18-autoplay-activation` · With `allowAutoplay`, whether the user has acted on the host page (Firefox)
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Covers:** [BD15:EGRESS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-1): with `allowAutoplay: true`, the guest reads on Firefox whether its audible autoplay started, which follows the user's click or key on the host page (one bit). Documented, not fixed
+- **Documented for embedders in:** — (the residual, once written)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-host-print"></a>`OR-2026-12-18-host-print` · The host page printed
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Covers:** [BD15:EGRESS-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-2): printing the host page lays the view out again, which the guest sees (its lazy image loads, a second scroll event; one bit, Chromium). The same kind as [`OR-2026-12-13-host-presentation`](#or-2026-12-13-host-presentation); documented, not fixed
+- **Documented for embedders in:** — (the residual, once written)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
 
 - **Date:** 2026-10-21
