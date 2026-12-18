@@ -90,6 +90,17 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Documented for embedders in:** — (a rule of the work, not of the library)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
+### <a id="or-2026-12-18-impact-numbers"></a>`OR-2026-12-18-impact-numbers` · Every exfiltration vector states its impact in absolute numbers
+
+- **Date:** 2026-12-18
+- **Rule:** for each exfiltration vector also indicate how big the impact is in absolute numbers.
+- **Reason:** a rating alone does not say how many users a leak reaches; the owner asked "how many?" of a leak in board pass 15 whose chain of conditions (Linux, a Chromium browser, the primary selection on, a lured middle click) leaves a small share of users.
+- **Covers:** every finding that leaks data, wherever it is reported (a board pass, a review, the presentation of a fix under [`OR-2026-12-13-ask-before-fix`](#or-2026-12-13-ask-before-fix)). Its impact is given as numbers, beside its rating:
+  - **Reach**: the share of users exposed, as the chain of its conditions (platform, browser, a setting and its default, the act the user must do), each with its figure and the figure's source, and their product. A condition no source measures is named as unmeasured, with an estimate marked as one, never left out.
+  - **Amount**: what moves and how much per act (characters, bytes or bits), and whether and how often it repeats without a new act of the user's.
+- **Documented for embedders in:** — (a rule of the work, not of the library)
+- **Recorded in:** the owner's answer in this session, during board pass 15
+
 ## Availability
 
 ### <a id="or-2026-10-20-availability"></a>`OR-2026-10-20-availability` · Slowing the host page is documented, not mitigated

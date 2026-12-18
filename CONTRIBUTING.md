@@ -105,7 +105,10 @@ All specs run on the shared harness in `test/e2e/fixture.ts`; drive the sandbox 
 
 No fix starts before the owner agrees to it (`OR-2026-12-13-ask-before-fix`): the finding is presented with its
 exploit steps, its impact and scope, and the cost-to-fix trade-off of each option, fixing it or documenting it
-([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). Once agreed:
+([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). A finding that leaks data states its impact in
+absolute numbers wherever it is reported, a board pass's report included (`OR-2026-12-18-impact-numbers`): its reach, the
+share of users exposed, as the chain of its conditions with each figure's source, and its amount, what moves per act.
+Once agreed:
 
 Every fix names the class of its finding ([research 18](docs/research/18_finding_classes/README.md)), and extends
 that class's single list or chokepoint and its structural test. A fix for one instance only is not done. The classes
