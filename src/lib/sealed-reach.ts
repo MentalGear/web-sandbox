@@ -1018,8 +1018,8 @@ export const SEALED_REACH = {
         rest: "runs no edit command and is no field the user edits: the worker has no document, and the view calls no `execCommand`",
         cells: {
             host: HOST_NOTHING,
-            form: remains(['userUndo'], "its text fields are where the user's own undo and redo keys walk WebKit's undo history of the page, into the host page's fields once their edits there are undone; the guest's code cannot run the command, and nothing of it reaches the guest"),
-            viewApi: remains(['userUndo'], "what it renders: its text fields, where the user's own undo and redo keys walk WebKit's undo history of the page; no operation runs an edit command"),
+            form: remains(['userUndo', 'uncancellableUndo'], "its text fields are where the user's own undo and redo keys walk WebKit's undo history of the page, newest edit first, into the host page's fields and the page's other frames; with `allowUndo: false` the view cancels the keys and admits no undo (the Edit menu and touch gestures remain); the guest's code cannot run the command, and nothing of it reaches the guest"),
+            viewApi: remains(['userUndo', 'uncancellableUndo'], "what it renders: its text fields and focusable elements, where the user's own undo and redo keys walk WebKit's undo history of the page unless `allowUndo: false`; no operation runs an edit command"),
         },
     },
     scrollPosition: {

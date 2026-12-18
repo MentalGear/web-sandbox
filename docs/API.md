@@ -78,7 +78,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict, cooperative and worker mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
 | <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
-| <a id="ship-undo"></a>**On WebKit the user's undo in a field of the app can undo their typing on your page.** WebKit keeps one undo history for the page: past their own edits in the app's field, the user's Undo or Redo there undoes or redoes what they typed into your page's fields. The app cannot start it. | Sealed and strict mode on WebKit (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Keep no unsaved typed input of consequence in your page beside the element, or keep it where you can restore it, or cancel the undo of your own fields while the element has the focus. | [the warning](#warning-undo-history) |
+| <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: no undo or redo key in the app reaches the page's history. Where it keeps the browser's undo, keep no unsaved typed input of consequence beside the element, or keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
 | <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, and whether your page is fullscreen**, through the media features its CSS evaluates. Documented, not handled (`OR-2026-12-13-host-presentation`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox. | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). | [The warning](#warning-presentation) |
 | <a id="ship-find"></a>**The app can follow what the user searches for with the browser's find-in-page.** Find-as-you-type scrolls the view to a match the app shows, and the app reads its own scroll: an app that lays out candidate strings at known offsets can tell which one the user's query matched, character by character, while the match is in the view. Reasoned, not measured: no test driver reaches the browser's find bar. | Every mode, on every engine, as in any frame of your page. | Nothing the library can do stops the browser's find bar. Where the user may search your page for something the app must not learn, do not show the app beside it, or end the app (`terminate()`) first. | [Threat model, accepted risks](THREAT-MODEL.md#accepted-risks-and-open-items) |
@@ -139,28 +139,59 @@ WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px.
 a fixed height no taller than the window, the element kept wholly in it, and a confirmation in a `<dialog>` opened with
 `showModal()`, never a control beside or after the element.
 
-<a id="warning-undo-history"></a>**Warning: on WebKit the user's undo in the app's field can undo their typing on your page.** WebKit keeps one
-undo history for the page, every frame's edits in it. Once the user's own edits in a field of the app are undone, their
-next Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) there undoes or redoes, step by step, what they typed into
-your page's fields, and your fields hear trusted `beforeinput` and `input` events of the kinds `historyUndo` and
-`historyRedo`, as if they had pressed the key there (measured 2026-12-13 on WebKit 27.2, Linux; Chromium 159 and Firefox 159
-keep the history within the frame; Safari on macOS and iOS, its Edit menu and iOS's undo gestures are not measured). The
-app cannot start it: its code has no document and no edit command, and the view runs none; it is the user's own key,
-and nothing of it reaches the app. The library leaves the keys to the browser, so the user keeps keyboard undo in the
-app's fields ([`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history); the `undoHistory` row of the
+<a id="warning-undo-history"></a>**Warning: on WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit
+keeps one undo history for the page, every frame's edits in it, and undoes its newest edit first, whichever field it is
+in. So the user's Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) with the focus in the app, in a field of the
+app's or on another of its elements, undoes or redoes, step by step, past their newer edits in the app, what they typed
+into your page's fields and into the fields of the page's other frames, same-origin or cross-origin; those fields hear
+trusted `beforeinput` and `input` events of the kinds `historyUndo` and `historyRedo`, as if the user had pressed the
+key there (measured 2026-12-18 on WebKit 27.2, Linux; Chromium 159 and Firefox 159 keep the history within the frame;
+Safari on macOS and iOS, its Edit menu and iOS's undo gestures are not measured). The app cannot start it: its code has
+no document and no edit command, and the view runs none; it is the user's own key, and nothing of it reaches the app.
+By default the library leaves the browser's undo to the user in the app's fields
+([`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history)); [`allowUndo: false`](#option-allowundo) takes it
+out of the view ([`OR-2026-12-18-undo-opt-out`](RULINGS.md#or-2026-12-18-undo-opt-out); the `undoHistory` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context)).
 
-**What to do:** where WebKit users matter, keep no unsaved typed input of consequence (an amount, a recipient, a draft)
-in a field of your page beside the element, or keep it where you can restore it (save it as it is typed, or in a form you
-can reset to its saved state); or refuse an undo or redo of your own fields while the element has the focus, which keeps
-them on every engine (measured):
+**What to do: for an app that has its own undo, or needs none, set `allowUndo: false`, and let the app undo its own
+way.** The view then cancels the undo and redo keys wherever the focus is in the app (Control+Z, Command+Z,
+Control+Shift+Z, Command+Shift+Z, Control+Y, a keyboard's Undo and Redo keys) and refuses every undo or redo of its
+fields, on every engine, so no key in the app reaches the page's history. The app still hears each key, with its
+modifiers, and sets its fields itself:
 
 ```js
+// the app, in its worker: its own history of a field's values, and the undo key
+const values = [''];
+sandboxView.on('input', 'note', (detail) => { values.push(detail.target.value); });
+sandboxView.on('keydown', 'note', ({ key, modifiers: { ctrl, meta, shift, alt } }) => {
+    const undo = (ctrl || meta) && !shift && !alt && key.toLowerCase() === 'z';
+    if (!undo || values.length < 2) return;
+    values.pop();
+    sandboxView.set('note', { value: values[values.length - 1] });
+});
+```
+
+What raises no event the view can cancel stays the browser's: an Undo chosen from the browser's Edit menu or a field's
+context menu, a touch device's undo gesture, and a key binding of the platform's outside the list above.
+
+Where the app keeps the browser's undo and WebKit users matter: keep no unsaved typed input of consequence (an amount, a
+recipient, a draft) in a field of your page beside the element, or keep it where you can restore it (save it as it is
+typed, or in a form you can reset to its saved state); or refuse an undo or redo of your own fields while the element
+has the focus, which keeps them on every engine (measured), wherever the element is, a shadow root of yours included:
+
+```js
+// `sandbox` is your <web-sandbox> element: its root's focused element is the element while the focus is in the app
 addEventListener('beforeinput', (event) => {
     const history = event.inputType === 'historyUndo' || event.inputType === 'historyRedo';
-    if (history && document.activeElement === sandbox) event.preventDefault();
+    if (history && sandbox.getRootNode().activeElement === sandbox) event.preventDefault();
 }, true);
 ```
+
+This keeps your own document's fields only: the fields of the page's other frames, same-origin or cross-origin, hear
+their own events, which your listener does not. And on WebKit a cancelled undo still takes its entry of the history:
+once the user's Undo in the app was refused for your field, their own Undo in that field does nothing.
+(`document.activeElement === sandbox` fails for an element in a shadow root, where it is the root's host, and
+`:focus-within` matches nothing while the focus is in a frame's document.)
 
 <a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
 Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height
@@ -2302,7 +2333,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934cf6f -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934c7d2 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -2606,7 +2637,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53788926cf6f -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53788926c7d2 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -2635,8 +2666,9 @@ see included.
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
-  so), or text an extension inserts where they type. The user's undo and redo keys are the browser's, so on WebKit,
-  past their edits in the app's field, they reach your page's fields ([the warning](#warning-undo-history)).
+  so), or text an extension inserts where they type. The user's undo and redo keys are the browser's unless
+  `allowUndo: false`, so on WebKit, past their newer edits in the app, they reach your page's fields and the page's
+  other frames' ([the warning](#warning-undo-history)).
 - **What enters a control is the user's own act in the view.** The browser can put into a field data that is not the
   view's: on Linux a middle-click pastes the PRIMARY selection, which is whatever the user last selected, on your page
   or any other, without copying it (Chromium and Firefox), and a drag the user starts on your page, another page or the

@@ -104,9 +104,9 @@ const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
 /**
  * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
  * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
- * history for the page, every frame's edits in it, so once the user's own edits in the guest's field are undone, their
- * Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input`
- * (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
+ * history for the page, every frame's edits in it, so the user's Undo or Redo in the view undoes or redoes the page's
+ * newest edit first: past their newer edits in the guest's field, their typing in a field of the host page or of the
+ * page's other frames, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
  */
 export const UNDO_HISTORY_FACTS = {
     chromium: { historyIsThePage: false },
@@ -115,7 +115,7 @@ export const UNDO_HISTORY_FACTS = {
 } as const;
 
 const undoHistory = (engine: keyof typeof UNDO_HISTORY_FACTS) => UNDO_HISTORY_FACTS[engine].historyIsThePage
-    ? "The page's: once the user's own edits in the guest's field are undone, their Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
+    ? "The page's: the user's Undo or Redo in the view undoes or redoes the page's newest edit first, whichever field it is in: past their newer edits in the guest's field, their typing in a field of the host page or of the page's other frames, same-origin or not, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
     : "The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's";
 
 const E2E = 'test/e2e/';
@@ -607,7 +607,7 @@ export const ENGINE_DIFFERENCES = {
         chromium: undoHistory('chromium'),
         firefox: undoHistory('firefox'),
         webkit: undoHistory('webkit'),
-        why: "The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
+        why: "The engine's editing model. By default documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view takes keyboard undo from the user in the guest's fields on every engine, so it is the embedder's option, `allowUndo: false` (OR-2026-12-18-undo-opt-out), for an app that undoes its own way; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
         tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}view-allow-undo.spec.ts`, `${E2E}sealed-reach.spec.ts`],
     },
     'drag-into-a-frame': {
