@@ -359,7 +359,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: one event a line',
         cost: 'none beyond the count and the bytes',
         sealed: 'none: the lines reach the host page only',
-        test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts' },
+        test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1)' },
     { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode)",
         surfaces: [['worker', 'error'], ['worker', 'unhandledrejection'], ['worker', 'rejectionhandled']],
         count: '{UNCAUGHT_PER_SECOND} in any second, rejections handled later included; past it the sandbox ends',

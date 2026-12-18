@@ -13,6 +13,7 @@ import { SyntaxKind, tokenize, type Token } from '../../scripts/js-tokens';
 import { stringifiedFor } from './stringified';
 import { runBootstrap } from './sandbox-environment';
 import { startWith } from './start-app';
+import { guestConsole, restoreConsole } from './guest-console';
 
 const CAPTURED = await stringifiedFor('capture');
 
@@ -63,6 +64,7 @@ afterEach(() => {
     delete (globalThis as any).bridge;
     delete (globalThis as any).sandboxFiles;
     delete (globalThis as any).sandboxFetch;
+    restoreConsole();
     vi.restoreAllMocks();
 });
 
@@ -84,21 +86,23 @@ function cooperativeComms(console: Console) {
     return { port, lines: () => port.frames.filter(frame => frame.type === 'LOG') };
 }
 
-/** The bootstrap as the host builds it in strict mode (externalPort), attached to a cloning port. */
-function strictComms(console: Console) {
-    const comms = inSandboxScript(false, 'strict', console, createBroker, { externalPort: true }, createSizeOf);
+/**
+ * The bootstrap as the host builds it in strict mode (externalPort), attached to a cloning port. `console` is the
+ * guest's, which the bootstrap puts in place of the platform's (`browser`).
+ */
+function strictComms(browser: Console) {
+    const comms = inSandboxScript(false, 'strict', browser, createBroker, { externalPort: true }, createSizeOf);
     const port = new ClonePort();
     comms.attach(port as any);
     port.frames.length = 0;
-    return { comms, port, lines: () => port.frames.filter(frame => frame.type === 'LOG') };
+    return { comms, port, console: guestConsole(), lines: () => port.frames.filter(frame => frame.type === 'LOG') };
 }
 
 describe('C-1: code that runs after guest code started reads nothing the guest can replace', () => {
     it("a guest that replaces Math.min does not lift the relay's per-second line cap", () => {
         let now = 1000;
         vi.spyOn(performance, 'now').mockImplementation(() => now);
-        const { console } = recordingConsole();
-        const { lines } = strictComms(console);
+        const { console, lines } = strictComms(recordingConsole().console);
         const min = Math.min;
         try {
             Math.min = () => Infinity; // the guest's
@@ -313,8 +317,7 @@ describe('C-3: the byte measure is an allow-list over what is actually posted', 
     });
 
     it('a log argument is measured as the snapshot the line carries: a large RegExp crosses as a string saying so', () => {
-        const { console } = recordingConsole();
-        const { lines } = strictComms(console);
+        const { console, lines } = strictComms(recordingConsole().console);
         console.log(new RegExp('a'.repeat(2 * LIMIT)));
         expect(lines()[0]!.args[0]).toMatch(/past the log line's byte budget/);
     });
@@ -533,8 +536,7 @@ describe("M-1, M-2: the relay's own lines always reach the host, and its budgets
 
     it('M-1: a burst of 1 001 lines after ready: 1 000 lines and the warning that the guest started dropping all arrive', () => {
         vi.spyOn(performance, 'now').mockImplementation(() => 1000);
-        const { console } = recordingConsole();
-        const { port } = strictComms(console);
+        const { console, port } = strictComms(recordingConsole().console);
         for (let i = 0; i < LOG_EVENTS_PER_SECOND + 1; i++) console.log('line ' + i);
         const frames = port.frames.filter(frame => frame.type === 'LOG');
         const host = withPlatform(originals, hostOf);
@@ -550,8 +552,8 @@ describe("M-1, M-2: the relay's own lines always reach the host, and its budgets
         // a line of one short string, or of 900 000 bytes (within LOG_MAX_BYTES; five of them are past 4 MiB)
         const cases = [[LOG_EVENTS_PER_SECOND, () => 'x', null], [LOG_EVENTS_PER_SECOND + 1, () => 'x', '1000 lines'], [6, () => new Uint8Array(900000), '4194304 bytes']] as const;
         for (const [count, value, cap] of cases) {
-            const { console } = recordingConsole();
-            const comms = inSandboxScript(false, 'strict', console, createBroker, { externalPort: true }, createSizeOf);
+            const comms = inSandboxScript(false, 'strict', recordingConsole().console, createBroker, { externalPort: true }, createSizeOf);
+            const console = guestConsole();
             for (let i = 0; i < count; i++) console.log(value());
             const port = new ClonePort();
             comms.attach(port as any);
@@ -582,10 +584,10 @@ describe("M-1, M-2: the relay's own lines always reach the host, and its budgets
 describe("M-5: in a worker (worker and strict mode) the relay is the only sink: nothing goes to the worker's own console", () => {
     it('strict: a line, a cut line and console.count reach the host only; cooperative: the browser console still gets them, bounded', () => {
         const strict = recordingConsole();
-        const { lines } = strictComms(strict.console);
-        strict.console.log('hello');
-        strict.console.log('x'.repeat(LOG_MAX_STRING + 1));
-        (strict.console as any).count('n');
+        const { console, lines } = strictComms(strict.console);
+        console.log('hello');
+        console.log('x'.repeat(LOG_MAX_STRING + 1));
+        (console as any).count('n');
         expect(lines()).toHaveLength(2);
         expect(strict.calls).toEqual([]);
         const cooperative = recordingConsole();

@@ -1688,7 +1688,11 @@ ran) and `Uncaught (in promise) …` for an unhandled rejection; a throw from `e
 structured clone refuses (a function, a Symbol, a DOM node, an `Event`, a `Response`, a `Proxy`, a `WeakMap`, a
 `Promise`) arrives as a string naming its kind (`[function]`, `[object HTMLDivElement]`), and an `Error` or
 `DOMException` as `{ name, message, stack }`. `count`, `countReset`, `time`, `timeLog`, `timeEnd`, `timeStamp`,
-`profile` and `profileEnd` relay nothing, and reach the browser's own console bounded like a line. WebKit mutes the errors of a cooperative guest's inline scripts and
+`profile`, `profileEnd` and `groupEnd` relay nothing; in cooperative mode they reach the browser's own console bounded
+like a line. In a worker (sealed, strict and worker mode) the guest's `console` is an object of the library's that holds
+these methods and no other, in place of the browser's: the browser's console is out of the guest's reach, so its other
+members (`clear()`, Chromium's `context()` and `createTask()`, Firefox's `exception()`, WebKit's `screenshot()`, or one a
+browser adds) are `undefined` there. WebKit mutes the errors of a cooperative guest's inline scripts and
 handlers and of worker mode's worker: they arrive as `Uncaught Script error.`, all the browser gives.
 
 The bounds: `LOG_MAX_ARGS` and `LOG_MAX_STRING` bound the strings; `LOG_MAX_BYTES` bounds all arguments of a line
@@ -1704,8 +1708,8 @@ measures past `LOG_MAX_BYTES` where it arrives. An `Error` anywhere in an argume
 The guest applies them before a line is posted, and sends at most `LOG_EVENTS_PER_SECOND` lines and 4 MiB in any one-second window (one `warn` line when it
 starts dropping), so a flood of values does not reach the host page's thread, a sparse array of a large `length` included
 (it crosses as the placeholder). In cooperative mode the browser's own console gets a
-dropped line not at all and a cut line cut; in worker and strict mode it gets none (the worker's console is not a sink:
-`sandbox-log` is). The element measures every line again on receipt, and dispatches at most `LOG_EVENTS_PER_SECOND`
+dropped line not at all and a cut line cut; in sealed, strict and worker mode it gets none (the worker's console is not a
+sink, since the guest's `console` there holds the relayed methods only: `sandbox-log` is). The element measures every line again on receipt, and dispatches at most `LOG_EVENTS_PER_SECOND`
 guest lines in any one-second window per environment (one warning); the relay's own lines (`<mode> Ready` and its
 `warn` lines) are not counted there, so they always arrive. Lines logged before the guest is connected (a strict
 entry's top level runs before the worker has its port) are kept, at most 1000 and 4 MiB (one window's worth), and
@@ -2163,7 +2167,7 @@ runs; in cooperative mode that needs `allow-scripts` (the policy always admits i
 | `sandboxFiles` | ✓ | ✓ | ✓ | ✓ |
 | `sandboxFetch` | ✓ (always refused: `FETCH_NOT_ALLOWED`, sealed mode has no network) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) |
 | `sandboxView` | ✓ | ✓ | — | — |
-| `console` relayed | every method that logs ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method that logs | every method that logs | every method that logs |
+| `console` | the relayed methods only ([`sandbox-log`](#sandbox-log--sandboxlog)): the library's object, in place of the browser's | the relayed methods only | the document's own, every method that logs relayed | the relayed methods only |
 
 Sealed mode is strict mode's view and worker with no network, so what is said below of strict mode's worker and view holds
 in sealed mode too, except the request makers: a sealed worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (nor the two
@@ -3431,7 +3435,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 <!-- generated:begin budgets -->
 | Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Test |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts |
+| Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1) |
 | Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters of their names and messages in any second; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts |
 | Calls the guest makes (`bridge.call`), to the embedder's methods | `callLimits.maxPerSecond` in any second, by default `GUEST_CALLS_PER_SECOND` (1000), counted by the guest and again by the host; `MAX_INBOUND_IN_FLIGHT` (256) running at once | `RPC_MAX_BYTES` (34603008) a call, its whole frame measured by both ends; `callLimits.maxBytesPerSecond` a second, by default `GUEST_CALL_BYTES_PER_SECOND` (67108864); `RPC_MAX_INBOUND_BYTES` (67108864) of arguments running at once; a method name of at most `MAX_NAME_LENGTH` (256) characters | none of its own: the embedder's methods run as long as they take | none beyond the count and the bytes | none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach | test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts |
 | Answers to the host's calls (`bridge.expose`) | one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open) | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts |
@@ -3453,7 +3457,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:4e15 -->
+<!-- describes: budgets sig:95f9 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;

@@ -17,6 +17,19 @@ import type { LimitValue } from './limits';
 export const ANNOUNCEMENT_TYPE = 'SANDBOX_PORT' satisfies FrameType;
 
 /**
+ * The guest's console methods, each with the level its line is relayed at (null: a call that relays nothing to the host,
+ * bounded and budgeted like a line all the same). One list: the bootstrap wraps each of these (R2:C-2), and in a worker
+ * (worker, strict and sealed mode) they are the only members of the guest's `console` (BD15:REALM-1). The stringified
+ * function spells the list out, typed by this constant, so the two cannot differ.
+ */
+export const CONSOLE_RELAY = [
+    ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
+    ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
+    ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
+    ['profile', null], ['profileEnd', null],
+] as const;
+
+/**
  * This function is stringified and injected into the sandbox (iframe or worker).
  * It makes (cooperative mode) or receives (worker mode) the guest's end of the channel, relays console output, keeps the
  * EXECUTE escape hatch, and installs the β RPC bridge; in cooperative mode the host's calls and EXECUTE frames wait until
@@ -142,6 +155,7 @@ export function inSandboxScript(
     const mapForEach = Map.prototype.forEach;
     const mapSize = getOwn(Map.prototype, 'size')!.get!;
     const hasOwnProperty = Object.prototype.hasOwnProperty;
+    const toStringTag = Symbol.toStringTag; // the guest's console says what it is, as the platform's does (BD15:REALM-1)
     // What structured clone makes of an error, told apart by its prototype alone (R3:C-3, below): the realm's own
     // prototypes, and the platform's getters of what an error carries where it is not an own property of the clone
     // (Firefox's `stack`; a DOMException's name and message).
@@ -230,6 +244,18 @@ export function inSandboxScript(
     const list = <T>(): T[] => setPrototype([], null);
     const append = (target: unknown[], value: unknown) => defineOwn(target, target.length, { value, writable: true, enumerable: true, configurable: true });
     const publish = (name: string, value: unknown) => defineOwn(g, name, { value, writable: true, enumerable: true, configurable: true });
+    // The guest's console in a worker (BD15:REALM-1, the console relay below): the global's own `console`, with the
+    // attributes and the tag the platform's has, in place of the platform's, and no copy left on the global's prototype
+    // chain (no engine has one there). Made before any guest code runs; one that cannot be made fails the bootstrap, and
+    // with it the worker, rather than leave the platform's console to the guest.
+    const placeConsole = (ours: object) => {
+        for (let proto = protoOf(g); proto; proto = protoOf(proto)) {
+            if (getOwn(proto, 'console') && !deleteOwn(proto, 'console')) throw construct(TypeErrorConstructor, ["[Sandbox] the bootstrap could not take the platform's console off the global's prototype chain"]);
+        }
+        defineOwn(ours, toStringTag, { value: 'console', writable: false, enumerable: false, configurable: true });
+        defineOwn(g, 'console', { value: ours, writable: true, enumerable: false, configurable: true });
+        if (getOwn(g, 'console')?.value !== ours) throw construct(TypeErrorConstructor, ["[Sandbox] the bootstrap could not put its console in place of the platform's"]);
+    };
 
     // ---- One reader of guest values (class G; R5:N-6, and the reader R5:N-2's fix shares). An object the guest
     // hands the library (an option object, an event, a thrown value) can answer each read differently, through a getter or
@@ -993,12 +1019,15 @@ export function inSandboxScript(
     // group and groupCollapsed as 'log' lines; trace as a 'log' line that says so; a failed assert as an 'error' line
     // (a passing one does nothing, here and in the browser). count, countReset, time, timeLog, timeEnd, timeStamp,
     // profile and profileEnd relay nothing to the host, but take arguments to the browser's console: they are bounded
-    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd and clear take none.
+    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd takes none, and is budgeted
+    // the same way. The list is CONSOLE_RELAY, spelled out and typed by it.
     type Level = 'log' | 'info' | 'warn' | 'error';
-    const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'dir', 'dirxml', 'table', 'group', 'groupCollapsed', 'trace', 'assert',
-        'count', 'countReset', 'time', 'timeLog', 'timeEnd', 'timeStamp', 'profile', 'profileEnd'];
-    const LEVELS: (Level | null)[] = ['log', 'info', 'warn', 'error', 'log', 'log', 'log', 'log', 'log', 'log', 'log', 'error',
-        null, null, null, null, null, null, null, null];
+    const RELAYED: typeof CONSOLE_RELAY = [
+        ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
+        ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
+        ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
+        ['profile', null], ['profileEnd', null],
+    ];
     // What one console call relays and what the browser's console is given (null: nothing).
     const consoleCall = (name: string, level: Level | null, args: unknown[]): unknown[] | null => {
         if (name === 'assert' && args.length > 0 && args[0]) return null; // a passing assert: nothing, anywhere
@@ -1024,11 +1053,18 @@ export function inSandboxScript(
     // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within LOG_BYTES_PER_SECOND), and the
     // host's 'sandbox-log' is the documented place to read them.
     const toBrowserConsole = mode === 'cooperative';
-    for (let i = 0; i < CONSOLE_METHODS.length; i++) {
-        const name = CONSOLE_METHODS[i]!;
-        const level = LEVELS[i]!;
-        const original = (sandboxConsole as any)[name];
-        (sandboxConsole as any)[name] = (...args: any[]) => {
+    // Whose members the wrappers are (BD15:REALM-1). In cooperative mode, the guest document's own console, wrapped in
+    // place: its other members stay the browser's, for debugging. In a worker, an object of ours that holds the wrappers
+    // and nothing else, put in place of the platform's console before any guest code runs: a member of the platform's the
+    // list does not name (Chromium's `context()` and `createTask`, Firefox's `exception`, WebKit's `screenshot`, `clear`,
+    // or one an engine adds later) does not exist for guest code: kept, it would write to the browser's console past every
+    // budget of the relay. The platform's object stays in this closure only, and nothing here calls it.
+    const guestConsole: object = toBrowserConsole ? sandboxConsole : {};
+    for (let i = 0; i < RELAYED.length; i++) {
+        const name = RELAYED[i]![0];
+        const level = RELAYED[i]![1];
+        const original = toBrowserConsole ? (sandboxConsole as any)[name] : null;
+        const wrapper = (...args: any[]) => {
             let given: unknown[] | null = null;
             try {
                 given = consoleCall(name, level, args);
@@ -1042,7 +1078,9 @@ export function inSandboxScript(
                 // the browser's console refused it: the relayed line stands
             }
         };
+        defineOwn(guestConsole, name, { value: wrapper, writable: true, enumerable: true, configurable: true });
     }
+    if (!toBrowserConsole) placeConsole(guestConsole);
 
     // ---- The listeners: the egress table's rows for this mode (src/lib/egress.ts; R5:N-1, class E-cpu), and
     // no other. Every platform surface by which guest activity can make work on the host page's thread is a row there,
