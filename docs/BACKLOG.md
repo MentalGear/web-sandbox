@@ -153,8 +153,8 @@ Once S65, the rest of S61, S76 and S60 are merged: an independent adversarial re
 docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in;
 [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)).
 
-**Status (2026-12-13).** 14 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD14:`). The
-last, pass 14 on 2026-12-13, was not clean. The board stands at **0 of 2 consecutive clean passes**.
+**Status (2026-12-18).** 15 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD15:`). The
+last, pass 15 on 2026-12-18, was not clean. The board stands at **0 of 2 consecutive clean passes**.
 
 **The rule.** What a clean pass is: [`OR-2026-10-21-board-clean`](RULINGS.md#or-2026-10-21-board-clean). The scope, which
 findings count toward one: [`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope). The other rulings the

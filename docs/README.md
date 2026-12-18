@@ -87,7 +87,7 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 ## Archive
 
 - [**archive/**](archive/README.md) — history, not current state: the security review reports (adversarial, broad,
-  focused, verification, review rounds 1 to 5, the S74 board's passes 1 to 14 and the design reviews), the done backlog items, and the finished research notes. A finding or a
+  focused, verification, review rounds 1 to 5, the S74 board's passes 1 to 15 and the design reviews), the done backlog items, and the finished research notes. A finding or a
   backlog item cited by ID (`R5:M-2`, `S44`) resolves there through [ids.ts](ids.ts).
 
 ## Reading order
