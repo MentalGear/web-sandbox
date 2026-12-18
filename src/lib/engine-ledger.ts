@@ -608,7 +608,7 @@ export const ENGINE_DIFFERENCES = {
         firefox: undoHistory('firefox'),
         webkit: undoHistory('webkit'),
         why: "The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
-        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}sealed-reach.spec.ts`],
+        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}view-allow-undo.spec.ts`, `${E2E}sealed-reach.spec.ts`],
     },
     'drag-into-a-frame': {
         what: "Which drag from outside the view the suite can release over a sandboxed frame",

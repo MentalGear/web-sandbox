@@ -859,6 +859,36 @@ export const VIEW_INSERTION_KINDS = {
 export type ViewInsertionKind = keyof typeof VIEW_INSERTION_KINDS;
 
 /**
+ * The kinds of insertion the browser's own undo history makes (VIEW_INSERTION_KINDS), which `allowUndo: false` takes out of
+ * the view: no act of the user's admits one (INHERITED_CONTEXT.undoHistory, OR-2026-12-18-undo-opt-out).
+ */
+export const VIEW_UNDO_KINDS = ['history'] as const satisfies readonly ViewInsertionKind[];
+
+/**
+ * The key commands of the browser's undo and redo, which the view cancels with `allowUndo: false` (INHERITED_CONTEXT.undoHistory,
+ * OR-2026-12-18-undo-opt-out): on WebKit the command walks the page's one undo history, into the host page's fields and
+ * its other frames' (BD14:EMBEDDER-2, BD15:DOCS-2), and a field there hears it, not the view, so its `keydown` in the view
+ * is the one event the view can cancel. Each chord is a letter, matched by its `key` in any case or by its physical `code`
+ * (a non-Latin layout's Control+Я is Control+Z to Chromium and Firefox), with exactly the modifiers it names and never
+ * Alt (AltGr, which is Control and Alt on Windows, types a character on that key):
+ *   Control+Z, Command+Z              undo (Windows, Linux, ChromeOS; macOS, iPadOS with a keyboard);
+ *   Control+Shift+Z, Command+Shift+Z  redo;
+ *   Control+Y                         redo (Windows, Linux).
+ * `keys` are UI Events' key values of a keyboard's own Undo and Redo keys, with any modifier. The view cancels only the
+ * key's default, never its event: the guest hears the `keydown` with its key and modifiers, to undo its own way.
+ */
+export const VIEW_UNDO_KEYS = {
+    chords: [
+        { letter: 'z', ctrl: true, meta: false, shift: false },
+        { letter: 'z', ctrl: false, meta: true, shift: false },
+        { letter: 'z', ctrl: true, meta: false, shift: true },
+        { letter: 'z', ctrl: false, meta: true, shift: true },
+        { letter: 'y', ctrl: true, meta: false, shift: false },
+    ],
+    keys: ['Undo', 'Redo'],
+} as const;
+
+/**
  * Every native insertion into a control the view can see, by kind (VIEW_INSERTION_KINDS; INHERITED_CONTEXT.insertion,
  * BD10:EMBEDDER-1, BD10:EMBEDDER-2): each `inputType` of a `beforeinput` (the Input Events Level 2 registry, and the empty
  * one WebKit gives the step of a number field by its spin button or an arrow key), and the events before one that the view
@@ -2016,6 +2046,8 @@ export interface ViewOptions {
     buttonEvents: readonly string[];
     /** VIEW_INSERTION_KINDS: the acts that admit each kind of insertion. */
     insertionKinds: { readonly [Kind in ViewInsertionKind]: readonly string[] };
+    /** VIEW_UNDO_KINDS and VIEW_UNDO_KEYS: what `allowUndo: false` takes out of the view. */
+    undo: { kinds: readonly string[]; keys: typeof VIEW_UNDO_KEYS };
     /** VIEW_INSERTIONS: the kind of each insertion the view can see, by `inputType` and by event type. */
     insertions: { readonly inputTypes: Readonly<Record<string, ViewInsertionKind>>; readonly events: Readonly<Record<string, ViewInsertionKind>> };
     /** VIEW_LINK_CLICK_STOPS: the elements a click inside a marked link is for instead of the link. */
@@ -2665,9 +2697,14 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     // drag the view's own document started, until it ends (the `drag` act).
     let latestAct = '';
     let viewDrag: unknown = null;
+    // The browser's undo and redo in the view (`allowUndo`; INHERITED_CONTEXT.undoHistory, OR-2026-12-18-undo-opt-out): set
+    // once, at INIT_VIEW, and off until then, the safe side. While off, no act admits a kind of VIEW_UNDO_KINDS, and the
+    // view cancels the undo and redo keys (cancelUndoKey).
+    let browserUndo = false;
     const admits = (kind: string | undefined): boolean => {
         const acts = kind === undefined ? undefined : ACTS_OF_KIND[kind];
         if (acts === undefined) return false;
+        if (!browserUndo && options.undo.kinds.indexOf(kind!) >= 0) return false;
         if (viewDrag !== null && acts.indexOf('drag') >= 0) return true;
         return latestAct !== '' && acts.indexOf(latestAct) >= 0;
     };
@@ -2757,6 +2794,32 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
     addEventListener('pointerdown', pressOn, true);
     addEventListener('contextmenu', (event: Event) => actOn(event, 'menu', true), true);
     for (let i = 0; i < options.buttonEvents.length; i++) addEventListener(options.buttonEvents[i]!, buttonsOn, true);
+    // A key command of the browser's undo or redo (VIEW_UNDO_KEYS): a chord by its letter's key or physical code, with
+    // exactly its modifiers and no Alt, or a keyboard's own Undo or Redo key.
+    const UNDO_CHORDS = options.undo.keys.chords;
+    const UNDO_KEY_VALUES: readonly string[] = options.undo.keys.keys;
+    const isUndoKey = (event: any): boolean => {
+        const keyRead = event.key;
+        const codeRead = event.code;
+        const key = typeof keyRead === 'string' ? keyRead : '';
+        if (UNDO_KEY_VALUES.indexOf(key) >= 0) return true;
+        if (event.altKey === true) return false;
+        const code = typeof codeRead === 'string' ? codeRead : '';
+        for (let i = 0; i < UNDO_CHORDS.length; i++) {
+            const chord = UNDO_CHORDS[i]!;
+            const letter = key.toLowerCase() === chord.letter || code === `Key${chord.letter.toUpperCase()}`;
+            if (letter && event.ctrlKey === chord.ctrl && event.metaKey === chord.meta && event.shiftKey === chord.shift) return true;
+        }
+        return false;
+    };
+    // `allowUndo: false`: the key's default is cancelled, wherever in the view it is pressed, so no command of the
+    // browser's undo history runs from the view (on WebKit the page's, whose newest edit can be a host page's field or
+    // another frame's, which hears it instead of the view). Its event is not stopped: the guest hears the `keydown`.
+    const cancelUndoKey = (event: Event) => {
+        if (browserUndo || !isUndoKey(event)) return;
+        event.preventDefault();
+    };
+    addEventListener('keydown', cancelUndoKey, true);
     addEventListener('keydown', keyOn, true);
     addEventListener('keyup', keyOn, true);
     addEventListener('compositionstart', (event: Event) => actOn(event, 'composition', false), true);
@@ -2965,6 +3028,9 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
             entry.unit = unit;
             entry.wheel = { dx: event.deltaX, dy: event.deltaY, dz: event.deltaZ, unit };
             entry.pointer = { x: inputs.clamp(event.clientX, g.innerWidth), y: inputs.clamp(event.clientY, g.innerHeight) };
+            entry.modifiers = modifiersOf(event);
+        } else if (eventType === 'keydown') {
+            // the modifier keys held, so the guest tells a chord from a key it types (its own undo: VIEW_UNDO_KEYS)
             entry.modifiers = modifiersOf(event);
         } else if (eventType === 'scroll') {
             // per scrolled element: the document's own scrolling is its scrollingElement's; its extent is read when sent
@@ -4566,10 +4632,11 @@ export function inSandboxView(installFiles: typeof inSandboxFiles, sanitize: typ
         // It carries whether the host page's style-src refuses the wrapper's style (wrapperStyleInForce), which only this
         // side can see (frame-documents.ts, WRAPPER_STYLE), and the view's size: the host warns where the refusal leaves
         // the view 150 px high in a taller frame.
-        // The view's switches (RenderSwitches), from the element's configuration: anything but a literal true is false,
-        // the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
+        // The view's switches (RenderSwitches) and the browser's undo (browserUndo), from the element's configuration:
+        // anything but a literal true is false, the safe side of each. With animations off, the still stylesheet goes in first (stillStyleInForce); where the
         // host page's policy refused it, the guest's stylesheets go instead, and the check-in says so (the host warns).
         switches = { animations: data.allowAnimations === true, autoplay: data.allowAutoplay === true, stylesheets: true };
+        browserUndo = data.allowUndo === true;
         viewOrigins = originsOf(data.origins);
         viewLinks = linksOf(data.links);
         const stillRefused = !switches.animations && !stillStyleInForce();
@@ -5801,6 +5868,7 @@ export const VIEW_OPTIONS: ViewOptions = {
     values: VIEW_VALUE_KINDS,
     buttonEvents: VIEW_BUTTON_EVENTS,
     insertionKinds: VIEW_INSERTION_KINDS,
+    undo: { kinds: VIEW_UNDO_KINDS, keys: VIEW_UNDO_KEYS },
     insertions: VIEW_INSERTIONS,
     linkStops: VIEW_LINK_CLICK_STOPS,
     wrapperStyle: WRAPPER_STYLE,

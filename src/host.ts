@@ -407,6 +407,24 @@ export interface SandboxConfigOptions {
      */
     allowAutoplay?: boolean;
     /**
+     * Strict and sealed mode only: whether the browser's undo and redo work in the app's fields. Left out or `true` keeps
+     * them; `false` turns them off in the view, for an app that undoes its own way. There, a value that is not a boolean
+     * makes `start()` throw. Ignored with a warning in other modes.
+     *
+     * @remarks
+     * On WebKit the page has one undo history, so the user's Undo or Redo in a field of the app can undo or redo their
+     * typing in your page's fields and in the page's other frames (docs/API.md#warning-undo-history). With `false` the
+     * view cancels the undo and redo keys (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, and a
+     * keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine, so no key in the view
+     * reaches that history. The app still hears each key: its `keydown` handlers get the `key` and the `modifiers`, and
+     * it restores its fields' values with `sandboxView.set(id, { value })`. What raises no event the view can cancel stays
+     * the browser's: an Undo chosen from the browser's Edit menu or a field's context menu, and a touch device's undo
+     * gesture.
+     *
+     * @defaultValue `true`
+     */
+    allowUndo?: boolean;
+    /**
      * A deadline in ms for each `execute()`, in worker and strict mode (the network build). At the
      * deadline the guest's event loop must be free: the element pings the guest, and if no answer arrives within
      * {@link EXECUTION_TIMEOUT_GRACE_MS} the sandbox ends (a `sandbox-log` line `Execution Timeout`, then `terminated`).
@@ -2044,6 +2062,7 @@ export class WebSandbox extends ElementBase {
             autoResize: this._autoResizeEnabled(),
             allowAnimations: this._config.allowAnimations === true,
             allowAutoplay: this._config.allowAutoplay === true,
+            allowUndo: this._config.allowUndo === true,
             links: [...this._config.links],
         };
     }

@@ -403,6 +403,33 @@
             },
             {
               "kind": "PropertySignature",
+              "canonicalReference": "web-sandbox!CooperativeSandboxConfig#allowUndo:member",
+              "docComment": "/**\n * Strict and sealed mode only (the view cancels the browser's undo): ignored with a warning at run time.\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "allowUndo?: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "never"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "isReadonly": false,
+              "isOptional": true,
+              "releaseTag": "Public",
+              "name": "allowUndo",
+              "propertyTypeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            },
+            {
+              "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!CooperativeSandboxConfig#entry:member",
               "docComment": "/**\n * Strict and sealed mode only (R1:R3-6): ignored with a warning at run time.\n */\n",
               "excerptTokens": [
@@ -2436,6 +2463,33 @@
               "isOptional": true,
               "releaseTag": "Public",
               "name": "allowAutoplay",
+              "propertyTypeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            },
+            {
+              "kind": "PropertySignature",
+              "canonicalReference": "web-sandbox!SandboxConfigOptions#allowUndo:member",
+              "docComment": "/**\n * Strict and sealed mode only: whether the browser's undo and redo work in the app's fields. Left out or `true` keeps\n * them; `false` turns them off in the view, for an app that undoes its own way. There, a value that is not a boolean\n * makes `start()` throw. Ignored with a warning in other modes.\n *\n * @remarks\n *\n * On WebKit the page has one undo history, so the user's Undo or Redo in a field of the app can undo or redo their\n * typing in your page's fields and in the page's other frames (docs/API.md#warning-undo-history). With `false` the\n * view cancels the undo and redo keys (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, and a\n * keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine, so no key in the view\n * reaches that history. The app still hears each key: its `keydown` handlers get the `key` and the `modifiers`, and\n * it restores its fields' values with `sandboxView.set(id, { value })`. What raises no event the view can cancel stays\n * the browser's: an Undo chosen from the browser's Edit menu or a field's context menu, and a touch device's undo\n * gesture.\n *\n * @defaultValue `true`\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "allowUndo?: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "boolean"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "isReadonly": false,
+              "isOptional": true,
+              "releaseTag": "Public",
+              "name": "allowUndo",
               "propertyTypeTokenRange": {
                 "startIndex": 1,
                 "endIndex": 2
@@ -6077,6 +6131,33 @@
               "isOptional": true,
               "releaseTag": "Public",
               "name": "allowAutoplay",
+              "propertyTypeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            },
+            {
+              "kind": "PropertySignature",
+              "canonicalReference": "web-sandbox!WorkerSandboxConfig#allowUndo:member",
+              "docComment": "/**\n * Strict and sealed mode only (the view cancels the browser's undo): ignored with a warning at run time.\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "allowUndo?: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "never"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "isReadonly": false,
+              "isOptional": true,
+              "releaseTag": "Public",
+              "name": "allowUndo",
               "propertyTypeTokenRange": {
                 "startIndex": 1,
                 "endIndex": 2

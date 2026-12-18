@@ -121,7 +121,7 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 
 ### Modes
 
-<!-- describes: options, csp:sealed sig:77eb8de8 -->
+<!-- describes: options, csp:sealed sig:6bcf8de8 -->
 | Mode | Guest code runs in | For |
 | :--- | :--- | :--- |
 | `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([ARCHITECTURE](ARCHITECTURE.md#strict-mode-the-worker-and-the-view) describes the view and worker it shares; [API](docs/API.md#modes)) |

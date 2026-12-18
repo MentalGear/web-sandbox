@@ -258,12 +258,14 @@ const STRICT_CAPABILITIES = [...SAFE_CAPABILITIES, ...STRICT_VIEW_FLAGS] as cons
 
 // The strict view's switches: the value each takes when it is left out, and what `false` means, in words. A value that
 // is a boolean is itself; anything else makes `start()` throw (the `false` of each is its safe side: animations removed,
-// no autoplay).
-const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false } as const;
+// no autoplay, no browser undo). `allowUndo` is on when left out: the browser's undo stays the user's in the guest's
+// fields (OR-2026-12-13-undo-history), and `false` takes it out of the view (OR-2026-12-18-undo-opt-out).
+const VIEW_SWITCHES = { allowAnimations: false, allowAutoplay: false, allowUndo: true } as const;
 type ViewSwitch = keyof typeof VIEW_SWITCHES;
 const VIEW_SWITCH_OFF: Readonly<Record<ViewSwitch, string>> = {
     allowAnimations: 'animations and transitions are removed from the view',
     allowAutoplay: 'media in the view does not autoplay',
+    allowUndo: "the browser's undo and redo are off in the view",
 };
 
 /**
@@ -286,6 +288,7 @@ export interface StoredConfig {
     links: readonly string[];
     allowAnimations: boolean;
     allowAutoplay: boolean;
+    allowUndo: boolean;
     /** The host page's policy as the embedder gave it, `false` (the page sends none), or absent: the connect lists are dropped (host-connect.ts, hostReach). */
     hostContentSecurityPolicy?: string | false;
 }
@@ -530,6 +533,14 @@ export const CONFIG_SCHEMA = {
         read: viewSwitch('allowAutoplay'),
         ignoredWarning: ({ given }) => (given !== undefined ? '[Sandbox] "allowAutoplay" is used only in strict and sealed mode and was ignored.' : null),
     },
+    // the browser's undo and redo in the view's fields (INHERITED_CONTEXT.undoHistory): on by default
+    // (OR-2026-12-13-undo-history); `false` cancels them there, for an app that undoes its own way (OR-2026-12-18-undo-opt-out)
+    allowUndo: {
+        owner: 'embedder',
+        default: VIEW_SWITCHES.allowUndo, documented: '`true`', modes: STRICT_VIEW_MODES, ignoredIn: noStrictView,
+        read: viewSwitch('allowUndo'),
+        ignoredWarning: ({ given }) => (given !== undefined ? '[Sandbox] "allowUndo" is used only in strict and sealed mode and was ignored.' : null),
+    },
     // in sealed mode, a literal true refuses the config (sealedScriptUnsafeRefusal), so it is always false there
     scriptUnsafe: {
         owner: 'embedder',
@@ -715,7 +726,7 @@ export const CONFIG_INVARIANTS: readonly ConfigInvariant[] = [
     },
     {
         name: 'every stored option has its type: switches are booleans, html a string, entry a string or nothing, hostContentSecurityPolicy a string, false or nothing, delays 0 or a finite number > 0 (watchdogTimeout one of at least WATCHDOG_MIN_TIMEOUT_MS), links a list of strings',
-        holds: ({ config }) => config.links.every(link => typeof link === 'string') && [config.scriptUnsafe, config.autoResize, config.guestWrites, config.allowAnimations, config.allowAutoplay].every(value => typeof value === 'boolean')
+        holds: ({ config }) => config.links.every(link => typeof link === 'string') && [config.scriptUnsafe, config.autoResize, config.guestWrites, config.allowAnimations, config.allowAutoplay, config.allowUndo].every(value => typeof value === 'boolean')
             && typeof config.html === 'string' && (config.entry === undefined || typeof config.entry === 'string')
             && isDelay(config.watchdogTimeout) && (config.watchdogTimeout === 0 || config.watchdogTimeout >= WATCHDOG_MIN_TIMEOUT_MS) && isDelay(config.workerExecutionTimeout)
             && (config.hostContentSecurityPolicy === undefined || config.hostContentSecurityPolicy === false || typeof config.hostContentSecurityPolicy === 'string'),
@@ -726,7 +737,7 @@ export const CONFIG_INVARIANTS: readonly ConfigInvariant[] = [
             && config.unsafeCapabilities.every(capability => (UNSAFE_CAPABILITIES as readonly string[]).includes(capability)),
     },
     {
-        name: 'an option outside its modes holds its default (entry, allowAnimations, allowAutoplay, links outside strict and sealed; unsafeCapabilities in strict and sealed; html and autoResize in worker; workerExecutionTimeout in cooperative and sealed)',
+        name: 'an option outside its modes holds its default (entry, allowAnimations, allowAutoplay, allowUndo, links outside strict and sealed; unsafeCapabilities in strict and sealed; html and autoResize in worker; workerExecutionTimeout in cooperative and sealed)',
         holds: ({ config }) => CONFIG_OPTIONS.every(name => PARSED_APART.includes(name) || !ignoredIn(name, config.mode) || sameValue((config as unknown as Record<string, unknown>)[name], RULES[name].default)),
     },
     {

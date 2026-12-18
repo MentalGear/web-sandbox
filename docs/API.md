@@ -544,7 +544,7 @@ is a browser nothing here was run on.
 
 ## Configuration
 
-<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:77eb5a256739bdaadaec720bd168f2f1cb46 -->
+<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:6bcf5a2567398c1adaecc6ff46caf2f1cb46 -->
 [`start(app, grants)`](#startapp-grants) takes the options of a `SandboxConfig` as its two arguments: `html` and `entry`
 in the app (`SandboxApp`), every other option in the grants (`SandboxGrants`). A `SandboxConfig` is the configuration of
 one of the modes the [build](#builds) has (`SandboxConfigByMode`), a union keyed by `mode`. The default build has `SealedSandboxConfig`
@@ -557,13 +557,13 @@ network option, are [refused](#builds). Strict mode's `origins` has no `scripts`
 `mode: 'strict'`, so `{ origins }` without it does not type-check). How `start()` reads them (each argument its own
 keys, over the defaults, copied, validated whole, and what it refuses) is under [`start()`](#startapp-grants) below.
 
-- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
+- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay`, `allowUndo` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
   `html` and `autoResize` not in worker mode, `unsafeCapabilities` not in strict or sealed mode, `origins` and
   `fetchBridge` not in sealed mode. Options from JSON are held to the same rules at run time: an option outside its
   modes (the Modes column) is ignored and takes its default, with one warning for `entry`, `allowAnimations`,
-  `allowAutoplay`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
+  `allowAutoplay`, `allowUndo`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
   option cannot take makes `start()` throw a `TypeError` that names the option, in every mode, except `autoResize`,
-  `workerExecutionTimeout`, `allowAnimations` and `allowAutoplay`, whose values are not checked where the mode ignores
+  `workerExecutionTimeout`, `allowAnimations`, `allowAutoplay` and `allowUndo`, whose values are not checked where the mode ignores
   them.
 - Sealed grants that name `origins` or `fetchBridge` (with any value but `undefined`), with `mode: 'sealed'` written
   or with no `mode`, are not ignored but refused, since either would open the network the mode does not have:
@@ -603,6 +603,7 @@ The default build (sealed mode alone) and the build with the network modes accep
 | [`callLimits`](#option-calllimits) | `CallLimits` | 1000 calls and 64 MiB per second | all |
 | [`allowAnimations`](#option-allowanimations) | `boolean` | `false` | strict, sealed |
 | [`allowAutoplay`](#option-allowautoplay) | `boolean` | `false` | strict, sealed |
+| [`allowUndo`](#option-allowundo) | `boolean` | `true` | strict, sealed |
 | [`guestWrites`](#option-guestwrites) | `boolean` | `false` | all |
 | [`links`](#option-links) | `readonly string[]` | `[]` (no link opens) | strict, sealed |
 
@@ -709,6 +710,14 @@ Whether CSS animations and transitions run in the view. **While `true`, they run
 - **Modes:** strict, sealed
 
 Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `allowUndo`
+
+- **Type:** `boolean`
+- **Default:** `true`
+- **Modes:** strict, sealed
+
+Whether the browser's undo and redo work in the app's fields. **On WebKit the page has one undo history, so while `true` the user's Undo or Redo in a field of the app can undo or redo their typing in your page's fields and in the page's other frames** ([the warning](#warning-undo-history)). Left out or `true` keeps them. `false`, for an app that undoes its own way, cancels the undo and redo keys in the view (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, a keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine; the app still hears each key, with its `modifiers`, and sets its fields' values itself. An Undo from the browser's Edit menu or a field's context menu, and a touch device's undo gesture, raise no event the view can cancel and stay the browser's. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes.
 
 #### Option `guestWrites`
 
@@ -2481,7 +2490,7 @@ or key anywhere on it, not only the click the app's handler reacts to). Never bu
     scroll?: { top: number, left: number, width: number, height: number, clientWidth: number, clientHeight: number },
                                          // scroll: the scrolled element's position and extent (the document's: its root)
     rect?: { x: number, y: number, width: number, height: number }, // with the `rect` option: the handler's element, view CSS px
-    modifiers?: { alt: boolean, ctrl: boolean, meta: boolean, shift: boolean }, // pointer*, wheel
+    modifiers?: { alt: boolean, ctrl: boolean, meta: boolean, shift: boolean }, // pointer*, wheel, keydown
     time?: number,                       // pointer*, wheel, scroll: the event's timeStamp, whole ms
     coalesced?: number,                  // pointermove, wheel, scroll: how many raw events this one stands for
     truncated?: true,                    // something in this detail was cut
@@ -2672,7 +2681,7 @@ see included.
 
 ## Modes
 
-<!-- describes: options, csp:sealed, reason:sealedNetwork, reason:sealedScriptUnsafe, worker-globals sig:77eb8de801eef72f0b1e -->
+<!-- describes: options, csp:sealed, reason:sealedNetwork, reason:sealedScriptUnsafe, worker-globals sig:6bcf8de801eef72f0b1e -->
 Sealed mode is in every build of the package; strict, cooperative and worker mode are the network modes, in the package
 only when it is built with its flag ([Builds](#builds)).
 
