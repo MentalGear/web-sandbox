@@ -62,7 +62,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-13
 - **Rule:** color scheme, zoom and fullscreen state are not relevant, just document.
 - **Covers:** [BD14:REALM-1](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-realm-1), found by EGRESS too: the host page's presentation state a frame receives from the browser is documented, not handled, and does not count against a board pass; the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
-- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox)"](API.md#warning-presentation)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed"](API.md#warning-presentation)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
 ### <a id="or-2026-12-13-undo-history"></a>`OR-2026-12-13-undo-history` · The user's undo in a guest field on WebKit
@@ -87,7 +87,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** Document the other ones.
 - **Reason:** "This seems quite far-fetched exfiltration vector." Its reach is Linux with a Chromium browser (about 2 to 3% of desktop visitors) and then a middle click the guest must lure onto its player.
 - **Covers:** [BD15:EMBEDDER-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-2) and [BD15:EMBEDDER-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-1): the view hears no press or release on the controls of the guest's `<video controls>` or `<audio controls>`, so a middle click there with the guest re-rendering the player and refocusing its field pastes the primary selection into the field. Documented as a residual of the `insertion` row, not fixed; a later pass reports this route again only where it reaches past it (another element that hides the press, or no lure needed)
-- **Documented for embedders in:** — (the `insertion` row's residual, once written)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-insertion) (the `insertion` row's residual `mediaPrimaryPaste`); [API, "Warning: on Linux with a Chromium browser, a middle click on the app's video or audio player can paste what the user last selected into the app's field"](API.md#warning-media-paste) and its row in [Before you ship](API.md#ship-media-paste)
 - **Recorded in:** the owner's answer in this session, after board pass 15
 
 ### <a id="or-2026-12-18-autoplay-activation"></a>`OR-2026-12-18-autoplay-activation` · With `allowAutoplay`, whether the user has acted on the host page (Firefox)
@@ -95,7 +95,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-18
 - **Rule:** Document the other ones.
 - **Covers:** [BD15:EGRESS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-1): with `allowAutoplay: true`, the guest reads on Firefox whether its audible autoplay started, which follows the user's click or key on the host page (one bit). Documented, not fixed
-- **Documented for embedders in:** — (the residual, once written)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-permissionspolicy) (the `permissionsPolicy` row's residual `autoplayActivation`); [API, "With `allowAutoplay: true`, on Firefox the app learns whether the user has clicked or typed on your page yet"](API.md#warning-autoplay-activation), the Configuration table's [`allowAutoplay`](API.md#option-allowautoplay) and the [opt-ins row](API.md#ship-opt-ins) of Before you ship
 - **Recorded in:** the owner's answer in this session, after board pass 15
 
 ### <a id="or-2026-12-18-host-print"></a>`OR-2026-12-18-host-print` · The host page printed
@@ -103,7 +103,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-18
 - **Rule:** Document the other ones.
 - **Covers:** [BD15:EGRESS-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-2): printing the host page lays the view out again, which the guest sees (its lazy image loads, a second scroll event; one bit, Chromium). The same kind as [`OR-2026-12-13-host-presentation`](#or-2026-12-13-host-presentation); documented, not fixed
-- **Documented for embedders in:** — (the residual, once written)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row's residual `hostPrint`); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed"](API.md#warning-presentation) and its row in [Before you ship](API.md#ship-presentation)
 - **Recorded in:** the owner's answer in this session, after board pass 15
 
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
