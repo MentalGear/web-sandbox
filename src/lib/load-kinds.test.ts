@@ -204,7 +204,7 @@ describe('the strict view renderer reads a table derived from the same one', () 
         expect(RENDER_RULES.kinds).toBe(VIEW_LOAD_KINDS);
     });
 
-    it("a <link>'s kinds in the renderer are load-kinds.ts's linkKinds() (broad review I1): for every rel and as, the renderer names a file exactly when linkKinds admits it and every token is one a kept link may have", () => {
+    it("a <link>'s kinds in the renderer are load-kinds.ts's linkKinds() (BR:I1): for every rel and as, the renderer names a file exactly when linkKinds admits it and every token is one a kept link may have", () => {
         const rels = ['stylesheet', 'icon', 'stylesheet icon', 'ICON', 'preload', 'modulepreload', 'stylesheet preload', 'alternate stylesheet', 'shortcut icon', '', 'prefetch'];
         for (const rel of rels) {
             for (const as of [null, 'style', 'image', 'font']) {

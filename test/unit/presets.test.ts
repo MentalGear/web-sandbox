@@ -99,7 +99,7 @@ describe('modes: every preset names its own, and the playground opens in the def
     });
 });
 
-describe('scriptUnsafe only where a preset needs it (broad review I2)', () => {
+describe('scriptUnsafe only where a preset needs it (BR:I2)', () => {
     // scriptUnsafe grants 'unsafe-eval' to the guest; a preset is copied into playgrounds and specs, so it asks only for
     // what it uses: 'script' presets run through execute(), which needs it; markup presets need it only to evaluate strings.
     const EVALUATES = /\beval\s*\(|new\s+Function\b|\bFunction\s*\(|set(Timeout|Interval)\s*\(\s*['"`]/;

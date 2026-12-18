@@ -2,6 +2,7 @@
  * The guest bootstrap of every mode: stringified into the realm, it makes the guest's end of the logic port, relays
  * console output and installs the bridge.
  */
+import type { NetworkMode } from './config-schema';
 import type { createBroker } from './rpc';
 import type { createSizeOf } from './structured-size';
 import type { FrameType } from './frames';
@@ -38,7 +39,7 @@ export const ANNOUNCEMENT_TYPE = 'SANDBOX_PORT' satisfies FrameType;
  */
 export function inSandboxScript(
     scriptUnsafe: boolean,
-    mode: 'cooperative' | 'worker' | 'strict',
+    mode: NetworkMode,
     sandboxConsole: Console,
     createBrokerFn?: typeof createBroker,
     // The features, one literal from the host: the opt-in ones only when on. `externalPort` (strict mode): no INIT_PORT
@@ -69,7 +70,7 @@ export function inSandboxScript(
     postToFrameFn?: ((message: unknown) => void) | null,
     // The network modes' request gate (request-gate.ts), stringified in like createBroker and called once, below, before any
     // guest code: strict, cooperative and worker mode are given it, sealed mode never (it has no network: no names to gate).
-    requestGateFn?: ((g: object, mode: 'cooperative' | 'worker' | 'strict', connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void) => void) | null,
+    requestGateFn?: ((g: object, mode: NetworkMode, connect: readonly string[], report: (blockedURI: string, sourceFile: string) => void) => void) | null,
 ): {
     attach(port: MessagePort): void;
     writeFiles: ((request: unknown) => Promise<unknown>) | null;
@@ -1020,7 +1021,7 @@ export function inSandboxScript(
     };
     // The browser's own console is given a line only in cooperative mode, for debugging the guest document in its frame
     // (R2:M-5). In a worker (worker and strict mode) the relay is the only sink: Chromium keeps a worker's
-    // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within the 4 MiB/s budget), and the
+    // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within LOG_BYTES_PER_SECOND), and the
     // host's 'sandbox-log' is the documented place to read them.
     const toBrowserConsole = mode === 'cooperative';
     for (let i = 0; i < CONSOLE_METHODS.length; i++) {

@@ -19,8 +19,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
 // the realistic-host spec, and the sealed guest's on the same host (sealed-host-policy.spec.ts: the host page's policy;
 // sealed-reach.spec.ts: everything the sealed guest can reach, and the host page served from a name that is not trustworthy;
-// sealed-host-window.spec.ts: what the guest reads of the window, and the cursor image)
-const SPEC = read('test/e2e/realistic-host.spec.ts') + read('test/e2e/sealed-host-policy.spec.ts') + read('test/e2e/sealed-reach.spec.ts') + read('test/e2e/sealed-host-window.spec.ts');
+// sealed-host-window.spec.ts: what the guest reads of the window, and the cursor image; host-presentation.spec.ts: what it
+// reads of the host page's colour scheme, zoom and fullscreen)
+const SPEC = read('test/e2e/realistic-host.spec.ts') + read('test/e2e/sealed-host-policy.spec.ts') + read('test/e2e/sealed-reach.spec.ts') + read('test/e2e/sealed-host-window.spec.ts') + read('test/e2e/host-presentation.spec.ts');
 const MATRIX_SPEC = read('test/e2e/directive-matrix.spec.ts');
 const API = read('docs/API.md');
 

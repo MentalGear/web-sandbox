@@ -211,7 +211,7 @@ export const DEFAULT_FETCH_TIMEOUT_MS = 10000;
 export const MAX_TIMEOUT_MS = 120000;
 export const DEFAULT_MAX_CONCURRENT = 4;
 export const MAX_MAX_CONCURRENT = 16;
-const DEFAULT_METHODS = ['GET', 'HEAD', 'POST'];
+export const DEFAULT_METHODS: readonly string[] = ['GET', 'HEAD', 'POST'];
 const ALLOWED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const SAFE_HEADERS = ['accept', 'accept-language', 'content-language', 'content-type'];
 // Names an embedder cannot add: the browser forbids them in fetch, or they carry host-page authority.

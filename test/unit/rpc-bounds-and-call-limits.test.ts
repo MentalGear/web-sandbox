@@ -1,5 +1,6 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { DEFAULT_CALL_BUDGET } from '@src/lib/config-schema';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inSandboxScript } from '@src/lib/in-sandbox-script';
@@ -77,7 +78,7 @@ afterEach(() => {
 });
 
 const SILENT_CONSOLE = new Proxy({}, { get: () => () => {} }) as Console;
-const CALL_BUDGET = { calls: 1000, bytes: 67108864 }; // the defaults (docs/API.md, Limits; R4:M-6: 1000 calls)
+const CALL_BUDGET = DEFAULT_CALL_BUDGET; // the defaults (docs/API.md, Limits; R4:M-6: 1000 calls)
 
 /** The bootstrap as the host builds it in strict mode (externalPort), attached to a cloning port. */
 function strictComms(console: Console = SILENT_CONSOLE, features: Record<string, unknown> = {}) {
@@ -329,7 +330,7 @@ describe('M-2: the calls the guest initiates have a per-second budget, in the gu
         for (let i = 0; i < CALL_BUDGET.calls; i++) void bridge.callWithTimeout(0, 'm');
         const requests = () => port.frames.filter(frame => frame.type === 'RPC_REQ').length;
         expect(requests()).toBe(CALL_BUDGET.calls);
-        expect(await outcome(bridge.callWithTimeout(0, 'm'))).toEqual({ code: 'BUSY', message: 'more than 1000 calls or 67108864 bytes of calls in one second' });
+        expect(await outcome(bridge.callWithTimeout(0, 'm'))).toEqual({ code: 'BUSY', message: `more than ${CALL_BUDGET.calls} calls or ${CALL_BUDGET.bytes} bytes of calls in one second` });
         expect(requests()).toBe(CALL_BUDGET.calls);
         now += 1000;
         void bridge.callWithTimeout(0, 'm');
@@ -439,7 +440,7 @@ describe("L-4: guest lines the host's window drops are announced in 'sandbox-log
 });
 
 describe('L-1: re-inserted from a terminated listener after a refused build, the element is terminated, not idle', () => {
-    it('an entry the files no longer hold', async () => {
+    it('an entry the files do not hold', async () => {
         realPlatform();
         defineWebSandbox({ documentUrl: '/sealed-document.html' });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -707,7 +708,7 @@ describe("C-2 and M-5: the view's time budget charges only the rendering it meas
         return () => clearInterval(timer);
     };
 
-    it('hidden 5 s with a render applied meanwhile: the next render after showing applies at once (18.3 s at 16c545b)', { timeout: 60000 }, async () => {
+    it('hidden 5 s with a render applied meanwhile: the next render after showing applies at once', { timeout: 60000 }, async () => {
         const { send, text, shown, close } = startView();
         await tasks();
         expect(await text('1')).toBe(true); // applied while hidden: by the timer that stands in for frames

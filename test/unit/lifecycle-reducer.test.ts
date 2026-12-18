@@ -277,7 +277,7 @@ describe('design 01: an element with no app builds nothing, and is never termina
 });
 
 describe('class L, finding by finding', () => {
-    describe("round 4, L-1: `ready` from inside the embedder's appendChild() or remove()", () => {
+    describe("R4:L-1: `ready` from inside the embedder's appendChild() or remove()", () => {
         // A cooperative build without a bootstrap completes at the wrapper's load. The element is moved while it loads, and
         // the frame fires its load inside the move, before the element's lifecycle reactions (Chromium, WebKit).
         const moved = sequence('cooperative', [START('cooperative', { noScripts: true, html: 'plain' }), { op: 'insert' }, { op: 'insert' }, { op: 'settle' }]);
@@ -300,7 +300,7 @@ describe('class L, finding by finding', () => {
         });
     });
 
-    describe("round 4, L-2: two notices of one callback, the second after a listener's teardown", () => {
+    describe("R4:L-2: two notices of one callback, the second after a listener's teardown", () => {
         const notices: Notice[] = [{ level: 'error', text: `[Sandbox] ${ENTRY_FAILED_REASON}`, source: 'host' }, { level: 'error', text: 'the guest says why', source: 'guest' }];
         it('the notices come first, one effect each, and the termination is a nested step after them', () => {
             const host = readyHost();
@@ -327,7 +327,7 @@ describe('class L, finding by finding', () => {
         });
     });
 
-    describe("round 4, L-3: the no-repeat rule holds for every `terminated`, not only a build's", () => {
+    describe("R4:L-3: the no-repeat rule holds for every `terminated`, not only a build's", () => {
         const reason = ENTRY_IMPORT_REASON;
         it('the rule is on the answer, for terminate() as for a build: `within` is the innermost reason being dispatched', () => {
             const host = readyHost();
@@ -340,7 +340,7 @@ describe('class L, finding by finding', () => {
         });
     });
 
-    describe('round 5, L-1: queued work leaves only at `ready`, in every mode', () => {
+    describe('R5:L-1: queued work leaves only at `ready`, in every mode', () => {
         it("strict and sealed mode: the frame's load sends nothing and flushes nothing; the view's announcement sends it its ports, and its check-in flushes, with `ready`", () => {
             for (const ctx of [STRICT, SERVED]) {
                 const host = new RecordingHost();
@@ -417,7 +417,7 @@ describe('class L, finding by finding', () => {
         });
     });
 
-    describe("round 1, R3-2: a refused build's `terminated` comes in a task, not inside start() or reset()", () => {
+    describe("R1:R3-2: a refused build's `terminated` comes in a task, not inside start() or reset()", () => {
         it('the refusal is a task, with the state `terminated` at once', () => {
             const host = new RecordingHost();
             const output = reduce(host.lc, { t: 'connect', ctx: { ...STRICT, blocked: 'refused' } });
@@ -530,7 +530,7 @@ describe("the reducer describes today's host.ts", () => {
         expect(output.effects.filter(effect => effect.k === 'teardown')).toHaveLength(2);
     });
 
-    it("every completion is guarded: the frame's load, the guest's check-in and the view's (S65 PR D; the view's was not before)", () => {
+    it("every completion is guarded: the frame's load, the guest's check-in and the view's (S65)", () => {
         const host = new RecordingHost();
         host.step({ t: 'connect', ctx: STRICT });
         const load = reduce(host.lc, { t: 'frameLoad', gen: host.lc.gen, stillOurs: true, guest: OTHER });
@@ -610,7 +610,7 @@ describe("the reducer describes today's host.ts", () => {
         expect(host.lc.state).toBe('loading');
     });
 
-    it("the wrapper's load: a second one ends the environment; one that is no longer the element's counts for nothing", () => {
+    it("the wrapper's load: a second one ends the environment; one that is not the element's any longer counts for nothing", () => {
         const host = new RecordingHost();
         host.step({ t: 'connect', ctx: NO_BOOTSTRAP });
         const gen = host.lc.gen;

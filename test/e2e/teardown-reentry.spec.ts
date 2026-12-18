@@ -8,9 +8,9 @@ test.use({ build: 'network' });
  * The wrapper's removal fires the host window's `focus` on Firefox when the guest frame holds focus, and a focused
  * cooperative guest's `pagehide` handler (which runs inside the removal on every engine) can call `parent.parent.blur()`
  * and `focus()` itself. A listener that builds again from there (reset()) must leave one environment, and the next
- * terminate() must end it: the old guest stops, no frame is left, and nothing is thrown at the embedder. Before the fix,
- * the rest of the outer teardown cleared the nested build's fields (Firefox: the old guest ran on, visible, with no
- * frame on record; Chromium and WebKit: NotFoundError out of the embedder's own terminate()).
+ * terminate() must end it: the old guest stops, no frame is left, and nothing is thrown at the embedder. A teardown that
+ * went on to clear the nested build's fields fails it (BD2:CHL-1): on Firefox the old guest runs on, visible, with no
+ * frame on record; on Chromium and WebKit the embedder's own terminate() throws NotFoundError.
  * The unit half, which re-enters at every release point of the teardown: test/unit/teardown-reentry.test.ts.
  */
 

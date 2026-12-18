@@ -57,6 +57,22 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Covers:** [BD12:EMBEDDER-2](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-2), [BD12:EMBEDDER-4](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-embedder-4)
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context) (the `hostWindow` column)
 
+### <a id="or-2026-12-13-host-presentation"></a>`OR-2026-12-13-host-presentation` · The host page's presentation state
+
+- **Date:** 2026-12-13
+- **Rule:** color scheme, zoom and fullscreen state are not relevant, just document.
+- **Covers:** [BD14:REALM-1](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-realm-1), found by EGRESS too: the host page's presentation state a frame receives from the browser is documented, not handled, and does not count against a board pass; the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox)"](API.md#warning-presentation)
+- **Recorded in:** the owner's answer in this session, after board pass 14
+
+### <a id="or-2026-12-13-undo-history"></a>`OR-2026-12-13-undo-history` · The user's undo in a guest field on WebKit
+
+- **Date:** 2026-12-13
+- **Rule:** the user not being able to use undo commands in a guest frame is too high - cancel it.
+- **Covers:** [BD14:EMBEDDER-2](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-embedder-2): on WebKit the user's own Undo or Redo key in a guest field reaches the host page's undo history; the fix that cancels the keys in the view is not made, and the residual is documented
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context)
+- **Recorded in:** the owner's answer in this session, after board pass 14
+
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
 
 - **Date:** 2026-10-21
@@ -64,6 +80,15 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Covers:** [S74](BACKLOG.md#s74), pass 1 (S77 to S82); the board's fix batches since
 - **Documented for embedders in:** [THREAT-MODEL, "Availability"](THREAT-MODEL.md#availability) and [the resource limits' open gaps](THREAT-MODEL.md#resource-limits)
 - **Recorded in:** the S74 entry of the backlog, on pass 1 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history)); THREAT-MODEL, "Availability" states it as "In the S74 review board's fix batches, a finding that leaks data is fixed; every denial-of-service or availability finding, including a budget that fails open with only an availability effect, is backlogged. Backlogged is not mitigated and not downgraded"
+
+### <a id="or-2026-12-13-ask-before-fix"></a>`OR-2026-12-13-ask-before-fix` · The owner approves every fix before it starts
+
+- **Date:** 2026-12-13
+- **Rule:** before starting any fix, the user (I) must be asked and a cost-to-fix trade-off presented with the possible exploit steps and impact / scope.
+- **Reason:** "it appears we have come to a point where we only find small issues."
+- **Covers:** every fix of a finding, whatever found it (a board pass, a review, a test, CI, a reading of the docs), at any severity; it comes before the "fixed right away" of [`OR-2026-10-21-board-clean`](#or-2026-10-21-board-clean) and the "fix now" of [`OR-2026-10-21-fix-leaks-first`](#or-2026-10-21-fix-leaks-first), which say what is fixed once the owner agrees. The procedure is CLAUDE.md, "Before starting a fix", and CONTRIBUTING.md, "Fixing a finding"
+- **Documented for embedders in:** — (a rule of the work, not of the library)
+- **Recorded in:** the owner's answer in this session, after board pass 14
 
 ## Availability
 
@@ -291,7 +316,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** The code and the docs state the current state only; history is archived, and reached on demand through stable IDs. Four layers, each linking to the one below: **Code:** types, TSDoc and short comments. A comment says what holds now and why, plus a stable ID to the decision or finding (`ADR-005#…`, `R5:M-2`). Measured numbers stay only where they justify a constant today. **Reference:** generated. api-extractor and api-documenter for the public surface, with a checked-in API report that fails CI on an unreviewed public change. Tables rendered from code for config, limits, budgets, reasons and events. **Current docs:** handwritten prose, with generated regions. README, a new one-page ARCHITECTURE.md, the security and threat model, and ADRs that state each decision as it stands. **Archive:** `docs/archive/` holds review reports, finished research, done backlog items and superseded ADR text. Git history stays the final archive.
-- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, "The plan (owner, 2026-10-19)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -299,7 +324,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **Single source of truth, by construction: values first, types derived from them.** Anything a doc renders exists as a runtime value: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS`, the egress table, and the new `FRAMES` table, realms registry and registries for limits, reasons and host lines. The types are derived from those values (`as const`, `typeof`, `satisfies`), so the generator imports values and needs no compiler.
-- **Covers:** [S76](BACKLOG.md#s76)
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76)
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, "the owner's decisions on [step 0]", where the owner "adopted all of the report's recommendations" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -307,7 +332,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **B. Measured numbers.** A doc states each bound itself, rendered from code and checked by tests. A measured figure may stand beside the bound as an example, with its date and engine, but is never generated and never pinned by a test.
-- **Covers:** [S76](BACKLOG.md#s76); CONTRIBUTING.md, "Measured figures"
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Measured figures"
 - **Documented for embedders in:** —
 - **Recorded in:** the S76 entry of the backlog, decision B of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 
@@ -323,7 +348,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** **C. Public names.** `StrictSandboxConfig`, `CooperativeSandboxConfig`, `WorkerSandboxConfig`, `WebSandboxEventMap` and `RpcLibraryCode` are exported as types. `ALLOWED_CAPABILITIES` is marked internal. `ElementBase` is hidden from the declaration files. **C, continued (owner, 2026-10-19).** `SandboxConfigOptions`, the base the three mode configs extend (the options every mode takes), is exported too, so the API report has no forgotten export.
-- **Covers:** [S76](BACKLOG.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
+- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
 - **Documented for embedders in:** [API, "Configuration"](API.md#configuration)
 - **Recorded in:** the S76 entry of the backlog, decision C of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
 

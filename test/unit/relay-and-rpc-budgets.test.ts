@@ -459,7 +459,7 @@ describe('R3-5: fetchBridge.allow naming the host page or a private host is hono
 });
 
 describe("R3-2: a build's 'terminated' comes in a task: a listener added right after the call hears it", () => {
-    it('start() of a build that throws, reset() of it, a strict entry the files no longer hold: state at once, the event after', async () => {
+    it('start() of a build that throws, reset() of it, a strict entry the files do not hold: state at once, the event after', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = await mountElement();
         el._guestPolicy = () => { throw new Error('no policy'); };
@@ -476,7 +476,7 @@ describe("R3-2: a build's 'terminated' comes in a task: a listener added right a
         }
     });
 
-    it('an answer that is no longer the state is never dispatched: a build that works started right after one that failed', async () => {
+    it('an answer that is not the current state is never dispatched: a build that works started right after one that failed', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const el = await mountElement();
         const reasons: string[] = [];

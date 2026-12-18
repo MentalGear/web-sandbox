@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877eb7ce531a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebcf6f31a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -198,12 +198,20 @@ with its network options left empty: the sealed path never reaches the code that
   - *Insertions.* What enters a control at all is an insertion the user's own act in the view admits
     (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from outside the view are
     cancelled before the browser applies them.
+  - *Undo.* The user's undo and redo keys in a guest's field are the browser's, as in any frame: on WebKit, whose undo
+    history is the page's, they reach the host page's fields past the user's edits in the view, which the guest cannot
+    start (it has no edit command); documented, not handled (the `undoHistory` row,
+    [`OR-2026-12-13-undo-history`](docs/RULINGS.md#or-2026-12-13-undo-history)).
   - *Scroll.* With no act of the user's, nothing of the view scrolls the host page. Focus moves to an element that is not
     under the user's pointer only through the view's one focus function (`focusInView`, with `preventScroll`, revealing
     its target inside the view), which `set({ focus })` and a label's activation use, and every form has `novalidate`,
     so the browser's validation never focuses a field. The user's own keys scroll it as in any frame, their Tab to the
     control it lands on and their typing to the field's caret, by an amount the guest chooses within the element's box
     (the `scrollPosition` row's residual `userKeys`, a stated limit).
+  - *Presentation.* The guest's CSS reads, as any frame of the page does, the colour scheme the frame inherits from the
+    host page (Firefox), a CSS `zoom` of the host page's on the element or an ancestor (Chromium) and whether the page is
+    fullscreen (Chromium, Firefox): the `hostPresentation` row's residuals, documented, not handled
+    (`OR-2026-12-13-host-presentation`; [API.md](docs/API.md#warning-presentation)).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host
@@ -467,7 +475,7 @@ stateDiagram-v2
 | `sendInitView` | strict and sealed mode, at the view's announcement: the view (`target`, the window that announced itself) gets its ports (`_setupStrictChannels`) | `target: window` |
 | `openChannel` | cooperative and worker mode: the announced port, or none (`_setupChannel`) | `port: unknown` |
 | `closePort` | an announced port no build takes | `port: unknown` |
-| `checkView` | the view's size and still-style warnings (R3-1) | `height: unknown`, `stillStyleRefused: boolean`, `wrapperStyleRefused: boolean` |
+| `checkView` | the view's size and still-style warnings (R1:R3-1) | `height: unknown`, `stillStyleRefused: boolean`, `wrapperStyleRefused: boolean` |
 | `flush` | what waited for `ready` goes to the port (`_flushQueues`) | — |
 | `startWatchdogs` | the guest's and, in strict mode, the view's | — |
 | `startAutoResize` | the resizer, made by the attach, writes from now on: the newest report the build sent, then each later one | — |

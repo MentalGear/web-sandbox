@@ -184,7 +184,7 @@ test.describe('host page policy', () => {
         expect(await configure(sandbox, { ...COOPERATIVE, hostContentSecurityPolicy: csp })).toEqual(ended);
     });
 
-    test("review round 2, C-5: worker mode under a worker-src without blob: ends with the worker reason and is never ready (before: ready, and call() hung)", async ({ sandbox, page }) => {
+    test("R2:C-5: worker mode under a worker-src without blob: ends with the worker reason and is never ready, so no call() hangs", async ({ sandbox, page }) => {
         await openWithPolicy(page, { csp: "script-src 'self' 'unsafe-inline'; worker-src 'self'" });
         await configure(sandbox, { mode: 'worker' });
         await expect.poll(() => page.evaluate(() => (window as any).sandboxEvents.length)).toBe(1);
@@ -196,7 +196,7 @@ test.describe('host page policy', () => {
         expect(await sandbox.callWithTimeoutOutcome(4000, 'nothing-exposed')).toMatchObject({ status: 'rejected', code: 'UNKNOWN_METHOD' });
     });
 
-    test("review round 2, C-6: 'trusted-types default' and a default policy of the host page's own: strict and worker mode end with the Trusted Types reason, never 'the guest entry failed to start' or a ready with no worker", async ({ sandbox, page }) => {
+    test("R2:C-6: 'trusted-types default' and a default policy of the host page's own: strict and worker mode end with the Trusted Types reason, never 'the guest entry failed to start' or a ready with no worker", async ({ sandbox, page }) => {
         await openWithPolicy(page, { csp: "require-trusted-types-for 'script'; trusted-types default", ttDefault: true });
         const enforced = await page.evaluate(() => 'trustedTypes' in window);
         const expected = enforced ? [{ type: 'terminated', reason: TRUSTED_TYPES }] : [{ type: 'ready', reason: null }];

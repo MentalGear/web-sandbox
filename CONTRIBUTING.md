@@ -103,6 +103,10 @@ All specs run on the shared harness in `test/e2e/fixture.ts`; drive the sandbox 
 
 ## Fixing a finding
 
+No fix starts before the owner agrees to it (`OR-2026-12-13-ask-before-fix`): the finding is presented with its
+exploit steps, its impact and scope, and the cost-to-fix trade-off of each option, fixing it or documenting it
+([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). Once agreed:
+
 Every fix names the class of its finding ([research 18](docs/research/18_finding_classes/README.md)), and extends
 that class's single list or chokepoint and its structural test. A fix for one instance only is not done. The classes
 that stopped producing findings were each closed by replacing a list of bad cases with a list of allowed ones, plus a
@@ -139,8 +143,8 @@ generated from.
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
 not count against a pass and keeps the severity the verifier confirmed. Docs drift, test
-gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense
-(`OR-2026-10-21-board-clean`).
+gaps and correctness bugs with no data effect do not count either, and are fixed where that makes sense
+(`OR-2026-10-21-board-clean`), once the owner agrees (`OR-2026-12-13-ask-before-fix`).
 
 What else does not count, or counts as low, is ruled and cited by ID: a field of the autofill data holding a value
 (`OR-2026-11-29-autofill-presence`), leaks that are low by their nature (`OR-2026-11-30-low-by-nature`), a cooperating
@@ -184,7 +188,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | Form | Names | Example |
 | :--- | :--- | :--- |
 | `R1:`, `R2:`, `R3:`, `R4:`, `R5:` and the finding's own ID | a finding of that review round | `R5:M-2`, `R1:R3-6` |
-| `BD<n>:` (1 to 13) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
+| `BD<n>:` (1 to 14) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |
@@ -221,8 +225,9 @@ stand beside the bound as an example, with its date and engine; it is never gene
 - `bun run docs:check`: every generated region equals what the code renders, and no handwritten section is stale
   ([below](#generated-docs-and-their-markers)).
 - `test/unit/doc-links.test.ts`: every relative link and anchor in the Markdown files, and every ID in the registry's
-  forms cited in `src/`, `test/` and the docs, resolves.
-- `test/unit/history-ratchet.test.ts`: per file of `src/` and `test/`, the comment lines that tell history and the bare
+  forms cited in the code (the directories the ratchet below reads) and the docs, resolves.
+- `test/unit/history-ratchet.test.ts`: per file of the code (`src/`, `test/`, `scripts/`, `tools/`, `playground/`,
+  `examples/`), the comment lines that tell history and the bare
   finding IDs, counted against `test/unit/history-ratchet.baseline.json`. A count may only fall; when one does, the
   test prints how to lower the baseline.
 

@@ -1926,6 +1926,35 @@ code and a timer of compiled code the entry queued are logged once and leave the
 or log line sees the marker (the compiled-code cases failed on WebKit before, 3 of 3 each). After the fix: the test above
 0 of 300 runs on WebKit under the same load.
 
+### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: the owner's review — ✅ **done** (2026-12-13)
+
+The owner's direction (2026-10-19): code that mostly explains itself, with strong types and comments where they are
+needed, and the reference docs generated from it. Steps 0 to 6 (the measurement, the conventions and guards, the
+generated docs, the archive, the ADRs as they stand, the comments, TSDoc with the generated API reference) and their
+plan are in [the history](BACKLOG-history.md#s76-history); the standing decisions are rulings
+([`OR-2026-10-19-current-state-docs`](../../RULINGS.md#or-2026-10-19-current-state-docs),
+[`OR-2026-10-19-values-first`](../../RULINGS.md#or-2026-10-19-values-first),
+[`OR-2026-10-19-measured-numbers`](../../RULINGS.md#or-2026-10-19-measured-numbers),
+[`OR-2026-10-19-budget-cost-column`](../../RULINGS.md#or-2026-10-19-budget-cost-column),
+[`OR-2026-10-19-public-names`](../../RULINGS.md#or-2026-10-19-public-names)).
+
+**Done.** The owner delegated the review of the outcome to a sub-agent, which checked the repository against the
+direction's points and fixed 14 findings, none changing behaviour, a public name or a documented promise:
+- types: every mode type derived from the mode lists; `sourceAdmits` rules on every kind of source (`satisfies never`);
+  the host's frame handlers compare types of their own channel (`FrameOn<C>`), so a misrouted frame type does not compile;
+- values first: the relay's byte rate derived from `LOG_BYTES_PER_SECOND`; the view's rates and caps rendered from
+  `LIMITS` (region `view-cost-caps`); the default call budget read from `DEFAULT_CALL_BUDGET`; the TSDoc defaults of
+  `links` and `callLimits` match the schema, and `test/unit/tsdoc-values.test.ts` reads every value the TSDoc writes
+  against the code;
+- comments and IDs: the history ratchet and the ID check read `scripts/`, `tools/`, `playground/` and `examples/` too;
+  generated regions cite prefixed IDs only (a doc-links test); test titles and comments that told history state what
+  holds;
+- docs: `describes:` markers on the 16 handwritten sections that stated limits, modes or reason texts (new item
+  `load-kinds`); no chained higher-order array calls in `src/`.
+
+The removed options' warnings (`connectionsAllowed`, `virtualFilesUrl`) and API.md's pointer to the archived migration
+tables stay: both state what the code does now. The rest of the proposals is [S112](../../BACKLOG.md#s112).
+
 ### <a id="s77"></a>S77 · The byte measure counts a proxy: a `File`'s name, a `Blob`'s type, a sparse array's `length` — ✅ **done** (P2 · M · **high**)
 
 **Was backlogged (owner, 2026-10-21).** Confirmed high by the S74 board's verifiers (BD1:CHL-2 and

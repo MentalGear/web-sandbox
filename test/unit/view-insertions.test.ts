@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { RENDER_ATTRIBUTES, VIEW_INSERTION_ACTS, VIEW_INSERTION_KINDS, VIEW_INSERTIONS, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { inSandboxView, RENDER_ATTRIBUTES, VIEW_BUTTON_EVENTS, VIEW_INSERTION_ACTS, VIEW_INSERTION_KINDS, VIEW_INSERTIONS, VIEW_OPTIONS } from '@src/lib/in-sandbox-view';
+import { SEALED_WORKER_GLOBALS } from '@src/lib/worker-globals';
 
 /**
  * The insertions the view admits (VIEW_INSERTIONS; INHERITED_CONTEXT.insertion; BD10:EMBEDDER-1, BD10:EMBEDDER-2), held to
  * their domain: every kind of insertion the view can see is classified, by the user's act in the view that admits it, and
- * nothing else is on the list. The view's handling of each, in jsdom, is test/unit/view-autofill.test.ts ("the insertions
+ * nothing else is on the list; and the events whose button state decides the act (VIEW_BUTTON_EVENTS), held to theirs. The view's handling of each, in jsdom, is test/unit/view-autofill.test.ts ("the insertions
  * the view admits"); the engines' own events are test/e2e/view-insertions.spec.ts.
  */
 
@@ -27,6 +28,17 @@ const INPUT_EVENTS_REGISTRY = [
 const UNNAMED_INPUT_TYPE = '';
 /** The events of the clipboard (Clipboard API) and of drag-and-drop (HTML), each a step before an insertion into the view or not. */
 const BEFORE_AN_INSERTION = { paste: true, dragenter: true, dragover: true, drop: true, copy: false, cut: false, drag: false, dragstart: false, dragend: false, dragleave: false };
+
+/**
+ * Every event of UI Events and Pointer Events whose interface is MouseEvent or PointerEvent, and whether its `button` can
+ * report a button pressed or released: a press or release of a second button while another is down is a `pointermove`
+ * (a chorded button change) and its button's `mousedown` or `mouseup`; the others report no change (`button` is 0 or -1).
+ */
+const BUTTON_CHANGE_DOMAIN = {
+    pointerdown: true, pointermove: true, pointerup: true, mousedown: true, mouseup: true, click: true, auxclick: true, dblclick: true, contextmenu: true,
+    pointerrawupdate: false, pointercancel: false, pointerover: false, pointerout: false, pointerenter: false, pointerleave: false,
+    gotpointercapture: false, lostpointercapture: false, mousemove: false, mouseover: false, mouseout: false, mouseenter: false, mouseleave: false,
+};
 
 const inputTypes = VIEW_INSERTIONS.inputTypes as Readonly<Record<string, string>>;
 const events = VIEW_INSERTIONS.events as Readonly<Record<string, string>>;
@@ -75,7 +87,18 @@ describe('VIEW_INSERTIONS', () => {
         }
     });
 
+    it('reads the button state of every pointer and mouse event that can report a button pressed or released, and of no other', () => {
+        const changes = Object.keys(BUTTON_CHANGE_DOMAIN).filter(type => BUTTON_CHANGE_DOMAIN[type as keyof typeof BUTTON_CHANGE_DOMAIN]);
+        expect([...VIEW_BUTTON_EVENTS].sort()).toEqual(changes.sort());
+    });
+
+    it("no undo or redo is the guest's to start (INHERITED_CONTEXT.undoHistory): the view runs no edit command, and the sealed worker has no document", () => {
+        expect(inSandboxView.toString()).not.toMatch(/execCommand/);
+        expect(SEALED_WORKER_GLOBALS as readonly string[]).not.toContain('document');
+    });
+
     it('the view is given them', () => {
+        expect(VIEW_OPTIONS.buttonEvents).toBe(VIEW_BUTTON_EVENTS);
         expect(VIEW_OPTIONS.insertions).toBe(VIEW_INSERTIONS);
         expect(VIEW_OPTIONS.insertionKinds).toBe(VIEW_INSERTION_KINDS);
     });

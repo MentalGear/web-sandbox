@@ -103,7 +103,8 @@ export function sourceKind(source: string): SourceKind {
 export function sourceAdmits(source: string, origin: string): boolean {
     const entry = entryParts(origin);
     if (entry === null) return false;
-    switch (sourceKind(source)) {
+    const kind = sourceKind(source);
+    switch (kind) {
         case 'wildcard':
             return (WILDCARD_SCHEMES as readonly string[]).includes(entry.scheme);
         case 'scheme':
@@ -118,8 +119,12 @@ export function sourceAdmits(source: string, origin: string): boolean {
             if (name.startsWith('*.') ? !entry.host.endsWith(name.slice(1)) : name !== '*' && name !== entry.host) return false;
             return port === '*' || (port === undefined ? entry.port === DEFAULT_PORTS[entry.scheme] : entry.port === Number(port));
         }
-        default:
+        case 'self':
+        case 'bare':
+        case 'other':
             return false;
+        default:
+            return kind satisfies never; // a new kind of source does not compile until it is ruled on here
     }
 }
 

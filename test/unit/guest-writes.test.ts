@@ -164,7 +164,7 @@ describe('lifecycle: discarded by the next build and on removal, kept through a 
     });
 });
 
-describe('review B4: a request is handled by the overlay of the environment it arrived in', () => {
+describe('AR:B4: a request is handled by the overlay of the environment it arrived in', () => {
     it("a frame from the previous environment's port records nothing in the next one; the current port is heard (positive control)", async () => {
         const el = await mount({ guestWrites: true });
         const old = connect(el);
@@ -193,7 +193,7 @@ describe('review B4: a request is handled by the overlay of the environment it a
     });
 });
 
-describe("review B5: a listener's reset() in 'fileswritten' is never undone", () => {
+describe("AR:B5: a listener's reset() in 'fileswritten' is never undone", () => {
     it("the write that announced it is not acknowledged, and the new environment's overlay is empty; without the listener it is (positive control)", async () => {
         const el = await mount({ guestWrites: true });
         const { answers, send, close } = connect(el);

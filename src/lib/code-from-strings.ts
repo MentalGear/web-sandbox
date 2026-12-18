@@ -71,7 +71,8 @@ export const REFUSED_TIMERS: readonly string[] = SINK_IDS.filter(id => sinkOf(id
  * a generator helper would be another kind, and would reach outside the stringified function), and the prelude takes each
  * kind's prototype from it.
  */
-export const FUNCTION_KINDS_SOURCE = `[${SINK_IDS.filter(id => sinkOf(id).kind === 'function-kind').map(id => sinkOf(id).syntax).join(', ')}]`;
+const FUNCTION_KIND_SINKS = SINK_IDS.filter(id => sinkOf(id).kind === 'function-kind');
+export const FUNCTION_KINDS_SOURCE = `[${FUNCTION_KIND_SINKS.map(id => sinkOf(id).syntax).join(', ')}]`;
 
 /**
  * The worker's other ways to compile or load code, which the guest never has: each is off the allowlist the build passes

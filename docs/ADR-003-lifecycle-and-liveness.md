@@ -96,6 +96,7 @@ transitions, generated from the code. The rules this ADR decides, each one a cas
 
 ### `ready` is the guest's check-in
 
+<!-- describes: limit:LOAD_TIMEOUT_MS sig:fda4 -->
 `ready` means the guest's startup script checked in. In cooperative and worker mode the host enters `ready` when it
 accepts the guest's announcement ([ADR-002](ADR-002-host-guest-broker.md)), whether or not the wrapper has loaded; the
 wrapper's load waits for the guest document's subresources, and a deadline on that load would bound the guest's images.
@@ -131,6 +132,7 @@ alone ([ADR-005](ADR-005-strict-mode.md)).
 
 ### Strict mode bounds execution on every engine
 
+<!-- describes: limit:VIEW_LIVENESS_TIMEOUT_MS sig:669a -->
 In strict mode guest code runs only in a worker, and `watchdogTimeout` and `workerExecutionTimeout` watch that worker, so
 a guest loop never blocks the host's timers, on any engine and whatever the browser's process model.
 
@@ -153,6 +155,7 @@ The watchdog is still opt-in for guest logic, and a worker that ends itself is n
 
 ### `workerExecutionTimeout`: a free event loop at the deadline
 
+<!-- describes: limit:EXECUTION_TIMEOUT_GRACE_MS sig:6532 -->
 `workerExecutionTimeout` (worker and strict mode) bounds exactly this: **the guest's event loop is free at each
 `execute()`'s deadline**. The guest reports nothing. At the deadline, `budget` ms after the element posts the code, the
 host pings the guest through the bootstrap's own `PING` handler, which guest code cannot reach, and terminates unless a

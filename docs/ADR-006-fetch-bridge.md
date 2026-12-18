@@ -17,6 +17,7 @@ bridge grants no more than a direct guest request would.
 
 ## Decision
 
+<!-- describes: limit:DEFAULT_MAX_BYTES, limit:MAX_MAX_BYTES, limit:MAX_RESPONSE_HEAD, limit:DEFAULT_FETCH_TIMEOUT_MS, limit:MAX_TIMEOUT_MS, limit:DEFAULT_MAX_CONCURRENT, limit:MAX_MAX_CONCURRENT, limit:MAX_URL, limit:LOAD_TIMEOUT_MS, api:FetchRecord sig:b33a0db7971924286ca36b6d848586a8fda45ba1 -->
 **Opt-in `fetchBridge: { allow, maxBytes?, timeoutMs?, methods?, headers?, maxConcurrent? }`.** The guest gets
 `sandboxFetch(url, init)`, which resolves with a `Response` or rejects with a `FETCH_*` code. The guest policy is
 unchanged: `connect-src` stays what the embedder set (`'none'` by default), so the bridge is the only way out unless the

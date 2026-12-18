@@ -419,7 +419,7 @@ test.describe('G2 the worker', () => {
 for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test.describe('the entry', () => {
-        test('the entry runs first, as a classic script in a function scope of its own: its top-level declarations are local (review C2), `this` is the global object', async ({ sandbox, page, browserName }) => {
+        test('the entry runs first, as a classic script in a function scope of its own: its top-level declarations are local (AR:C2), `this` is the global object', async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'app.js': `var declared = 'local'; function greet() { return 'hi'; } globalThis.shared = 'global';
                 sandboxView.render('<h1 id="title">' + greet() + '</h1>');
                 bridge.expose('declared', () => [typeof declared, self.declared, typeof greet, self.shared, this === self]);` });

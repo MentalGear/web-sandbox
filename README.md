@@ -1,4 +1,4 @@
-# Web Sandbox
+# supra-web-sandbox
 
 A secure, local-first sandbox for untrusted web content, built on opaque origins and a Content-Security-Policy no
 guest can change. Sealed mode, the default, needs one static file served beside your app: no backend, and one header
@@ -121,6 +121,7 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 
 ### Modes
 
+<!-- describes: options, csp:sealed sig:77eb8de8 -->
 | Mode | Guest code runs in | For |
 | :--- | :--- | :--- |
 | `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([ARCHITECTURE](ARCHITECTURE.md#strict-mode-the-worker-and-the-view) describes the view and worker it shares; [API](docs/API.md#modes)) |
@@ -133,7 +134,8 @@ Every mode's refusals, defaults and limits are in [API.md](docs/API.md#modes). S
 [API.md, `fetchBridge`](docs/API.md#fetchbridge) and [ADR-006](docs/ADR-006-fetch-bridge.md).
 
 **Two builds.** The package is sealed mode alone unless it is built with the network modes' flag; the other modes are the
-network build ([API.md, "Builds"](docs/API.md#builds)).
+network build ([API.md, "Builds"](docs/API.md#builds)). The review board reviews sealed mode alone: the network modes are
+outside its scope ([`OR-2026-10-24-board-scope`](docs/RULINGS.md#or-2026-10-24-board-scope)).
 
 **Browsers.** CI runs the suite on Chromium, Firefox and WebKit, headless; what else was measured, and what was not, is a
 record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).

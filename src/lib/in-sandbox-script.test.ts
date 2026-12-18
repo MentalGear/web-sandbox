@@ -81,7 +81,7 @@ describe("inSandboxScript", () => {
         return { log, warn, error, _log: log, _warn: warn, _error: error } as any;
     };
 
-    it("cooperative mode (broad review CB1): announces port2 of its own channel to parent.parent, once, keeps port1, and listens for no port at all", () => {
+    it("cooperative mode (BR:CB1): announces port2 of its own channel to parent.parent, once, keeps port1, and listens for no port at all", () => {
         const port = createMockPort();
         FakeMessageChannel.next = port;
         const sandboxConsole = createMockConsole();
@@ -127,7 +127,7 @@ describe("inSandboxScript", () => {
         expect(port.posted).toHaveBeenCalledWith({ type: 'PONG', n: 1 });
     });
 
-    it("console lines logged before the port is attached (a strict entry's top level) are relayed on attach, in order, before the ready line; past 1000 they are counted and one warning says so (independent verification 2026-10-14)", () => {
+    it("console lines logged before the port is attached (a strict entry's top level) are relayed on attach, in order, before the ready line; past 1000 they are counted and one warning says so (VR:V2)", () => {
         let now = 1000;
         vi.spyOn(performance, 'now').mockImplementation(() => now);
         const sandboxConsole = createMockConsole();
@@ -242,7 +242,7 @@ describe("inSandboxScript", () => {
         });
     });
 
-    it("runs executed code with the Function captured before guest code, and reports nothing back (focused review F2: no EXECUTED frame; a free loop answers the host's ping)", () => {
+    it("runs executed code with the Function captured before guest code, and reports nothing back (FR:F2: no EXECUTED frame; a free loop answers the host's ping)", () => {
         const port = createMockPort();
         const sandboxConsole = createMockConsole();
         const listeners: Record<string, Function> = {};
@@ -356,7 +356,7 @@ describe("inSandboxScript", () => {
         expect(port.posted).not.toHaveBeenCalled();
     });
 
-    describe("the one INIT_PORT of a worker (review B1)", () => {
+    describe("the one INIT_PORT of a worker (AR:B1)", () => {
         const start = () => {
             const registered: { type: string; cb: Function; options: unknown }[] = [];
             (globalThis as any).addEventListener = (type: string, cb: Function, options?: unknown) => { registered.push({ type, cb, options }); };
@@ -396,7 +396,7 @@ describe("inSandboxScript", () => {
         });
     });
 
-    describe("the port never reaches guest code (review B2)", () => {
+    describe("the port never reaches guest code (AR:B2)", () => {
         it("patched MessagePort and MessageEvent prototypes and Reflect.apply, installed after the bootstrap, never see the port; frames still flow", () => {
             const listeners: Record<string, Function> = {};
             (globalThis as any).addEventListener = (type: string, cb: Function) => { listeners[type] = cb; };
@@ -631,7 +631,7 @@ describe("inSandboxScript", () => {
             return { requests, answer };
         };
 
-        it("exists in every environment (review round 1, R4-8: the host refuses it while the bridge is off), as a separate global: fetch is not the bridge", () => {
+        it("exists in every environment (R1:R4-8: the host refuses it while the bridge is off), as a separate global: fetch is not the bridge", () => {
             const { requests } = start();
             expect(typeof (globalThis as any).sandboxFetch).toBe('function');
             void (globalThis as any).sandboxFetch('https://api.example/').catch(() => {});

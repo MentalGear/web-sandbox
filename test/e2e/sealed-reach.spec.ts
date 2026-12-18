@@ -6,6 +6,7 @@ import { RealisticHost, covering, withPolicySecrets, type PolicySecrets } from '
 import { E2E_PORT } from './server';
 import { clickInSandbox, inView, waitInView } from './strict-view';
 import { ENTRY_DONE_PREFIX } from '@src/lib/in-sandbox-view';
+import { UNDO_HISTORY_FACTS } from '@src/lib/engine-ledger';
 import { LIBRARY_GUEST_GLOBALS, surfaceOf } from '@src/lib/sealed-reach';
 import { AGENT_MESSAGING, SEALED_WORKER_GLOBALS, STRICT_WORKER_NAVIGATOR_MEMBERS } from '@src/lib/worker-globals';
 import { asStrings } from './guest-value';
@@ -205,6 +206,41 @@ test.describe('sealed mode: what the guest can reach, against every inherited ro
         await clickInSandbox(host.page, 40, 40);
         await host.page.keyboard.press('x'); // the guest returns what it heard before this key
         expect(await host.guestResult<string[]>(30000), covering('insertion', 'the guest receives no input of the paste')).toEqual([]);
+    });
+
+    test("the undoHistory row: on the realistic host, the user's undo key in the sandbox's field, past their own typing there, reaches the page's field only where the engine's history is the page's", async ({ sandbox, browserName }) => {
+        const host = await RealisticHost.open(sandbox, { mode: 'sealed' });
+        const field = 'position:absolute;left:10px;top:10px;width:300px;height:60px;margin:0';
+        const events = await host.embed('sealed', {
+            guest: `
+                sandboxView.render(${JSON.stringify(`<textarea id="t" style="${field}"></textarea>`)});
+                return await new Promise((resolve) => sandboxView.on('keydown', null, (detail) => { if (detail.key === 'x') resolve(true); }));
+            `,
+        });
+        expect(events.at(-1)).toEqual({ type: 'ready', reason: null });
+        await waitInView(host.page, browserName, `!!document.getElementById('t')`);
+        await host.page.evaluate(() => {
+            const input = document.createElement('input');
+            input.id = 'undo-amount';
+            input.style.cssText = 'position:fixed;right:0;bottom:0;width:200px;height:30px;z-index:2147483647';
+            document.body.appendChild(input);
+        });
+        await host.page.click('#undo-amount');
+        await host.page.keyboard.type('amount 100');
+        await clickInSandbox(host.page, 40, 30);
+        await waitInView(host.page, browserName, `document.activeElement && document.activeElement.id === 't'`);
+        await host.page.keyboard.type('note');
+        await waitInView(host.page, browserName, `document.getElementById('t').value === 'note'`);
+        for (let i = 0; i < 2; i++) {
+            await host.page.keyboard.press('Control+z');
+            await host.page.waitForTimeout(150);
+        }
+        expect(await inView(host.page, browserName, `document.getElementById('t').value`), covering('undoHistory', "the user's first undo takes back their typing in the guest's field")).toBe('');
+        const amount = await host.page.evaluate(() => (document.getElementById('undo-amount') as HTMLInputElement).value);
+        // ledger: undo-history-scope
+        expect(amount, covering('undoHistory', "the second reaches the page's field where the history is the page's")).toBe(UNDO_HISTORY_FACTS[browserName as keyof typeof UNDO_HISTORY_FACTS].historyIsThePage ? '' : 'amount 100');
+        await host.page.keyboard.press('x'); // the guest returns at this key: it is alive, and was given nothing to do
+        expect(await host.guestResult<boolean>(30000)).toBe(true);
     });
 
     test("the scrollPosition row: on the realistic host, with the element partly below the fold, a label's click, a submit with an off-screen required field and the guest's set({ focus }) leave the host page where it is", async ({ sandbox, browserName }) => {

@@ -80,7 +80,8 @@ export interface InheritedContextRow {
 const ALL = CONTEXT_ENGINES;
 
 // the engines whose cookie facts say they honour the wrapper's `credentialless` attribute (cookie-facts.ts)
-const CREDENTIALLESS_ENGINES = COOKIE_ENGINES.filter(engine => COOKIE_ENGINE_FACTS[engine].credentialless).map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
+const credentiallessEngines = COOKIE_ENGINES.filter(engine => COOKIE_ENGINE_FACTS[engine].credentialless);
+const CREDENTIALLESS_ENGINES = credentiallessEngines.map(engine => COOKIE_ENGINE_FACTS[engine].name).join(', ');
 
 export const INHERITED_CONTEXT = {
     cspScript: {
@@ -315,7 +316,7 @@ export const INHERITED_CONTEXT = {
     insertion: {
         channel: "The browser's stores a control can be filled from that are not the view's: Linux's PRIMARY selection (what the user last selected, on the host page or any other, pasted by a middle press), the clipboard, and the data of a drag the user started on the host page, another page or the desktop (BD10:EMBEDDER-1, BD10:EMBEDDER-2)",
         inheritedBy: "strict and sealed mode's view, whose form controls the library renders and whose values it forwards to the guest's worker; cooperative mode's guest document, which reads its own fields",
-        how: "Strict and sealed mode's view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS): every `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, has a kind, and each kind the acts that admit it (VIEW_INSERTION_KINDS: a key, a composition, a primary press, the context menu; a drop only of a drag the view's own document started). Any other is cancelled in capture, before the browser applies it (a drag's with no drop effect), and an `inputType` not on the list too; an `input` past a `beforeinput` the engine gave as not cancelable is held to the same list and undone by the value model (the `autofill` row). A press of any other button, and the middle button's `auxclick`, admit nothing and make no control the user's, so the PRIMARY selection a middle press pastes on Chromium and Firefox on Linux never enters the view; a drag from outside the view is refused, a file's and a link's included. What the user pastes by their own act in the view is theirs (the residual `userPaste`). Cooperative mode's guest document is the guest's own: what is pasted or dropped there, its script reads (documented). Data the user moves into the sandbox by their own gesture on it (a drop of their drag, as the operating system delivers it to any frame) is a leak rated low by its nature, and still closed or documented (OR-2026-11-30-low-by-nature)",
+        how: "Strict and sealed mode's view admits an insertion into a control only by the user's own act in the view (VIEW_INSERTIONS): every `inputType` of a `beforeinput`, and the `paste`, `dragenter`, `dragover` and `drop` before one, has a kind, and each kind the acts that admit it (VIEW_INSERTION_KINDS: a key, a composition, a primary press, the context menu; a drop only of a drag the view's own document started). Any other is cancelled in capture, before the browser applies it (a drag's with no drop effect), and an `inputType` not on the list too; an `input` past a `beforeinput` the engine gave as not cancelable is held to the same list and undone by the value model (the `autofill` row). The acts are read from the buttons, not from which events an engine raises: a press of any other button admits nothing and makes no control the user's, and any button but the primary and the secondary one in the button state of a pointer or mouse event (VIEW_BUTTON_EVENTS: its `button` pressed or released, its `buttons` held) makes the latest act none, so the PRIMARY selection a middle press pastes on Chromium and Firefox on Linux never enters the view, whatever other button was pressed or released around it (a chord, a rolled press); a drag from outside the view is refused, a file's and a link's included. What the user pastes by their own act in the view is theirs (the residual `userPaste`). Cooperative mode's guest document is the guest's own: what is pasted or dropped there, its script reads (documented). Data the user moves into the sandbox by their own gesture on it (a drop of their drag, as the operating system delivers it to any frame) is a leak rated low by its nature, and still closed or documented (OR-2026-11-30-low-by-nature)",
         by: ['construct', 'documented'],
         engines: ALL,
         tests: ['test/e2e/view-insertions.spec.ts', 'test/unit/view-insertions.test.ts', 'test/unit/view-autofill.test.ts', 'test/e2e/sealed-reach.spec.ts'],
@@ -324,6 +325,21 @@ export const INHERITED_CONTEXT = {
             userPaste: {
                 what: "what the user pastes into the control they are in by their own act in the view (a key such as Control+V or Shift+Insert, the context menu's Paste, or the browser's Edit menu and a touch's paste callout after a primary press) reaches the guest as typing does: the clipboard, or the kill buffer a yank inserts, is what the user chose to put there",
                 tests: ['test/e2e/view-insertions.spec.ts', 'test/e2e/view-values.spec.ts'],
+            },
+        },
+    },
+    undoHistory: {
+        channel: "The browser's undo history: WebKit keeps one for the page, every frame's edits in it, so the user's own Undo or Redo key in a field of the sandbox, once their edits there are undone, undoes or redoes what they typed into a field of the host page, which hears trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) and changes its value. Chromium and Firefox keep the history within the frame (the ledger row `undo-history-scope`)",
+        inheritedBy: "strict and sealed mode's view, whose text fields WebKit gives the page's undo history; cooperative mode's guest document, whose fields share it",
+        how: "Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine, so the user's undo and redo in a guest's field are the browser's, as in any frame. The guest cannot start it in strict and sealed mode: its code runs in a worker, which has no document and no edit command, and the view runs no edit command (no `execCommand`); only the user's key does, and it changes a field of the host page, nothing of which reaches the guest. The embedder on WebKit keeps no unsaved typed input on the host page beside the element, or keeps it where it can restore it, or cancels `beforeinput` of the kinds `historyUndo` and `historyRedo` on its own fields while the element has the focus (docs/API.md#warning-undo-history). Cooperative mode's guest document runs the guest's script, which can run the command itself (documented)",
+        by: ['documented'],
+        engines: ['webkit'],
+        tests: ['test/e2e/view-undo-history.spec.ts', 'test/unit/view-insertions.test.ts'],
+        sealed: { standing: 'remains', note: "the user's own undo and redo keys in a field of the view walk WebKit's undo history of the page into the host page's fields; the guest cannot start it, and nothing of it reaches the guest (the residual `userUndo`)" },
+        residuals: {
+            userUndo: {
+                what: "on WebKit (27.2, Linux, measured), the user's own Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) key in a field of the guest's, once their own edits there are undone, undoes or redoes their typing in the host page's fields, step by step, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there; Chromium 159 and Firefox 159 keep the history within the frame. The guest cannot start it: its code has no document or edit command, and the view calls none. It does not count as a finding (OR-2026-12-13-undo-history). Safari on macOS and iOS (Command+Z, the Edit menu, iOS's undo gestures) is not measured. The host page's cancel of `beforeinput` of the two kinds on its own fields while the element has the focus keeps them, on every engine (measured)",
+                tests: ['test/e2e/view-undo-history.spec.ts'],
             },
         },
     },
@@ -386,6 +402,29 @@ export const INHERITED_CONTEXT = {
             imageAcrossEdge: {
                 what: "a registered image a linked registered stylesheet of the guest's sets as `cursor` is drawn over the host page, at most 128 px outside the element's box, where the engine draws it across the edge (Firefox; Chromium and WebKit GTK hold; Safari on macOS and the Windows builds are not measured): a false pointer over a control of the host page that is within 128 px of the element, whose click lands in the sandbox (OR-2026-12-05-cursor-image; BD12:EMBEDDER-6)",
                 tests: ['test/e2e/sealed-host-window.spec.ts'],
+            },
+        },
+    },
+    hostPresentation: {
+        channel: "The host page's own presentation state, which an engine hands an embedded document through the media features it evaluates: its colour scheme (`color-scheme` is inherited, so a frame that states none takes the host page's, from its root, the element or an ancestor, or its `<meta name=\"color-scheme\">` through `normal`; Firefox makes the frame's document prefer the frame's used scheme: `prefers-color-scheme`), its CSS `zoom` on the element or an ancestor (Chromium scales the frame's `resolution` and `devicePixelRatio`), and whether it shows an element fullscreen (Chromium and Firefox match `display-mode: fullscreen` in every frame of the page)",
+        inheritedBy: "every frame of the sandbox: strict and sealed mode's view, whose CSS the guest writes (`@media` rules, the `media` and `sizes` attributes, a `srcset`'s density) and whose layout it reads back (`rect`, the scroll extents of a scroller of its own); cooperative mode's guest document, which reads them with `matchMedia`",
+        how: "Documented, not handled (OR-2026-12-13-host-presentation): the frame's style states none of the three, so each engine hands them on as any frame of the page receives them, the residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` (each engine's cells are the ledger row `host-presentation`, which test/e2e/host-presentation.spec.ts records)",
+        by: ['documented'],
+        engines: ['chromium', 'firefox'],
+        tests: ['test/e2e/host-presentation.spec.ts', 'test/unit/sealed-reach.test.ts'],
+        sealed: { standing: 'remains', note: "the view is a frame of the host page's as any other: the guest's CSS reads the host page's colour scheme on Firefox, its zoom on Chromium and its fullscreen on Chromium and Firefox, one fact each, as any frame of the page reads them" },
+        residuals: {
+            hostColorScheme: {
+                what: "on Firefox the view prefers the colour scheme the frame inherits from the host page (a `color-scheme` on its root, the element or an ancestor, or its `<meta name=\"color-scheme\">`), before and after the mount, and the guest reads it back as layout through `prefers-color-scheme`: one fact of the host page's presentation, such as a dark theme the page keeps for its user. Chromium and WebKit make the view prefer the user's scheme (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
+            },
+            hostZoom: {
+                what: "the host page's CSS `zoom` on the element or an ancestor scales the view's `resolution` (and `devicePixelRatio`) on Chromium, and the guest reads the factor back as layout, as finely as its rules are written (a `min-resolution` query, a `srcset`'s density): one fact of the host page's presentation, such as a zoom setting the page keeps for its user. Firefox and WebKit leave the view's resolution at the device's (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
+            },
+            hostFullscreen: {
+                what: "while the host page shows an element of its own fullscreen, the view matches `display-mode: fullscreen` on Chromium and Firefox, and the guest reads that back as layout: one bit, whether the host page is fullscreen, which the user's act started and which any frame of the page reads the same way. WebKit does not match it (docs/API.md#warning-presentation)",
+                tests: ['test/e2e/host-presentation.spec.ts'],
             },
         },
     },

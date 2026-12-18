@@ -1,5 +1,6 @@
 import '@src/network'; // the network build: this file tests modes and options the default build does not have (ADR-009)
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { DEFAULT_CALL_BUDGET } from '@src/lib/config-schema';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +122,7 @@ describe("M-1: the worker's own postMessage is not a way out: the library's port
         }
         vi.stubGlobal('Event', TrustedEvent);
         vi.stubGlobal('MessageEvent', TrustedMessageEvent);
-        const comms = inSandboxScript(false, 'worker', new Proxy({}, { get: () => () => {} }) as Console, createBroker, { callBudget: { calls: 1000, bytes: 67108864 } }, createSizeOf, (message: unknown) => sent.push(message));
+        const comms = inSandboxScript(false, 'worker', new Proxy({}, { get: () => () => {} }) as Console, createBroker, { callBudget: DEFAULT_CALL_BUDGET }, createSizeOf, (message: unknown) => sent.push(message));
         expect(comms).toBeTruthy();
         vi.unstubAllGlobals();
         const { port1 } = new MessageChannel();
@@ -223,7 +224,7 @@ describe('C-5: an inbound request whose arguments cannot be carried is answered 
         ]);
     });
 
-    it('the caller rejects with ARGS_NOT_TRANSFERABLE when the other side reports it (no longer read as HANDLER_ERROR); local-only codes still are', async () => {
+    it('the caller rejects with ARGS_NOT_TRANSFERABLE when the other side reports it (not read as HANDLER_ERROR); local-only codes still are', async () => {
         const { broker, frames } = capturedBroker();
         const first = broker.call('m');
         const second = broker.call('m');
@@ -240,7 +241,7 @@ describe('C-6: a callLimits value below 1 is refused by start(), and the default
             const { el } = element();
             expect(() => startWith(el, { mode: 'cooperative', capabilities: ['allow-scripts'], callLimits: { [field]: value } }), field).toThrow(new RegExp(`callLimits\\.${field} must be a finite number >= 1`));
             expect(el.started).toBe(false);
-            expect(el._callBudget).toEqual({ calls: 1000, bytes: 67108864 });
+            expect(el._callBudget).toEqual(DEFAULT_CALL_BUDGET);
         }
     });
 
@@ -255,8 +256,8 @@ describe('M-6: the default call budget is 1000 calls and 64 MiB per second', () 
     it('the element, and the literal both ends take', () => {
         const { el } = element();
         startWith(el, { mode: 'cooperative', capabilities: ['allow-scripts'] });
-        expect(el._callBudget).toEqual({ calls: 1000, bytes: 67108864 });
-        expect(el._getSandboxCommsScript('cooperative', [])).toContain('"callBudget":{"calls":1000,"bytes":67108864}');
+        expect(el._callBudget).toEqual(DEFAULT_CALL_BUDGET);
+        expect(el._getSandboxCommsScript('cooperative', [])).toContain(`"callBudget":${JSON.stringify(DEFAULT_CALL_BUDGET)}`);
     });
 });
 

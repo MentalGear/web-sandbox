@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ADRS, BACKLOG_ARCHIVE_FILE, BACKLOG_FILE, ID_CITATION, idAnchor, OPEN_BACKLOG_ITEMS, PREFIXED_SOURCES, resolveId } from '../../docs/ids';
+import { ADRS, BACKLOG_ARCHIVE_FILE, BACKLOG_FILE, BARE_FINDING_ID, ID_CITATION, idAnchor, OPEN_BACKLOG_ITEMS, PREFIXED_SOURCES, resolveId } from '../../docs/ids';
 import { comments, SyntaxKind, tokenize } from '../../scripts/js-tokens';
 
 /**
@@ -133,9 +133,9 @@ function citingTexts(file: string): { text: string; offset: number }[] {
 }
 
 describe('the stable IDs', () => {
-    const citing = FILES.filter(file => /^(src|test|docs)\//.test(file) && /\.(ts|mjs|js|md)$/.test(file) || /^[^/]+\.md$/.test(file));
+    const citing = FILES.filter(file => /^(src|test|scripts|tools|playground|examples|docs)\//.test(file) && /\.(ts|mjs|js|md)$/.test(file) || /^[^/]+\.md$/.test(file));
 
-    it('every ID cited in src/, test/ and the docs resolves to a file and an anchor in it', () => {
+    it('every ID cited in the code (src/, test/, scripts/, tools/, playground/, examples/) and the docs resolves to a file and an anchor in it', () => {
         const broken: string[] = [];
         let cited = 0;
         for (const file of citing) {
@@ -168,12 +168,27 @@ describe('the stable IDs', () => {
         expect(archived.length).toBeGreaterThan(80);
     });
 
+    // A generated region is rendered from the code's strings, which the ratchet does not read (it reads comments): a finding
+    // cited there with no prefix would reach the reference docs as a name of nothing.
+    it('no generated region of the docs cites a finding ID without its prefix', () => {
+        const bare: string[] = [];
+        for (const file of MARKDOWN.filter(file => !file.startsWith('docs/archive/'))) {
+            let inRegion = false;
+            read(file).split('\n').forEach((line, index) => {
+                if (/<!-- generated:begin /.test(line)) inRegion = true;
+                else if (/<!-- generated:end -->/.test(line)) inRegion = false;
+                else if (inRegion) for (const match of line.matchAll(BARE_FINDING_ID)) bare.push(`${file}:${index + 1} ${match[0]}`);
+            });
+        }
+        expect(bare).toEqual([]);
+    });
+
     it('each source\'s example resolves, and CONTRIBUTING.md states the scheme', () => {
         const contributing = read('CONTRIBUTING.md');
         for (const source of PREFIXED_SOURCES) {
             const target = resolveId(source.example)!;
             expect(unresolved(target.file, target.anchor), source.example).toBeUndefined();
-            // A numbered family (BD1 to BD13) is stated once, as `BD<n>:`.
+            // A numbered family (BD1 to BD14) is stated once, as `BD<n>:`.
             const family = source.prefix.replace(/\d+$/, '<n>');
             const stated = contributing.includes(`\`${source.prefix}:`) || contributing.includes(`\`${family}:`);
             expect(stated, source.prefix).toBe(true);

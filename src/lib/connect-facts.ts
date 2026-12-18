@@ -73,8 +73,10 @@ export const CONNECT_ENGINE_FACTS = {
 type BooleanFact = { [K in keyof ConnectEngineFacts]: ConnectEngineFacts[K] extends boolean ? K : never }[keyof ConnectEngineFacts];
 
 /** The engines for which `fact` holds, by name, in table order. */
-export const enginesWhere = (fact: BooleanFact, holds = true): string[] =>
-    CONNECT_ENGINES.filter(engine => CONNECT_ENGINE_FACTS[engine][fact] === holds).map(engine => CONNECT_ENGINE_FACTS[engine].name);
+export function enginesWhere(fact: BooleanFact, holds = true): string[] {
+    const engines = CONNECT_ENGINES.filter(engine => CONNECT_ENGINE_FACTS[engine][fact] === holds);
+    return engines.map(engine => CONNECT_ENGINE_FACTS[engine].name);
+}
 
 /** "Chromium and Firefox", "WebKit", "Chromium, Firefox and WebKit"; "no engine" for none. */
 export function nameList(names: readonly string[]): string {

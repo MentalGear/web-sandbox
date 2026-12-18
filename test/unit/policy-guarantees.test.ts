@@ -269,7 +269,7 @@ describe('A7: a merge never writes prototypes, with no list of keys', () => {
     });
 });
 
-describe('Every build failure is a termination (follow-up audit 2026-10-14)', () => {
+describe('Every build failure is a termination (AR:A4)', () => {
     const terminations = (el: any) => {
         const reasons: string[] = [];
         el.addEventListener('terminated', (e: CustomEvent) => reasons.push(e.detail.reason));

@@ -407,6 +407,80 @@ describe("the view: names map back, and the value model forwards only what the u
             expect(details().map(d => d.type)).toEqual(['submit']);
         });
 
+        // The events of two buttons pressed and released in an order (UI Events, Pointer Events): the first press is a
+        // `pointerdown` and its `mousedown`, a press or release while another button is down a `pointermove` and its
+        // `mousedown` or `mouseup`, the last release a `pointerup` and its `mouseup`; a release is followed by its `click`
+        // (the primary button's) or `auxclick`, and Linux opens the context menu at the secondary button's `mousedown`.
+        // `buttons` is the state after the change. Which of them an engine raises differs (Chromium raises no `auxclick` for
+        // the middle button released after the other; a cancelled `pointerdown` suppresses the mouse events), so each
+        // chord is played as each subset of them would be: the decision is the buttons', whatever events carry them.
+        const BUTTON_BIT: Readonly<Record<number, number>> = { 0: 1, 1: 4, 2: 2 };
+        type Press = { button: 0 | 1 | 2; down: boolean };
+        type Played = [type: string, init: { button: number; buttons: number }];
+        const chordEvents = (presses: readonly Press[]): Played[][] => {
+            let held = 0;
+            const steps: Played[][] = [];
+            for (const { button, down } of presses) {
+                const first = down && held === 0;
+                held = down ? held | BUTTON_BIT[button]! : held & ~BUTTON_BIT[button]!;
+                const last = !down && held === 0;
+                const init = { button, buttons: held };
+                const pointer = first ? 'pointerdown' : last ? 'pointerup' : 'pointermove';
+                const step: Played[] = [[pointer, init], [down ? 'mousedown' : 'mouseup', init]];
+                if (down && button === 2) step.push(['contextmenu', init]);
+                if (!down) step.push([button === 0 ? 'click' : 'auxclick', init]);
+                steps.push(step);
+            }
+            return steps;
+        };
+        const SUBSETS: Readonly<Record<string, (type: string) => boolean>> = {
+            'every event': () => true,
+            'the pointer events alone': type => type.startsWith('pointer'),
+            'the mouse events alone': type => type === 'mousedown' || type === 'mouseup',
+            'no click or auxclick': type => type !== 'click' && type !== 'auxclick',
+        };
+        const press = (button: 0 | 1 | 2, down: boolean): Press => ({ button, down });
+        const CHORDS: Readonly<Record<string, readonly Press[]>> = {};
+        for (const other of [0, 2] as const) {
+            const name = other === 0 ? 'primary' : 'secondary';
+            Object.assign(CHORDS, {
+                [`${name} down, middle down, ${name} up, middle up`]: [press(other, true), press(1, true), press(other, false), press(1, false)],
+                [`${name} down, middle down, middle up, ${name} up`]: [press(other, true), press(1, true), press(1, false), press(other, false)],
+                [`middle down, ${name} down, ${name} up, middle up`]: [press(1, true), press(other, true), press(other, false), press(1, false)],
+                [`middle down, ${name} down, middle up, ${name} up`]: [press(1, true), press(other, true), press(1, false), press(other, false)],
+            });
+        }
+
+        it.each(Object.entries(CHORDS))('a chord, %s: no paste at the middle release, whichever events of it the engine raises', async (_, presses) => {
+            const { fire, dispatch, $ } = await startView();
+            const steps = chordEvents(presses);
+            const middleUp = presses.findIndex(p => p.button === 1 && !p.down);
+            for (const [subset, raised] of Object.entries(SUBSETS)) {
+                keyOn(dispatch, 'keydown', $('other')); // an act that admits the clipboard, before the chord
+                expect(paste(fire, $('other')), `${subset}: the key's`).toEqual([false, false]);
+                for (let i = 0; i <= middleUp; i++) {
+                    for (const [type, init] of steps[i]!) if (raised(type)) fire(type, $('other'), init);
+                }
+                expect(paste(fire, $('other')), subset).toEqual([true, true]);
+            }
+        });
+
+        it('a primary click, and the secondary button with its context menu, still admit the clipboard, whichever of their events the engine raises', async () => {
+            const { fire, dispatch, $ } = await startView();
+            for (const button of [0, 2] as const) {
+                for (const [subset, raised] of Object.entries(SUBSETS)) {
+                    const events = chordEvents([press(button, true), press(button, false)]).flat();
+                    const played = events.filter(([type]) => raised(type));
+                    const acts = played.filter(([type, init]) => (type === 'pointerdown' && init.button === 0) || type === 'contextmenu');
+                    if (acts.length === 0) continue; // the subset raises no act of the click's
+                    keyOn(dispatch, 'keyup', $('other'));
+                    fire('pointerdown', $('other'), { button: 1 }); // none before: the act must be this click's own
+                    for (const [type, init] of played) fire(type, $('other'), init);
+                    expect(paste(fire, $('other')), `${button}: ${subset}`).toEqual([false, false]);
+                }
+            }
+        });
+
         it("the clipboard pasted by a key, by the context menu, or after a primary press is the user's; the right button's auxclick after its menu takes nothing back", async () => {
             const { fire, dispatch, $ } = await startView();
             fire('pointerdown', $('other'));

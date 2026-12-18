@@ -16,8 +16,8 @@
  * a detail can hold: a log line measures at most LOG_MAX_BYTES on receipt, before it is dispatched. What it costs is the
  * one new cost on the host page's thread here, so it is measured (test/unit/element-events.test.ts, V8): the line with the
  * most objects a guest can send, about 30 000 empty objects within LOG_MAX_BYTES, freezes in 8–12 ms, half of what the
- * element's own measure of that line on receipt already takes; the guest's relay sends at most 4 MiB of lines a second,
- * so at most four such lines.
+ * element's own measure of that line on receipt already takes; the guest's relay sends at most LOG_BYTES_PER_SECOND bytes of
+ * lines a second, so at most four such lines.
  *
  * Host-side only, never stringified into the guest, so it may use module scope freely.
  */

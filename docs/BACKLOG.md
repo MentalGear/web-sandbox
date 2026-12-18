@@ -19,7 +19,6 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S60](#s60) | ⏸️ after we are done | Repository and docs clean-up (stale files and branches) |
 | [S69](#s69) | 💤 deferred | Build the relay worker; availability findings are documented ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred)) |
 | [S74](#s74) | ⏸️ after every phase | The final independent adversarial review board |
-| [S76](#s76) | ⏸️ in progress | Self-explaining code and generated docs: steps 0 to 6 done; the owner reviews the outcome |
 | [S79](#s79) | ⏳ open (P2 · M) · medium | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall (S74 board BD1:LIM-2) |
 | [S81](#s81) | ⏳ open (P3 · S) · low | Tests that fail under heavy machine load (S74 board BD1:CO-1, BD1:NEW-13) |
 | [S82](#s82) | ⏳ open (P3 · M) · low | The S74 pass 1 lows, as one checklist; the docs-only ones are marked |
@@ -45,6 +44,7 @@ Whether this project should continue at all, rather than adopting an existing so
 | [S108](#s108) | ⏳ open (P2 · S) · medium, availability only | The guest's `bridge` is the broker itself: forged requests to its own methods post unasked answers outside every budget (S74 board BD11:CHANNEL2-1) |
 | [S109](#s109) | ⏳ open (P2 · M) · high on WebKit's GStreamer ports, availability only; Safari to measure | WebKit (WPE): two media elements that load bytes that are not media at the same time can deadlock the page's process, the host page with it |
 | [S111](#s111) | documented ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker)); a fix only if the owner asks | A control the guest makes `position: fixed` outside the frame's viewport, or a customizable select's picker, is revealed at the user's act by its own offset, past the element's box, as far as the host page scrolls |
+| [S112](#s112) | ⏳ open (P3 · M) · style | The S76 review's proposals: frame fields typed per frame, host.ts and in-sandbox-view.ts split, test titles' bare IDs, two tables generated |
 | [T10](#t10) | ⏳ open (P2 · M) | A run reruns every spec for every change, from files served live. Built: CI keys the suite's result by its inputs, so a docs-only commit runs no browser, and each engine's suite runs in three shards on machines of their own. Left, in order: no two specs that measure the host page (half the suite's time) side by side, more workers on a machine once S81's scans exist, tests load the built bundle, a key per spec (owner, 2026-11-19) |
 | [T11](#t11) | ⏳ open (P1 · M) · test gap in the default mode | The sealed variants of the e2e suite and the lifecycle model run in sealed mode; one Chromium overrun run does not yet |
 | [T12](#t12) | ⏳ open (P3 · S) · low, test gap | V3's link actions are attributed to the action by a fixed 1500 ms wait: on Firefox a late `/v3-svg` was heard in the next action's bucket |
@@ -131,7 +131,7 @@ final review board (S74, [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19
 ### <a id="s69"></a>S69 · Build the relay worker — 💤 **deferred** ([`OR-2026-10-19-relay-deferred`](RULINGS.md#or-2026-10-19-relay-deferred))
 
 The relay closes the worker side of class E-cpu: it moves the cost of the guest's floods off the host page. Those
-floods are already bounded: the worker's own `postMessage()` is gone (round 4, M-1), and the uncaught budget ends the
+floods are already bounded: the worker's own `postMessage()` is gone (R4:M-1), and the uncaught budget ends the
 sandbox past its rate (`src/lib/egress.ts`). Under the rule for availability findings ([`OR-2026-10-20-availability`](RULINGS.md#or-2026-10-20-availability)), what remains is documented, and the relay is kept as a design to build if the bound is ever
 found not to hold.
 
@@ -147,25 +147,14 @@ Research 19's plan:
 
 This closes the worker side of E-cpu and G by construction ([research 18](research/18_finding_classes/README.md)).
 
-### <a id="s76"></a>S76 · Self-explaining code, generated reference docs: review the current state — ⏸️ **before S60**
-
-The owner's direction (2026-10-19): code that mostly explains itself, with strong types and comments where they are needed, and the
-reference docs generated from it.
-
-**State.** Steps 0 to 6 are done: the measurement report, the conventions and guards, the generated docs, the archive,
-the ADRs as they stand, the comments, and TSDoc with the generated API reference. **What remains is the owner's review
-of the outcome**, after which S60's clean-up applies it; the item stays open until then. The plan's steps, the step-0
-measurements and the owner's decisions on them (A to E) are in [the archive](archive/backlog/BACKLOG-history.md#s76-history);
-the standing ones are rulings: [`OR-2026-10-19-current-state-docs`](RULINGS.md#or-2026-10-19-current-state-docs), [`OR-2026-10-19-values-first`](RULINGS.md#or-2026-10-19-values-first), [`OR-2026-10-19-measured-numbers`](RULINGS.md#or-2026-10-19-measured-numbers), [`OR-2026-10-19-budget-cost-column`](RULINGS.md#or-2026-10-19-budget-cost-column) and [`OR-2026-10-19-public-names`](RULINGS.md#or-2026-10-19-public-names).
-
 ### <a id="s74"></a>S74 · A final independent adversarial review board — ⏸️ **after every phase is done**
 
 Once S65, the rest of S61, S76 and S60 are merged: an independent adversarial review board of the whole repository and its
 docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in;
 [`OR-2026-10-19-review-board`](RULINGS.md#or-2026-10-19-review-board)).
 
-**Status (2026-12-12).** 13 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD13:`). The
-last, pass 13 on 2026-12-12, was not clean. The board stands at **0 of 2 consecutive clean passes**.
+**Status (2026-12-13).** 14 passes so far, reported in [the archive](archive/README.md#reviews) (`BD1:` to `BD14:`). The
+last, pass 14 on 2026-12-13, was not clean. The board stands at **0 of 2 consecutive clean passes**.
 
 **The rule.** What a clean pass is: [`OR-2026-10-21-board-clean`](RULINGS.md#or-2026-10-21-board-clean). The scope, which
 findings count toward one: [`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope). The other rulings the
@@ -477,7 +466,8 @@ reading, not a run.
 **Candidate.** A stock Firefox (125 or later) driven over WebDriver BiDi: `browsingContext.activate` and `create` hide the
 previous tab (Bugzilla [1876604](https://bugzilla.mozilla.org/show_bug.cgi?id=1876604),
 [1877469](https://bugzilla.mozilla.org/show_bug.cgi?id=1877469); the pref `browser.tabs.remote.unloadDelayMs`). WebKit:
-no known way to hide a page under automation. Safari belongs to step 5's Safari pass ([S76](#s76)).
+no known way to hide a page under automation. Safari belongs with the Safari rows still open under the build order's
+["Before anything is promised"](design/05-build-order.md#before-anything-is-promised).
 
 **Measure first.** That the hidden tab really reports `document.hidden`, then part 4c's start on it.
 
@@ -713,6 +703,23 @@ ships.
 
 ---
 
+### <a id="s112"></a>S112 · The S76 review's proposals — ⏳ **open** (P3 · M · style, no data effect)
+
+The owner's review of [S76](archive/backlog/BACKLOG-done.md#s76) fixed what was stale or local and left these, none a
+public name or a documented promise:
+1. **Frame fields typed per frame.** The host's two handlers tell frames apart by `FrameOn<C>` but read `data: any`
+   fields. A parsed type per frame derived from `FRAMES`' fields, with a handler table per channel, types every field.
+2. **Split by concern** `src/host.ts` and `src/lib/in-sandbox-view.ts` (the renderer's sanitizer, budgets and style
+   passes), with 1.
+3. **Test titles.** About 130 titles cite finding IDs without their prefix (`C-5`, `B3`, `ST2`), which resolve to
+   nothing. Prefix them, then let the history ratchet count titles too, at a baseline of the remaining count.
+4. **Generated regions** for docs/API.md's Modes table and the Files section's load kinds (from `CONFIG_SCHEMA`'s modes
+   and `LOAD_KINDS`); `describes:` markers hold them meanwhile.
+5. **Smaller.** `src/lib/css-references.ts`'s token switch made exhaustive over a token-kind union; `FieldBound`
+   (`src/lib/config-schema.ts`) derived from the schema's rules; the served `test/model/runner.ts`'s literal 67108864
+   read from the code once a served import path exists; `autoResize`'s WebKit figure (110 to 214 ms) given its date and
+   engine; the engine versions in `hostContentSecurityPolicy`'s generated prose moved to a dated note.
+
 ## T · Tests
 
 ### <a id="t10"></a>T10 · A run reruns every spec for every change, from files served live — ⏳ **open** (P2 · M)
@@ -814,7 +821,7 @@ default build's bundle.
 - view-bound.spec.ts's soak measurement, (d), is registered only with `WEB_SANDBOX_SOAK` set, so a run without it does not
   list it.
 - **The lifecycle model has sealed mode** (`test/model/lifecycle-model.ts`, `Mode`), run on the default build in a
-  describe of its own (`lifecycle-model.spec.ts`, a third as many sequences as the network modes have, and the L-1
+  describe of its own (`lifecycle-model.spec.ts`, a third as many sequences as the network modes have, and the R4:L-1
   property). The model states sealed mode's refusals (`scriptUnsafe: true`, `origins`, `fetchBridge`, a network mode's
   grants: `networkModesOff`), its unread `workerExecutionTimeout`, the default build's missing `execute()`, its
   `sandboxFetch()` refused in the guest with no `fetch` record, the served file's check, and its entry that calls
@@ -826,7 +833,7 @@ default build's bundle.
 **Left.**
 
 - **The repeated-overrun rule has no Chromium run on a fast machine.** `view-bound.spec.ts` (b) and
-  `strict-view-budget.spec.ts`'s M-2 overrun run only where the heaviest operation of their family takes 3000 ms; this
+  `strict-view-budget.spec.ts`'s R5:M-2 overrun run only where the heaviest operation of their family takes 3000 ms; this
   machine's Chromium took under 2000 ms at 30 000 elements, near `VIEW_RENDER_MAX_LENGTH`. A CPU throttle through
   Chromium's DevTools protocol would have to slow the view's renderer, which may be out of process, and the calibration's
   page alike, or it changes what the test measures.

@@ -157,7 +157,7 @@ describe('the types: what a mode cannot use does not compile', () => {
         const worker: SandboxConfig = { mode: 'worker', origins: { scripts: ['https://cdn.example'] } };
         // a mode chosen at run time takes origins that every mode can use
         const anyMode = (mode: 'cooperative' | 'worker' | 'strict'): SandboxConfig => ({ mode, origins: strictOrigins });
-        // @ts-expect-error connectionsAllowed was removed
+        // @ts-expect-error connectionsAllowed is not an option: `origins` names the kinds
         const removed: SandboxConfig = { connectionsAllowed: { 'img-src': ['https://a.example'] } };
         // @ts-expect-error a kind takes origins, not a source string
         const notAList: SandboxConfig = { origins: { images: 'https://a.example' } };

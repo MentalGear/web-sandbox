@@ -36,7 +36,7 @@ function standing(mode: 'strict' | 'cooperative' | 'worker', config: ConfigDesc 
 }
 
 describe('the lifecycle model on the round reports', () => {
-    describe("round 4, L-1: a frame's load completed a build inside the embedder's appendChild() or remove()", () => {
+    describe("R4:L-1: a frame's load completed a build inside the embedder's appendChild() or remove()", () => {
         it('before the fix: `ready` inside the DOM operation is a divergence', () => {
             const model = standing('cooperative', valid('cooperative', { noScripts: true, html: 'plain' }));
             expect(() => op(model, { op: 'insert' }, () => model.event(seen(model, 'ready', null, { depth: 1, inDom: true })))).toThrow(Divergence);
@@ -50,7 +50,7 @@ describe('the lifecycle model on the round reports', () => {
         });
     });
 
-    describe('round 4, L-3: the no-repeat rule holds for every `terminated`, not only a build\'s', () => {
+    describe('R4:L-3: the no-repeat rule holds for every `terminated`, not only a build\'s', () => {
         const reason = ENTRY_NOT_REGISTERED_REASON;
         // A ready strict app whose files lack its entry, as a commit of the guest's removal leaves them: its next
         // build is refused with that reason.
@@ -94,7 +94,7 @@ describe('the lifecycle model on the round reports', () => {
         });
     });
 
-    describe('round 5, L-1: a call made while loading that timed out before `ready` still ran', () => {
+    describe('R5:L-1: a call made while loading that timed out before `ready` still ran', () => {
         function trace(model: LifecycleModel) {
             const frame = op(model, { op: 'call', method: 'act', spec: { k: 'mark' }, timeout: 20 }, () => {}, 0);
             const id = frame.callId!;
@@ -122,7 +122,7 @@ describe('the lifecycle model on the round reports', () => {
         });
     });
 
-    describe('round 5, L-3: `terminated` and `fileschanged` details were not frozen', () => {
+    describe('R5:L-3: `terminated` and `fileschanged` details were not frozen', () => {
         it('before the fix: a detail that is not frozen is a divergence', () => {
             const model = standing('strict');
             expect(() => op(model, { op: 'terminate', reason: 'x' }, () => model.event(seen(model, 'terminated', { reason: 'x' }, { depth: 1, frozen: false })))).toThrow(/not frozen/);
@@ -140,7 +140,7 @@ describe('the lifecycle model on the round reports', () => {
         });
     });
 
-    describe('round 5, L-2 and N-4/L-4: the byte budget and one diff for guest writes', () => {
+    describe('R5:L-2, R5:N-4 and R5:L-4: the byte budget and one diff for guest writes', () => {
         it('a guest call heavier than maxBytesPerSecond is ARGS_NOT_TRANSFERABLE, never BUSY', () => {
             const model = standing('strict', valid('strict', { limits: 'tinyBytes' }));
             model.event(seen(model, 'ready', null));

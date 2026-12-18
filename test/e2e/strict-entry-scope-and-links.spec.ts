@@ -43,7 +43,7 @@ async function render(sandbox: SandboxDriver, browserName: string, html: string,
 for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
     test.use({ build: buildOfMode(mode) });
     test.describe('C1: the view renders no blob: content but registered files', () => {
-        test("the worker's own source URL is revoked once the worker has run its script: the view can no longer fetch it, and referenced from <style> text and a CSS-escaped style attribute it is dropped (keepsUrl: no URL the view did not mint) and applies no rule", async ({ sandbox, page, browserName }) => {
+        test("the worker's own source URL is revoked once the worker has run its script: the view cannot fetch it, and referenced from <style> text and a CSS-escaped style attribute it is dropped (keepsUrl: no URL the view did not mint) and applies no rule", async ({ sandbox, page, browserName }) => {
             // the entry carries a CSS rule inside a JS comment: lenient CSS parsing of the worker source would apply it
             await sandbox.registerFiles({ 'img/logo.svg': SVG, 'a.css': 'p {}' });
             const guest = sandbox.guest().renders().withEntry('/*\n}#c1 { width: 66px }\n*/ void 0;');
@@ -68,7 +68,7 @@ for (const mode of VIEW_MODES) test.describe(`${mode} mode`, () => {
             expect(r).toEqual({ fetched: 'TypeError', image: 'error', ruleApplied: false, escapedKept: false });
         });
 
-        test("a worker's copies of registered files resolve in the view, and the view keeps none: the worker mints none for a JavaScript file (review round 1, R2-4: only the view's types), a copy of an image decodes in the view (positive control) but a <style> that names it keeps no URL (keepsUrl), and a copy of a stylesheet a <style> imports applies nothing", async ({ sandbox, page, browserName }) => {
+        test("a worker's copies of registered files resolve in the view, and the view keeps none: the worker mints none for a JavaScript file (R1:R2-4: only the view's types), a copy of an image decodes in the view (positive control) but a <style> that names it keeps no URL (keepsUrl), and a copy of a stylesheet a <style> imports applies nothing", async ({ sandbox, page, browserName }) => {
             await sandbox.registerFiles({ 'rule.js': '#viaJs { width: 77px }', 'rule.css': '#viaCss { width: 55px }', 'dot.png': { base64: PNG_1X1 } });
             const guest = sandbox.guest().renders();
             const readUrls = guest.value(`let js; try { js = sandboxFiles.url('rule.js'); } catch (error) { js = error.code; } return { js, css: sandboxFiles.url('rule.css'), png: sandboxFiles.url('dot.png') }`);

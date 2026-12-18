@@ -77,6 +77,47 @@ const hostWindowLazyRendering = (engine: keyof typeof HOST_WINDOW_FACTS) => {
     return `${image}; ${layout}`;
 };
 
+/**
+ * What each engine hands the view of the host page's own presentation state, which a guest reads back as layout through
+ * the media features its CSS evaluates (the row `host-presentation`, whose cells are rendered from these values;
+ * test/e2e/host-presentation.spec.ts expects exactly them). `colorSchemeFollowsHost`: the view prefers the colour scheme
+ * the frame inherits from the host page (its root, the element or an ancestor, or its `<meta name="color-scheme">`), not
+ * the user's; `zoomScalesResolution`: the host page's CSS `zoom` on the element or an ancestor scales the view's
+ * `resolution` and `devicePixelRatio`; `fullscreenDisplayMode`: while the host page shows an element of its own
+ * fullscreen, the view matches `display-mode: fullscreen`. Values of Chromium 159, Firefox 159 and WebKit 27.2
+ * (Playwright 1.65.1).
+ */
+export const HOST_PRESENTATION_FACTS = {
+    chromium: { colorSchemeFollowsHost: false, zoomScalesResolution: true, fullscreenDisplayMode: true },
+    firefox: { colorSchemeFollowsHost: true, zoomScalesResolution: false, fullscreenDisplayMode: true },
+    webkit: { colorSchemeFollowsHost: false, zoomScalesResolution: false, fullscreenDisplayMode: false },
+} as const;
+
+const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
+    const facts = HOST_PRESENTATION_FACTS[engine];
+    const scheme = facts.colorSchemeFollowsHost ? "the view's `prefers-color-scheme` follows the host page's `color-scheme`" : "the view's `prefers-color-scheme` is the user's, whatever the host page's `color-scheme`";
+    const zoom = facts.zoomScalesResolution ? "the host page's `zoom` on the element or an ancestor scales the view's `resolution`" : "the host page's `zoom` leaves the view's `resolution` as it is";
+    const fullscreen = facts.fullscreenDisplayMode ? 'the view matches `display-mode: fullscreen` while the host page is fullscreen' : 'the view does not match `display-mode: fullscreen` while the host page is fullscreen';
+    return `${scheme}; ${zoom}; ${fullscreen}`;
+};
+
+/**
+ * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
+ * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
+ * history for the page, every frame's edits in it, so once the user's own edits in the guest's field are undone, their
+ * Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input`
+ * (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
+ */
+export const UNDO_HISTORY_FACTS = {
+    chromium: { historyIsThePage: false },
+    firefox: { historyIsThePage: false },
+    webkit: { historyIsThePage: true },
+} as const;
+
+const undoHistory = (engine: keyof typeof UNDO_HISTORY_FACTS) => UNDO_HISTORY_FACTS[engine].historyIsThePage
+    ? "The page's: once the user's own edits in the guest's field are undone, their Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
+    : "The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's";
+
 const E2E = 'test/e2e/';
 
 /** The ledger, by row id. */
@@ -555,11 +596,19 @@ export const ENGINE_DIFFERENCES = {
     },
     'primary-selection-paste': {
         what: "Whether a middle-click pastes Linux's PRIMARY selection (what the user last selected, on any page) into the control under the pointer",
-        chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux)',
-        firefox: 'The same events as Chromium (Firefox 159, Linux)',
+        chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux); a middle button pressed while another is down raises no `pointerdown` (a `pointermove` and `mousedown` of button 1), and released after the other no `auxclick` (`pointerup` and `mouseup` of button 1), before the same `paste`',
+        firefox: 'The same events as Chromium for a middle-click (Firefox 159, Linux); an `auxclick` of button 1 in every order of a chord',
         webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
-        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: a press of any button but the primary one, and the middle button's `auxclick`, admit no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), so no engine pastes the selection into a control of the view; WebKit is the control of an engine without the path",
+        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'undo-history-scope': {
+        what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",
+        chromium: undoHistory('chromium'),
+        firefox: undoHistory('firefox'),
+        webkit: undoHistory('webkit'),
+        why: "The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
+        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}sealed-reach.spec.ts`],
     },
     'drag-into-a-frame': {
         what: "Which drag from outside the view the suite can release over a sandboxed frame",
@@ -616,6 +665,14 @@ export const ENGINE_DIFFERENCES = {
         webkit: 'As Chromium (WebKit GTK, WebKit 27.2, measured on a headed X server, 2026-12-04); Safari on macOS and the Windows builds are not measured',
         why: "The engines' drawing of the pointer, which no page policy reaches. Documented, not handled (OR-2026-12-05-cursor-image; the `cursorImage` row of INHERITED_CONTEXT, BD12:EMBEDDER-6): the pointer is inside the element and an image is at most 128 × 128 px (256 px images are refused on all three engines), so its pixels reach at most 128 px outside the element's box, and the click lands in the sandbox. The spec proves what the view admits; the pixels need a headed X server and are in the report",
         tests: [`${E2E}sealed-host-window.spec.ts`],
+    },
+    'host-presentation': {
+        what: "Which of the host page's own presentation state the view's media features follow, which a guest reads back as layout: the host page's colour scheme (`prefers-color-scheme`), its CSS `zoom` (`resolution`) and its fullscreen (`display-mode`)",
+        chromium: hostPresentation('chromium'),
+        firefox: hostPresentation('firefox'),
+        webkit: hostPresentation('webkit'),
+        why: "The engines' evaluation of a frame's media features from the frame's presentation, which the frame inherits from the host page. Documented, not handled (OR-2026-12-13-host-presentation): the residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresentation` row of INHERITED_CONTEXT",
+        tests: [`${E2E}host-presentation.spec.ts`],
     },
 } as const satisfies Record<string, EngineDifference>;
 

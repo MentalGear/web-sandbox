@@ -80,7 +80,7 @@ describe('the scan of docs/research (BD3:TST-8)', () => {
         expect(problems).toEqual([]);
     });
 
-    it('every probe on the list exists and is still one that branches on the engine (the list does not keep a spec that no longer needs it)', () => {
+    it('every probe on the list exists and is still one that branches on the engine (the list keeps no spec that does not need it)', () => {
         for (const [file, why] of Object.entries(RESEARCH_PROBES)) {
             expect(existsSync(path.join(ROOT, file)), file).toBe(true);
             expect(why.length, file).toBeGreaterThan(20);

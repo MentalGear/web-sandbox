@@ -14,6 +14,7 @@
  * takes each reason from its own registry by the name (reasons.ts). A document that forges its verdicts can only end
  * its own build.
  */
+import type { StrictViewMode } from './config-schema';
 import type { FixedReasonId } from './reasons';
 
 /** Where a gate runs: the view's document, before it announces itself, or the guest's worker, before the entry. */
@@ -24,7 +25,7 @@ export type GateRealm = 'view' | 'worker';
  * mode's view is a `srcdoc` document of the host page's, which inherits the host page's policy and reports what it
  * refuses to the host page's endpoint, so a gate that provokes a policy runs in sealed mode only.
  */
-export type GateMode = 'sealed' | 'strict';
+export type GateMode = StrictViewMode;
 
 export interface GateRow {
     readonly realms: readonly GateRealm[];
