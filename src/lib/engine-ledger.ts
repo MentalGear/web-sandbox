@@ -102,6 +102,24 @@ const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
 };
 
 /**
+ * What a middle click on the controls of a guest's `<video controls>` or `<audio controls>` pastes into the guest's field
+ * after the user's primary press there, when the guest re-renders the pressed player and puts the focus back in the field
+ * between the press and the release (the row `media-primary-paste`, whose cells are rendered from these values;
+ * test/e2e/view-media-primary-paste.spec.ts expects exactly them). `pastesPrimary`: the release pastes Linux's PRIMARY
+ * selection into the field, which reaches the guest's worker. Values of Chromium 159, Firefox 159 and WebKit 27.2
+ * (Playwright 1.65.1, Linux; BD15:EMBEDDER-2, BD15:EMBEDDER-1).
+ */
+export const MEDIA_PRIMARY_PASTE_FACTS = {
+    chromium: { pastesPrimary: true },
+    firefox: { pastesPrimary: false },
+    webkit: { pastesPrimary: false },
+} as const;
+
+const mediaPrimaryPaste = (engine: keyof typeof MEDIA_PRIMARY_PASTE_FACTS) => MEDIA_PRIMARY_PASTE_FACTS[engine].pastesPrimary
+    ? "The player's controls raise no press or release of the middle button to the view's document, and the re-rendered player no `auxclick`: the release pastes the PRIMARY selection into the field the guest refocused, and the guest's worker reads it"
+    : 'Nothing is pasted into the field, the player re-rendered and the field refocused or not';
+
+/**
  * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
  * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
  * history for the page, every frame's edits in it, so the user's Undo or Redo in the view undoes or redoes the page's
@@ -599,8 +617,16 @@ export const ENGINE_DIFFERENCES = {
         chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux); a middle button pressed while another is down raises no `pointerdown` (a `pointermove` and `mousedown` of button 1), and released after the other no `auxclick` (`pointerup` and `mouseup` of button 1), before the same `paste`',
         firefox: 'The same events as Chromium for a middle-click (Firefox 159, Linux); an `auxclick` of button 1 in every order of a chord',
         webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
-        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path",
+        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord, where the view hears the press; on a guest's media controls it hears none (the row `media-primary-paste`); WebKit is the control of an engine without the path",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'media-primary-paste': {
+        what: "Whether a middle click on the controls of a guest's `<video controls>` or `<audio controls>` pastes Linux's PRIMARY selection into the guest's field, when the guest re-renders the pressed player and refocuses the field between the press and the release",
+        chromium: mediaPrimaryPaste('chromium'),
+        firefox: mediaPrimaryPaste('firefox'),
+        webkit: mediaPrimaryPaste('webkit'),
+        why: "The engines' media controls, which keep the press to themselves, and the platform's selection model. Documented, not handled (OR-2026-12-18-media-primary-paste): the residual `mediaPrimaryPaste` of the `insertion` row of INHERITED_CONTEXT (BD15:EMBEDDER-2, BD15:EMBEDDER-1). Each lever alone (the re-render, the refocus) and the same play on a `div` paste nothing on every engine",
+        tests: [`${E2E}view-media-primary-paste.spec.ts`],
     },
     'undo-history-scope': {
         what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",

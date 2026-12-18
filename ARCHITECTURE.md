@@ -197,7 +197,10 @@ with its network options left empty: the sealed path never reaches the code that
     decision (2026-11-29) ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
   - *Insertions.* What enters a control at all is an insertion the user's own act in the view admits
     (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from outside the view are
-    cancelled before the browser applies them.
+    cancelled before the browser applies them, except a middle click on the controls of the guest's media player, which
+    raise no press to the view: on Chromium on Linux, with the guest re-rendering the player and refocusing its field, it
+    pastes the selection; documented, not handled (the `mediaPrimaryPaste` residual,
+    [`OR-2026-12-18-media-primary-paste`](docs/RULINGS.md#or-2026-12-18-media-primary-paste)).
   - *Undo.* The user's undo and redo keys in a guest's field are the browser's by default, as in any frame: on WebKit,
     whose undo history is the page's, they reach the host page's fields and the page's other frames past the user's
     newer edits in the view, which the guest cannot start (it has no edit command); documented, not handled (the

@@ -82,6 +82,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
 | <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, and whether your page is fullscreen**, through the media features its CSS evaluates. Documented, not handled (`OR-2026-12-13-host-presentation`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox. | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). | [The warning](#warning-presentation) |
 | <a id="ship-find"></a>**The app can follow what the user searches for with the browser's find-in-page.** Find-as-you-type scrolls the view to a match the app shows, and the app reads its own scroll: an app that lays out candidate strings at known offsets can tell which one the user's query matched, character by character, while the match is in the view. Reasoned, not measured: no test driver reaches the browser's find bar. | Every mode, on every engine, as in any frame of your page. | Nothing the library can do stops the browser's find bar. Where the user may search your page for something the app must not learn, do not show the app beside it, or end the app (`terminate()`) first. | [Threat model, accepted risks](THREAT-MODEL.md#accepted-risks-and-open-items) |
+| <a id="ship-media-paste"></a>**On Linux with a Chromium browser, a middle click the app lures onto its video or audio player can paste what the user last selected into the app's field**, on your page or in any other application: the whole selection, once per click. Documented, not handled (`OR-2026-12-18-media-primary-paste`). | Sealed and strict mode on Chromium on Linux: about 2 to 3% of desktop visitors (Linux about 4% of desktop browsing × a Chromium browser about two thirds), and of them only a user who middle-clicks the app's player while something worth taking is selected (unmeasured). Firefox and WebKit paste nothing. | Nothing in the configuration turns it off. Where users on Linux may have selected something the app must not learn while the app is shown, do not embed an app you do not trust whose media players they would click, or end it (`terminate()`) first. | [The warning](#warning-media-paste) |
 
 ### The warnings
 
@@ -299,6 +300,34 @@ Chromium and left it at the device's on the other two.
 path: state no `color-scheme` on your page's root, the element or its ancestors and no `<meta name="color-scheme">`
 (style your page's theme by a class of its own instead), and set no CSS `zoom` on the element or its ancestors (the
 browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing.
+
+<a id="warning-media-paste"></a>**Warning: on Linux with a Chromium browser, a middle click on the app's video or audio player can paste what the user last selected into the app's field.**
+On Linux a middle click pastes the PRIMARY selection: whatever the user last selected, on your page or in any other
+application, without copying it. The view refuses that paste wherever it hears the press
+([what enters a control](#forms-and-the-browsers-autofill)), but the browser's controls of a `<video controls>` or
+`<audio controls>` keep the press to themselves. On Chromium, when the app re-renders the pressed player and puts the
+focus back in its field (`set(id, { focus: true })`) between the user's middle press on the player and its release,
+the release pastes the selection into the field, and the app's worker reads it. This is documented, not handled
+([`OR-2026-12-18-media-primary-paste`](RULINGS.md#or-2026-12-18-media-primary-paste)): the residual
+`mediaPrimaryPaste` of the `insertion` row in the [threat model](THREAT-MODEL.md#channel-insertion).
+
+- **Reach**: Linux (about 4% of desktop browsing) × a Chromium-based browser (about two thirds) ≈ 2 to 3% of desktop
+  visitors (StatCounter's worldwide figures, not measured here); × middle-click paste on (the default of GNOME and KDE;
+  the share that turns it off is unmeasured); × a middle click the app must lure onto its player while something worth
+  taking is selected (unmeasured; an estimate: a small fraction of those users).
+- **Amount**: the whole primary selection, once per click; it repeats only with another click.
+
+Measured 2026-12-18, headless, Chromium 159, Firefox 159 and WebKit 27.2 on Linux
+([view-media-primary-paste.spec.ts](../test/e2e/view-media-primary-paste.spec.ts) records each engine's cells):
+`HOST-API-KEY sk_live_123456`, selected on the host page, was pasted into the app's field and reached its worker on
+Chromium, on a video and an audio player, with both levers pulled during the press or on the app's own timer; Firefox
+and WebKit pasted nothing; the re-render alone, the refocus alone, and the same play on a `div` pasted nothing on any
+engine.
+
+**What to do:** nothing in the configuration turns it off, and the selection is the user's, from any application, so
+your page cannot keep it in. Where users on Linux with a Chromium browser may have selected something the app must not
+learn while it is shown, do not embed an app you do not trust whose video or audio players they would click, or end
+the app (`terminate()`) first.
 
 ---
 
@@ -2681,7 +2710,9 @@ see included.
   [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
   middle-click (any press but the primary button's), and the middle button pressed or released in any order with the
   primary or the secondary one (a chord, a rolled press), pastes nothing and makes no field the user's, since the view
-  reads the user's act from the state of the buttons, whichever events the browser raises around it; and a drag from
+  reads the user's act from the state of the buttons, whichever events the browser raises around it (but not on the
+  controls of the app's video or audio player, which raise no press to the view: on Chromium on Linux a middle click
+  there can paste the selection, [the warning](#warning-media-paste)); and a drag from
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
