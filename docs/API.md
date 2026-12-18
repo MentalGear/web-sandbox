@@ -2821,8 +2821,12 @@ The limits of the modes are in [Mode limits](#mode-limits).
 ## Mode limits
 
 <!-- describes: mode-limits sig:92a9 -->
-<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
-(`src/lib/mode-limits.ts`); the README links here.
+<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser. Each limit is a row of the registry `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); the README links here. The residuals ruled documented, not handled, which some engines or
+the user's acts leave (the undo history, your page's presentation, a middle click on a media player, find-in-page,
+autofill presence, a cooperating frame and the rest) are not repeated here: they are the rows of
+[Before you ship](#before-you-ship), with their warnings, and of the
+[threat model](THREAT-MODEL.md#the-host-pages-context), each with its ruling in [RULINGS.md](RULINGS.md).
 
 <a id="what-sealed-and-strict-mode-do-not-cover"></a>
 ### What sealed and strict mode do not cover
