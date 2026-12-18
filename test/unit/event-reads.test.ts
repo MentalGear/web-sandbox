@@ -41,7 +41,11 @@ describe('positive controls on the real code: the mutants of BD1:TST-1, applied 
     };
 
     it('the unhandledrejection listener reading `reason` from the event itself (R5:N-2)', () => {
-        expect(mutate(/reportOf\(readEvent\(event, "rejection"\)\.reason\)/, 'reportOf(event.reason)')).toEqual([expect.stringContaining('event.reason')]);
+        expect(mutate(/eventField\(event, "PromiseRejectionEvent", "reason"\)/, 'event.reason')).toEqual([expect.stringContaining('event.reason')]);
+    });
+
+    it('the error listener counting the `message` it reads from the event itself (BD15:REALM-2: the count comes first)', () => {
+        expect(mutate(/countUncaught\(lengthOf\(eventField\(event, "ErrorEvent", "message"\)\)\)/, 'countUncaught(lengthOf(event.message))')).toEqual([expect.stringContaining('event.message')]);
     });
 
     it('the error listener reading `message` and `error` from the event itself (R5:N-2, R5:N-6)', () => {
@@ -50,8 +54,8 @@ describe('positive controls on the real code: the mutants of BD1:TST-1, applied 
     });
 
     it('the same, in a listener whose parameter has another name', () => {
-        const renamed = /return \(event\) => \{(\s*let report = \{ text: "a rejection", characters: 0 \};\s*try \{\s*)report = reportOf\(readEvent\(event, "rejection"\)\.reason\)/;
-        expect(mutate(renamed, 'return (spoofable) => {$1report = reportOf(spoofable.reason)')).toEqual([expect.stringContaining('spoofable.reason')]);
+        const renamed = /return \(event\) => \{(\s*)const reason = eventField\(event, "PromiseRejectionEvent", "reason"\)/;
+        expect(mutate(renamed, 'return (spoofable) => {$1const reason = spoofable.reason')).toEqual([expect.stringContaining('spoofable.reason')]);
     });
 });
 
