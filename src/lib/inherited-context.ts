@@ -259,13 +259,19 @@ export const INHERITED_CONTEXT = {
         sealed: { standing: 'remains', note: "host code reads guest data through captured intrinsics; the bridge's half does not apply; the check of the served file carries nothing of the app's, and of the page's only its origin (`Origin`, to a `documentUrl` on another origin) and what a `fetch` wrapper installed before the library adds" },
     },
     permissionsPolicy: {
-        channel: "The host page's Permissions-Policy and the frame's `allow` attribute",
+        channel: "The host page's Permissions-Policy and the frame's `allow` attribute, and the browser's autoplay rule, which decides from them and from the page's user activation whether a frame's media starts on its own",
         inheritedBy: 'every mode: the wrapper and the guest frame',
-        how: "The `allow` attributes come from a closed list of capabilities the embedder names; nothing else is delegated, and a host Permissions-Policy only narrows. A feature whose default allowlist is `*` is allowed in every frame all the same: each one an engine lists is classified for a sealed guest (SEALED_REACH, the `permissionsPolicy` column's features), and the one its markup reaches, picture-in-picture, is turned off on every video the renderer keeps, with remote playback on every video and audio (`disablepictureinpicture`, `disableremoteplayback`: RENDER_FORCED_ATTRIBUTES; BD7:ISO-3)",
-        by: ['construct'],
+        how: "The `allow` attributes come from a closed list of capabilities the embedder names; nothing else is delegated, and a host Permissions-Policy only narrows. A feature whose default allowlist is `*` is allowed in every frame all the same: each one an engine lists is classified for a sealed guest (SEALED_REACH, the `permissionsPolicy` column's features), and the one its markup reaches, picture-in-picture, is turned off on every video the renderer keeps, with remote playback on every video and audio (`disablepictureinpicture`, `disableremoteplayback`: RENDER_FORCED_ATTRIBUTES; BD7:ISO-3). With `allowAutoplay: true` the guest's `autoplay` stays, and Firefox starts its audible media once the page has the user's activation (their click or key on the host page), which the guest reads back as layout (`:playing`): one bit, documented, not handled (OR-2026-12-18-autoplay-activation; the residual `autoplayActivation`, the ledger row `autoplay-activation`)",
+        by: ['construct', 'documented'],
         engines: ALL,
-        tests: ['test/e2e/capability-presets.spec.ts', 'test/unit/host.test.ts', 'test/e2e/view-permissions.spec.ts', 'test/unit/sealed-reach.test.ts'],
-        sealed: { standing: 'remains', note: "no feature is delegated, as in strict mode; of the features allowed by default, the guest's media gets no picture-in-picture and no remote playback" },
+        tests: ['test/e2e/capability-presets.spec.ts', 'test/unit/host.test.ts', 'test/e2e/view-permissions.spec.ts', 'test/unit/sealed-reach.test.ts', 'test/e2e/view-autoplay-activation.spec.ts'],
+        sealed: { standing: 'remains', note: "no feature is delegated, as in strict mode; of the features allowed by default, the guest's media gets no picture-in-picture and no remote playback; with `allowAutoplay`, the guest reads on Firefox whether the user has acted on the host page (the residual `autoplayActivation`)" },
+        residuals: {
+            autoplayActivation: {
+                what: "with `allowAutoplay: true` (off by default), the guest's audible `<video autoplay>` or `<audio autoplay>` starts on Firefox (159, measured) only once the page has the user's activation, their click or key on the host page, and the guest reads `:playing` back as layout and renders its media again to try anew: one bit, whether the user has acted on the host page yet, readable by polling once it changes. Chromium 159 never starts it (the frame has no `autoplay` delegated), and a rule on `:has(:playing)` did not lay out by a playing video there; Playwright's WebKit 27.2 enforces no autoplay rule and starts it at once, so Safari is not measured; muted media starts at once on every engine (the ledger row `autoplay-activation`). Reach: Firefox (about 2 to 3% of browsing) × embedders that set `allowAutoplay` (unmeasured) × every visitor of such a page. Amount: one bit per page view. Documented, not handled (OR-2026-12-18-autoplay-activation; BD15:EGRESS-1; docs/API.md#allowanimations-and-allowautoplay)",
+                tests: ['test/e2e/view-autoplay-activation.spec.ts'],
+            },
+        },
     },
     permissionState: {
         channel: "The browser's per-origin state about the host page: the permissions the user granted its origin (geolocation, notifications, push; camera and microphone read `denied` once any is granted), which an engine may answer a realm of the sandbox from",

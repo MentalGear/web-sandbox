@@ -76,7 +76,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-animations"></a>**`allowAnimations: true` and `allowAutoplay: true` run the app's animations and media on your page's main thread, outside the view's time budget.** | Strict and sealed mode, where the browser runs the view on your page's thread (Firefox, WebKit, Android, the headless shell). | Leave both off, the defaults; the figures are in the view's cost. | [`allowAnimations`](#allowanimations-and-allowautoplay), [the view's cost](#the-views-cost-to-the-host-page) |
 | <a id="ship-thread"></a>**The view shares your page's thread** where the browser places it there, so what it renders is work on that thread. | Strict and sealed mode; Firefox, WebKit, Android, Chromium's headless shell. | Nothing to configure: the budgets bound the view's work, the costs outside them are listed, and `terminate()` ends the sandbox. | [the view's cost](#the-views-cost-to-the-host-page), [Budgets](#budgets) |
 | <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict, cooperative and worker mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
-| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn, and on Firefox it tells the app whether the user has clicked or typed on your page yet ([one bit](#warning-autoplay-activation)). | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: no undo or redo key in the app reaches the page's history. Where it keeps the browser's undo, keep no unsaved typed input of consequence beside the element, or keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
@@ -769,7 +769,7 @@ Whether CSS animations and transitions run in the view. **While `true`, they run
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)), and on Firefox the app learns one bit of your page's: whether the user has clicked or typed on it yet, since its audible media starts only then (documented, not handled: `OR-2026-12-18-autoplay-activation`). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
 
 #### Option `allowUndo`
 
@@ -1141,6 +1141,22 @@ hash to allow.
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
 thread where the view shares it, for as long as it plays, outside the time budget (up to +6 points of your page's main thread
 for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [(d)](#d-outside-the-bound)).
+
+<a id="warning-autoplay-activation"></a>**With `allowAutoplay: true`, on Firefox the app learns whether the user has clicked or typed on your
+page yet.** Firefox starts a frame's audible media only once the page has the user's activation (their click or key
+anywhere on it), and the app's CSS reads whether its video plays (`:playing`) back as layout; it renders its video
+again to try anew. One bit, readable by polling once it changes. Chromium never starts it (the view has no `autoplay`
+delegated); Playwright's WebKit enforces no autoplay rule, so Safari is not measured; muted media starts on every engine
+and says nothing. Documented, not handled
+([`OR-2026-12-18-autoplay-activation`](RULINGS.md#or-2026-12-18-autoplay-activation); the residual
+`autoplayActivation` of the `permissionsPolicy` row in the [threat model](THREAT-MODEL.md#channel-permissionspolicy)).
+Reach: Firefox (about 2 to 3% of browsing, StatCounter's worldwide figure, not measured here) × pages that set
+`allowAutoplay` (unmeasured) × every visitor of such a page. Amount: one bit per page view. Measured 2026-12-18,
+headless, Chromium 159, Firefox 159 and WebKit 27.2 ([view-autoplay-activation.spec.ts](../test/e2e/view-autoplay-activation.spec.ts)
+records each engine's cells): on Firefox the app's video stayed paused until a click or a key on the host page, and
+played after it; with no act it stayed paused. **What to do:** leave `allowAutoplay` off where whether the user has
+acted on your page must stay your page's own; an app that needs sound can start it from its own control, which the
+user presses.
 
 What neither switch removes (measured 2026-10-19 on headless Playwright 1.58.1, before the served view): a pointer moving over many elements with `:hover` rules
 restyles them on every move (80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
@@ -2362,7 +2378,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934c7d2 -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f959342ae3 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -2666,7 +2682,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53788926c7d2 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:537889262ae3 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved

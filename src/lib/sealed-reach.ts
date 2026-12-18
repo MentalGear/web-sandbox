@@ -917,10 +917,10 @@ export const SEALED_REACH = {
         rest: 'uses no feature a permissions policy gates',
         cells: {
             host: HOST_NOTHING,
-            autoplay: neutralised(['autoplaySwitch', 'noDelegation', 'viewEventList'], 'dropped by default; with `allowAutoplay` the frame has no `autoplay` delegated, and the guest hears no media event'),
+            autoplay: remains(['autoplayActivation'], "dropped by default (autoplaySwitch); with `allowAutoplay` the frame has no `autoplay` delegated and the guest hears no media event (noDelegation, viewEventList), but Firefox starts its audible media once the page has the user's activation, and its CSS reads `:playing` back as layout (OR-2026-12-18-autoplay-activation)"),
             mediaControls: neutralised(['forcedMediaControls', 'noDelegation'], "picture-in-picture and remote playback are off on every video and audio the renderer keeps, whatever the host page's policy (picture-in-picture is allowed in every frame by default, so delegating nothing does not turn it off); fullscreen is delegated to no frame"),
             isolation: neutralised(['isolationRefusal', 'oneAgent'], "`cross-origin-isolated` is the feature behind cross-origin isolation, which no sandbox runs on, and whose powers the guest's one agent cannot use"),
-            viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls'),
+            viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls (what an `autoplay` attribute it writes starts with `allowAutoplay` is that cell\'s)'),
         },
         features: VIEW_FEATURES,
     },

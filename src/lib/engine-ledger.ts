@@ -120,6 +120,33 @@ const mediaPrimaryPaste = (engine: keyof typeof MEDIA_PRIMARY_PASTE_FACTS) => ME
     : 'Nothing is pasted into the field, the player re-rendered and the field refocused or not';
 
 /**
+ * Whether a guest's audible `<video autoplay>` starts in the view, with `allowAutoplay: true`, before and after the user's
+ * click or key on the host page, and whether the guest can read it back (the row `autoplay-activation`, whose cells are
+ * rendered from these values; test/e2e/view-autoplay-activation.spec.ts expects exactly them). `audibleStarts`: `never`,
+ * `after-host-act` (once the page has the user's activation, at the guest's next autoplay attempt) or `at-once`;
+ * `playingReadBack`: the guest's rule on an ancestor of the video, `:has(:playing)`, changes the layout while the video
+ * plays, so the guest reads whether it plays (Chromium parses `:playing` but did not restyle by it while a muted video
+ * played). A muted video starts at once on every engine. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux; BD15:EGRESS-1).
+ */
+export const AUTOPLAY_ACTIVATION_FACTS = {
+    chromium: { audibleStarts: 'never', playingReadBack: false },
+    firefox: { audibleStarts: 'after-host-act', playingReadBack: true },
+    webkit: { audibleStarts: 'at-once', playingReadBack: true },
+} as const;
+
+const AUDIBLE_STARTS = {
+    never: 'does not start, before or after the user\'s act on the host page (the frame has no `autoplay` delegated)',
+    'after-host-act': "starts once the host page has the user's activation (their click or key on it), at the guest's next autoplay attempt, and not before",
+    'at-once': "starts at once, with or without the user's act (Playwright's WebKit enforces no autoplay rule; Safari is not measured)",
+} as const;
+
+const autoplayActivation = (engine: keyof typeof AUTOPLAY_ACTIVATION_FACTS) => {
+    const facts = AUTOPLAY_ACTIVATION_FACTS[engine];
+    const reads = facts.playingReadBack ? 'a rule of the guest\'s on `:has(:playing)` lays out by it, which the guest reads back' : 'a rule of the guest\'s on `:has(:playing)` did not lay out by a playing (muted) video';
+    return `An audible \`<video autoplay>\` ${AUDIBLE_STARTS[facts.audibleStarts]}; ${reads}`;
+};
+
+/**
  * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
  * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
  * history for the page, every frame's edits in it, so the user's Undo or Redo in the view undoes or redoes the page's
@@ -627,6 +654,14 @@ export const ENGINE_DIFFERENCES = {
         webkit: mediaPrimaryPaste('webkit'),
         why: "The engines' media controls, which keep the press to themselves, and the platform's selection model. Documented, not handled (OR-2026-12-18-media-primary-paste): the residual `mediaPrimaryPaste` of the `insertion` row of INHERITED_CONTEXT (BD15:EMBEDDER-2, BD15:EMBEDDER-1). Each lever alone (the re-render, the refocus) and the same play on a `div` paste nothing on every engine",
         tests: [`${E2E}view-media-primary-paste.spec.ts`],
+    },
+    'autoplay-activation': {
+        what: "Whether, with `allowAutoplay: true`, a guest's audible `<video autoplay>` starts before and after the user's click or key on the host page, and whether the guest's CSS reads it back (`:playing`)",
+        chromium: autoplayActivation('chromium'),
+        firefox: autoplayActivation('firefox'),
+        webkit: autoplayActivation('webkit'),
+        why: "The engines' autoplay rules: Firefox lets a frame's audible media start once the page has the user's activation, whatever the frame's delegation; Chromium needs `autoplay` delegated to the frame, which the view never has. Documented, not handled (OR-2026-12-18-autoplay-activation): on Firefox the guest learns one bit, whether the user has acted on the host page yet, the residual `autoplayActivation` of the `permissionsPolicy` row of INHERITED_CONTEXT (BD15:EGRESS-1)",
+        tests: [`${E2E}view-autoplay-activation.spec.ts`],
     },
     'undo-history-scope': {
         what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",

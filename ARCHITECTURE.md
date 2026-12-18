@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcfc7d231a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcf2ae331a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
