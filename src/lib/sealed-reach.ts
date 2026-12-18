@@ -683,7 +683,7 @@ const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does no
 const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load that a policy on the served file's response refuses raises its violation in the view, which runs no guest code and relays no policy text");
 const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
 // What the guest's CSS reads of the host page's presentation through the view's media features (hostPresentation).
-const MEDIA_RULES = remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its `@media` rules evaluate the view's media features, and the guest reads the layout they give back: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox");
+const MEDIA_RULES = remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "its `@media` rules evaluate the view's media features, and the guest reads the layout they give back: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, `display-mode` its fullscreen on Chromium and Firefox, and `print` matches while the host page is printed");
 const SRCSET_DENSITY = remains(['hostZoom'], "a density descriptor (`2x`) chooses a registered image by the view's device pixel ratio, which the host page's zoom scales on Chromium; the guest reads the image it got back as layout");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
@@ -1102,10 +1102,11 @@ export const SEALED_REACH = {
             styleElement: MEDIA_RULES,
             linkRelation: MEDIA_RULES,
             'load:style': MEDIA_RULES,
-            mediaQuery: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its query chooses a source, a stylesheet or a size by the view's media features, which the guest reads back as layout: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox"),
+            mediaQuery: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "its query chooses a source, a stylesheet or a size by the view's media features, which the guest reads back as layout: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, `display-mode` its fullscreen on Chromium and Firefox, and `print` matches while the host page is printed"),
+            'html:img@loading': remains(['hostPrint'], "Chromium loads a lazy image for a print of the host page, which the guest reads back as layout"),
             'html:img@srcset': SRCSET_DENSITY,
             'html:source@srcset': SRCSET_DENSITY,
-            viewApi: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "what it renders (its `<style>`s, linked stylesheets, `media` and `sizes` attributes, a `srcset`'s densities) evaluates the view's media features, and it reads the layout back (`rect`, scroll extents)"),
+            viewApi: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "what it renders (its `<style>`s, linked stylesheets, `media` and `sizes` attributes, a `srcset`'s densities, a lazy image) evaluates the view's media features and is laid out again for a print, and it reads the layout back (`rect`, scroll extents)"),
         },
     },
     thread: {

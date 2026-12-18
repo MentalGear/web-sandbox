@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcf2ae331a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcfbc3931a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -215,8 +215,9 @@ with its network options left empty: the sealed path never reaches the code that
     (the `scrollPosition` row's residual `userKeys`, a stated limit).
   - *Presentation.* The guest's CSS reads, as any frame of the page does, the colour scheme the frame inherits from the
     host page (Firefox), a CSS `zoom` of the host page's on the element or an ancestor (Chromium) and whether the page is
-    fullscreen (Chromium, Firefox): the `hostPresentation` row's residuals, documented, not handled
-    (`OR-2026-12-13-host-presentation`; [API.md](docs/API.md#warning-presentation)).
+    fullscreen (Chromium, Firefox), and that the page is printed (its `print` media, and on Chromium its lazy images
+    loaded for the print): the `hostPresentation` row's residuals, documented, not handled
+    (`OR-2026-12-13-host-presentation`, `OR-2026-12-18-host-print`; [API.md](docs/API.md#warning-presentation)).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host

@@ -147,6 +147,26 @@ const autoplayActivation = (engine: keyof typeof AUTOPLAY_ACTIVATION_FACTS) => {
 };
 
 /**
+ * What the view sees of the host page printed, which a guest reads back as layout (the row `host-print`, whose cells are
+ * rendered from these values; test/e2e/view-host-print.spec.ts expects exactly them). `printMediaInView`: while the host
+ * page's media is `print` (as Playwright emulates it), the view's `print` media matches, so a `@media print` rule of the
+ * guest's applies; `printsInPlaywright`: Playwright prints a page on the engine (`page.pdf()`), and there a print loads the
+ * view's lazy images. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1; BD15:EGRESS-2).
+ */
+export const HOST_PRINT_FACTS = {
+    chromium: { printMediaInView: true, printsInPlaywright: true },
+    firefox: { printMediaInView: true, printsInPlaywright: false },
+    webkit: { printMediaInView: true, printsInPlaywright: false },
+} as const;
+
+const hostPrint = (engine: keyof typeof HOST_PRINT_FACTS) => {
+    const facts = HOST_PRINT_FACTS[engine];
+    const media = facts.printMediaInView ? "the view's `print` media matches while the host page's does" : "the view's `print` media does not match while the host page's does";
+    const print = facts.printsInPlaywright ? "a print of the host page loads the view's lazy image" : 'a print is not measured (Playwright prints on Chromium only)';
+    return `${media}; ${print}`;
+};
+
+/**
  * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
  * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
  * history for the page, every frame's edits in it, so the user's Undo or Redo in the view undoes or redoes the page's
@@ -662,6 +682,14 @@ export const ENGINE_DIFFERENCES = {
         webkit: autoplayActivation('webkit'),
         why: "The engines' autoplay rules: Firefox lets a frame's audible media start once the page has the user's activation, whatever the frame's delegation; Chromium needs `autoplay` delegated to the frame, which the view never has. Documented, not handled (OR-2026-12-18-autoplay-activation): on Firefox the guest learns one bit, whether the user has acted on the host page yet, the residual `autoplayActivation` of the `permissionsPolicy` row of INHERITED_CONTEXT (BD15:EGRESS-1)",
         tests: [`${E2E}view-autoplay-activation.spec.ts`],
+    },
+    'host-print': {
+        what: "What the view sees of the host page printed, which a guest reads back as layout: its `print` media, and its lazy images loaded for the print",
+        chromium: hostPrint('chromium'),
+        firefox: hostPrint('firefox'),
+        webkit: hostPrint('webkit'),
+        why: "Printing a page lays every frame of it out again for print. Documented, not handled (OR-2026-12-18-host-print): the residual `hostPrint` of the `hostPresentation` row of INHERITED_CONTEXT (BD15:EGRESS-2)",
+        tests: [`${E2E}view-host-print.spec.ts`],
     },
     'undo-history-scope': {
         what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",

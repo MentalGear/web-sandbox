@@ -80,7 +80,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: no undo or redo key in the app reaches the page's history. Where it keeps the browser's undo, keep no unsaved typed input of consequence beside the element, or keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
-| <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, and whether your page is fullscreen**, through the media features its CSS evaluates. Documented, not handled (`OR-2026-12-13-host-presentation`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox. | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). | [The warning](#warning-presentation) |
+| <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, whether your page is fullscreen, and that your page is printed**, through the media features its CSS evaluates and the layout a print gives the view. Documented, not handled (`OR-2026-12-13-host-presentation`, `OR-2026-12-18-host-print`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox, a print on every engine (one bit per print; its lazy images measured on Chromium). | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). Where a print must stay your page's own, the warning says how to take the element out of it. | [The warning](#warning-presentation) |
 | <a id="ship-find"></a>**The app can follow what the user searches for with the browser's find-in-page.** Find-as-you-type scrolls the view to a match the app shows, and the app reads its own scroll: an app that lays out candidate strings at known offsets can tell which one the user's query matched, character by character, while the match is in the view. Reasoned, not measured: no test driver reaches the browser's find bar. | Every mode, on every engine, as in any frame of your page. | Nothing the library can do stops the browser's find bar. Where the user may search your page for something the app must not learn, do not show the app beside it, or end the app (`terminate()`) first. | [Threat model, accepted risks](THREAT-MODEL.md#accepted-risks-and-open-items) |
 | <a id="ship-media-paste"></a>**On Linux with a Chromium browser, a middle click the app lures onto its video or audio player can paste what the user last selected into the app's field**, on your page or in any other application: the whole selection, once per click. Documented, not handled (`OR-2026-12-18-media-primary-paste`). | Sealed and strict mode on Chromium on Linux: about 2 to 3% of desktop visitors (Linux about 4% of desktop browsing × a Chromium browser about two thirds), and of them only a user who middle-clicks the app's player while something worth taking is selected (unmeasured). Firefox and WebKit paste nothing. | Nothing in the configuration turns it off. Where users on Linux may have selected something the app must not learn while the app is shown, do not embed an app you do not trust whose media players they would click, or end it (`terminate()`) first. | [The warning](#warning-media-paste) |
 
@@ -271,13 +271,15 @@ reach nothing of the app's, the focus stays in the dialog, and opening the dialo
 field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
 leaves the element interactive, and the popups stay possible.
 
-<a id="warning-presentation"></a>**Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox).**
+<a id="warning-presentation"></a>**Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed.**
 The app's CSS evaluates the media features of the view's document (`@media` rules, a `media` or `sizes` attribute, a
 `srcset`'s density), and it reads the layout they give back (`rect`, the scroll extents of a scroller of its own), as
 any frame reads its media features with `matchMedia`. Most of them are the user's: reduced motion, contrast, forced
-colours, pointer and hover. Three carry your page's own state on some engines, as they do for any frame of your page.
-This is documented, not handled ([`OR-2026-12-13-host-presentation`](RULINGS.md#or-2026-12-13-host-presentation)): the
-residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresentation` row in the
+colours, pointer and hover. Three carry your page's own state on some engines, as they do for any frame of your page,
+and a print of your page lays the view out again. This is documented, not handled
+([`OR-2026-12-13-host-presentation`](RULINGS.md#or-2026-12-13-host-presentation),
+[`OR-2026-12-18-host-print`](RULINGS.md#or-2026-12-18-host-print)): the residuals `hostColorScheme`, `hostZoom`,
+`hostFullscreen` and `hostPrint` of the `hostPresentation` row in the
 [threat model](THREAT-MODEL.md#channel-hostpresentation).
 - on Firefox, the view prefers the colour scheme the frame inherits from your page: a `color-scheme` on your page's
   root, on the element or on an ancestor, or your page's `<meta name="color-scheme">`, at the mount and whenever it
@@ -288,18 +290,29 @@ residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresent
   Firefox and WebKit leave the view's resolution at the device's;
 - on Chromium and Firefox, while your page shows an element of its own fullscreen, the view matches
   `display-mode: fullscreen`: one bit, which the user's act started, and which any frame of your page reads. WebKit
-  does not match it.
+  does not match it;
+- on every engine, while your page is printed, the view's `print` media matches, so a `@media print` rule of the app's
+  applies and the layout it changes raises a scroll event the app hears; Chromium also loads the view's lazy images for
+  the print, which the app reads at its next readback: one bit per print, that your page was printed. Reach: every
+  visitor who prints your page while the app is shown (unmeasured; an estimate: rare); for the lazy images, a
+  Chromium-based browser (about two thirds of browsing). Amount: one bit per print.
 
 Measured 2026-12-13, headless, Chromium 159, Firefox 159 and WebKit 27.2
 ([host-presentation.spec.ts](../test/e2e/host-presentation.spec.ts) records each engine's cells): with the user
 preferring light, `color-scheme: dark` on your page's root, on the element or in its `<meta>` made the app read dark on
 Firefox and light on the other two; `zoom: 2` on the element or on the body made the view's `devicePixelRatio` 2 on
-Chromium and left it at the device's on the other two.
+Chromium and left it at the device's on the other two. Measured 2026-12-18 on the same engines
+([view-host-print.spec.ts](../test/e2e/view-host-print.spec.ts)): with your page's media emulated as print, an app's
+`@media print` rule applied in the view and raised a second scroll event on all three; Chromium's `page.pdf()` loaded the
+app's lazy image (its scroller's extent 30025 → 30035 px). Playwright prints on Chromium only, so a print on Firefox and
+WebKit is not measured beyond the print media.
 
 **What to do:** where one of these is a setting of your page's that must stay its own, keep it off the element's
 path: state no `color-scheme` on your page's root, the element or its ancestors and no `<meta name="color-scheme">`
 (style your page's theme by a class of its own instead), and set no CSS `zoom` on the element or its ancestors (the
-browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing.
+browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing. Where that your page is printed
+must stay its own, remove the element in a `beforeprint` listener and put it back in an `afterprint` one (a removal ends
+the app's environment, and the insertion builds it again; reasoned, not measured with a print).
 
 <a id="warning-media-paste"></a>**Warning: on Linux with a Chromium browser, a middle click on the app's video or audio player can paste what the user last selected into the app's field.**
 On Linux a middle click pastes the PRIMARY selection: whatever the user last selected, on your page or in any other
@@ -2378,7 +2391,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f959342ae3 -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934bc39 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -2614,7 +2627,7 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   so the guest can learn the colour scheme, reduced motion, contrast, forced colours, pointer, hover, resolution and
   display mode media features of the view's document, as an opaque iframe does with `matchMedia`. The colour scheme
   follows your page's on Firefox, the resolution a CSS `zoom` on the element or an ancestor on Chromium, and the
-  display mode your page's fullscreen on Chromium and Firefox ([the warning](#warning-presentation)). A worker has no `matchMedia`, `screen` or
+  display mode your page's fullscreen on Chromium and Firefox; `print` matches while your page is printed ([the warning](#warning-presentation)). A worker has no `matchMedia`, `screen` or
   `devicePixelRatio` of its own.
 - **`preventDefault`**: the view cancels the wheel's default (scrolling) inside the element, or anywhere with `null`.
   While such a subscription exists, scrolling over the sandbox waits for the view's thread, as over any frame with a
@@ -2682,7 +2695,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:537889262ae3 -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53788926bc39 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
