@@ -431,7 +431,7 @@ describe("inSandboxScript", () => {
                 expect(Reflect.ownKeys(guest).filter(key => typeof key === 'string').sort()).toEqual([...RELAYED_NAMES].sort());
                 expect(Reflect.ownKeys(guest).filter(key => typeof key === 'symbol')).toEqual([Symbol.toStringTag]);
                 for (const name of RELAYED_NAMES) expect(typeof guest[name], name).toBe('function');
-                for (const name of ['clear', 'context', 'createTask', 'exception', 'screenshot']) expect(guest[name], name).toBeUndefined();
+                for (const name of ['context', 'createTask', 'exception', 'screenshot']) expect(guest[name], name).toBeUndefined();
                 expect(Object.prototype.toString.call(guest)).toBe('[object console]');
                 const own = Object.getOwnPropertyDescriptor(globalThis, 'console')!;
                 expect([own.value === guest, own.writable, own.enumerable, own.configurable]).toEqual([true, true, false, true]);
@@ -453,12 +453,12 @@ describe("inSandboxScript", () => {
 
         it("cooperative mode: the document's own console is wrapped in place and keeps the browser's other members", () => {
             const platform = platformConsole();
-            const clear = platform.clear;
+            const context = platform.context;
             const log = platform.log as ReturnType<typeof vi.fn>;
             const before = guestConsole();
             inSandboxScript(false, 'cooperative', platform as unknown as Console, createBroker);
             expect(guestConsole()).toBe(before); // the global's console is not the bootstrap's to replace there
-            expect(platform.clear).toBe(clear);
+            expect(platform.context).toBe(context);
             expect(platform.log).not.toBe(log);
             (platform.log as (...args: unknown[]) => void)('shown');
             expect(log).toHaveBeenCalledWith('shown'); // the browser's console is given the bounded line, for debugging

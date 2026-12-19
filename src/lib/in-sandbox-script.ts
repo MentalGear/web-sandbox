@@ -26,7 +26,7 @@ export const CONSOLE_RELAY = [
     ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
     ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
     ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
-    ['profile', null], ['profileEnd', null],
+    ['profile', null], ['profileEnd', null], ['clear', null],
 ] as const;
 
 /**
@@ -1030,7 +1030,7 @@ export function inSandboxScript(
         ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
         ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
         ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
-        ['profile', null], ['profileEnd', null],
+        ['profile', null], ['profileEnd', null], ['clear', null],
     ];
     // What one console call relays and what the browser's console is given (null: nothing).
     const consoleCall = (name: string, level: Level | null, args: unknown[]): unknown[] | null => {

@@ -1688,10 +1688,10 @@ ran) and `Uncaught (in promise) …` for an unhandled rejection; a throw from `e
 structured clone refuses (a function, a Symbol, a DOM node, an `Event`, a `Response`, a `Proxy`, a `WeakMap`, a
 `Promise`) arrives as a string naming its kind (`[function]`, `[object HTMLDivElement]`), and an `Error` or
 `DOMException` as `{ name, message, stack }`. `count`, `countReset`, `time`, `timeLog`, `timeEnd`, `timeStamp`,
-`profile`, `profileEnd` and `groupEnd` relay nothing; in cooperative mode they reach the browser's own console bounded
+`profile`, `profileEnd`, `groupEnd` and `clear` relay nothing; in cooperative mode they reach the browser's own console bounded
 like a line. In a worker (sealed, strict and worker mode) the guest's `console` is an object of the library's that holds
 these methods and no other, in place of the browser's: the browser's console is out of the guest's reach, so its other
-members (`clear()`, Chromium's `context()` and `createTask()`, Firefox's `exception()`, WebKit's `screenshot()`, or one a
+members (Chromium's `context()` and `createTask()`, Firefox's `exception()`, WebKit's `screenshot()`, or one a
 browser adds) are `undefined` there. WebKit mutes the errors of a cooperative guest's inline scripts and
 handlers and of worker mode's worker: they arrive as `Uncaught Script error.`, all the browser gives.
 

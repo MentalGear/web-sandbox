@@ -4,15 +4,14 @@ import { CONSOLE_RELAY } from '@src/lib/in-sandbox-script';
 /**
  * BD15:REALM-1: in a worker (sealed, strict and worker mode) the guest's `console` is the bootstrap's object, holding the
  * relayed names of CONSOLE_RELAY and nothing else, in place of the browser's. A member of the browser's console the list
- * does not name (Chromium's `context()` and `createTask()`, Firefox's `exception()`, WebKit's `screenshot()`, `clear()`
- * everywhere) is not there to call, so nothing a guest calls writes to the browser's console past the relay's budget
+ * does not name (Chromium's `context()` and `createTask()`, Firefox's `exception()`, and WebKit's `screenshot()`) is not there to call, so nothing a guest calls writes to the browser's console past the relay's budget
  * (through `console.context().log` every line would reach it). The relayed names still relay, each at its level. The unit test of
  * the construction is src/lib/in-sandbox-script.test.ts ("the guest's console").
  */
 
 const RELAYED = CONSOLE_RELAY.map(([name]) => name);
 // Members of the browser's console the list does not name, on at least one engine of the suite
-const UNLISTED = ['clear', 'context', 'createTask', 'exception', 'screenshot', 'takeHeapSnapshot', 'record', 'recordEnd'];
+const UNLISTED = ['context', 'createTask', 'exception', 'screenshot', 'takeHeapSnapshot', 'record', 'recordEnd'];
 const MARK = 'REALM1-MARK';
 
 for (const mode of ['sealed', 'strict', 'worker'] as const) {
