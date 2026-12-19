@@ -102,11 +102,76 @@ const hostPresentation = (engine: keyof typeof HOST_PRESENTATION_FACTS) => {
 };
 
 /**
+ * What a middle click on the controls of a guest's `<video controls>` or `<audio controls>` pastes into the guest's field
+ * after the user's primary press there, when the guest re-renders the pressed player and puts the focus back in the field
+ * between the press and the release (the row `media-primary-paste`, whose cells are rendered from these values;
+ * test/e2e/view-media-primary-paste.spec.ts expects exactly them). `pastesPrimary`: the release pastes Linux's PRIMARY
+ * selection into the field, which reaches the guest's worker. Values of Chromium 159, Firefox 159 and WebKit 27.2
+ * (Playwright 1.65.1, Linux; BD15:EMBEDDER-2, BD15:EMBEDDER-1).
+ */
+export const MEDIA_PRIMARY_PASTE_FACTS = {
+    chromium: { pastesPrimary: true },
+    firefox: { pastesPrimary: false },
+    webkit: { pastesPrimary: false },
+} as const;
+
+const mediaPrimaryPaste = (engine: keyof typeof MEDIA_PRIMARY_PASTE_FACTS) => MEDIA_PRIMARY_PASTE_FACTS[engine].pastesPrimary
+    ? "The player's controls raise no press or release of the middle button to the view's document, and the re-rendered player no `auxclick`: the release pastes the PRIMARY selection into the field the guest refocused, and the guest's worker reads it"
+    : 'Nothing is pasted into the field, the player re-rendered and the field refocused or not';
+
+/**
+ * Whether a guest's audible `<video autoplay>` starts in the view, with `allowAutoplay: true`, before and after the user's
+ * click or key on the host page, and whether the guest can read it back (the row `autoplay-activation`, whose cells are
+ * rendered from these values; test/e2e/view-autoplay-activation.spec.ts expects exactly them). `audibleStarts`: `never`,
+ * `after-host-act` (once the page has the user's activation, at the guest's next autoplay attempt) or `at-once`;
+ * `playingReadBack`: the guest's rule on an ancestor of the video, `:has(:playing)`, changes the layout while the video
+ * plays, so the guest reads whether it plays (Chromium parses `:playing` but did not restyle by it while a muted video
+ * played). A muted video starts at once on every engine. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux; BD15:EGRESS-1).
+ */
+export const AUTOPLAY_ACTIVATION_FACTS = {
+    chromium: { audibleStarts: 'never', playingReadBack: false },
+    firefox: { audibleStarts: 'after-host-act', playingReadBack: true },
+    webkit: { audibleStarts: 'at-once', playingReadBack: true },
+} as const;
+
+const AUDIBLE_STARTS = {
+    never: 'does not start, before or after the user\'s act on the host page (the frame has no `autoplay` delegated)',
+    'after-host-act': "starts once the host page has the user's activation (their click or key on it), at the guest's next autoplay attempt, and not before",
+    'at-once': "starts at once, with or without the user's act (Playwright's WebKit enforces no autoplay rule; Safari is not measured)",
+} as const;
+
+const autoplayActivation = (engine: keyof typeof AUTOPLAY_ACTIVATION_FACTS) => {
+    const facts = AUTOPLAY_ACTIVATION_FACTS[engine];
+    const reads = facts.playingReadBack ? 'a rule of the guest\'s on `:has(:playing)` lays out by it, which the guest reads back' : 'a rule of the guest\'s on `:has(:playing)` did not lay out by a playing (muted) video';
+    return `An audible \`<video autoplay>\` ${AUDIBLE_STARTS[facts.audibleStarts]}; ${reads}`;
+};
+
+/**
+ * What the view sees of the host page printed, which a guest reads back as layout (the row `host-print`, whose cells are
+ * rendered from these values; test/e2e/view-host-print.spec.ts expects exactly them). `printMediaInView`: while the host
+ * page's media is `print` (as Playwright emulates it), the view's `print` media matches, so a `@media print` rule of the
+ * guest's applies; `printsInPlaywright`: Playwright prints a page on the engine (`page.pdf()`), and there a print loads the
+ * view's lazy images. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1; BD15:EGRESS-2).
+ */
+export const HOST_PRINT_FACTS = {
+    chromium: { printMediaInView: true, printsInPlaywright: true },
+    firefox: { printMediaInView: true, printsInPlaywright: false },
+    webkit: { printMediaInView: true, printsInPlaywright: false },
+} as const;
+
+const hostPrint = (engine: keyof typeof HOST_PRINT_FACTS) => {
+    const facts = HOST_PRINT_FACTS[engine];
+    const media = facts.printMediaInView ? "the view's `print` media matches while the host page's does" : "the view's `print` media does not match while the host page's does";
+    const print = facts.printsInPlaywright ? "a print of the host page loads the view's lazy image" : 'a print is not measured (Playwright prints on Chromium only)';
+    return `${media}; ${print}`;
+};
+
+/**
  * Whose edits the user's undo and redo keys walk in a field of the view (the row `undo-history-scope`, whose cells are
  * rendered from these values; test/e2e/view-undo-history.spec.ts expects exactly them). `historyIsThePage`: one undo
- * history for the page, every frame's edits in it, so once the user's own edits in the guest's field are undone, their
- * Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input`
- * (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
+ * history for the page, every frame's edits in it, so the user's Undo or Redo in the view undoes or redoes the page's
+ * newest edit first: past their newer edits in the guest's field, their typing in a field of the host page or of the
+ * page's other frames, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there. Values of Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.1, Linux).
  */
 export const UNDO_HISTORY_FACTS = {
     chromium: { historyIsThePage: false },
@@ -115,7 +180,7 @@ export const UNDO_HISTORY_FACTS = {
 } as const;
 
 const undoHistory = (engine: keyof typeof UNDO_HISTORY_FACTS) => UNDO_HISTORY_FACTS[engine].historyIsThePage
-    ? "The page's: once the user's own edits in the guest's field are undone, their Undo or Redo there undoes or redoes their typing in a field of the host page, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
+    ? "The page's: the user's Undo or Redo in the view undoes or redoes the page's newest edit first, whichever field it is in: past their newer edits in the guest's field, their typing in a field of the host page or of the page's other frames, same-origin or not, with trusted `beforeinput` and `input` (`historyUndo`, `historyRedo`) there"
     : "The frame's: the user's Undo or Redo in the guest's field walks the view's edits only, never the host page's";
 
 const E2E = 'test/e2e/';
@@ -599,16 +664,40 @@ export const ENGINE_DIFFERENCES = {
         chromium: '`pointerdown` and `auxclick` of button 1, then a cancelable `paste` and `beforeinput` (`insertFromPaste`), and `input` (Chromium 159, Linux); a middle button pressed while another is down raises no `pointerdown` (a `pointermove` and `mousedown` of button 1), and released after the other no `auxclick` (`pointerup` and `mouseup` of button 1), before the same `paste`',
         firefox: 'The same events as Chromium for a middle-click (Firefox 159, Linux); an `auxclick` of button 1 in every order of a chord',
         webkit: 'Pastes nothing, into the view or a control of the host page (WebKit 27.2, WPE)',
-        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord; WebKit is the control of an engine without the path",
+        why: "The platform's selection model, which only X11 and Wayland builds have. Made uniform in the view: the user's latest act is read from the button state of every pointer and mouse event (VIEW_BUTTON_EVENTS), and any button but the primary and the secondary one admits no insertion (VIEW_INSERTIONS, BD10:EMBEDDER-1), whatever events the engine raises around it, so no engine pastes the selection into a control of the view, by a middle-click or a chord, where the view hears the press; on a guest's media controls it hears none (the row `media-primary-paste`); WebKit is the control of an engine without the path",
         tests: [`${E2E}view-insertions.spec.ts`],
+    },
+    'media-primary-paste': {
+        what: "Whether a middle click on the controls of a guest's `<video controls>` or `<audio controls>` pastes Linux's PRIMARY selection into the guest's field, when the guest re-renders the pressed player and refocuses the field between the press and the release",
+        chromium: mediaPrimaryPaste('chromium'),
+        firefox: mediaPrimaryPaste('firefox'),
+        webkit: mediaPrimaryPaste('webkit'),
+        why: "The engines' media controls, which keep the press to themselves, and the platform's selection model. Documented, not handled (OR-2026-12-18-media-primary-paste): the residual `mediaPrimaryPaste` of the `insertion` row of INHERITED_CONTEXT (BD15:EMBEDDER-2, BD15:EMBEDDER-1). Each lever alone (the re-render, the refocus) and the same play on a `div` paste nothing on every engine",
+        tests: [`${E2E}view-media-primary-paste.spec.ts`],
+    },
+    'autoplay-activation': {
+        what: "Whether, with `allowAutoplay: true`, a guest's audible `<video autoplay>` starts before and after the user's click or key on the host page, and whether the guest's CSS reads it back (`:playing`)",
+        chromium: autoplayActivation('chromium'),
+        firefox: autoplayActivation('firefox'),
+        webkit: autoplayActivation('webkit'),
+        why: "The engines' autoplay rules: Firefox lets a frame's audible media start once the page has the user's activation, whatever the frame's delegation; Chromium needs `autoplay` delegated to the frame, which the view never has. Documented, not handled (OR-2026-12-18-autoplay-activation): on Firefox the guest learns one bit, whether the user has acted on the host page yet, the residual `autoplayActivation` of the `permissionsPolicy` row of INHERITED_CONTEXT (BD15:EGRESS-1)",
+        tests: [`${E2E}view-autoplay-activation.spec.ts`],
+    },
+    'host-print': {
+        what: "What the view sees of the host page printed, which a guest reads back as layout: its `print` media, and its lazy images loaded for the print",
+        chromium: hostPrint('chromium'),
+        firefox: hostPrint('firefox'),
+        webkit: hostPrint('webkit'),
+        why: "Printing a page lays every frame of it out again for print. Documented, not handled (OR-2026-12-18-host-print): the residual `hostPrint` of the `hostPresentation` row of INHERITED_CONTEXT (BD15:EGRESS-2)",
+        tests: [`${E2E}view-host-print.spec.ts`],
     },
     'undo-history-scope': {
         what: "Whose edits the user's undo and redo keys walk in a field of the view: the frame's, or the page's, every frame's edits in one history",
         chromium: undoHistory('chromium'),
         firefox: undoHistory('firefox'),
         webkit: undoHistory('webkit'),
-        why: "The engine's editing model. Documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view would take keyboard undo from the user in the guest's fields on every engine; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
-        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}sealed-reach.spec.ts`],
+        why: "The engine's editing model. By default documented, not handled (OR-2026-12-13-undo-history): cancelling the keys in the view takes keyboard undo from the user in the guest's fields on every engine, so it is the embedder's option, `allowUndo: false` (OR-2026-12-18-undo-opt-out), for an app that undoes its own way; the guest cannot run the command itself (the `undoHistory` row). Measured with the Linux builds' keys; Safari on macOS and iOS is not measured",
+        tests: [`${E2E}view-undo-history.spec.ts`, `${E2E}view-allow-undo.spec.ts`, `${E2E}sealed-reach.spec.ts`],
     },
     'drag-into-a-frame': {
         what: "Which drag from outside the view the suite can release over a sandboxed frame",

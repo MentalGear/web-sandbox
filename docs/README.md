@@ -33,8 +33,9 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 
 ## Planning
 
-- [**BACKLOG.md**](BACKLOG.md) — the open work: what is not done, is deferred or waits for the owner, and the
-  limits documented as accepted. Finished items are in the archive.
+- [**backlog/**](backlog/README.md) — one file per backlog item, whatever its status, and the index generated from their
+  headers: the open work (what is not done, is deferred or waits for the owner), the limits documented as accepted and
+  the finished items.
 - [**design/**](design/README.md) — the design, built and reviewed: one app per element (`start(app)`), what an app hands
   to the host page, and the served document (`OR-2026-11-07-served-document`), with the order of the work (their invariants are in the [threat model](THREAT-MODEL.md#the-invariants-of-one-app-per-element)).
   [05](design/05-build-order.md) says which rows are built, and each built row's "As built" note in its part says what
@@ -87,12 +88,12 @@ Each ADR states its decision as it stands; how it changed is in [the archive](ar
 ## Archive
 
 - [**archive/**](archive/README.md) — history, not current state: the security review reports (adversarial, broad,
-  focused, verification, review rounds 1 to 5, the S74 board's passes 1 to 14 and the design reviews), the done backlog items, and the finished research notes. A finding or a
-  backlog item cited by ID (`R5:M-2`, `S44`) resolves there through [ids.ts](ids.ts).
+  focused, verification, review rounds 1 to 5, every pass of the S74 board and the design reviews), the backlog's history files, and the finished research notes. A finding cited by ID
+  (`R5:M-2`) resolves there through [ids.ts](ids.ts); a backlog item (`S44`) resolves to its file in [backlog/](backlog/README.md).
 
 ## Reading order
 
 To integrate the sandbox, read the [API reference](API.md). To work on it, start with
-[ARCHITECTURE.md](../ARCHITECTURE.md) for the current state and the [backlog](BACKLOG.md) for the open work, then
+[ARCHITECTURE.md](../ARCHITECTURE.md) for the current state and the [backlog](backlog/README.md) for the open work, then
 [ADR-001](ADR-001-continue-or-adopt.md) for why the project exists in the form it does. The
 research index is the primary asset — ADR-001 argues it is the hardest part to replicate.

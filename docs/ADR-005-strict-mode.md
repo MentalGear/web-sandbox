@@ -49,7 +49,7 @@ all, with the realms named as there (`strict-worker` is the guest's worker). `VI
 on, and the render port is the view's and the worker's alone
 ([ADR-002](ADR-002-host-guest-broker.md#strict-mode-renders-bypass-the-host)).
 
-<!-- describes: adr005:ports sig:7d7f -->
+<!-- describes: adr005:ports sig:fe14 -->
 <!-- generated:begin adr005-ports -->
 | Port | Ends | Carries |
 | :--- | :--- | :--- |
@@ -59,7 +59,7 @@ on, and the render port is the view's and the worker's alone
 <!-- generated:end -->
 
 <!-- generated:begin adr005-init-view -->
-On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, workerPrelude, appFiles, entry, html, autoResize, allowAnimations, allowAutoplay, origins, links }` to the view with the logic and view ports.
+On the wrapper's one `load`, the host posts `INIT_VIEW { workerSource, entryDone, viewFiles, workerPrelude, appFiles, entry, html, autoResize, allowAnimations, allowAutoplay, allowUndo, origins, links }` to the view with the logic and view ports.
 <!-- generated:end -->
 
 The bootstrap accepts exactly one `INIT_VIEW`, from `parent.parent`, in a capture listener that stops it there; it
@@ -371,7 +371,7 @@ isolation), on Android (Chromium isolates partially; Android WebView has no out-
 headless shell. Desktop Chromium 127+ runs it in a process apart from the host page's (`IsolateSandboxedIframes`; turning the feature off
 brings it back). That process is not the view's alone: the sandboxed frames of the page can share one, so the frames of
 another sandbox on the page (a cooperative guest's loop, another strict view's documented stall) can stall this view, and
-its liveness ping then ends it ([S79](BACKLOG.md#s79)). The table is in [API.md](API.md#the-views-cost-to-the-host-page) ([research 16](research/16_view_isolation/README.md)).
+its liveness ping then ends it ([S79](backlog/S79.md#s79)). The table is in [API.md](API.md#the-views-cost-to-the-host-page) ([research 16](research/16_view_isolation/README.md)).
 So the host-thread residual below is the rule outside desktop Chromium, not an engine detail.
 
 ## Probe findings that shaped it

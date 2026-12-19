@@ -13,7 +13,7 @@ The repository contains three prior-art comparisons — [`COMPARISON.md`](../../
 [`IMPROVEMENTS.md`](../../archive/research/IMPROVEMENTS.md) — and **none of them asks whether to continue**.
 Each ends with a verdict in our own favour ("occupies a specific niche", "fills a gap",
 "Best for Local-First… scenarios") without ever stating what would *dis*qualify the project. The
-first version of [`BACKLOG.md`](../../BACKLOG.md) inherited that assumption: 28 items about what to
+first version of [`BACKLOG.md`](../../backlog/README.md) inherited that assumption: 28 items about what to
 build, none about whether to.
 
 This ADR states the case for and against, and the conditions under which the answer flips.
@@ -105,7 +105,7 @@ Sealed mode became host-served with its policy in the served file's `<meta>` (th
 
 A host-served build is therefore scoped as a *CSP-delivery* mode — a second delivery mode, not a
 second origin model. Unique origins are a downgrade; the value is header-delivered CSP. It is an
-open, opt-in item of the [backlog](../../BACKLOG.md#parity-reference).
+open, opt-in item of the [backlog](../../backlog/README.md#parity-reference).
 
 ### The second reason of the decision
 

@@ -76,12 +76,13 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-animations"></a>**`allowAnimations: true` and `allowAutoplay: true` run the app's animations and media on your page's main thread, outside the view's time budget.** | Strict and sealed mode, where the browser runs the view on your page's thread (Firefox, WebKit, Android, the headless shell). | Leave both off, the defaults; the figures are in the view's cost. | [`allowAnimations`](#allowanimations-and-allowautoplay), [the view's cost](#the-views-cost-to-the-host-page) |
 | <a id="ship-thread"></a>**The view shares your page's thread** where the browser places it there, so what it renders is work on that thread. | Strict and sealed mode; Firefox, WebKit, Android, Chromium's headless shell. | Nothing to configure: the budgets bound the view's work, the costs outside them are listed, and `terminate()` ends the sandbox. | [the view's cost](#the-views-cost-to-the-host-page), [Budgets](#budgets) |
 | <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict, cooperative and worker mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
-| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn. | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
+| <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn, and on Firefox it tells the app whether the user has clicked or typed on your page yet ([one bit](#warning-autoplay-activation)). | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
-| <a id="ship-undo"></a>**On WebKit the user's undo in a field of the app can undo their typing on your page.** WebKit keeps one undo history for the page: past their own edits in the app's field, the user's Undo or Redo there undoes or redoes what they typed into your page's fields. The app cannot start it. | Sealed and strict mode on WebKit (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Keep no unsaved typed input of consequence in your page beside the element, or keep it where you can restore it, or cancel the undo of your own fields while the element has the focus. | [the warning](#warning-undo-history) |
+| <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: no undo or redo key in the app reaches the page's history. Where it keeps the browser's undo, keep no unsaved typed input of consequence beside the element, or keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
-| <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, and whether your page is fullscreen**, through the media features its CSS evaluates. Documented, not handled (`OR-2026-12-13-host-presentation`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox. | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). | [The warning](#warning-presentation) |
+| <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, whether your page is fullscreen, and that your page is printed**, through the media features its CSS evaluates and the layout a print gives the view. Documented, not handled (`OR-2026-12-13-host-presentation`, `OR-2026-12-18-host-print`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox, a print on every engine (one bit per print; its lazy images measured on Chromium). | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). Where a print must stay your page's own, the warning says how to take the element out of it. | [The warning](#warning-presentation) |
 | <a id="ship-find"></a>**The app can follow what the user searches for with the browser's find-in-page.** Find-as-you-type scrolls the view to a match the app shows, and the app reads its own scroll: an app that lays out candidate strings at known offsets can tell which one the user's query matched, character by character, while the match is in the view. Reasoned, not measured: no test driver reaches the browser's find bar. | Every mode, on every engine, as in any frame of your page. | Nothing the library can do stops the browser's find bar. Where the user may search your page for something the app must not learn, do not show the app beside it, or end the app (`terminate()`) first. | [Threat model, accepted risks](THREAT-MODEL.md#accepted-risks-and-open-items) |
+| <a id="ship-media-paste"></a>**On Linux with a Chromium browser, a middle click the app lures onto its video or audio player can paste what the user last selected into the app's field**, on your page or in any other application: the whole selection, once per click. Documented, not handled (`OR-2026-12-18-media-primary-paste`). | Sealed and strict mode on Chromium on Linux: about 2 to 3% of desktop visitors (Linux about 4% of desktop browsing × a Chromium browser about two thirds), and of them only a user who middle-clicks the app's player while something worth taking is selected (unmeasured). Firefox and WebKit paste nothing. | Nothing in the configuration turns it off. Where users on Linux may have selected something the app must not learn while the app is shown, do not embed an app you do not trust whose media players they would click, or end it (`terminate()`) first. | [The warning](#warning-media-paste) |
 
 ### The warnings
 
@@ -101,7 +102,7 @@ How far: the app places the control anywhere in its own box, by a rule on `:focu
 `:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
 window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
 outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
-sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
+sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](backlog/S111.md#s111)). Measured 2026-12-12, headless, with
 the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
 focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
 into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
@@ -128,7 +129,7 @@ included, and their Tab reveals the control it lands on. The app places the fiel
 window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
 sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
 past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
-2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
+2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](backlog/S111.md#s111)). The library does not check a key against where the
 field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
 400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
@@ -139,28 +140,59 @@ WebKit 27.2; `font-size: 1000px` 63, 81.5 and 63 px.
 a fixed height no taller than the window, the element kept wholly in it, and a confirmation in a `<dialog>` opened with
 `showModal()`, never a control beside or after the element.
 
-<a id="warning-undo-history"></a>**Warning: on WebKit the user's undo in the app's field can undo their typing on your page.** WebKit keeps one
-undo history for the page, every frame's edits in it. Once the user's own edits in a field of the app are undone, their
-next Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) there undoes or redoes, step by step, what they typed into
-your page's fields, and your fields hear trusted `beforeinput` and `input` events of the kinds `historyUndo` and
-`historyRedo`, as if they had pressed the key there (measured 2026-12-13 on WebKit 27.2, Linux; Chromium 159 and Firefox 159
-keep the history within the frame; Safari on macOS and iOS, its Edit menu and iOS's undo gestures are not measured). The
-app cannot start it: its code has no document and no edit command, and the view runs none; it is the user's own key,
-and nothing of it reaches the app. The library leaves the keys to the browser, so the user keeps keyboard undo in the
-app's fields ([`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history); the `undoHistory` row of the
+<a id="warning-undo-history"></a>**Warning: on WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit
+keeps one undo history for the page, every frame's edits in it, and undoes its newest edit first, whichever field it is
+in. So the user's Undo (Control+Z) or Redo (Control+Shift+Z, Control+Y) with the focus in the app, in a field of the
+app's or on another of its elements, undoes or redoes, step by step, past their newer edits in the app, what they typed
+into your page's fields and into the fields of the page's other frames, same-origin or cross-origin; those fields hear
+trusted `beforeinput` and `input` events of the kinds `historyUndo` and `historyRedo`, as if the user had pressed the
+key there (measured 2026-12-18 on WebKit 27.2, Linux; Chromium 159 and Firefox 159 keep the history within the frame;
+Safari on macOS and iOS, its Edit menu and iOS's undo gestures are not measured). The app cannot start it: its code has
+no document and no edit command, and the view runs none; it is the user's own key, and nothing of it reaches the app.
+By default the library leaves the browser's undo to the user in the app's fields
+([`OR-2026-12-13-undo-history`](RULINGS.md#or-2026-12-13-undo-history)); [`allowUndo: false`](#option-allowundo) takes it
+out of the view ([`OR-2026-12-18-undo-opt-out`](RULINGS.md#or-2026-12-18-undo-opt-out); the `undoHistory` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context)).
 
-**What to do:** where WebKit users matter, keep no unsaved typed input of consequence (an amount, a recipient, a draft)
-in a field of your page beside the element, or keep it where you can restore it (save it as it is typed, or in a form you
-can reset to its saved state); or refuse an undo or redo of your own fields while the element has the focus, which keeps
-them on every engine (measured):
+**What to do: for an app that has its own undo, or needs none, set `allowUndo: false`, and let the app undo its own
+way.** The view then cancels the undo and redo keys wherever the focus is in the app (Control+Z, Command+Z,
+Control+Shift+Z, Command+Shift+Z, Control+Y, a keyboard's Undo and Redo keys) and refuses every undo or redo of its
+fields, on every engine, so no key in the app reaches the page's history. The app still hears each key, with its
+modifiers, and sets its fields itself:
 
 ```js
+// the app, in its worker: its own history of a field's values, and the undo key
+const values = [''];
+sandboxView.on('input', 'note', (detail) => { values.push(detail.target.value); });
+sandboxView.on('keydown', 'note', ({ key, modifiers: { ctrl, meta, shift, alt } }) => {
+    const undo = (ctrl || meta) && !shift && !alt && key.toLowerCase() === 'z';
+    if (!undo || values.length < 2) return;
+    values.pop();
+    sandboxView.set('note', { value: values[values.length - 1] });
+});
+```
+
+What raises no event the view can cancel stays the browser's: an Undo chosen from the browser's Edit menu or a field's
+context menu, a touch device's undo gesture, and a key binding of the platform's outside the list above.
+
+Where the app keeps the browser's undo and WebKit users matter: keep no unsaved typed input of consequence (an amount, a
+recipient, a draft) in a field of your page beside the element, or keep it where you can restore it (save it as it is
+typed, or in a form you can reset to its saved state); or refuse an undo or redo of your own fields while the element
+has the focus, which keeps them on every engine (measured), wherever the element is, a shadow root of yours included:
+
+```js
+// `sandbox` is your <web-sandbox> element: its root's focused element is the element while the focus is in the app
 addEventListener('beforeinput', (event) => {
     const history = event.inputType === 'historyUndo' || event.inputType === 'historyRedo';
-    if (history && document.activeElement === sandbox) event.preventDefault();
+    if (history && sandbox.getRootNode().activeElement === sandbox) event.preventDefault();
 }, true);
 ```
+
+This keeps your own document's fields only: the fields of the page's other frames, same-origin or cross-origin, hear
+their own events, which your listener does not. And on WebKit a cancelled undo still takes its entry of the history:
+once the user's Undo in the app was refused for your field, their own Undo in that field does nothing.
+(`document.activeElement === sandbox` fails for an element in a shadow root, where it is the root's host, and
+`:focus-within` matches nothing while the focus is in a frame's document.)
 
 <a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
 Do not put a confirmation, a permission prompt or any control that acts (delete, publish, pay) where the element's height
@@ -239,13 +271,15 @@ reach nothing of the app's, the focus stays in the dialog, and opening the dialo
 field of the app. The prompt must be modal: a non-modal `<dialog>` (`show()`), a popover or a `position: fixed` box
 leaves the element interactive, and the popups stay possible.
 
-<a id="warning-presentation"></a>**Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox).**
+<a id="warning-presentation"></a>**Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed.**
 The app's CSS evaluates the media features of the view's document (`@media` rules, a `media` or `sizes` attribute, a
 `srcset`'s density), and it reads the layout they give back (`rect`, the scroll extents of a scroller of its own), as
 any frame reads its media features with `matchMedia`. Most of them are the user's: reduced motion, contrast, forced
-colours, pointer and hover. Three carry your page's own state on some engines, as they do for any frame of your page.
-This is documented, not handled ([`OR-2026-12-13-host-presentation`](RULINGS.md#or-2026-12-13-host-presentation)): the
-residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresentation` row in the
+colours, pointer and hover. Three carry your page's own state on some engines, as they do for any frame of your page,
+and a print of your page lays the view out again. This is documented, not handled
+([`OR-2026-12-13-host-presentation`](RULINGS.md#or-2026-12-13-host-presentation),
+[`OR-2026-12-18-host-print`](RULINGS.md#or-2026-12-18-host-print)): the residuals `hostColorScheme`, `hostZoom`,
+`hostFullscreen` and `hostPrint` of the `hostPresentation` row in the
 [threat model](THREAT-MODEL.md#channel-hostpresentation).
 - on Firefox, the view prefers the colour scheme the frame inherits from your page: a `color-scheme` on your page's
   root, on the element or on an ancestor, or your page's `<meta name="color-scheme">`, at the mount and whenever it
@@ -256,18 +290,57 @@ residuals `hostColorScheme`, `hostZoom` and `hostFullscreen` of the `hostPresent
   Firefox and WebKit leave the view's resolution at the device's;
 - on Chromium and Firefox, while your page shows an element of its own fullscreen, the view matches
   `display-mode: fullscreen`: one bit, which the user's act started, and which any frame of your page reads. WebKit
-  does not match it.
+  does not match it;
+- on every engine, while your page is printed, the view's `print` media matches, so a `@media print` rule of the app's
+  applies and the layout it changes raises a scroll event the app hears; Chromium also loads the view's lazy images for
+  the print, which the app reads at its next readback: one bit per print, that your page was printed. Reach: every
+  visitor who prints your page while the app is shown (unmeasured; an estimate: rare); for the lazy images, a
+  Chromium-based browser (about two thirds of browsing). Amount: one bit per print.
 
 Measured 2026-12-13, headless, Chromium 159, Firefox 159 and WebKit 27.2
 ([host-presentation.spec.ts](../test/e2e/host-presentation.spec.ts) records each engine's cells): with the user
 preferring light, `color-scheme: dark` on your page's root, on the element or in its `<meta>` made the app read dark on
 Firefox and light on the other two; `zoom: 2` on the element or on the body made the view's `devicePixelRatio` 2 on
-Chromium and left it at the device's on the other two.
+Chromium and left it at the device's on the other two. Measured 2026-12-18 on the same engines
+([view-host-print.spec.ts](../test/e2e/view-host-print.spec.ts)): with your page's media emulated as print, an app's
+`@media print` rule applied in the view and raised a second scroll event on all three; Chromium's `page.pdf()` loaded the
+app's lazy image (its scroller's extent 30025 → 30035 px). Playwright prints on Chromium only, so a print on Firefox and
+WebKit is not measured beyond the print media.
 
 **What to do:** where one of these is a setting of your page's that must stay its own, keep it off the element's
 path: state no `color-scheme` on your page's root, the element or its ancestors and no `<meta name="color-scheme">`
 (style your page's theme by a class of its own instead), and set no CSS `zoom` on the element or its ancestors (the
-browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing.
+browser's own zoom is the user's, and every page's). The fullscreen bit needs nothing. Where that your page is printed
+must stay its own, remove the element in a `beforeprint` listener and put it back in an `afterprint` one (a removal ends
+the app's environment, and the insertion builds it again; reasoned, not measured with a print).
+
+<a id="warning-media-paste"></a>**Warning: on Linux with a Chromium browser, a middle click on the app's video or audio player can paste what the user last selected into the app's field.**
+On Linux a middle click pastes the PRIMARY selection: whatever the user last selected, on your page or in any other
+application, without copying it. The view refuses that paste wherever it hears the press
+([what enters a control](#forms-and-the-browsers-autofill)), but the browser's controls of a `<video controls>` or
+`<audio controls>` keep the press to themselves. On Chromium, when the app re-renders the pressed player and puts the
+focus back in its field (`set(id, { focus: true })`) between the user's middle press on the player and its release,
+the release pastes the selection into the field, and the app's worker reads it. This is documented, not handled
+([`OR-2026-12-18-media-primary-paste`](RULINGS.md#or-2026-12-18-media-primary-paste)): the residual
+`mediaPrimaryPaste` of the `insertion` row in the [threat model](THREAT-MODEL.md#channel-insertion).
+
+- **Reach**: Linux (about 4% of desktop browsing) × a Chromium-based browser (about two thirds) ≈ 2 to 3% of desktop
+  visitors (StatCounter's worldwide figures, not measured here); × middle-click paste on (the default of GNOME and KDE;
+  the share that turns it off is unmeasured); × a middle click the app must lure onto its player while something worth
+  taking is selected (unmeasured; an estimate: a small fraction of those users).
+- **Amount**: the whole primary selection, once per click; it repeats only with another click.
+
+Measured 2026-12-18, headless, Chromium 159, Firefox 159 and WebKit 27.2 on Linux
+([view-media-primary-paste.spec.ts](../test/e2e/view-media-primary-paste.spec.ts) records each engine's cells):
+`HOST-API-KEY sk_live_123456`, selected on the host page, was pasted into the app's field and reached its worker on
+Chromium, on a video and an audio player, with both levers pulled during the press or on the app's own timer; Firefox
+and WebKit pasted nothing; the re-render alone, the refocus alone, and the same play on a `div` pasted nothing on any
+engine.
+
+**What to do:** nothing in the configuration turns it off, and the selection is the user's, from any application, so
+your page cannot keep it in. Where users on Linux with a Chromium browser may have selected something the app must not
+learn while it is shown, do not embed an app you do not trust whose video or audio players they would click, or end
+the app (`terminate()`) first.
 
 ---
 
@@ -525,12 +598,12 @@ is a browser nothing here was run on.
   Chromium, Firefox and WebKit that the installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which
   headless is its headless shell, Firefox 159.0 and WebKit 27.2). Each engine's suite runs in three shards, and a shard
   whose inputs (every file but the Markdown ones) already passed on its engine is not run again
-  ([T10](BACKLOG.md#t10)). The suite refuses to run a browser of another version than the one the installed
+  ([T10](backlog/T10.md#t10)). The suite refuses to run a browser of another version than the one the installed
   Playwright expects (`test/e2e/browser-checked.ts`), so every result is of that version. The engines' differences that
   change a guarantee are in [the engine ledger](THREAT-MODEL.md#engine-differences-that-change-a-guarantee).
 - **Measured beyond CI**, by hand or in a study, each where it is cited: headed Chromium 159, Firefox 159 and WebKit
   27.2 (the browser-drawn popups and the modal prompt, 2026-12-12); desktop Chromium's full build for the process
-  isolation of the view ([S79](BACKLOG.md#s79) carries its probes) and for the popup blocker
+  isolation of the view ([S79](backlog/S79.md#s79) carries its probes) and for the popup blocker
   ([research 30](research/30_links_popup/README.md)); Chromium 158 for the autofill state of a field
   ([research 29](research/29_autofill/README.md): no CI job has a seeded profile); Electron 45.4.1 for the served file
   on a `file:` page and on a custom scheme ([research 34](research/34_non_http_host/README.md)).
@@ -544,7 +617,7 @@ is a browser nothing here was run on.
 
 ## Configuration
 
-<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:77eb5a256739bdaadaec720bd168f2f1cb46 -->
+<!-- describes: options, capabilities, api:SandboxConfig, api:SandboxConfigOptions, api:StrictSandboxConfig, api:CooperativeSandboxConfig, api:WorkerSandboxConfig, api:SealedSandboxConfig, api:NetworkSandboxOptions sig:6bcf5a2567398c1adaecc6ff46caf2f1cb46 -->
 [`start(app, grants)`](#startapp-grants) takes the options of a `SandboxConfig` as its two arguments: `html` and `entry`
 in the app (`SandboxApp`), every other option in the grants (`SandboxGrants`). A `SandboxConfig` is the configuration of
 one of the modes the [build](#builds) has (`SandboxConfigByMode`), a union keyed by `mode`. The default build has `SealedSandboxConfig`
@@ -557,13 +630,13 @@ network option, are [refused](#builds). Strict mode's `origins` has no `scripts`
 `mode: 'strict'`, so `{ origins }` without it does not type-check). How `start()` reads them (each argument its own
 keys, over the defaults, copied, validated whole, and what it refuses) is under [`start()`](#startapp-grants) below.
 
-- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
+- `SandboxConfig` narrows each mode: `entry`, `allowAnimations`, `allowAutoplay`, `allowUndo` and `links` only in strict and sealed mode, `workerExecutionTimeout` not in cooperative mode (sealed mode has no `execute()`, so it ignores it),
   `html` and `autoResize` not in worker mode, `unsafeCapabilities` not in strict or sealed mode, `origins` and
   `fetchBridge` not in sealed mode. Options from JSON are held to the same rules at run time: an option outside its
   modes (the Modes column) is ignored and takes its default, with one warning for `entry`, `allowAnimations`,
-  `allowAutoplay`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
+  `allowAutoplay`, `allowUndo`, `links`, `unsafeCapabilities` and `autoResize`, silently for `html` and `workerExecutionTimeout`. A value an
   option cannot take makes `start()` throw a `TypeError` that names the option, in every mode, except `autoResize`,
-  `workerExecutionTimeout`, `allowAnimations` and `allowAutoplay`, whose values are not checked where the mode ignores
+  `workerExecutionTimeout`, `allowAnimations`, `allowAutoplay` and `allowUndo`, whose values are not checked where the mode ignores
   them.
 - Sealed grants that name `origins` or `fetchBridge` (with any value but `undefined`), with `mode: 'sealed'` written
   or with no `mode`, are not ignored but refused, since either would open the network the mode does not have:
@@ -603,6 +676,7 @@ The default build (sealed mode alone) and the build with the network modes accep
 | [`callLimits`](#option-calllimits) | `CallLimits` | 1000 calls and 64 MiB per second | all |
 | [`allowAnimations`](#option-allowanimations) | `boolean` | `false` | strict, sealed |
 | [`allowAutoplay`](#option-allowautoplay) | `boolean` | `false` | strict, sealed |
+| [`allowUndo`](#option-allowundo) | `boolean` | `true` | strict, sealed |
 | [`guestWrites`](#option-guestwrites) | `boolean` | `false` | all |
 | [`links`](#option-links) | `readonly string[]` | `[]` (no link opens) | strict, sealed |
 
@@ -708,7 +782,15 @@ Whether CSS animations and transitions run in the view. **While `true`, they run
 - **Default:** `false`
 - **Modes:** strict, sealed
 
-Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+Whether `<video autoplay>` and `<audio autoplay>` in the view start on their own; while `false` the `autoplay` attribute is removed and media plays only when the user starts it. With `true`, playing media costs your page's main thread where the view shares it, for as long as it plays, outside the time budget (the measured figures: [the view's cost, (d)](#d-outside-the-bound)), and on Firefox the app learns one bit of your page's: whether the user has clicked or typed on it yet, since its audible media starts only then (documented, not handled: `OR-2026-12-18-autoplay-activation`). Left out or `false` keeps it off. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes. See [below](#allowanimations-and-allowautoplay).
+
+#### Option `allowUndo`
+
+- **Type:** `boolean`
+- **Default:** `true`
+- **Modes:** strict, sealed
+
+Whether the browser's undo and redo work in the app's fields. **On WebKit the page has one undo history, so while `true` the user's Undo or Redo in a field of the app can undo or redo their typing in your page's fields and in the page's other frames** ([the warning](#warning-undo-history)). Left out or `true` keeps them. `false`, for an app that undoes its own way, cancels the undo and redo keys in the view (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, a keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine; the app still hears each key, with its `modifiers`, and sets its fields' values itself. An Undo from the browser's Edit menu or a field's context menu, and a touch device's undo gesture, raise no event the view can cancel and stay the browser's. A value that is not a boolean makes `start()` throw a `TypeError` in strict and sealed mode. Ignored with a warning in other modes.
 
 #### Option `guestWrites`
 
@@ -1044,7 +1126,7 @@ everything it renders is work on that thread:
 | Firefox | Your page's thread. Fission isolates only cross-site frames, and the view (an opaque-origin sandboxed frame) is placed with the site that created it. |
 | Safari, every WebKit browser | Your page's thread: WebKit has no site isolation. |
 | Android | Chromium isolates partially; Android WebView has no out-of-process frames at all. |
-| Chromium on the desktop | A process apart from your page's, from Chromium 127 (sandboxed frames are isolated). All the sandboxed frames of your page can share that one process, so one sandbox's work can stall another's view ([S79](BACKLOG.md#s79)). Your page's thread where that isolation is off, as in the headless shell. |
+| Chromium on the desktop | A process apart from your page's, from Chromium 127 (sandboxed frames are isolated). All the sandboxed frames of your page can share that one process, so one sandbox's work can stall another's view ([S79](backlog/S79.md#s79)). Your page's thread where that isolation is off, as in the headless shell. |
 
 Rendering follows script: wherever the view's script runs on your page's thread, so does its rendering.
 
@@ -1072,6 +1154,22 @@ hash to allow.
 only when the user starts it with its controls. With `true`, autoplaying media decodes and paints on your page's main
 thread where the view shares it, for as long as it plays, outside the time budget (up to +6 points of your page's main thread
 for 20 looping videos, measured 2026-10-19 on headless Playwright 1.58.1, before the served view: [(d)](#d-outside-the-bound)).
+
+<a id="warning-autoplay-activation"></a>**With `allowAutoplay: true`, on Firefox the app learns whether the user has clicked or typed on your
+page yet.** Firefox starts a frame's audible media only once the page has the user's activation (their click or key
+anywhere on it), and the app's CSS reads whether its video plays (`:playing`) back as layout; it renders its video
+again to try anew. One bit, readable by polling once it changes. Chromium never starts it (the view has no `autoplay`
+delegated); Playwright's WebKit enforces no autoplay rule, so Safari is not measured; muted media starts on every engine
+and says nothing. Documented, not handled
+([`OR-2026-12-18-autoplay-activation`](RULINGS.md#or-2026-12-18-autoplay-activation); the residual
+`autoplayActivation` of the `permissionsPolicy` row in the [threat model](THREAT-MODEL.md#channel-permissionspolicy)).
+Reach: Firefox (about 2 to 3% of browsing, StatCounter's worldwide figure, not measured here) × pages that set
+`allowAutoplay` (unmeasured) × every visitor of such a page. Amount: one bit per page view. Measured 2026-12-18,
+headless, Chromium 159, Firefox 159 and WebKit 27.2 ([view-autoplay-activation.spec.ts](../test/e2e/view-autoplay-activation.spec.ts)
+records each engine's cells): on Firefox the app's video stayed paused until a click or a key on the host page, and
+played after it; with no act it stayed paused. **What to do:** leave `allowAutoplay` off where whether the user has
+acted on your page must stay your page's own; an app that needs sound can start it from its own control, which the
+user presses.
 
 What neither switch removes (measured 2026-10-19 on headless Playwright 1.58.1, before the served view): a pointer moving over many elements with `:hover` rules
 restyles them on every move (80–100% of the thread while the pointer moves; one operation's cost, driven by the user); animated images (GIF,
@@ -1590,7 +1688,11 @@ ran) and `Uncaught (in promise) …` for an unhandled rejection; a throw from `e
 structured clone refuses (a function, a Symbol, a DOM node, an `Event`, a `Response`, a `Proxy`, a `WeakMap`, a
 `Promise`) arrives as a string naming its kind (`[function]`, `[object HTMLDivElement]`), and an `Error` or
 `DOMException` as `{ name, message, stack }`. `count`, `countReset`, `time`, `timeLog`, `timeEnd`, `timeStamp`,
-`profile` and `profileEnd` relay nothing, and reach the browser's own console bounded like a line. WebKit mutes the errors of a cooperative guest's inline scripts and
+`profile`, `profileEnd`, `groupEnd` and `clear` relay nothing; in cooperative mode they reach the browser's own console bounded
+like a line. In a worker (sealed, strict and worker mode) the guest's `console` is an object of the library's that holds
+these methods and no other, in place of the browser's: the browser's console is out of the guest's reach, so its other
+members (Chromium's `context()` and `createTask()`, Firefox's `exception()`, WebKit's `screenshot()`, or one a
+browser adds) are `undefined` there. WebKit mutes the errors of a cooperative guest's inline scripts and
 handlers and of worker mode's worker: they arrive as `Uncaught Script error.`, all the browser gives.
 
 The bounds: `LOG_MAX_ARGS` and `LOG_MAX_STRING` bound the strings; `LOG_MAX_BYTES` bounds all arguments of a line
@@ -1606,8 +1708,8 @@ measures past `LOG_MAX_BYTES` where it arrives. An `Error` anywhere in an argume
 The guest applies them before a line is posted, and sends at most `LOG_EVENTS_PER_SECOND` lines and 4 MiB in any one-second window (one `warn` line when it
 starts dropping), so a flood of values does not reach the host page's thread, a sparse array of a large `length` included
 (it crosses as the placeholder). In cooperative mode the browser's own console gets a
-dropped line not at all and a cut line cut; in worker and strict mode it gets none (the worker's console is not a sink:
-`sandbox-log` is). The element measures every line again on receipt, and dispatches at most `LOG_EVENTS_PER_SECOND`
+dropped line not at all and a cut line cut; in sealed, strict and worker mode it gets none (the worker's console is not a
+sink, since the guest's `console` there holds the relayed methods only: `sandbox-log` is). The element measures every line again on receipt, and dispatches at most `LOG_EVENTS_PER_SECOND`
 guest lines in any one-second window per environment (one warning); the relay's own lines (`<mode> Ready` and its
 `warn` lines) are not counted there, so they always arrive. Lines logged before the guest is connected (a strict
 entry's top level runs before the worker has its port) are kept, at most 1000 and 4 MiB (one window's worth), and
@@ -1616,13 +1718,15 @@ dropped and for which cap. In strict mode the view relays the later uncaught err
 raises them there) within the same `LOG_EVENTS_PER_SECOND` window; the first one it drops sends one `warn` line, also
 not counted (the last line of the table below).
 
-In worker and strict mode an uncaught error or an unhandled rejection is cancelled once it is relayed, so the browser
+In worker and strict mode an uncaught error or an unhandled rejection is counted, cancelled and relayed, so the browser
 does not report it as well. Firefox reports a worker's unhandled rejections to your page's thread all the same, so in
 those modes they have a budget per environment: past 1000 uncaught errors and rejections (rejections handled later
 included), or 1048576 characters of their names and messages (of a rejected string, its length), in any one-second
 window, the sandbox ends: `the guest raised more uncaught errors or unhandled rejections in one second than their
-budget allows`. One error or rejection is not bounded by it: the browser reports it before the sandbox can end, so one
-with a message of hundreds of millions of characters costs your page's thread that one report.
+budget allows`. The count comes first and reads only the event's own field, so a guest that bends what the relay reads
+in its own realm (a field it puts on `Object.prototype`) can lose its line, never the count. One error or rejection is
+not bounded by it: the browser reports it before the sandbox can end, so one with a message of hundreds of millions of
+characters costs your page's thread that one report.
 
 The element's own lines are never rate-limited. The table gives each one with its level and when it is dispatched;
 `…` stands for text that varies. A line with `source: 'guest'` is written in the relay's name and counted as the relay's
@@ -2065,7 +2169,7 @@ runs; in cooperative mode that needs `allow-scripts` (the policy always admits i
 | `sandboxFiles` | ✓ | ✓ | ✓ | ✓ |
 | `sandboxFetch` | ✓ (always refused: `FETCH_NOT_ALLOWED`, sealed mode has no network) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) | ✓ (refused without `fetchBridge`) |
 | `sandboxView` | ✓ | ✓ | — | — |
-| `console` relayed | every method that logs ([`sandbox-log`](#sandbox-log--sandboxlog)) | every method that logs | every method that logs | every method that logs |
+| `console` | the relayed methods only ([`sandbox-log`](#sandbox-log--sandboxlog)): the library's object, in place of the browser's | the relayed methods only | the document's own, every method that logs relayed | the relayed methods only |
 
 Sealed mode is strict mode's view and worker with no network, so what is said below of strict mode's worker and view holds
 in sealed mode too, except the request makers: a sealed worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (nor the two
@@ -2293,7 +2397,7 @@ assign `globalThis.fetch = sandboxFetch` to route through the bridge. [ADR-006](
 
 ### `sandboxView` (strict mode)
 
-<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934cf6f -->
+<!-- describes: limit:VIEW_MAX_ELEMENTS, limit:VIEW_MAX_DEPTH, limit:VIEW_MAX_CHARACTERS, limit:VIEW_RENDER_CHARACTERS_PER_SECOND, limit:VIEW_EVENT_LIMITS.maxString, limit:VIEW_EVENT_LIMITS.maxIds, limit:VIEW_EVENT_LIMITS.maxFields, limit:VIEW_EVENT_LIMITS.maxTotal, limit:VIEW_INPUT_IN_FLIGHT, limit:VIEW_SET_STYLE_LIMITS.maxProperties, limit:VIEW_SET_STYLE_LIMITS.maxValue, inherited-context sig:7329ee0cf6ced5b39f62b689f003b322330931f95934bc39 -->
 | Member | Signature | Description |
 | :--- | :--- | :--- |
 | `render` | `(html: string, into?: string \| null) => void` | Replaces the view's body, or the children of the element with id `into`. At most `VIEW_RENDER_MAX_LENGTH` characters (else `RangeError`). The latest render per target wins; one operation is in flight at a time. |
@@ -2481,7 +2585,7 @@ or key anywhere on it, not only the click the app's handler reacts to). Never bu
     scroll?: { top: number, left: number, width: number, height: number, clientWidth: number, clientHeight: number },
                                          // scroll: the scrolled element's position and extent (the document's: its root)
     rect?: { x: number, y: number, width: number, height: number }, // with the `rect` option: the handler's element, view CSS px
-    modifiers?: { alt: boolean, ctrl: boolean, meta: boolean, shift: boolean }, // pointer*, wheel
+    modifiers?: { alt: boolean, ctrl: boolean, meta: boolean, shift: boolean }, // pointer*, wheel, keydown
     time?: number,                       // pointer*, wheel, scroll: the event's timeStamp, whole ms
     coalesced?: number,                  // pointermove, wheel, scroll: how many raw events this one stands for
     truncated?: true,                    // something in this detail was cut
@@ -2529,7 +2633,7 @@ the view, gestures, custom sliders and virtual lists, all of it guest code in th
   so the guest can learn the colour scheme, reduced motion, contrast, forced colours, pointer, hover, resolution and
   display mode media features of the view's document, as an opaque iframe does with `matchMedia`. The colour scheme
   follows your page's on Firefox, the resolution a CSS `zoom` on the element or an ancestor on Chromium, and the
-  display mode your page's fullscreen on Chromium and Firefox ([the warning](#warning-presentation)). A worker has no `matchMedia`, `screen` or
+  display mode your page's fullscreen on Chromium and Firefox; `print` matches while your page is printed ([the warning](#warning-presentation)). A worker has no `matchMedia`, `screen` or
   `devicePixelRatio` of its own.
 - **`preventDefault`**: the view cancels the wheel's default (scrolling) inside the element, or anywhere with `null`.
   While such a subscription exists, scrolling over the sandbox waits for the view's thread, as over any frame with a
@@ -2597,7 +2701,7 @@ tooltips) and the modal `<dialog>` for your own prompts are in [Before you ship]
 
 ### Forms and the browser's autofill
 
-<!-- describes: view-forms, view-insertions, inherited-context sig:53788926cf6f -->
+<!-- describes: view-forms, view-insertions, inherited-context sig:53788926bc39 -->
 
 A guest's form gets nothing of the browser's autofill or autocomplete, in strict and sealed mode, and the guest's worker
 receives from a control only what the user entered into that control; its CSS can tell which fields of the user's saved
@@ -2626,8 +2730,9 @@ see included.
   in the view before anything is forwarded, and its events are not forwarded either: which fields a fill reached would
   say what the user's saved address or card holds. A value written into the field the user is in, while they are in it, is
   taken as theirs: one suggestion of the browser's they pick for that field (Chromium and Firefox fill the chosen field
-  so), or text an extension inserts where they type. The user's undo and redo keys are the browser's, so on WebKit,
-  past their edits in the app's field, they reach your page's fields ([the warning](#warning-undo-history)).
+  so), or text an extension inserts where they type. The user's undo and redo keys are the browser's unless
+  `allowUndo: false`, so on WebKit, past their newer edits in the app, they reach your page's fields and the page's
+  other frames' ([the warning](#warning-undo-history)).
 - **What enters a control is the user's own act in the view.** The browser can put into a field data that is not the
   view's: on Linux a middle-click pastes the PRIMARY selection, which is whatever the user last selected, on your page
   or any other, without copying it (Chromium and Firefox), and a drag the user starts on your page, another page or the
@@ -2640,7 +2745,9 @@ see included.
   [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
   middle-click (any press but the primary button's), and the middle button pressed or released in any order with the
   primary or the secondary one (a chord, a rolled press), pastes nothing and makes no field the user's, since the view
-  reads the user's act from the state of the buttons, whichever events the browser raises around it; and a drag from
+  reads the user's act from the state of the buttons, whichever events the browser raises around it (but not on the
+  controls of the app's video or audio player, which raise no press to the view: on Chromium on Linux a middle click
+  there can paste the selection, [the warning](#warning-media-paste)); and a drag from
   outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
   insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
   cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
@@ -2672,7 +2779,7 @@ see included.
 
 ## Modes
 
-<!-- describes: options, csp:sealed, reason:sealedNetwork, reason:sealedScriptUnsafe, worker-globals sig:77eb8de801eef72f0b1e -->
+<!-- describes: options, csp:sealed, reason:sealedNetwork, reason:sealedScriptUnsafe, worker-globals sig:6bcf8de801eef72f0b1e -->
 Sealed mode is in every build of the package; strict, cooperative and worker mode are the network modes, in the package
 only when it is built with its flag ([Builds](#builds)).
 
@@ -2719,9 +2826,13 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 ## Mode limits
 
-<!-- describes: mode-limits sig:92a9 -->
-<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser, stated once. Each limit is a row of the registry `MODE_LIMITS`
-(`src/lib/mode-limits.ts`); the README links here.
+<!-- describes: mode-limits sig:2cbb -->
+<a id="mode-limits"></a>What each mode leaves to the embedder and to the browser. Each limit is a row of the registry `MODE_LIMITS`
+(`src/lib/mode-limits.ts`); the README links here. The residuals ruled documented, not handled, which some engines or
+the user's acts leave (the undo history, your page's presentation, a middle click on a media player, find-in-page,
+autofill presence, a cooperating frame and the rest) are not repeated here: they are the rows of
+[Before you ship](#before-you-ship), with their warnings, and of the
+[threat model](THREAT-MODEL.md#the-host-pages-context), each with its ruling in [RULINGS.md](RULINGS.md).
 
 <a id="what-sealed-and-strict-mode-do-not-cover"></a>
 ### What sealed and strict mode do not cover
@@ -2747,7 +2858,7 @@ network, so the items about requests and cookies are strict mode's):
   moves, and Firefox's cost of unhandled rejections.
 
   One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
-  one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
+  one documented stall over about 5 s ends the sandbox ([S79](backlog/S79.md#s79)), and because all the sandboxed
   frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
   ([research 16](research/16_view_isolation/README.md)). `terminate()` ends such a flood, after the reports
   already queued are processed.
@@ -2768,7 +2879,7 @@ network, so the items about requests and cookies are strict mode's):
   select on Chromium and their drop of the app's own text into a field on Firefox ([the
   warning](#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a customizable
   select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
-  ([S111](BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
+  ([S111](backlog/S111.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
   What to do: [the warning](#warning-keys-scroll).
 - **The pointer and the window.**
   On Firefox a cursor image of the app's is drawn up to 128 px outside the element, while the click lands in the
@@ -3301,7 +3412,7 @@ unsupported, with its kind named: an `Error`, an `ImageData`, a `SharedArrayBuff
 a typed array or a `DataView` over one. The guest's own sender refuses one before it posts (its broker and console relay
 measure the copy they would send), so no message of the library's carries one to your page. What a browser does with
 a resizable buffer before any receiver can measure it (Chromium reserves its maximum while it clones or deserialises
-one, in the guest's own worker too) is the browser's, bounded by nothing the library states ([S89](BACKLOG.md#s89)).
+one, in the guest's own worker too) is the browser's, bounded by nothing the library states ([S89](backlog/S89.md#s89)).
 A `Blob` or a
 `File` from the guest is refused wherever it arrives, at any depth (I7): its type is the guest's, and a `blob:` URL made of
 it in your page is a document of your origin, so the guest must send its bytes (`Uint8Array`, `ArrayBuffer`). The library's
@@ -3313,8 +3424,11 @@ own walks of a delivered value follow its own keys, never an array's `length`.
 
 Every channel through which guest activity makes the host page, the view or the network do work, with its bounds in
 count, bytes and time, the constant behind each, the bound on what it costs the host page, what it reaches of the network
-in sealed mode (nothing, but the URLs you list in [`links`](#links), on the user's click), and the test that checks it.
-A channel with no bound in one of the three says why in that cell. The table is `CHANNEL_BUDGETS` of
+in sealed mode (nothing, but the URLs you list in [`links`](#links), on the user's click), where its bounds are
+enforced, and the test that checks it. A channel with no bound in one of the three says why in that cell. Where it is
+enforced is the element on your page, the view (which runs no guest code), or the guest's own realm, which the guest
+shares with the library's bootstrap and can bend: a bound enforced there alone names the path that counts it, which
+reads nothing the guest can change. The table is `CHANNEL_BUDGETS` of
 `src/lib/egress.ts` rendered with the code's values (`test/unit/budgets.test.ts` keeps the rest equal), next to the egress
 table of every surface those channels cross: a surface that relays, budgets or caps and is no channel's fails that test.
 
@@ -3324,31 +3438,31 @@ page, within a stated bound the embedder can end, is fixed by that bound in the 
 or a constant. Measured figures stand in the note under the table, with their date and engines.
 
 <!-- generated:begin budgets -->
-| Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Test |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts |
-| Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters of their names and messages in any second; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts |
-| Calls the guest makes (`bridge.call`), to the embedder's methods | `callLimits.maxPerSecond` in any second, by default `GUEST_CALLS_PER_SECOND` (1000), counted by the guest and again by the host; `MAX_INBOUND_IN_FLIGHT` (256) running at once | `RPC_MAX_BYTES` (34603008) a call, its whole frame measured by both ends; `callLimits.maxBytesPerSecond` a second, by default `GUEST_CALL_BYTES_PER_SECOND` (67108864); `RPC_MAX_INBOUND_BYTES` (67108864) of arguments running at once; a method name of at most `MAX_NAME_LENGTH` (256) characters | none of its own: the embedder's methods run as long as they take | none beyond the count and the bytes | none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach | test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts |
-| Answers to the host's calls (`bridge.expose`) | one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open) | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts |
-| Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
-| `sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf | `fetchBridge.maxConcurrent` at once, at most `MAX_MAX_CONCURRENT` (16); and each as a call | `fetchBridge.maxBytes` a response, at most `MAX_MAX_BYTES` (33554432); its status text and headers at most `MAX_RESPONSE_HEAD` (262144) characters together | `fetchBridge.timeoutMs` a request, at most `MAX_TIMEOUT_MS` (120000) ms | none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it | none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built | src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
-| CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so no refusing check is asked and no report is sent for what the worker did (INHERITED_CONTEXT.cspReporting). The host page's own policy does not reach the view or its worker, so its report endpoint receives nothing from them. The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: the only report that can still reach an endpoint is one a policy on the served file's response makes, for a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
-| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; after the first size, only a growth is a change (the height never decreases within one environment, so no change moves the host page's content up under a pointer over the element), and a growth is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left (only the tallest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
-| Liveness answers (PONG, VIEW_PONG), to the host's probes | one a probe of the host's | a number | `VIEW_LIVENESS_TIMEOUT_MS` (5000) ms for the view to answer; `EXECUTION_TIMEOUT_GRACE_MS` (1000) ms past a deadline for the worker (`workerExecutionTimeout`) | none: the library's own | none | src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts |
-| Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log` | `LOG_EVENTS_PER_SECOND` (1000) a second, counted in the view | each cut at `VIEW_OPTIONS.guestText.maxLength` (2048) characters in the view, before it is posted; each uncaught one counted whole against `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, as the worker counts the ones it sees (WebKit mutes those of a revoked script there); past it the sandbox ends | none of its own: one line each | none beyond the count and the bytes | none | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-4); test/e2e/worker-port-and-view-cost.spec.ts (R4:M-5) |
-| Strict: the view's operations (`sandboxView.render`, `text`, `set`) | one at a time; the body holds at most `VIEW_MAX_ELEMENTS` (50000) elements, `VIEW_MAX_DEPTH` (256) deep; a set names at most `VIEW_SET_STYLE_LIMITS.maxProperties` (16) style properties | `VIEW_RENDER_MAX_LENGTH` (262144) characters an operation, a style value `VIEW_SET_STYLE_LIMITS.maxValue` (1024); `VIEW_RENDER_CHARACTERS_PER_SECOND` (1048576) a second; `VIEW_MAX_CHARACTERS` (1048576) in the body | `VIEW_APPLY_MS_PER_SECOND` (200) ms a second on average, each operation charged in full; the second operation past `VIEW_MAX_OPERATION_MS` (2000) ms within `VIEW_OVERRUN_WINDOW_MS` (300000) ms ends the sandbox | a share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/e2e/view-bound.spec.ts; test/e2e/view-budget.spec.ts; test/unit/view-budget.prop.test.ts; test/unit/view-input.test.ts (set({ css })) |
-| Strict: the view's loads (URL attributes, CSS, and what the browser reports) | `VIEW_URLS_PER_SECOND` (200) a second, each charged before it can start; `VIEW_MAX_URLS` (1000) URL attributes in the body; `VIEW_MAX_DISTINCT_URLS` (10000) distinct URLs over the view's life | what the policy's origins serve: no budget of the library's | none of its own: the rate | a rate: at most `VIEW_URLS_PER_SECOND` (200) loads a second; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none: `blob:` loads of registered files and guest writes only; the view's policy has no network source, and the renderer drops every network URL before the browser sees it | test/e2e/worker-port-and-view-cost.spec.ts (R4:M-2); test/e2e/strict-view-budget.spec.ts; test/unit/view-css-loads.test.ts; test/unit/view-budget.prop.test.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
-| Strict: the view's events, to the guest's `sandboxView.on` handlers | of the types a handler listens to: the discrete ones as they are raised (by the user; `focusin` and `focusout` also by the guest's `set({ focus })`, one `set` a flush); pointer moves, wheel and scroll events coalesced to one per pointer or element, sent at most once per animation frame while fewer than `VIEW_INPUT_IN_FLIGHT` (1) frames are unacknowledged; `VIEW_EVENT_LIMITS.maxIds` (32) ids and `VIEW_EVENT_LIMITS.maxFields` (1000) form fields a detail | each string cut at `VIEW_EVENT_LIMITS.maxString` (65536) characters, all of one frame at `VIEW_EVENT_LIMITS.maxTotal` (262144); the rest numbers and constants | the event path charged to the view's `VIEW_APPLY_MS_PER_SECOND` (200) ms a second; continuous events wait while that budget is in debt | within the view's share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged, with its operations; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/e2e/strict-events.spec.ts; test/e2e/strict-pointer-events.spec.ts; test/e2e/strict-scroll-and-wheel.spec.ts; test/e2e/strict-focus-events.spec.ts; test/unit/view-input.test.ts |
-| Strict: the view's overrun notices (VIEW_FIRST_OVERRUN, VIEW_OVERRUN), to `sandbox-log` and `terminated` | a first overrun's at most once per 9 s of its debt, and one host line an environment; the second ends the sandbox | none: no field | none of its own: the count | a stall past `VIEW_MAX_OPERATION_MS` (2000) ms at most once per `VIEW_OVERRUN_WINDOW_MS` (300000) ms beyond the first; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | test/unit/strict-view-budget.test.ts (the repeated-overrun rule); test/e2e/view-bound.spec.ts |
-| Strict and sealed: the user's click on a link the view marked (`links`), to a new tab of a listed URL | one request a user action: a trusted click on a marked link, sent by the view, and none while a key is held (a repeat's click is none); at most `LINK_TABS_PER_SECOND` (2) tabs in any one-second window per element, counted by the host page, whatever the browser allows; none without a user activation; at most `MAX_LINKS` (32) URLs listed | an index of the list, an integer: a choice among the listed URLs, at most log₂ of their number in bits a user action (5 at `MAX_LINKS` (32)), and at most `LINK_TABS_PER_SECOND` (2) times that in any second; no text of the guest's is part of the URL | the user's action: each request is a click on the link itself, or Enter on it while it has the focus; the app chooses which listed URL each link carries, and which link is under the pointer or has the focus when the user acts, and the browser allows the tab for its 5 seconds of activation | one `window.open` a request, and a tab only for a click; the marking (each link's href looked up once among the listed URLs) and the click's walk to its link (at most `VIEW_MAX_DEPTH` (256) elements) run in the view, within its share of at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | only the URLs the embedder lists in `links`: each a new tab of the browser's, opened by the host page with no opener and no referrer, on the user's click; what a listed site's server learns is which listed URL the click carried, and when | test/unit/links.test.ts; test/unit/view-links.test.ts; test/e2e/links.spec.ts; test/e2e/links-popup-blocker.spec.ts |
-| Cooperative: the guest's own document | none: the guest runs on the host page's thread wherever the engine puts its frame there | none | none: one loop can freeze the host page ([Modes](#modes)) | unbounded: a cooperative-mode limit | not a channel of sealed mode | docs/API.md (cooperative-mode limits) |
+| Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Enforced in | Test |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | the guest's realm, the element | test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1) |
+| Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters of their names and messages in any second; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | the guest's realm alone, on a path that reads nothing the guest can change: `eventField`, `fieldOf`, `charactersOf`, `countUncaught` (in-sandbox-script.ts) | test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts; test/e2e/uncaught-poisoned-fields.spec.ts (BD15:REALM-2) |
+| Calls the guest makes (`bridge.call`), to the embedder's methods | `callLimits.maxPerSecond` in any second, by default `GUEST_CALLS_PER_SECOND` (1000), counted by the guest and again by the host; `MAX_INBOUND_IN_FLIGHT` (256) running at once | `RPC_MAX_BYTES` (34603008) a call, its whole frame measured by both ends; `callLimits.maxBytesPerSecond` a second, by default `GUEST_CALL_BYTES_PER_SECOND` (67108864); `RPC_MAX_INBOUND_BYTES` (67108864) of arguments running at once; a method name of at most `MAX_NAME_LENGTH` (256) characters | none of its own: the embedder's methods run as long as they take | none beyond the count and the bytes | none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach | the guest's realm, the element | test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts |
+| Answers to the host's calls (`bridge.expose`) | one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open) | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | the guest's realm, the element | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts |
+| Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | the element | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
+| `sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf | `fetchBridge.maxConcurrent` at once, at most `MAX_MAX_CONCURRENT` (16); and each as a call | `fetchBridge.maxBytes` a response, at most `MAX_MAX_BYTES` (33554432); its status text and headers at most `MAX_RESPONSE_HEAD` (262144) characters together | `fetchBridge.timeoutMs` a request, at most `MAX_TIMEOUT_MS` (120000) ms | none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it | none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built | the element | src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
+| CSP violation reports, to `violation` | `VIOLATION_EVENT_LIMIT` (100) events an environment (strict mode: per source, and per directive for the view) | each string cut at `VIOLATION_MAX_STRING` (2048) characters before it is posted, by the bootstrap and by the view, and again by the host on receipt | none of its own: the count | none beyond the count | none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so no refusing check is asked and no report is sent for what the worker did (INHERITED_CONTEXT.cspReporting). The host page's own policy does not reach the view or its worker, so its report endpoint receives nothing from them. The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: the only report that can still reach an endpoint is one a policy on the served file's response makes, for a load of a registered file, naming `blob`; the view reports what it dropped here, to the element | the guest's realm, the view, the element | src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts |
+| Content heights (`autoResize`), to the frame's height | `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) a second, and one a frame | a number, at most `AUTO_RESIZE_MAX_HEIGHT` (100000) px | one relayout of the host page's frame a change; after the first size, only a growth is a change (the height never decreases within one environment, so no change moves the host page's content up under a pointer over the element), and a growth is held while the user's pointer is over the element, a press that began there included, and `AUTO_RESIZE_POINTER_QUIET_MS` (500) ms after it left (only the tallest is kept) | a cap: `AUTO_RESIZE_MAX_UPDATES_PER_SECOND` (30) relayouts of the host page's frame a second | none | the element | src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts |
+| Liveness answers (PONG, VIEW_PONG), to the host's probes | one a probe of the host's | a number | `VIEW_LIVENESS_TIMEOUT_MS` (5000) ms for the view to answer; `EXECUTION_TIMEOUT_GRACE_MS` (1000) ms past a deadline for the worker (`workerExecutionTimeout`) | none: the library's own | none | the element | src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts |
+| Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log` | `LOG_EVENTS_PER_SECOND` (1000) a second, counted in the view | each cut at `VIEW_OPTIONS.guestText.maxLength` (2048) characters in the view, before it is posted; each uncaught one counted whole against `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, as the worker counts the ones it sees (WebKit mutes those of a revoked script there); past it the sandbox ends | none of its own: one line each | none beyond the count and the bytes | none | the view | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-4); test/e2e/worker-port-and-view-cost.spec.ts (R4:M-5) |
+| Strict: the view's operations (`sandboxView.render`, `text`, `set`) | one at a time; the body holds at most `VIEW_MAX_ELEMENTS` (50000) elements, `VIEW_MAX_DEPTH` (256) deep; a set names at most `VIEW_SET_STYLE_LIMITS.maxProperties` (16) style properties | `VIEW_RENDER_MAX_LENGTH` (262144) characters an operation, a style value `VIEW_SET_STYLE_LIMITS.maxValue` (1024); `VIEW_RENDER_CHARACTERS_PER_SECOND` (1048576) a second; `VIEW_MAX_CHARACTERS` (1048576) in the body | `VIEW_APPLY_MS_PER_SECOND` (200) ms a second on average, each operation charged in full; the second operation past `VIEW_MAX_OPERATION_MS` (2000) ms within `VIEW_OVERRUN_WINDOW_MS` (300000) ms ends the sandbox | a share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | the view | test/e2e/view-bound.spec.ts; test/e2e/view-budget.spec.ts; test/unit/view-budget.prop.test.ts; test/unit/view-input.test.ts (set({ css })) |
+| Strict: the view's loads (URL attributes, CSS, and what the browser reports) | `VIEW_URLS_PER_SECOND` (200) a second, each charged before it can start; `VIEW_MAX_URLS` (1000) URL attributes in the body; `VIEW_MAX_DISTINCT_URLS` (10000) distinct URLs over the view's life | what the policy's origins serve: no budget of the library's | none of its own: the rate | a rate: at most `VIEW_URLS_PER_SECOND` (200) loads a second; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none: `blob:` loads of registered files and guest writes only; the view's policy has no network source, and the renderer drops every network URL before the browser sees it | the view | test/e2e/worker-port-and-view-cost.spec.ts (R4:M-2); test/e2e/strict-view-budget.spec.ts; test/unit/view-css-loads.test.ts; test/unit/view-budget.prop.test.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts |
+| Strict: the view's events, to the guest's `sandboxView.on` handlers | of the types a handler listens to: the discrete ones as they are raised (by the user; `focusin` and `focusout` also by the guest's `set({ focus })`, one `set` a flush); pointer moves, wheel and scroll events coalesced to one per pointer or element, sent at most once per animation frame while fewer than `VIEW_INPUT_IN_FLIGHT` (1) frames are unacknowledged; `VIEW_EVENT_LIMITS.maxIds` (32) ids and `VIEW_EVENT_LIMITS.maxFields` (1000) form fields a detail | each string cut at `VIEW_EVENT_LIMITS.maxString` (65536) characters, all of one frame at `VIEW_EVENT_LIMITS.maxTotal` (262144); the rest numbers and constants | the event path charged to the view's `VIEW_APPLY_MS_PER_SECOND` (200) ms a second; continuous events wait while that budget is in debt | within the view's share: at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second, averaged, with its operations; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | the view | test/e2e/strict-events.spec.ts; test/e2e/strict-pointer-events.spec.ts; test/e2e/strict-scroll-and-wheel.spec.ts; test/e2e/strict-focus-events.spec.ts; test/unit/view-input.test.ts |
+| Strict: the view's overrun notices (VIEW_FIRST_OVERRUN, VIEW_OVERRUN), to `sandbox-log` and `terminated` | a first overrun's at most once per 9 s of its debt, and one host line an environment; the second ends the sandbox | none: no field | none of its own: the count | a stall past `VIEW_MAX_OPERATION_MS` (2000) ms at most once per `VIEW_OVERRUN_WINDOW_MS` (300000) ms beyond the first; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | none | the view | test/unit/strict-view-budget.test.ts (the repeated-overrun rule); test/e2e/view-bound.spec.ts |
+| Strict and sealed: the user's click on a link the view marked (`links`), to a new tab of a listed URL | one request a user action: a trusted click on a marked link, sent by the view, and none while a key is held (a repeat's click is none); at most `LINK_TABS_PER_SECOND` (2) tabs in any one-second window per element, counted by the host page, whatever the browser allows; none without a user activation; at most `MAX_LINKS` (32) URLs listed | an index of the list, an integer: a choice among the listed URLs, at most log₂ of their number in bits a user action (5 at `MAX_LINKS` (32)), and at most `LINK_TABS_PER_SECOND` (2) times that in any second; no text of the guest's is part of the URL | the user's action: each request is a click on the link itself, or Enter on it while it has the focus; the app chooses which listed URL each link carries, and which link is under the pointer or has the focus when the user acts, and the browser allows the tab for its 5 seconds of activation | one `window.open` a request, and a tab only for a click; the marking (each link's href looked up once among the listed URLs) and the click's walk to its link (at most `VIEW_MAX_DEPTH` (256) elements) run in the view, within its share of at most `VIEW_APPLY_MS_PER_SECOND` (200) ms of each second; see [The view's cost to the host page](#the-views-cost-to-the-host-page) | only the URLs the embedder lists in `links`: each a new tab of the browser's, opened by the host page with no opener and no referrer, on the user's click; what a listed site's server learns is which listed URL the click carried, and when | the view, the element | test/unit/links.test.ts; test/unit/view-links.test.ts; test/e2e/links.spec.ts; test/e2e/links-popup-blocker.spec.ts |
+| Cooperative: the guest's own document | none: the guest runs on the host page's thread wherever the engine puts its frame there | none | none: one loop can freeze the host page ([Modes](#modes)) | unbounded: a cooperative-mode limit | not a channel of sealed mode | nowhere: the channel has no bound | docs/API.md (cooperative-mode limits) |
 <!-- generated:end -->
 
 **What `terminate()` waits for.** It ends any flood, but only after the reports already queued are processed (a queue the
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:4e15 -->
+<!-- describes: budgets sig:2654 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;
@@ -3382,7 +3496,7 @@ that the machine's other load is the same in the baseline as in the window.
 
 | Engine and build | The view runs on | So the bound is on |
 | :--- | :--- | :--- |
-| Desktop Chromium 127+ (`IsolateSandboxedIframes`) | a process apart from the host page's, shared with the page's other sandboxed frames | that process (so another sandbox's work can stall this view, [S79](BACKLOG.md#s79)); the host page's thread gets only the view's bounded notices (VIOLATION, GUEST_ERROR, RESIZE) |
+| Desktop Chromium 127+ (`IsolateSandboxedIframes`) | a process apart from the host page's, shared with the page's other sandboxed frames | that process (so another sandbox's work can stall this view, [S79](backlog/S79.md#s79)); the host page's thread gets only the view's bounded notices (VIOLATION, GUEST_ERROR, RESIZE) |
 | Chromium's headless shell, Chromium with that isolation off | the host page's thread | the host page's thread |
 | Firefox (Fission isolates only cross-site frames; the view is placed with the site that made it) | the host page's thread | the host page's thread |
 | WebKit and Safari (no site isolation) | the host page's thread | the host page's thread |
@@ -3468,7 +3582,7 @@ twice within 5 minutes`), and no operation runs after it; an overrun later than 
 window runs from it. Why not the first: the meter measures wall time on a thread the view shares with your page and the
 machine, so under load it passes 2000 ms for operations that are healthy ([ADR-005](ADR-005-strict-mode.md)).
 
-**Exception: desktop Chromium** ([S79](BACKLOG.md#s79), open). There the view runs in a process apart from the host page's,
+**Exception: desktop Chromium** ([S79](backlog/S79.md#s79), open). There the view runs in a process apart from the host page's,
 so the host page's ticks keep counting while the view is busy, and the view's liveness ping (5000 ms)
 ends the sandbox (`the sandbox view stopped responding`) at the **first** operation that keeps the view silent for longer
 than that, as a 240 000-character bidirectional paragraph does (5.7 s measured, Chromium 145). An overrun of 2 to about 5

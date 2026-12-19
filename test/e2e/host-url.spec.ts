@@ -20,7 +20,7 @@ test.use({ build: 'network' });
  *      `unsafe-url` itself; at most the host origin, and only where the platform sends it;
  *   3. the worker's location is its own blob: URL, and its requests carry no Referer.
  * Where the platform gives the host away and the library cannot stop it, the test asserts the measured
- * per-engine value, so a change in either direction is noticed (platform limits, docs/BACKLOG.md S15):
+ * per-engine value, so a change in either direction is noticed (platform limits, docs/backlog/S15.md):
  *   - location.ancestorOrigins lists the host origin (Chromium, WebKit; Firefox has no such property);
  *   - Firefox and WebKit put the host origin in Referer on image requests when the guest picks a
  *     referrer policy that allows it;

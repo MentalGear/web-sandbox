@@ -17,6 +17,19 @@ import type { LimitValue } from './limits';
 export const ANNOUNCEMENT_TYPE = 'SANDBOX_PORT' satisfies FrameType;
 
 /**
+ * The guest's console methods, each with the level its line is relayed at (null: a call that relays nothing to the host,
+ * bounded and budgeted like a line all the same). One list: the bootstrap wraps each of these (R2:C-2), and in a worker
+ * (worker, strict and sealed mode) they are the only members of the guest's `console` (BD15:REALM-1). The stringified
+ * function spells the list out, typed by this constant, so the two cannot differ.
+ */
+export const CONSOLE_RELAY = [
+    ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
+    ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
+    ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
+    ['profile', null], ['profileEnd', null], ['clear', null],
+] as const;
+
+/**
  * This function is stringified and injected into the sandbox (iframe or worker).
  * It makes (cooperative mode) or receives (worker mode) the guest's end of the channel, relays console output, keeps the
  * EXECUTE escape hatch, and installs the β RPC bridge; in cooperative mode the host's calls and EXECUTE frames wait until
@@ -142,6 +155,7 @@ export function inSandboxScript(
     const mapForEach = Map.prototype.forEach;
     const mapSize = getOwn(Map.prototype, 'size')!.get!;
     const hasOwnProperty = Object.prototype.hasOwnProperty;
+    const toStringTag = Symbol.toStringTag; // the guest's console says what it is, as the platform's does (BD15:REALM-1)
     // What structured clone makes of an error, told apart by its prototype alone (R3:C-3, below): the realm's own
     // prototypes, and the platform's getters of what an error carries where it is not an own property of the clone
     // (Firefox's `stack`; a DOMException's name and message).
@@ -230,6 +244,18 @@ export function inSandboxScript(
     const list = <T>(): T[] => setPrototype([], null);
     const append = (target: unknown[], value: unknown) => defineOwn(target, target.length, { value, writable: true, enumerable: true, configurable: true });
     const publish = (name: string, value: unknown) => defineOwn(g, name, { value, writable: true, enumerable: true, configurable: true });
+    // The guest's console in a worker (BD15:REALM-1, the console relay below): the global's own `console`, with the
+    // attributes and the tag the platform's has, in place of the platform's, and no copy left on the global's prototype
+    // chain (no engine has one there). Made before any guest code runs; one that cannot be made fails the bootstrap, and
+    // with it the worker, rather than leave the platform's console to the guest.
+    const placeConsole = (ours: object) => {
+        for (let proto = protoOf(g); proto; proto = protoOf(proto)) {
+            if (getOwn(proto, 'console') && !deleteOwn(proto, 'console')) throw construct(TypeErrorConstructor, ["[Sandbox] the bootstrap could not take the platform's console off the global's prototype chain"]);
+        }
+        defineOwn(ours, toStringTag, { value: 'console', writable: false, enumerable: false, configurable: true });
+        defineOwn(g, 'console', { value: ours, writable: true, enumerable: false, configurable: true });
+        if (getOwn(g, 'console')?.value !== ours) throw construct(TypeErrorConstructor, ["[Sandbox] the bootstrap could not put its console in place of the platform's"]);
+    };
 
     // ---- One reader of guest values (class G; R5:N-6, and the reader R5:N-2's fix shares). An object the guest
     // hands the library (an option object, an event, a thrown value) can answer each read differently, through a getter or
@@ -260,19 +286,22 @@ export function inSandboxScript(
         rejection: ['PromiseRejectionEvent', 'reason'],
         violation: ['SecurityPolicyViolationEvent', 'effectiveDirective', 'violatedDirective', 'blockedURI', 'sourceFile', 'lineNumber', 'columnNumber'],
     }, null);
+    // One field of an event, through the platform's getter captured above, or once through Reflect.get where the
+    // engine has no such interface; undefined where the read throws (not an event of that interface: a guest's own, or no
+    // such field). It builds no object and reads nothing guest code can replace, so the budget of uncaught errors and
+    // rejections counts on it before anything else (BD15:REALM-2, below).
+    const eventField = (event: unknown, interfaceName: string, field: string): unknown => {
+        const getter = eventGetters[interfaceName + '.' + field];
+        try {
+            return getter ? apply(getter, event, []) : apply(getProperty, undefined, [event, field]);
+        } catch {
+            return undefined;
+        }
+    };
     const readEvent = (event: unknown, kind: 'error' | 'rejection' | 'violation'): Record<string, unknown> => {
         const fields = EVENT_KINDS[kind]!;
         const snapshot = snapshotOf();
-        for (let i = 1; i < fields.length; i++) {
-            const getter = eventGetters[fields[0] + '.' + fields[i]];
-            let read: unknown;
-            try {
-                read = getter ? apply(getter, event, []) : apply(getProperty, undefined, [event, fields[i]!]);
-            } catch {
-                read = undefined; // not an event of that interface (a guest's own), or no such field
-            }
-            keep(snapshot, fields[i]!, read);
-        }
+        for (let i = 1; i < fields.length; i++) keep(snapshot, fields[i]!, eventField(event, fields[0]!, fields[i]!));
         return snapshot;
     };
 
@@ -710,7 +739,8 @@ export function inSandboxScript(
     // data properties only). Which objects the browser takes for errors is its own internal class, never what the object
     // says of itself (Symbol.toStringTag is the guest's to set, S78): so every object's name and message are counted, more
     // than the browser reads, never less (research 18: a model of the browser may only err toward refusing). Each is read
-    // once here, and a getter's answer is counted too; a String object counts as its string.
+    // once (fieldOf), and a getter's answer is counted too; a String object counts as its string. The count
+    // (charactersOf) builds no object and asks nothing of the value but its two fields, so it is made before the text.
     const lengthOf = (value: unknown): number => {
         if (typeof value === 'string') return value.length;
         if (typeof value !== 'object' || value === null) return 0;
@@ -721,26 +751,26 @@ export function inSandboxScript(
             return 0;
         }
     };
-    const reportOf = (value: unknown): { text: string; characters: number } => {
-        if (typeof value === 'string') return { text: cut(value), characters: value.length };
-        if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
-            return { text: typeof value === 'symbol' ? describe(value) : '' + (value as string), characters: 0 };
-        }
-        let name: unknown;
-        let message: unknown;
+    // A field of a thrown or rejected object or function, read once; a getter that throws reads as undefined, and the
+    // other field is read all the same.
+    const fieldOf = (value: unknown, field: 'name' | 'message'): unknown => {
+        if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
         try {
-            name = (value as { name?: unknown }).name;
-            message = (value as { message?: unknown }).message;
+            return (value as Record<string, unknown>)[field];
         } catch {
-            // a getter that throws: what was read so far
+            return undefined;
         }
-        const characters = lengthOf(name) + lengthOf(message);
-        if (!isErrorLike(value)) return { text: describe(value), characters };
+    };
+    const charactersOf = (value: unknown, name: unknown, message: unknown): number => (typeof value === 'string' ? value.length : lengthOf(name) + lengthOf(message));
+    const reportText = (value: unknown, name: unknown, message: unknown): string => {
+        if (typeof value === 'string') return cut(value);
+        if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return typeof value === 'symbol' ? describe(value) : '' + (value as string);
+        if (!isErrorLike(value)) return describe(value);
         const nameText = textOf(name);
         const messageText = textOf(message);
-        return { text: nameText ? (messageText ? nameText + ': ' + messageText : nameText) : messageText, characters };
+        return nameText ? (messageText ? nameText + ': ' + messageText : nameText) : messageText;
     };
-    const errorText = (value: unknown): string => reportOf(value).text;
+    const errorText = (value: unknown): string => reportText(value, fieldOf(value, 'name'), fieldOf(value, 'message'));
     // "Uncaught …" once: Chromium's ErrorEvent message already starts with it, Firefox's and WebKit's do not.
     const uncaught = (text: string) => (apply(startsWith, text, ['Uncaught ']) ? text : 'Uncaught ' + text);
     // One argument's snapshot (R3:C-3): its clone, or, for a value clone refuses deeper in (a function in an object, a
@@ -993,12 +1023,15 @@ export function inSandboxScript(
     // group and groupCollapsed as 'log' lines; trace as a 'log' line that says so; a failed assert as an 'error' line
     // (a passing one does nothing, here and in the browser). count, countReset, time, timeLog, timeEnd, timeStamp,
     // profile and profileEnd relay nothing to the host, but take arguments to the browser's console: they are bounded
-    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd and clear take none.
+    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd takes none, and is budgeted
+    // the same way. The list is CONSOLE_RELAY, spelled out and typed by it.
     type Level = 'log' | 'info' | 'warn' | 'error';
-    const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'dir', 'dirxml', 'table', 'group', 'groupCollapsed', 'trace', 'assert',
-        'count', 'countReset', 'time', 'timeLog', 'timeEnd', 'timeStamp', 'profile', 'profileEnd'];
-    const LEVELS: (Level | null)[] = ['log', 'info', 'warn', 'error', 'log', 'log', 'log', 'log', 'log', 'log', 'log', 'error',
-        null, null, null, null, null, null, null, null];
+    const RELAYED: typeof CONSOLE_RELAY = [
+        ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
+        ['table', 'log'], ['group', 'log'], ['groupCollapsed', 'log'], ['groupEnd', null], ['trace', 'log'], ['assert', 'error'],
+        ['count', null], ['countReset', null], ['time', null], ['timeLog', null], ['timeEnd', null], ['timeStamp', null],
+        ['profile', null], ['profileEnd', null], ['clear', null],
+    ];
     // What one console call relays and what the browser's console is given (null: nothing).
     const consoleCall = (name: string, level: Level | null, args: unknown[]): unknown[] | null => {
         if (name === 'assert' && args.length > 0 && args[0]) return null; // a passing assert: nothing, anywhere
@@ -1024,11 +1057,18 @@ export function inSandboxScript(
     // console arguments in the page's memory (measured: +445 MiB in 90 s of lines within LOG_BYTES_PER_SECOND), and the
     // host's 'sandbox-log' is the documented place to read them.
     const toBrowserConsole = mode === 'cooperative';
-    for (let i = 0; i < CONSOLE_METHODS.length; i++) {
-        const name = CONSOLE_METHODS[i]!;
-        const level = LEVELS[i]!;
-        const original = (sandboxConsole as any)[name];
-        (sandboxConsole as any)[name] = (...args: any[]) => {
+    // Whose members the wrappers are (BD15:REALM-1). In cooperative mode, the guest document's own console, wrapped in
+    // place: its other members stay the browser's, for debugging. In a worker, an object of ours that holds the wrappers
+    // and nothing else, put in place of the platform's console before any guest code runs: a member of the platform's the
+    // list does not name (Chromium's `context()` and `createTask`, Firefox's `exception`, WebKit's `screenshot`, `clear`,
+    // or one an engine adds later) does not exist for guest code: kept, it would write to the browser's console past every
+    // budget of the relay. The platform's object stays in this closure only, and nothing here calls it.
+    const guestConsole: object = toBrowserConsole ? sandboxConsole : {};
+    for (let i = 0; i < RELAYED.length; i++) {
+        const name = RELAYED[i]![0];
+        const level = RELAYED[i]![1];
+        const original = toBrowserConsole ? (sandboxConsole as any)[name] : null;
+        const wrapper = (...args: any[]) => {
             let given: unknown[] | null = null;
             try {
                 given = consoleCall(name, level, args);
@@ -1042,7 +1082,9 @@ export function inSandboxScript(
                 // the browser's console refused it: the relayed line stands
             }
         };
+        defineOwn(guestConsole, name, { value: wrapper, writable: true, enumerable: true, configurable: true });
     }
+    if (!toBrowserConsole) placeConsole(guestConsole);
 
     // ---- The listeners: the egress table's rows for this mode (src/lib/egress.ts; R5:N-1, class E-cpu), and
     // no other. Every platform surface by which guest activity can make work on the host page's thread is a row there,
@@ -1057,8 +1099,8 @@ export function inSandboxScript(
     // Unhandled rejections in every mode, trusted or not: WebKit (every realm) and Firefox (workers) dispatch the
     // platform's own with isTrusted false (measured), and a forged one makes only a line the guest could log itself. What
     // the browser gives is all there is: WebKit mutes the errors of the guest document's inline scripts and of a worker's
-    // blob: script ("Script error.", no error object; measured). Each event is read once, through the platform's getters
-    // (readEvent).
+    // blob: script ("Script error.", no error object; measured). Each event's fields are read through the platform's getters
+    // (eventField, readEvent).
     //
     // Cancelled once relayed (worker and strict mode; cooperative mode leaves the browser's console to the guest document
     // for debugging). An uncaught error that is not cancelled reaches the Worker object in the frame, with its message, on
@@ -1072,7 +1114,7 @@ export function inSandboxScript(
     // or not it is cancelled (measured: 99% busy under the reviewers' flood, cancelled or not; 7 GB in 25 s), and a
     // rejection handled later (rejectionhandled) costs it too. Nothing in the worker can stop that report, so the guest
     // that causes it is stopped instead: past UNCAUGHT_PER_SECOND uncaught errors and rejections, or
-    // UNCAUGHT_CHARACTERS_PER_SECOND characters of what the browser reports of them (reportOf), in any one second, the
+    // UNCAUGHT_CHARACTERS_PER_SECOND characters of what the browser reports of them (charactersOf), in any one second, the
     // bootstrap tells the element once (UNCAUGHT_PAST_BUDGET, on the port only it holds), and the element ends the sandbox
     // with its reason. A report the browser made before that is not undone: one error of hundreds of millions of
     // characters costs what it costs, once. A rejection event the guest dispatches itself counts as well (WebKit's and
@@ -1085,7 +1127,8 @@ export function inSandboxScript(
     // busy with the reports already made, so the element's own message waits behind them, and a guest still raising
     // errors meanwhile would add more (measured: a flood of small rejections kept Firefox's host page 99% busy for the 4 s
     // its frame took to arrive). close() ends the worker after the current task, and the frame, already on the port, is
-    // the element's to read. Before the port is attached the frame waits in the outbox, and the worker stops at attach.
+    // the element's to read. Before the port is attached the frame waits for it: attach() posts it after the lines that
+    // waited, and the worker stops there.
     // The frame leaves in a task of its own, after the event that crossed the budget is dispatched to its end: in strict
     // mode the prelude relays an error from a listener after this one (in-sandbox-view.ts), and its line must leave
     // before the frame that ends the sandbox, which would otherwise drop it.
@@ -1109,7 +1152,8 @@ export function inSandboxScript(
         pastUncaught = true;
         const say = () => {
             pastSaid = true;
-            send({ type: 'UNCAUGHT_PAST_BUDGET' });
+            if (!port) return; // attach() posts the frame
+            post({ type: 'UNCAUGHT_PAST_BUDGET' });
             stopPastUncaught();
         };
         try {
@@ -1119,7 +1163,13 @@ export function inSandboxScript(
         }
     };
     // One row's listener: what it reads of its event, and what the row says to do with it. Null for a type this
-    // bootstrap has no listener for.
+    // bootstrap has no listener for. An error or a rejection is counted first, then cancelled, then relayed (BD15:REALM-2):
+    // the count reads the event's field through the platform's getter and the length of a string, and runs the sliding
+    // windows over lists with no prototype, so nothing guest code changed in its realm (an inherited `get`, `set`, `value`,
+    // `writable`, `enumerable` or `configurable` on Object.prototype, which makes a descriptor literal throw or change)
+    // can skip it. The relay, which builds a snapshot and a line, comes last and in a `try`: if guest code broke it, the
+    // line is lost and the count and the cancel stand. The frame that ends the sandbox leaves in a later task (say, above),
+    // so the line of the one past the budget still arrives before it.
     const listenerFor = (row: { type: string; relay: boolean; cancel: boolean; budget: boolean; stop?: boolean }): ((event: Event) => void) | null => {
         const type = row.type;
         const relay = row.relay === true;
@@ -1130,33 +1180,45 @@ export function inSandboxScript(
         if (type === 'error') {
             return (event: Event) => {
                 if (event.isTrusted !== true) return; // isTrusted is an own, unforgeable property
-                const read = readEvent(event, 'error');
-                const message = read.message;
-                const error = read.error;
-                let text = '';
-                try {
-                    text = error !== null && error !== undefined ? errorText(error) : textOf(message);
-                    if (!text) text = textOf(message) || 'an error';
-                } catch {
-                    text = 'an error';
-                }
-                // relayed and cancelled first, then counted: the line of the one past the budget still arrives
-                if (relay) log('error', [uncaught(text)]);
+                if (budget) countUncaught(lengthOf(eventField(event, 'ErrorEvent', 'message')));
                 if (cancel && port) apply(cancelEvent, event, []);
-                if (budget) countUncaught(lengthOf(message));
+                if (!relay) return;
+                try {
+                    const read = readEvent(event, 'error');
+                    const message = read.message;
+                    const error = read.error;
+                    let text = '';
+                    try {
+                        text = error !== null && error !== undefined ? errorText(error) : textOf(message);
+                        if (!text) text = textOf(message) || 'an error';
+                    } catch {
+                        text = 'an error';
+                    }
+                    log('error', [uncaught(text)]);
+                } catch {
+                    // the line is lost: the count and the cancel above stand
+                }
             };
         }
         if (type === 'unhandledrejection') {
             return (event: Event) => {
-                let report = { text: 'a rejection', characters: 0 };
-                try {
-                    report = reportOf(readEvent(event, 'rejection').reason);
-                } catch {
-                    // a reason that cannot be read: said as 'a rejection'
-                }
-                if (relay) log('error', ['Uncaught (in promise) ' + report.text]);
+                const reason = eventField(event, 'PromiseRejectionEvent', 'reason');
+                const name = fieldOf(reason, 'name');
+                const message = fieldOf(reason, 'message');
+                if (budget) countUncaught(charactersOf(reason, name, message));
                 if (cancel) apply(cancelEvent, event, []);
-                if (budget) countUncaught(report.characters);
+                if (!relay) return;
+                let text = 'a rejection';
+                try {
+                    text = reportText(reason, name, message);
+                } catch {
+                    // a reason that cannot be described: said as 'a rejection'
+                }
+                try {
+                    log('error', ['Uncaught (in promise) ' + text]);
+                } catch {
+                    // the line is lost: the count and the cancel above stand
+                }
             };
         }
         return null;
@@ -1319,6 +1381,7 @@ export function inSandboxScript(
             }
         }
         outbox.length = 0;
+        if (pastSaid) post({ type: 'UNCAUGHT_PAST_BUDGET' }); // past the budget of uncaught errors before the port arrived
         // The lines buffered before the port count against this second's budgets as they leave now (R2:M-2): at most
         // LOG_BUFFER_LIMIT (= LOG_LINES_PER_SECOND) lines and LOG_BYTES_PER_SECOND bytes, what one window holds, so the
         // guest's lines that follow at once wait for the window like any others, and the host dispatches all of them.

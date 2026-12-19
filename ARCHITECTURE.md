@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de877ebcf6f31a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcfbc3931a2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -197,11 +197,16 @@ with its network options left empty: the sealed path never reaches the code that
     decision (2026-11-29) ([API.md](docs/API.md#forms-and-the-browsers-autofill)).
   - *Insertions.* What enters a control at all is an insertion the user's own act in the view admits
     (`VIEW_INSERTIONS`): Linux's PRIMARY selection, which a middle press pastes, and a drag from outside the view are
-    cancelled before the browser applies them.
-  - *Undo.* The user's undo and redo keys in a guest's field are the browser's, as in any frame: on WebKit, whose undo
-    history is the page's, they reach the host page's fields past the user's edits in the view, which the guest cannot
-    start (it has no edit command); documented, not handled (the `undoHistory` row,
-    [`OR-2026-12-13-undo-history`](docs/RULINGS.md#or-2026-12-13-undo-history)).
+    cancelled before the browser applies them, except a middle click on the controls of the guest's media player, which
+    raise no press to the view: on Chromium on Linux, with the guest re-rendering the player and refocusing its field, it
+    pastes the selection; documented, not handled (the `mediaPrimaryPaste` residual,
+    [`OR-2026-12-18-media-primary-paste`](docs/RULINGS.md#or-2026-12-18-media-primary-paste)).
+  - *Undo.* The user's undo and redo keys in a guest's field are the browser's by default, as in any frame: on WebKit,
+    whose undo history is the page's, they reach the host page's fields and the page's other frames past the user's
+    newer edits in the view, which the guest cannot start (it has no edit command); documented, not handled (the
+    `undoHistory` row, [`OR-2026-12-13-undo-history`](docs/RULINGS.md#or-2026-12-13-undo-history)). With the embedder's
+    `allowUndo: false` the view cancels those keys (`VIEW_UNDO_KEYS`) and admits no undo of its fields, and the guest,
+    which hears the keys, undoes its own way ([`OR-2026-12-18-undo-opt-out`](docs/RULINGS.md#or-2026-12-18-undo-opt-out)).
   - *Scroll.* With no act of the user's, nothing of the view scrolls the host page. Focus moves to an element that is not
     under the user's pointer only through the view's one focus function (`focusInView`, with `preventScroll`, revealing
     its target inside the view), which `set({ focus })` and a label's activation use, and every form has `novalidate`,
@@ -210,8 +215,9 @@ with its network options left empty: the sealed path never reaches the code that
     (the `scrollPosition` row's residual `userKeys`, a stated limit).
   - *Presentation.* The guest's CSS reads, as any frame of the page does, the colour scheme the frame inherits from the
     host page (Firefox), a CSS `zoom` of the host page's on the element or an ancestor (Chromium) and whether the page is
-    fullscreen (Chromium, Firefox): the `hostPresentation` row's residuals, documented, not handled
-    (`OR-2026-12-13-host-presentation`; [API.md](docs/API.md#warning-presentation)).
+    fullscreen (Chromium, Firefox), and that the page is printed (its `print` media, and on Chromium its lazy images
+    loaded for the print): the `hostPresentation` row's residuals, documented, not handled
+    (`OR-2026-12-13-host-presentation`, `OR-2026-12-18-host-print`; [API.md](docs/API.md#warning-presentation)).
 - **Links.** The one way out of sealed mode that is not the embedder's own code is a grant of the embedder's:
   `links` (`src/lib/links.ts`). The view marks an HTML `a` whose `href` is a listed URL, character for character, keeps
   every `href` inert, and on the user's trusted click on a marked link sends the host page the link's index; the host
@@ -297,7 +303,7 @@ Each test runs against its build: a unit test of a network mode imports `@src/ne
 
 ## Channels and frames
 
-<!-- describes: channels, frames sig:00c8aa8e -->
+<!-- describes: channels, frames sig:00c83d4e -->
 
 Realms talk on channels, and every message on them is a frame of a declared type. A frame is declared once, with the
 channels it may cross, the realms at its ends, and for each field what bounds it. What a frame carries out of a guest
@@ -339,7 +345,7 @@ How a field is bounded:
 | `WORKER_VERDICTS` | `worker`: strict-worker → view<br>`view-port`: view → host | `verdicts` (not a string), `findings` (not a string) | The verdicts of the worker's start-up gates (startup-gates.ts, workerGates): the worker's first message, posted by its prelude before any code of the guest's exists, which the view hands on to the host after its check-in. The build is `ready` only once they held. |
 | `VIEW_FINDINGS` | `view-port`: view → host | `findings` (not a string) | Sealed mode's view found, in the app's files it was given, what ends the build (build-findings.ts, BUILD_FINDINGS): a stylesheet nested past VIEW_MAX_CSS_DEPTH, or the files with their stylesheets rewritten past MAX_REWRITTEN_BYTES, posted before its check-in, when it makes no file and starts no worker; or, for an entry that did not start before its worker's first message (it did not parse, so its prelude never ran), an import expression its own scan worker found in it. Posted once. The host ends the build with the reason of the first finding. |
 | `VIEW_FILE_NOTES` | `view-port`: view → host | `notes` (cut) | What sealed mode's view noted of the app's stylesheets as it made its files (view-passes.ts, ViewFileNote): a stylesheet it could not read, a reference to a file of the wrong type, a cycle, the URLs it cut. The element says each as the warning strict mode's host page says from its own reading, once per element and text. |
-| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
+| `INIT_VIEW` | `view-init`: host → view | `workerSource` (host), `entryDone` (host), `viewFiles` (host), `workerPrelude` (host), `appFiles` (host), `entry` (host), `html` (host), `autoResize` (host), `allowAnimations` (host), `allowAutoplay` (host), `allowUndo` (host), `origins` (host), `links` (host) | The host hands the view the logic and view ports, at the view's announcement, with what the build shows: posted to the window that announced itself, which is the first frame of the element's frame. |
 | `INIT_WORKER` | `worker`: view → strict-worker | — | The view hands the guest's worker the logic port and the render port. |
 | `EXECUTE` | `logic-port`: host → cooperative, worker, strict-worker | `code` (host) | execute(): code for the guest to run. |
 | `PING` | `logic-port`: host → cooperative, worker, strict-worker | `n` (not a string) | A liveness probe of the host's: the watchdog's (n > 0) or workerExecutionTimeout's (n < 0). |
@@ -503,7 +509,7 @@ belongs to no channel. A bound that depends on the
 platform (the view shares the host page's thread on Firefox, WebKit and Android) is stated as a bound, with the embedder's
 way out: `terminate()`, or removing the element. One gap is open (owner, 2026-10-21: backlogged, not
 mitigated now): on desktop Chromium the view's liveness ping ends a healthy sandbox on one long stall
-([S79](docs/BACKLOG.md#s79)). The
+([S79](docs/backlog/S79.md#s79)). The
 tables are in the API reference: [Limits](docs/API.md#limits) and
 [Budgets](docs/API.md#budgets).
 

@@ -66,16 +66,16 @@ how a spec names its build is in [Two builds](#two-builds).
   `bun run api:check`, `bun run docs:check`, the package smoke test when the package's files changed, and on three
   engines the specs the change touches. CI runs the whole e2e suite and the probes on every push to a pull request, its
   three engines side by side and each engine's suite in three shards, and is the gate of the whole suite; a browser job whose inputs (every file but the
-  Markdown ones) have already passed on its engine is not run again ([T10](docs/BACKLOG.md#t10)). Run the whole suite locally too for a change that moves
+  Markdown ones) have already passed on its engine is not run again ([T10](docs/backlog/T10.md#t10)). Run the whole suite locally too for a change that moves
   many specs at once (the view's document, the harness pages, the fixture). The lifecycle model runs at 400 sequences or
   more when the lifecycle, the frames it reads or the guest's writes change; CI runs it at 40.
 - **One e2e run at a time on a machine.** Runs of several checkouts share the machine's cores, and the specs that
-  measure the host page need them ([S81](docs/BACKLOG.md#s81)): put every e2e and probe run behind one lock,
+  measure the host page need them ([S81](docs/backlog/S81.md#s81)): put every e2e and probe run behind one lock,
   `flock ~/.cache/web-sandbox-e2e.lock <command>`. Write a run's whole output to a file and read the file: a failure's
   detail is not in its last lines.
 - **No edit of served files during a run.** The e2e server serves `src/`, `test/`, `examples/` and `playground/` as
   they are on disk, so an edit there during a run changes what the rest of the run tests
-  ([T10](docs/BACKLOG.md#t10) removes this). Docs, and unit tests no page loads, are safe to edit.
+  ([T10](docs/backlog/T10.md#t10) removes this). Docs, and unit tests no page loads, are safe to edit.
 - **A worktree** (a contributor's second checkout, or an agent's under `.claude/worktrees/`) is created from the default
   branch: reset it to the working branch before anything else. Work is committed there and not pushed; it reaches the
   working branch by cherry-pick, and the gates run again on the merged result, since two changes that each pass can
@@ -105,7 +105,10 @@ All specs run on the shared harness in `test/e2e/fixture.ts`; drive the sandbox 
 
 No fix starts before the owner agrees to it (`OR-2026-12-13-ask-before-fix`): the finding is presented with its
 exploit steps, its impact and scope, and the cost-to-fix trade-off of each option, fixing it or documenting it
-([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). Once agreed:
+([CLAUDE.md, "Before starting a fix"](CLAUDE.md#before-starting-a-fix)). A finding that leaks data states its impact in
+absolute numbers wherever it is reported, a board pass's report included (`OR-2026-12-18-impact-numbers`): its reach, the
+share of users exposed, as the chain of its conditions with each figure's source, and its amount, what moves per act.
+Once agreed:
 
 Every fix names the class of its finding ([research 18](docs/research/18_finding_classes/README.md)), and extends
 that class's single list or chokepoint and its structural test. A fix for one instance only is not done. The classes
@@ -139,6 +142,12 @@ its channel in the [budgets table](docs/API.md#budgets) (a share, a cap or a con
 under the table, dated, with its engines); `CHANNEL_BUDGETS` in `src/lib/egress.ts` is what the table is
 generated from.
 
+Every channel there names where its bound is enforced (`enforced`: the element, the view, or the guest's realm), and
+`test/unit/budgets.test.ts` holds it. A bound enforced inside the guest's realm reads nothing the guest can change: its
+count runs on captured functions, primitives and lists with no prototype, before anything that builds a descriptor or a
+line, and a channel the guest's realm alone enforces names that path (`guestRealmPath`). A count that cannot be made
+fails closed by ending the sandbox, never by letting the guest go on uncounted (BD15:REALM-2).
+
 **The review board's rule:** a board pass is **clean** when none of its confirmed findings leaks data
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
@@ -158,7 +167,7 @@ control drawn past the edge (`OR-2026-12-12-control-past-edge`), and the default
 
 The board clears after two consecutive clean passes, and only findings that reach sealed mode count toward one
 (`OR-2026-10-24-board-scope`).
-In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/BACKLOG.md#s74)).
+In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/backlog/S74.md#s74)).
 
 These are **not** availability findings, and are fixed as any other:
 1. a host page that can never regain control, or a stall bounded by nothing the library states (no cap, no limit,
@@ -171,11 +180,12 @@ These are **not** availability findings, and are fixed as any other:
 
 ## Code and docs: the current state
 
-The code and the docs say what holds now, and why. How it came to be is history: it lives in the review reports, the
-ADRs' amendments and the done backlog items (in [docs/archive/](docs/archive/README.md), where a stable ID leads), and
-in git, which is the final archive. Reports and finished items are moved there, never deleted, and the archive is not
-kept in step with the code. The backlog lists open items only: finishing one moves it to the archive and takes its ID
-out of `OPEN_BACKLOG_ITEMS` in the registry.
+The code and the docs say what holds now, and why. How it came to be is history: it lives in the review reports and the
+ADRs' amendments (in [docs/archive/](docs/archive/README.md), where a stable ID leads), in the backlog items' own files
+([docs/backlog/](docs/backlog/README.md), one per item, finished or not), and in git, which is the final archive.
+Reports are moved to the archive, never deleted, and the archive is not kept in step with the code. An item's status is
+its header's `status`: finishing one changes that line, the index of docs/backlog/README.md regenerates with
+`bun run docs:gen`, and `test/unit/backlog-items.test.ts` checks every header; nothing moves.
 
 **A comment** says what the code guarantees and why, briefly, and cites the decision or finding behind it by a stable
 ID. It does not tell the code's story: no commit, date, review round, PR or phase, nothing the code "used to" do or
@@ -188,7 +198,7 @@ the registry [docs/ids.ts](docs/ids.ts):
 | Form | Names | Example |
 | :--- | :--- | :--- |
 | `R1:`, `R2:`, `R3:`, `R4:`, `R5:` and the finding's own ID | a finding of that review round | `R5:M-2`, `R1:R3-6` |
-| `BD<n>:` (1 to 14) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
+| `BD<n>:` (1 to 15) and the finding's own ID | a finding of the S74 review board's pass n (the registry [docs/ids.ts](docs/ids.ts) lists the passes) | `BD12:EMBEDDER-1`, `BD3:ISO-2` |
 | `AR:`, `BR:`, `FR:`, `VR:` and the finding's own ID | a finding of the adversarial, broad and focused reviews and the verification | `BR:CB1` |
 | `S<n>`, `T<n>`; `BL:` for the B, C, D and H series | a backlog item | `S76`, `BL:D1` |
 | `ADR-<nnn>`, `ADR-<nnn>#<heading anchor>` | an ADR, or one of its sections | `ADR-005` |

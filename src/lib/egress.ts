@@ -159,7 +159,7 @@ const own: EgressRow[] = [
     { realm: 'worker', surface: 'error', modes: VIEW_MODES, owner: 'view', handling: ['relayed', 'cancelled'],
         bound: 'the strict prelude (in-sandbox-view.ts): the entry\'s own error ends the sandbox; a later one is cancelled and relayed as a guest line', test: 'test/e2e/worker-port-and-view-cost.spec.ts (M-1\'s class)' },
     { realm: 'worker', surface: 'unhandledrejection', modes: WORKER_MODES, owner: 'guest-script', handling: ['relayed', 'cancelled', 'budgeted'],
-        bound: `${RELAY_BOUND}; cancelled once relayed (Chromium then reports nothing to the page; Firefox reports it all the same, hence the budget); ${UNCAUGHT_BOUND}`, test: N1 },
+        bound: `${RELAY_BOUND}; counted, then cancelled (Chromium then reports nothing to the page; Firefox reports it all the same, hence the budget), then relayed; ${UNCAUGHT_BOUND}`, test: N1 },
     { realm: 'worker', surface: 'rejectionhandled', modes: WORKER_MODES, owner: 'guest-script', handling: ['budgeted'],
         bound: `counted with the rejections (Firefox's host page: 4–7% busy at 1000 a second); ${UNCAUGHT_BOUND}`, test: N1 },
     { realm: 'worker', surface: 'securitypolicyviolation', modes: WORKER_MODES, owner: 'guest-script', handling: ['relayed', 'capped', 'stopped'],
@@ -315,9 +315,17 @@ export function bootstrapListeners(mode: EgressMode): BootstrapListener[] {
 export const UNCAUGHT_BUDGET = Object.freeze({ count: UNCAUGHT_PER_SECOND, characters: UNCAUGHT_CHARACTERS_PER_SECOND });
 
 /**
+ * Where a channel's bounds are enforced: `host`, the element on the host page; `view`, strict and sealed mode's view,
+ * which runs no guest code; `guest realm`, the bootstrap, beside guest code in its worker or document, whose realm the
+ * guest can bend (CONTRIBUTING, availability findings: a bound enforced there reads nothing the guest can change).
+ */
+export const BUDGET_ENFORCERS = ['host', 'view', 'guest realm'] as const;
+export type BudgetEnforcer = (typeof BUDGET_ENFORCERS)[number];
+
+/**
  * The budgets of every channel of guest activity (backlog S61.4; classes E-cpu and P): what the guest can make the host
  * page, the view or the network do through it, with its count, byte and time bounds, each naming the constant behind it,
- * the cost to the host page where one is measured, and the test that checks it. A row of the table above says how a
+ * the cost to the host page where one is measured, where its bounds are enforced, and the test that checks it. A row of the table above says how a
  * surface is handled; a channel here is what crosses it and how much of it may. docs/API.md, "Budgets", is this list
  * rendered (budgetsTable), and test/unit/budgets.test.ts keeps the two equal, resolves every constant named to the value
  * the code has, checks that every test named exists, and that every row above that relays, budgets or caps a surface is
@@ -347,6 +355,15 @@ export interface ChannelBudget {
      */
     readonly sealed: `none${string}` | `only ${string}` | 'not a channel of sealed mode';
     readonly test: string;
+    /** Where its bounds are enforced (BUDGET_ENFORCERS); none for a channel with no bound. */
+    readonly enforced: readonly BudgetEnforcer[];
+    /**
+     * For a channel enforced in the guest's realm alone: the functions of in-sandbox-script.ts on whose path the bound
+     * is counted, which read nothing guest code can change (BD15:REALM-2), and the test that holds them to it under a bent
+     * realm. test/unit/budgets.test.ts checks that each is declared after the bootstrap's captured list (so the capture
+     * scan covers it) and builds no descriptor.
+     */
+    readonly guestRealmPath?: { readonly functions: readonly string[]; readonly test: string };
 }
 
 const VIEW_COST = "see [The view's cost to the host page](#the-views-cost-to-the-host-page)";
@@ -359,7 +376,8 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: one event a line',
         cost: 'none beyond the count and the bytes',
         sealed: 'none: the lines reach the host page only',
-        test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts' },
+        enforced: ['guest realm', 'host'],
+        test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1)' },
     { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode)",
         surfaces: [['worker', 'error'], ['worker', 'unhandledrejection'], ['worker', 'rejectionhandled']],
         count: '{UNCAUGHT_PER_SECOND} in any second, rejections handled later included; past it the sandbox ends',
@@ -367,7 +385,9 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the count and the characters',
         cost: "Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end",
         sealed: 'none',
-        test: 'test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts' },
+        enforced: ['guest realm'],
+        guestRealmPath: { functions: ['eventField', 'fieldOf', 'charactersOf', 'countUncaught'], test: 'test/unit/egress.test.ts (BD15:REALM-2); test/e2e/uncaught-poisoned-fields.spec.ts' },
+        test: 'test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts; test/e2e/uncaught-poisoned-fields.spec.ts (BD15:REALM-2)' },
     { channel: "Calls the guest makes (`bridge.call`), to the embedder's methods",
         surfaces: [['port', 'message']],
         count: '`callLimits.maxPerSecond` in any second, by default {GUEST_CALLS_PER_SECOND}, counted by the guest and again by the host; {MAX_INBOUND_IN_FLIGHT} running at once',
@@ -375,6 +395,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: "none of its own: the embedder's methods run as long as they take",
         cost: 'none beyond the count and the bytes',
         sealed: "none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach",
+        enforced: ['guest realm', 'host'],
         test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts' },
     { channel: "Answers to the host's calls (`bridge.expose`)",
         surfaces: [['port', 'message']],
@@ -383,6 +404,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: "the host's call timeout (`callWithTimeout`; by default {DEFAULT_TIMEOUT_MS} ms)",
         cost: "none beyond the host's pending calls and the bytes",
         sealed: 'none',
+        enforced: ['guest realm', 'host'],
         test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts' },
     { channel: 'Guest writes (`sandboxFiles.write`, `remove`)',
         surfaces: [['port', 'message']],
@@ -391,6 +413,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the count and the bytes',
         cost: 'none beyond the count and the bytes',
         sealed: 'none: the host keeps them',
+        enforced: ['host'],
         test: 'test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts' },
     { channel: "`sandboxFetch()`: a request the host decides and the bridge's frame makes, on the guest's behalf",
         surfaces: [['port', 'message']],
@@ -399,6 +422,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: '`fetchBridge.timeoutMs` a request, at most {MAX_TIMEOUT_MS} ms',
         cost: "none beyond the count, the bytes and the time: each request is one fetch of the bridge's frame (an opaque origin: no Service Worker, no wrapper of the host page's), its body crossing to the host page one chunk at a time, as the host reads it",
         sealed: 'none: `sandboxFetch()` rejects in the guest with `FETCH_NOT_ALLOWED` and sends nothing; no bridge frame is built',
+        enforced: ['host'],
         test: 'src/lib/fetch-bridge.test.ts; test/e2e/fetch-bridge.spec.ts; test/e2e/fetch-bridge-isolation.spec.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts' },
     { channel: 'CSP violation reports, to `violation`',
         surfaces: [['port', 'message'], ['worker', 'securitypolicyviolation'], ['cooperative', 'securitypolicyviolation'], ['view', 'securitypolicyviolation']],
@@ -407,6 +431,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the count',
         cost: 'none beyond the count',
         sealed: "none from the worker: every request the guest tries is refused by the library and reported here, the request gate's refusals included, and no string runs as code and no entry calls `import()`, so no refusing check is asked and no report is sent for what the worker did (INHERITED_CONTEXT.cspReporting). The host page's own policy does not reach the view or its worker, so its report endpoint receives nothing from them. The view runs no guest code, and keeps no URL of the guest's but a registered file's it minted (keepsUrl, BD7:ISO-1: in markup, in CSS, in a registered stylesheet), and applies the guest's styles through the CSSOM, which no `style-src` checks: the only report that can still reach an endpoint is one a policy on the served file's response makes, for a load of a registered file, naming `blob`; the view reports what it dropped here, to the element",
+        enforced: ['guest realm', 'view', 'host'],
         test: 'src/lib/in-sandbox-script.test.ts (violation reports); test/e2e/violations.spec.ts; test/unit/structural.test.ts; test/e2e/sealed-no-network.spec.ts' },
     { channel: "Content heights (`autoResize`), to the frame's height",
         surfaces: [['port', 'message']],
@@ -415,6 +440,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: "one relayout of the host page's frame a change; after the first size, only a growth is a change (the height never decreases within one environment, so no change moves the host page's content up under a pointer over the element), and a growth is held while the user's pointer is over the element, a press that began there included, and {AUTO_RESIZE_POINTER_QUIET_MS} ms after it left (only the tallest is kept)",
         cost: "a cap: {AUTO_RESIZE_MAX_UPDATES_PER_SECOND} relayouts of the host page's frame a second",
         sealed: 'none',
+        enforced: ['host'],
         test: 'src/lib/auto-resize.test.ts; test/e2e/auto-resize.spec.ts' },
     { channel: "Liveness answers (PONG, VIEW_PONG), to the host's probes",
         surfaces: [['port', 'message']],
@@ -423,6 +449,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: '{VIEW_LIVENESS_TIMEOUT_MS} ms for the view to answer; {EXECUTION_TIMEOUT_GRACE_MS} ms past a deadline for the worker (`workerExecutionTimeout`)',
         cost: "none: the library's own",
         sealed: 'none',
+        enforced: ['host'],
         test: 'src/lib/watchdog.test.ts; test/e2e/watchdog.spec.ts' },
     { channel: "Strict: the guest's error texts the view relays (GUEST_ERROR, GUEST_UNCAUGHT), to `sandbox-log`",
         surfaces: [['worker-object', 'error']],
@@ -431,6 +458,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: one line each',
         cost: 'none beyond the count and the bytes',
         sealed: 'none',
+        enforced: ['view'],
         test: 'test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-4); test/e2e/worker-port-and-view-cost.spec.ts (R4:M-5)' },
     { channel: "Strict: the view's operations (`sandboxView.render`, `text`, `set`)",
         surfaces: [['view', 'rendering']],
@@ -439,6 +467,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: '{VIEW_APPLY_MS_PER_SECOND} ms a second on average, each operation charged in full; the second operation past {VIEW_MAX_OPERATION_MS} ms within {VIEW_OVERRUN_WINDOW_MS} ms ends the sandbox',
         cost: `a share: at most {VIEW_APPLY_MS_PER_SECOND} ms of each second, averaged; ${VIEW_COST}`,
         sealed: 'none',
+        enforced: ['view'],
         test: 'test/e2e/view-bound.spec.ts; test/e2e/view-budget.spec.ts; test/unit/view-budget.prop.test.ts; test/unit/view-input.test.ts (set({ css }))' },
     { channel: "Strict: the view's loads (URL attributes, CSS, and what the browser reports)",
         surfaces: [['view', 'resource loads']],
@@ -447,6 +476,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the rate',
         cost: `a rate: at most {VIEW_URLS_PER_SECOND} loads a second; ${VIEW_COST}`,
         sealed: "none: `blob:` loads of registered files and guest writes only; the view's policy has no network source, and the renderer drops every network URL before the browser sees it",
+        enforced: ['view'],
         test: 'test/e2e/worker-port-and-view-cost.spec.ts (R4:M-2); test/e2e/strict-view-budget.spec.ts; test/unit/view-css-loads.test.ts; test/unit/view-budget.prop.test.ts; test/unit/sealed-build.test.ts; test/e2e/sealed-no-network.spec.ts' },
     { channel: "Strict: the view's events, to the guest's `sandboxView.on` handlers",
         surfaces: [['view', 'click'], ['view', 'submit'], ['view', 'input'], ['view', 'change'], ['view', 'keydown'], ['view', 'pointerdown'], ['view', 'pointerup'], ['view', 'pointercancel'], ['view', 'pointermove'], ['view', 'wheel'], ['view', 'scroll'], ['view', 'focusin'], ['view', 'focusout']],
@@ -455,6 +485,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'the event path charged to the view\'s {VIEW_APPLY_MS_PER_SECOND} ms a second; continuous events wait while that budget is in debt',
         cost: `within the view's share: at most {VIEW_APPLY_MS_PER_SECOND} ms of each second, averaged, with its operations; ${VIEW_COST}`,
         sealed: 'none',
+        enforced: ['view'],
         test: 'test/e2e/strict-events.spec.ts; test/e2e/strict-pointer-events.spec.ts; test/e2e/strict-scroll-and-wheel.spec.ts; test/e2e/strict-focus-events.spec.ts; test/unit/view-input.test.ts' },
     { channel: "Strict: the view's overrun notices (VIEW_FIRST_OVERRUN, VIEW_OVERRUN), to `sandbox-log` and `terminated`",
         surfaces: [['port', 'message']],
@@ -463,6 +494,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none of its own: the count',
         cost: `a stall past {VIEW_MAX_OPERATION_MS} ms at most once per {VIEW_OVERRUN_WINDOW_MS} ms beyond the first; ${VIEW_COST}`,
         sealed: 'none',
+        enforced: ['view'],
         test: 'test/unit/strict-view-budget.test.ts (the repeated-overrun rule); test/e2e/view-bound.spec.ts' },
     { channel: 'Strict and sealed: the user\'s click on a link the view marked (`links`), to a new tab of a listed URL',
         surfaces: [['view', 'click'], ['host', 'window.open']],
@@ -471,6 +503,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'the user\'s action: each request is a click on the link itself, or Enter on it while it has the focus; the app chooses which listed URL each link carries, and which link is under the pointer or has the focus when the user acts, and the browser allows the tab for its 5 seconds of activation',
         cost: `one \`window.open\` a request, and a tab only for a click; the marking (each link's href looked up once among the listed URLs) and the click's walk to its link (at most {VIEW_MAX_DEPTH} elements) run in the view, within its share of at most {VIEW_APPLY_MS_PER_SECOND} ms of each second; ${VIEW_COST}`,
         sealed: 'only the URLs the embedder lists in `links`: each a new tab of the browser\'s, opened by the host page with no opener and no referrer, on the user\'s click; what a listed site\'s server learns is which listed URL the click carried, and when',
+        enforced: ['view', 'host'],
         test: 'test/unit/links.test.ts; test/unit/view-links.test.ts; test/e2e/links.spec.ts; test/e2e/links-popup-blocker.spec.ts' },
     { channel: "Cooperative: the guest's own document",
         surfaces: [['cooperative', 'every other event of the guest document']],
@@ -479,6 +512,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         time: 'none: one loop can freeze the host page ([Modes](#modes))',
         cost: 'unbounded: a cooperative-mode limit',
         sealed: 'not a channel of sealed mode',
+        enforced: [],
         test: 'docs/API.md (cooperative-mode limits)' },
 ] as ChannelBudget[]).map(row => Object.freeze(row)));
 
@@ -491,7 +525,18 @@ export function budgetsTable(values: Readonly<Record<string, number>>): string {
         if (!(name in values)) throw mintUncodedError(Error, `budgetsTable: no value for ${name}`);
         return `\`${name}\` (${values[name]})`;
     }).replace(/\|/g, '\\|');
-    const lines = ['| Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Test |', '| :--- | :--- | :--- | :--- | :--- | :--- | :--- |'];
-    for (const row of CHANNEL_BUDGETS) lines.push(`| ${[row.channel, row.count, row.bytes, row.time, row.cost, row.sealed, row.test].map(cell).join(' | ')} |`);
+    const lines = ['| Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Enforced in | Test |', '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |'];
+    for (const row of CHANNEL_BUDGETS) lines.push(`| ${[row.channel, row.count, row.bytes, row.time, row.cost, row.sealed, enforcedCell(row), row.test].map(cell).join(' | ')} |`);
     return lines.join('\n');
+}
+
+const ENFORCER_WORDS: Readonly<Record<BudgetEnforcer, string>> = { host: 'the element', view: 'the view', 'guest realm': "the guest's realm" };
+
+/** Where a channel's bounds are enforced, in words; for one the guest's realm alone enforces, the path that counts it. */
+function enforcedCell(row: ChannelBudget): string {
+    if (row.enforced.length === 0) return 'nowhere: the channel has no bound';
+    const places = row.enforced.map(where => ENFORCER_WORDS[where]).join(', ');
+    if (!row.guestRealmPath) return places;
+    const path = row.guestRealmPath.functions.map(name => `\`${name}\``).join(', ');
+    return `${places} alone, on a path that reads nothing the guest can change: ${path} (in-sandbox-script.ts)`;
 }

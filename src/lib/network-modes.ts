@@ -27,6 +27,7 @@ interface ViewInit {
     autoResize: boolean;
     allowAnimations: boolean;
     allowAutoplay: boolean;
+    allowUndo: boolean;
     // `links`, the embedder's list (links.ts): the view marks an HTML `a` whose href is one of them, and sends the index of
     // the one the user clicks (VIEW_LINK). The host opens its own copy, never the view's.
     links: string[];

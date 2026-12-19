@@ -2,6 +2,7 @@ import '@src/network'; // the network build: this file tests modes and options t
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DEFAULT_CALL_BUDGET } from '@src/lib/config-schema';
 import { readFileSync } from 'node:fs';
+import { backlogItemFiles } from '../../docs/backlog-items';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineWebSandbox } from '@src/host';
@@ -515,6 +516,6 @@ describe('the docs say what the code does', () => {
     });
 
     it('I-2: the backlog does not say the guest has no sandboxFetch without the bridge', () => {
-        expect(read('docs/BACKLOG.md')).not.toContain('the guest has no `sandboxFetch`');
+        for (const file of backlogItemFiles()) expect(read(file), file).not.toContain('the guest has no `sandboxFetch`');
     });
 });

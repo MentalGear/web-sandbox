@@ -1600,6 +1600,33 @@
             },
             {
               "kind": "PropertySignature",
+              "canonicalReference": "web-sandbox!SandboxConfigOptions#allowUndo:member",
+              "docComment": "/**\n * Strict and sealed mode only: whether the browser's undo and redo work in the app's fields. Left out or `true` keeps\n * them; `false` turns them off in the view, for an app that undoes its own way. There, a value that is not a boolean\n * makes `start()` throw. Ignored with a warning in other modes.\n *\n * @remarks\n *\n * On WebKit the page has one undo history, so the user's Undo or Redo in a field of the app can undo or redo their\n * typing in your page's fields and in the page's other frames (docs/API.md#warning-undo-history). With `false` the\n * view cancels the undo and redo keys (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, and a\n * keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine, so no key in the view\n * reaches that history. The app still hears each key: its `keydown` handlers get the `key` and the `modifiers`, and\n * it restores its fields' values with `sandboxView.set(id, { value })`. What raises no event the view can cancel stays\n * the browser's: an Undo chosen from the browser's Edit menu or a field's context menu, and a touch device's undo\n * gesture.\n *\n * @defaultValue `true`\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "allowUndo?: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "boolean"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "isReadonly": false,
+              "isOptional": true,
+              "releaseTag": "Public",
+              "name": "allowUndo",
+              "propertyTypeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            },
+            {
+              "kind": "PropertySignature",
               "canonicalReference": "web-sandbox!SandboxConfigOptions#autoResize:member",
               "docComment": "/**\n * Whether the element's height follows the guest's content height as it grows, from `ready` on; within one build\n * it never decreases. The height is validated, clamped to {@link AUTO_RESIZE_MAX_HEIGHT} and changes at most\n * {@link AUTO_RESIZE_MAX_UPDATES_PER_SECOND} times a second. A value that is not a boolean makes `start()` throw,\n * except in worker mode, where it does nothing (`true` with one warning). Strict, sealed and cooperative mode.\n *\n * @remarks\n *\n * **Warning: the guest decides the element's height, so it moves the content your page lays out after, and beside,\n * the element (BD12:EMBEDDER-5).** This is a stated limit of the opt-in, which stays off by default; the library has\n * no control of its own for expanding. Put a confirmation, a permission prompt or any control the user must hit\n * accurately in a `<dialog>` opened with `showModal()` (a fixed layer or a popover avoids the shift, but not the\n * app's popups: docs/API.md#warning-modal-prompts), or give the element a fixed height and leave this option off.\n *\n * The first height of a build applies at once, wherever the pointer is, lower or higher than the element's height\n * before it; after it, a report lower than the height applied is not a change, and the tallest height reported\n * applies. Content that gets shorter leaves empty space below it until `reset()` or the next `start()`, so a shrink\n * cannot move your page's content below the element up under the pointer (BD11:OPEN-1). A growth is held while the\n * user's pointer is over the element (a press that began there included, a touch's too in strict and sealed mode),\n * and for `AUTO_RESIZE_POINTER_QUIET_MS` (docs/API.md#limits) after the pointer left. Both reduce the shift and do\n * not prevent it: a guest that observes the pointer leave can grow just after the hold, and a user who rests longer\n * than the hold before clicking is not protected; the hold knows the pointer from your page's pointer events, which\n * an engine can deliver late (WebKit, when a wheel scroll brings the element under a resting pointer); and a guest\n * can grow blindly, as often as the rate above allows. A shift can move a control of yours under the pointer, and in\n * a layout where a taller element does not cover its former box (a multi-column or wrapping container) the element\n * itself.\n *\n * @defaultValue `false`\n */\n",
               "excerptTokens": [

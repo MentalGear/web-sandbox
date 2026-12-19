@@ -3,7 +3,7 @@
 Every review round since 2026-10-14, counted by what each finding could do, and the coordinator's evaluation of the
 approach after each board pass. The data is [`rounds.json`](rounds.json) (one object per round, with the basis of every
 count); the capabilities removed because of a finding are in [`clipped-capabilities.md`](clipped-capabilities.md). The
-board's rule and its passes are backlog [S74](../../BACKLOG.md#s74); the reports are in
+board's rule and its passes are backlog [S74](../../backlog/S74.md#s74); the reports are in
 [the archive](../../archive/reviews/).
 
 **How the counts are made.**
@@ -350,7 +350,7 @@ is a no-op, and concluded it harmless. `src/` is 30.0k non-test lines at `567ef2
 whole of what a top-level declaration leaves), the prelude's steps fail closed, and a spec enumerates every name of the
 worker global's chain (`test/e2e/entry-scope-domain.spec.ts`); the view admits an insertion into a control only by the
 user's own act in it, with every Input Events Level 2 `inputType` classified; a height change of `autoResize` is held while
-the pointer is over the element or pressed in it. [S107](../../archive/backlog/BACKLOG-done.md#s107), the owner's decision
+the pointer is over the element or pressed in it. [S107](../../backlog/S107.md#s107), the owner's decision
 on a terminated app that was built again when its element was moved, is done: a termination holds until `reset()`, by
 construction in the lifecycle's reducer.
 

@@ -90,7 +90,7 @@ other.start({ entry: 'main.js', files }, { mode: 'strict', fetchBridge: { allow:
    `allowAutoplay`, `guestWrites`, `autoResize`, `watchdogTimeout`, `capabilities`,
    `callLimits`). A data finding that reaches only strict mode's network options does not count against a clean pass:
    it is fixed, or documented as a limit of those options, as cooperative mode's findings are
-   ([S74](BACKLOG.md#s74)).
+   ([S74](backlog/S74.md#s74)).
 
 ## Alternatives considered
 

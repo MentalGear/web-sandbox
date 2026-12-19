@@ -215,7 +215,7 @@ describe('the sentences rendered from it', () => {
 });
 
 describe('no document states an engine\'s cookie behaviour outside a generated region', () => {
-    const DOCUMENTS = ['README.md', 'SECURITY.md', 'ARCHITECTURE.md', ...readdirSync(path.join(root, 'docs')).filter(file => file.endsWith('.md') && file !== 'BACKLOG.md').map(file => `docs/${file}`)];
+    const DOCUMENTS = ['README.md', 'SECURITY.md', 'ARCHITECTURE.md', ...readdirSync(path.join(root, 'docs')).filter(file => file.endsWith('.md')).map(file => `docs/${file}`)];
     const ENGINE = /\b(chromium|firefox|webkit|safari)\b/i;
 
     /** The lines of a Markdown file outside its generated regions and fenced code, with their numbers. */
