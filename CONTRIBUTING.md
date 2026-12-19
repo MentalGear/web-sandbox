@@ -66,16 +66,16 @@ how a spec names its build is in [Two builds](#two-builds).
   `bun run api:check`, `bun run docs:check`, the package smoke test when the package's files changed, and on three
   engines the specs the change touches. CI runs the whole e2e suite and the probes on every push to a pull request, its
   three engines side by side and each engine's suite in three shards, and is the gate of the whole suite; a browser job whose inputs (every file but the
-  Markdown ones) have already passed on its engine is not run again ([T10](docs/BACKLOG.md#t10)). Run the whole suite locally too for a change that moves
+  Markdown ones) have already passed on its engine is not run again ([T10](docs/backlog/T10.md#t10)). Run the whole suite locally too for a change that moves
   many specs at once (the view's document, the harness pages, the fixture). The lifecycle model runs at 400 sequences or
   more when the lifecycle, the frames it reads or the guest's writes change; CI runs it at 40.
 - **One e2e run at a time on a machine.** Runs of several checkouts share the machine's cores, and the specs that
-  measure the host page need them ([S81](docs/BACKLOG.md#s81)): put every e2e and probe run behind one lock,
+  measure the host page need them ([S81](docs/backlog/S81.md#s81)): put every e2e and probe run behind one lock,
   `flock ~/.cache/web-sandbox-e2e.lock <command>`. Write a run's whole output to a file and read the file: a failure's
   detail is not in its last lines.
 - **No edit of served files during a run.** The e2e server serves `src/`, `test/`, `examples/` and `playground/` as
   they are on disk, so an edit there during a run changes what the rest of the run tests
-  ([T10](docs/BACKLOG.md#t10) removes this). Docs, and unit tests no page loads, are safe to edit.
+  ([T10](docs/backlog/T10.md#t10) removes this). Docs, and unit tests no page loads, are safe to edit.
 - **A worktree** (a contributor's second checkout, or an agent's under `.claude/worktrees/`) is created from the default
   branch: reset it to the working branch before anything else. Work is committed there and not pushed; it reaches the
   working branch by cherry-pick, and the gates run again on the merged result, since two changes that each pass can
@@ -167,7 +167,7 @@ control drawn past the edge (`OR-2026-12-12-control-past-edge`), and the default
 
 The board clears after two consecutive clean passes, and only findings that reach sealed mode count toward one
 (`OR-2026-10-24-board-scope`).
-In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/BACKLOG.md#s74)).
+In the S74 board's fix batches a finding that leaks data is fixed ([S74](docs/backlog/S74.md#s74)).
 
 These are **not** availability findings, and are fixed as any other:
 1. a host page that can never regain control, or a stall bounded by nothing the library states (no cap, no limit,
@@ -180,11 +180,12 @@ These are **not** availability findings, and are fixed as any other:
 
 ## Code and docs: the current state
 
-The code and the docs say what holds now, and why. How it came to be is history: it lives in the review reports, the
-ADRs' amendments and the done backlog items (in [docs/archive/](docs/archive/README.md), where a stable ID leads), and
-in git, which is the final archive. Reports and finished items are moved there, never deleted, and the archive is not
-kept in step with the code. The backlog lists open items only: finishing one moves it to the archive and takes its ID
-out of `OPEN_BACKLOG_ITEMS` in the registry.
+The code and the docs say what holds now, and why. How it came to be is history: it lives in the review reports and the
+ADRs' amendments (in [docs/archive/](docs/archive/README.md), where a stable ID leads), in the backlog items' own files
+([docs/backlog/](docs/backlog/README.md), one per item, finished or not), and in git, which is the final archive.
+Reports are moved to the archive, never deleted, and the archive is not kept in step with the code. An item's status is
+its header's `status`: finishing one changes that line, the index of docs/backlog/README.md regenerates with
+`bun run docs:gen`, and `test/unit/backlog-items.test.ts` checks every header; nothing moves.
 
 **A comment** says what the code guarantees and why, briefly, and cites the decision or finding behind it by a stable
 ID. It does not tell the code's story: no commit, date, review round, PR or phase, nothing the code "used to" do or

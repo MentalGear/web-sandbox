@@ -509,7 +509,7 @@ belongs to no channel. A bound that depends on the
 platform (the view shares the host page's thread on Firefox, WebKit and Android) is stated as a bound, with the embedder's
 way out: `terminate()`, or removing the element. One gap is open (owner, 2026-10-21: backlogged, not
 mitigated now): on desktop Chromium the view's liveness ping ends a healthy sandbox on one long stall
-([S79](docs/BACKLOG.md#s79)). The
+([S79](docs/backlog/S79.md#s79)). The
 tables are in the API reference: [Limits](docs/API.md#limits) and
 [Budgets](docs/API.md#budgets).
 

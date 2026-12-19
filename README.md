@@ -154,7 +154,7 @@ record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
 *   **Architecture**: realms, channels, frames, lifecycle and the module map: [ARCHITECTURE.md](ARCHITECTURE.md).
 *   **Decisions and design**: the ADRs ([ADR-001](docs/ADR-001-continue-or-adopt.md) argues whether to continue this project
     rather than adopt an existing solution), and the design, its invariants, its reviews and what is built of it:
-    [`docs/design/`](docs/design/README.md). Open work is in [`docs/BACKLOG.md`](docs/BACKLOG.md).
+    [`docs/design/`](docs/design/README.md). Open work is in [`docs/backlog/`](docs/backlog/README.md).
 
 ### Topics with a home in the API reference
 

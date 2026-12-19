@@ -2,7 +2,7 @@
 
 **Status**: Accepted · **Date**: 2026-10-11 · Amended by [ADR-010](ADR-010-served-document.md): sealed mode's frame
 is the served file's, whose view announces itself first; and by the owner's decision [`OR-2026-11-30-termination-holds`](RULINGS.md#or-2026-11-30-termination-holds)
-([S107](archive/backlog/BACKLOG-done.md#s107)): a termination holds until `reset()`, whatever the element's moves.
+([S107](backlog/S107.md#s107)): a termination holds until `reset()`, whatever the element's moves.
 
 ## Context
 

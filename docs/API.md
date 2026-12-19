@@ -102,7 +102,7 @@ How far: the app places the control anywhere in its own box, by a rule on `:focu
 `:active` too. For a control in the sandbox's document the reveal stops once a point of the element's box is in the
 window, as for the user's keys below. A picker is in the top layer and a control the app makes `position: fixed` is
 outside the sandbox's document: the browser reveals them by their own offset, past the element's box, and the library
-sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). Measured 2026-12-12, headless, with
+sets no bound but how far your page scrolls ([`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](backlog/S111.md#s111)). Measured 2026-12-12, headless, with
 the element 400 × 1400 px at the top of a 1280 × 720 window and a rule that moves the control 1290 px as it takes the
 focus: one click on a date input moved your page 1010 px on Chromium 159 (1020 px with an `:active` rule), and one drop
 into a text field 1010 px on Firefox 159; a picker the app fixes at `top: 6000px` moved it 5749 px on Chromium; a drop
@@ -129,7 +129,7 @@ included, and their Tab reveals the control it lands on. The app places the fiel
 window's nearest edge on Chromium and Firefox and centred on WebKit. A field the app makes `position: fixed` outside the
 sandbox's window is outside its document, and Firefox and WebKit reveal it at the user's Tab or key by its own offset,
 past the element's box, as far as your page scrolls (a field at `top: 3000px`: about 2310 to 2660 px, measured
-2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](BACKLOG.md#s111)). The library does not check a key against where the
+2026-12-12 on Firefox 159 and WebKit 27.2; [`OR-2026-12-12-fixed-picker`](RULINGS.md#or-2026-12-12-fixed-picker), [S111](backlog/S111.md#s111)). The library does not check a key against where the
 field is: a caret's place inside a text control cannot be read (the `scrollPosition` row of the
 [threat model](THREAT-MODEL.md#the-host-pages-context); BD12:EMBEDDER-1). Measured 2026-12-05, headless, with the element
 400 × 1400 px at the top of a 1280 × 720 window and the user's field pressed at its visible top, one key: a `:focus` rule
@@ -598,12 +598,12 @@ is a browser nothing here was run on.
   Chromium, Firefox and WebKit that the installed Playwright launches (Playwright 1.65.1: Chromium 159.0.8154.6, which
   headless is its headless shell, Firefox 159.0 and WebKit 27.2). Each engine's suite runs in three shards, and a shard
   whose inputs (every file but the Markdown ones) already passed on its engine is not run again
-  ([T10](BACKLOG.md#t10)). The suite refuses to run a browser of another version than the one the installed
+  ([T10](backlog/T10.md#t10)). The suite refuses to run a browser of another version than the one the installed
   Playwright expects (`test/e2e/browser-checked.ts`), so every result is of that version. The engines' differences that
   change a guarantee are in [the engine ledger](THREAT-MODEL.md#engine-differences-that-change-a-guarantee).
 - **Measured beyond CI**, by hand or in a study, each where it is cited: headed Chromium 159, Firefox 159 and WebKit
   27.2 (the browser-drawn popups and the modal prompt, 2026-12-12); desktop Chromium's full build for the process
-  isolation of the view ([S79](BACKLOG.md#s79) carries its probes) and for the popup blocker
+  isolation of the view ([S79](backlog/S79.md#s79) carries its probes) and for the popup blocker
   ([research 30](research/30_links_popup/README.md)); Chromium 158 for the autofill state of a field
   ([research 29](research/29_autofill/README.md): no CI job has a seeded profile); Electron 45.4.1 for the served file
   on a `file:` page and on a custom scheme ([research 34](research/34_non_http_host/README.md)).
@@ -1126,7 +1126,7 @@ everything it renders is work on that thread:
 | Firefox | Your page's thread. Fission isolates only cross-site frames, and the view (an opaque-origin sandboxed frame) is placed with the site that created it. |
 | Safari, every WebKit browser | Your page's thread: WebKit has no site isolation. |
 | Android | Chromium isolates partially; Android WebView has no out-of-process frames at all. |
-| Chromium on the desktop | A process apart from your page's, from Chromium 127 (sandboxed frames are isolated). All the sandboxed frames of your page can share that one process, so one sandbox's work can stall another's view ([S79](BACKLOG.md#s79)). Your page's thread where that isolation is off, as in the headless shell. |
+| Chromium on the desktop | A process apart from your page's, from Chromium 127 (sandboxed frames are isolated). All the sandboxed frames of your page can share that one process, so one sandbox's work can stall another's view ([S79](backlog/S79.md#s79)). Your page's thread where that isolation is off, as in the headless shell. |
 
 Rendering follows script: wherever the view's script runs on your page's thread, so does its rendering.
 
@@ -2826,7 +2826,7 @@ The limits of the modes are in [Mode limits](#mode-limits).
 
 ## Mode limits
 
-<!-- describes: mode-limits sig:92a9 -->
+<!-- describes: mode-limits sig:2cbb -->
 <a id="mode-limits"></a>What each mode leaves to the embedder and to the browser. Each limit is a row of the registry `MODE_LIMITS`
 (`src/lib/mode-limits.ts`); the README links here. The residuals ruled documented, not handled, which some engines or
 the user's acts leave (the undo history, your page's presentation, a middle click on a media player, find-in-page,
@@ -2858,7 +2858,7 @@ network, so the items about requests and cookies are strict mode's):
   moves, and Firefox's cost of unhandled rejections.
 
   One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
-  one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
+  one documented stall over about 5 s ends the sandbox ([S79](backlog/S79.md#s79)), and because all the sandboxed
   frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
   ([research 16](research/16_view_isolation/README.md)). `terminate()` ends such a flood, after the reports
   already queued are processed.
@@ -2879,7 +2879,7 @@ network, so the items about requests and cookies are strict mode's):
   select on Chromium and their drop of the app's own text into a field on Firefox ([the
   warning](#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a customizable
   select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
-  ([S111](BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
+  ([S111](backlog/S111.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
   What to do: [the warning](#warning-keys-scroll).
 - **The pointer and the window.**
   On Firefox a cursor image of the app's is drawn up to 128 px outside the element, while the click lands in the
@@ -3412,7 +3412,7 @@ unsupported, with its kind named: an `Error`, an `ImageData`, a `SharedArrayBuff
 a typed array or a `DataView` over one. The guest's own sender refuses one before it posts (its broker and console relay
 measure the copy they would send), so no message of the library's carries one to your page. What a browser does with
 a resizable buffer before any receiver can measure it (Chromium reserves its maximum while it clones or deserialises
-one, in the guest's own worker too) is the browser's, bounded by nothing the library states ([S89](BACKLOG.md#s89)).
+one, in the guest's own worker too) is the browser's, bounded by nothing the library states ([S89](backlog/S89.md#s89)).
 A `Blob` or a
 `File` from the guest is refused wherever it arrives, at any depth (I7): its type is the guest's, and a `blob:` URL made of
 it in your page is a document of your origin, so the guest must send its bytes (`Uint8Array`, `ArrayBuffer`). The library's
@@ -3496,7 +3496,7 @@ that the machine's other load is the same in the baseline as in the window.
 
 | Engine and build | The view runs on | So the bound is on |
 | :--- | :--- | :--- |
-| Desktop Chromium 127+ (`IsolateSandboxedIframes`) | a process apart from the host page's, shared with the page's other sandboxed frames | that process (so another sandbox's work can stall this view, [S79](BACKLOG.md#s79)); the host page's thread gets only the view's bounded notices (VIOLATION, GUEST_ERROR, RESIZE) |
+| Desktop Chromium 127+ (`IsolateSandboxedIframes`) | a process apart from the host page's, shared with the page's other sandboxed frames | that process (so another sandbox's work can stall this view, [S79](backlog/S79.md#s79)); the host page's thread gets only the view's bounded notices (VIOLATION, GUEST_ERROR, RESIZE) |
 | Chromium's headless shell, Chromium with that isolation off | the host page's thread | the host page's thread |
 | Firefox (Fission isolates only cross-site frames; the view is placed with the site that made it) | the host page's thread | the host page's thread |
 | WebKit and Safari (no site isolation) | the host page's thread | the host page's thread |
@@ -3582,7 +3582,7 @@ twice within 5 minutes`), and no operation runs after it; an overrun later than 
 window runs from it. Why not the first: the meter measures wall time on a thread the view shares with your page and the
 machine, so under load it passes 2000 ms for operations that are healthy ([ADR-005](ADR-005-strict-mode.md)).
 
-**Exception: desktop Chromium** ([S79](BACKLOG.md#s79), open). There the view runs in a process apart from the host page's,
+**Exception: desktop Chromium** ([S79](backlog/S79.md#s79), open). There the view runs in a process apart from the host page's,
 so the host page's ticks keep counting while the view is busy, and the view's liveness ping (5000 ms)
 ends the sandbox (`the sandbox view stopped responding`) at the **first** operation that keeps the view silent for longer
 than that, as a 240 000-character bidirectional paragraph does (5.7 s measured, Chromium 145). An overrun of 2 to about 5

@@ -78,7 +78,7 @@ its policy is in the static file the embedder serves, framed sandboxed, so no us
 the policy's document (11.2, 11.3) and the host page's policy does not reach the view; `frame-ancestors`
 and reporting, which a `<meta>` cannot carry, stay out of reach, and a header that would set them on the
 file ends the build. A header-delivered mode stays an open, opt-in item of the
-[backlog](BACKLOG.md#parity-reference).
+[backlog](backlog/README.md#parity-reference).
 
 ## Field scan — August 2026
 
@@ -127,7 +127,7 @@ with a header-delivered policy. The niche identified in the original comparisons
 
 The logic tier is a solved, MIT-licensed commodity. If a logic tier is built, the candidates are
 `quickjs-wasi` and `@tanstack/ai-isolate-quickjs`, with `zushi` as the reference for how the two
-layers meet; the evaluation is an open item of the [backlog](BACKLOG.md#parity-reference).
+layers meet; the evaluation is an open item of the [backlog](backlog/README.md#parity-reference).
 
 ## Hybrid strategy: adopt the commodity, keep the differentiator
 

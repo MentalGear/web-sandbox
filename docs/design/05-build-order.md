@@ -1,6 +1,6 @@
 # 05 · The order of the work
 
-**Status: steps 1 to 4 are built (each row says so), with step 3's row 3.9 measured on Chromium and Firefox; step 5, the review, is done (the S74 board's passes 8 to 13, [BACKLOG S74](../BACKLOG.md#s74)); of the rows under "Before anything is promised", the ones for Safari's popup blocker and the served document on Safari and Android are still open.** Each step ends with the repository's gates passing on both builds and three engines
+**Status: steps 1 to 4 are built (each row says so), with step 3's row 3.9 measured on Chromium and Firefox; step 5, the review, is done (the S74 board's passes 8 to 13, [BACKLOG S74](../backlog/S74.md#s74)); of the rows under "Before anything is promised", the ones for Safari's popup blocker and the served document on Safari and Android are still open.** Each step ends with the repository's gates passing on both builds and three engines
 (CONTRIBUTING.md), and each brings the structural test of its invariant ([the invariants](../THREAT-MODEL.md#the-invariants-of-one-app-per-element)). The plan is
 the one after the design's reviews ([archived](../archive/design/INDEX-2026-11.md)) and the owner's [decisions on them](README.md#decided-after-review-1).
 

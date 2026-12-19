@@ -1,13 +1,13 @@
 # Archive
 
 History, not current state. The code, [ARCHITECTURE.md](../../ARCHITECTURE.md), [API.md](../API.md), the
-[ADRs](../README.md#decisions) and the [backlog](../BACKLOG.md) (open items only) say what holds now; what is kept here
+[ADRs](../README.md#decisions) and the [backlog](../backlog/README.md) say what holds now; what is kept here
 says how it came to be. Nothing in the archive is edited to match the code: a statement here may be out of date, and
 git history stays the final archive. Files were moved here, never deleted.
 
 **IDs resolve here.** A comment or a doc cites a finding or a backlog item by its stable ID (`R5:M-2`, `BR:CB1`, `BD1:ISO-1`, `S44`,
 `BL:B5`; [CONTRIBUTING.md](../../CONTRIBUTING.md#code-and-docs-the-current-state)), and the registry
-[ids.ts](../ids.ts) maps the ID to its file and anchor, in this folder for the reports and the done items.
+[ids.ts](../ids.ts) maps the ID to its file and anchor, in this folder for the reports; a backlog item is a file of [docs/backlog/](../backlog/README.md).
 
 ## Reviews
 
@@ -109,11 +109,15 @@ app per element, sealed mode as the default, the served file): they were in docs
 
 ## Backlog
 
-- [BACKLOG-done.md](backlog/BACKLOG-done.md): every finished item of the backlog (`S`, `T` and the `B`, `C`, `D`, `H`
-  series), verbatim with its anchor, and the capability snapshot as it stood on 2026-10-19.
-- [BACKLOG-history.md](backlog/BACKLOG-history.md): the narratives that open items carried before they were cut to their
-  current state: S8's first measurement, S76's plan, steps, step-0 measurements and decisions (A to E), and the S74
-  board's pass-by-pass narratives with the trajectory table. The items themselves stay in the backlog.
+The backlog's items, finished or not, are one file each in [docs/backlog/](../backlog/README.md), with the narratives
+that S8, S76 and S74 carried before they were cut to their current state under `## History`. What was in the backlog's
+files and is not an item is here:
+
+- [snapshot-2026-10-19.md](backlog/snapshot-2026-10-19.md): the capability snapshot as it stood on 2026-10-19.
+- [already-done.md](backlog/already-done.md): what the first backlog listed as already built, so that
+  `IMPROVEMENTS.md` was not re-proposed wholesale.
+- [suggested-order.md](backlog/suggested-order.md): the first backlog's milestones.
+- [series-c-virtual-files.md](backlog/series-c-virtual-files.md): the lead of the C series (virtual files).
 
 ## Research
 

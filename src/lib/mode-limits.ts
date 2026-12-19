@@ -51,7 +51,7 @@ Chromium's \`<img>\`, WebKit's 250 000-character textarea), memory, \`:hover\` r
 moves, and Firefox's cost of unhandled rejections.
 
 One gap is open in the bounds above, backlogged and not mitigated now (OR-2026-10-21-fix-leaks-first): on desktop Chromium
-one documented stall over about 5 s ends the sandbox ([S79](BACKLOG.md#s79)), and because all the sandboxed
+one documented stall over about 5 s ends the sandbox ([S79](backlog/S79.md#s79)), and because all the sandboxed
 frames of the page can share the view's process, one sandbox's loop or stall can end another's view too
 ([research 16](research/16_view_isolation/README.md)). \`terminate()\` ends such a flood, after the reports
 already queued are processed.
@@ -84,7 +84,7 @@ amount the app chooses within the element's box; so do their press on a date or 
 select on Chromium and their drop of the app's own text into a field on Firefox ([the
 warning](#warning-acts-scroll)). A field the app fixes outside its frame (Firefox, WebKit) and a customizable
 select's picker (Chromium) are revealed past the element's box, as far as the page scrolls
-([S111](BACKLOG.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
+([S111](backlog/S111.md#s111), documented). Nothing of the view scrolls the host page without an act of the user's.
 What to do: [the warning](#warning-keys-scroll).`,
     },
     pointerAndWindow: {

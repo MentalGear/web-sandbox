@@ -39,7 +39,7 @@ wrote them. The model described the element at `c7672bb`, before round 4's fixes
 | Operation | Effect |
 | :--- | :--- |
 | `initialize()`: setConfig unless it is a no-op, load, reset, insert or move back of an element that is not terminated | `buildWithin` = the reason being dispatched, if any. Teardown: `gen++`, the pending build event is cancelled, every unsettled call must end `TERMINATED`, the environment is dropped. Writes are cleared. Not in its own document: `idle`. Otherwise `loading`; a refusal gives `terminated` plus one pending event in a task, unless the refusal equals `buildWithin`. |
-| `stop()`: remove, move to a foreign document | Teardown, writes cleared, `idle`. A terminated element has no environment: writes cleared, and it stays `terminated`, its pending build event kept ([S107](../../archive/backlog/BACKLOG-done.md#s107): a termination holds until `reset()`; insertion builds nothing then). |
+| `stop()`: remove, move to a foreign document | Teardown, writes cleared, `idle`. A terminated element has no environment: writes cleared, and it stays `terminated`, its pending build event kept ([S107](../../backlog/S107.md#s107): a termination holds until `reset()`; insertion builds nothing then). |
 | `terminate(r)` | A no-op when already terminated. Otherwise teardown, `terminated`, and one synchronous event with `r`, or the default reason if `r` is not a non-blank string. |
 | `setConfig(c)` | A no-op if the clone succeeds, there is no refusal, the state is loading or ready, `inputs` is unchanged and the copy equals `lastCopy`. Otherwise `inputs++`, refuse ("could not be used (Name)") or store, then `initialize()`. |
 | File operations | If something changed: `inputs++` and one synchronous `fileschanged`. |
@@ -172,7 +172,7 @@ watchdog at its minimum, `WATCHDOG_MINIMUM_MS` (1000 ms), stays where the genera
   `workerExecutionTimeout`; the element has no `execute()`; `sandboxFetch()` refuses in the guest with
   `FETCH_NOT_ALLOWED`, and a `fetch` record is a divergence. The e2e runner hears the check's answer from the page's
   resource timing (the check is the page's one `fetch()` of `sealed-document.html`).
-- A termination holds until `reset()` ([S107](../../archive/backlog/BACKLOG-done.md#s107)): removed, moved, adopted or
+- A termination holds until `reset()` ([S107](../../backlog/S107.md#s107)): removed, moved, adopted or
   inserted, a terminated element stays `terminated` and builds nothing, and a failed build's `terminated` still comes from
   its task.
 - `ready` is the only flush point, in every mode: a call made while `loading` that times out before `ready` never runs.

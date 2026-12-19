@@ -4,7 +4,7 @@
 **Result**: 1 new finding, high on Firefox, fixed by construction (V1); 1 functional bug fixed (V2); 1 user-action
 residual measured and documented (V3), with session history (H1) and the WebKit clipboard measured beside it; 9 test
 gaps closed, each with a test that fails under the mutation that had survived; the docs corrected; the strict-mode
-design probes run in CI · **Backlog**: [S43–S45](../backlog/BACKLOG-done.md#s43--a-guest-worker-keeps-only-allowlisted-globals---done)
+design probes run in CI · **Backlog**: [S43–S45](../../backlog/S43.md#s43)
 · **Earlier**: [adversarial review](ADVERSARIAL-REVIEW-2026-10.md), [focused review](FOCUSED-REVIEW-2026-10-14.md),
 [broad review](BROAD-REVIEW-2026-10-14.md)
 
@@ -128,7 +128,7 @@ an interval, a timeout chain, a promise loop and (iframe mode) a nested worker �
 - The adversarial review's "no residual left open" and its "Chromium kept the wrapper out of process every time"
   (the broad review measured both frames in the host page's process), and the comment in `review-strict.spec.ts`.
 - One list of default-mode residuals (since 2026-10-15: the cooperative-mode limits), the same in
-  [README](../../../README.md#cooperative-mode-limits), the [backlog](../../BACKLOG.md#s44--cooperative-mode-limits-one-frozen-list--documented-limits)
+  [README](../../../README.md#cooperative-mode-limits), the [backlog](../../backlog/S44.md#s44)
   and the [broad review](BROAD-REVIEW-2026-10-14.md#residuals-with-rationale).
 
 ## Not covered
@@ -166,7 +166,7 @@ listener's `event.source` check, the playground's, the worker allowlist not appl
 ## Decisions after the verification
 
 1. **`ready` means the guest's startup script checked in** — ✅ done
-   ([backlog S46](../backlog/BACKLOG-done.md#s46--ready-is-the-guests-check-in---done); ADR-002 and
+   ([backlog S46](../../backlog/S46.md#s46); ADR-002 and
    [ADR-003](../adr/ADR-003-history.md#amendment-2026-10-14-ready-is-the-guests-check-in) amendments).
    `ready` waited for the wrapper's load, which waits for the guest's subresources, so `LOAD_TIMEOUT_MS` (CB3) also
    ended a legitimate page with slow images. Measured by a verifier: the bootstrap's announcement arrives after about
@@ -175,7 +175,7 @@ listener's `event.source` check, the playground's, the worker allowlist not appl
    announcement, the deadline bounds only that, and the guest holds the host's calls and `execute()` code until its
    document is parsed.
 2. **Strict mode is the default** — ✅ done (2026-10-15;
-   [backlog S48](../backlog/BACKLOG-done.md#s48--strict-is-the-default-iframe-is-renamed-cooperative-cooperative-modes-limits-are-frozen---done);
+   [backlog S48](../../backlog/S48.md#s48);
    [ADR-005 amendment](../adr/ADR-005-history.md#amendment-2026-10-15-strict-is-the-default-cooperative-modes-limits-are-frozen)).
    Every finding of the reviews above that strict mode does not close lives in the document mode. A config without a
    mode now builds the strict view; `'iframe'` was renamed `'cooperative'` (it fails closed, saying so); strict `html`

@@ -2,7 +2,7 @@
 
 **Status: built, and reviewed by the S74 board's passes 8 to 13.** The code as it is: [API.md](../API.md), [THREAT-MODEL.md](../THREAT-MODEL.md),
 [ARCHITECTURE.md](../../ARCHITECTURE.md). Steps 1 to 4 of [05](05-build-order.md) are built, each row marked so, and the
-view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, the review, is done (the board's passes 8 to 13, [BACKLOG S74](../BACKLOG.md#s74)).
+view's value model for form controls ([04](04-forms-and-autofill.md)); step 5, the review, is done (the board's passes 8 to 13, [BACKLOG S74](../backlog/S74.md#s74)).
 
 **The owner's rulings** ([RULINGS.md](../RULINGS.md)). Sealed mode alone is the default build ([ADR-009](../ADR-009-network-modes-build-flag.md)):
 the ruling puts cooperative mode, worker mode and strict mode's network options behind the build flag
