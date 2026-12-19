@@ -27,7 +27,7 @@ needs said.
 | [S49](S49.md) | ⏳ open (P3 · M) | Fold worker mode into strict mode with `entry` |
 | [S60](S60.md) | ⏸️ waiting, after we are done | Repository and docs clean-up, then independent adversarial reviews |
 | [S69](S69.md) | 💤 deferred, ([`OR-2026-10-19-relay-deferred`](../RULINGS.md#or-2026-10-19-relay-deferred)) | Build the relay worker |
-| [S74](S74.md) | ⏸️ waiting, after every phase is done | A final independent adversarial review board |
+| [S74](S74.md) | ⏳ open | A final independent adversarial review board |
 | [S79](S79.md) | ⏳ open (P2 · M · medium) | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall |
 | [S81](S81.md) | ⏳ open (P3 · S · low) | Tests that fail under heavy machine load |
 | [S82](S82.md) | ⏳ open (P3 · M · low) | S74 pass 1: the low findings, one checklist |
