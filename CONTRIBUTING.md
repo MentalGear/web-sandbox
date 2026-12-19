@@ -142,6 +142,12 @@ its channel in the [budgets table](docs/API.md#budgets) (a share, a cap or a con
 under the table, dated, with its engines); `CHANNEL_BUDGETS` in `src/lib/egress.ts` is what the table is
 generated from.
 
+Every channel there names where its bound is enforced (`enforced`: the element, the view, or the guest's realm), and
+`test/unit/budgets.test.ts` holds it. A bound enforced inside the guest's realm reads nothing the guest can change: its
+count runs on captured functions, primitives and lists with no prototype, before anything that builds a descriptor or a
+line, and a channel the guest's realm alone enforces names that path (`guestRealmPath`). A count that cannot be made
+fails closed by ending the sandbox, never by letting the guest go on uncounted (BD15:REALM-2).
+
 **The review board's rule:** a board pass is **clean** when none of its confirmed findings leaks data
 or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability
 finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does
