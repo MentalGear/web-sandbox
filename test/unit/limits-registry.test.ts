@@ -50,6 +50,8 @@ const INTERNAL: Readonly<Record<string, string>> = {
     'src/lib/rpc.ts:ERROR_NAME_MAX_LENGTH': "the longest name a host handler's withheld throw is reported by, the bound of the element's errorName (host.ts, FR:F3) in the stringified broker: a longer name reads \"Error\"",
     'src/lib/rpc.ts:MAX_TIMER_DELAY': "a mirror of the platform's longest timer delay in the stringified broker (a test keeps it equal to long-timer.ts)",
     'src/lib/watchdog.ts:TICKS_PER_BUDGET': "the watchdog's check granularity, not a bound on the guest",
+    'src/lib/in-sandbox-script.ts:DECIMAL_PER_HEX_DIGIT': "a term of the uncaught budget's model of a bigint's text: its decimal digits per hexadecimal one, at most log10(16), rounded up; not a bound",
+    'src/lib/in-sandbox-script.ts:BIGINT_MARGIN': "a term of the same model: the characters a bigint's report may add to its digits (the rounding, the sign, a suffix n); not a bound",
 };
 
 describe('the limits registry lists every bound the code enforces (BD3:LIM-3)', () => {

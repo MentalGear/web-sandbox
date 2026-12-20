@@ -31,7 +31,6 @@ needs said.
 | [S79](S79.md) | ⏳ open (P2 · M · medium) | Desktop Chromium: the view's liveness ping ends a healthy sandbox on one documented stall |
 | [S81](S81.md) | ⏳ open (P3 · S · low) | Tests that fail under heavy machine load |
 | [S82](S82.md) | ⏳ open (P3 · M · low) | S74 pass 1: the low findings, one checklist |
-| [S83](S83.md) | ⏳ open (P2 · S · high, availability only) | A rejected Symbol or BigInt is counted as 0 characters by the uncaught budget |
 | [S84](S84.md) | ⏳ open (P2 · S · medium, availability only) | The strict view's `VIEW_LISTEN` has no flow control: an `on()`/`off()` loop is uncounted |
 | [S85](S85.md) | ⏳ open (P3 · S · low, availability only) | The strict view's input outbox scans every slot on each event |
 | [S87](S87.md) | ⏳ open (P3 · S · low, availability only) | A `fileswritten` listener that calls `listGuestWrites()` copies every pending write's bytes each time |
@@ -151,6 +150,7 @@ needs said.
 | [S77](S77.md) | ✅ done (P2 · M · **high**) | The byte measure counts a proxy: a `File`'s name, a `Blob`'s type, a sparse array's `length` |
 | [S78](S78.md) | ✅ done (P2 · S · **high**) | A tagged rejection reason evades the uncaught-characters budget on Firefox |
 | [S80](S80.md) | ✅ done (P2 · S · medium) | The event-read scan was never built; the guest's event getters are unguarded by any test |
+| [S83](S83.md) | ✅ done (P2 · S · high, availability only) | A rejected Symbol or BigInt is counted as 0 characters by the uncaught budget |
 | [S86](S86.md) | ✅ done (P2 · S · low, test tooling) | Playwright's Firefox driver crashes on a navigation commit for a frame it has not seen attach |
 | [S88](S88.md) | ✅ done | Upgrade Playwright for Ubuntu 26.04 runners |
 | [S102](S102.md) | ✅ done | Research 15's probe P7 bounds the removal's own stall, timed in the page |

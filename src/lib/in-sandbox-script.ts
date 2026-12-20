@@ -166,6 +166,11 @@ export function inSandboxScript(
     const domExceptionName = domExceptionPrototype ? getOwn(domExceptionPrototype, 'name')?.get ?? null : null;
     const domExceptionMessage = domExceptionPrototype ? getOwn(domExceptionPrototype, 'message')?.get ?? null : null;
     const symbolText = Symbol.prototype.toString;
+    // What the budget of uncaught errors counts a rejected symbol and bigint by (S83, charactersOf below): a symbol's
+    // description, read without building its text; a bigint's hexadecimal text, which is linear to make, where its
+    // decimal one is not.
+    const symbolDescription = getOwn(Symbol.prototype, 'description')?.get ?? null;
+    const bigintText = typeof BigInt === 'function' ? BigInt.prototype.toString : null;
     const stringValueOf = String.prototype.valueOf;
     const slice = String.prototype.slice;
     const startsWith = String.prototype.startsWith;
@@ -732,15 +737,16 @@ export function inSandboxScript(
         return form;
     };
     // A thrown or rejected value as it is reported: its text, an error's "name: message", anything else by kind (a
-    // primitive as itself); and how many characters the browser reads of it to make its own report, which the budget of
-    // uncaught errors counts (egress.ts, UNCAUGHT_CHARACTERS_PER_SECOND): a string's, or the name and message of any
-    // object or function. Firefox reports every rejection of a worker to the host page's thread, and the cost follows the
-    // characters of an error's message and name (a stack, a toString or a getter cost nothing, since the browser reads
-    // data properties only). Which objects the browser takes for errors is its own internal class, never what the object
-    // says of itself (Symbol.toStringTag is the guest's to set, S78): so every object's name and message are counted, more
-    // than the browser reads, never less (research 18: a model of the browser may only err toward refusing). Each is read
-    // once (fieldOf), and a getter's answer is counted too; a String object counts as its string. The count
-    // (charactersOf) builds no object and asks nothing of the value but its two fields, so it is made before the text.
+    // primitive as itself); and at least how many characters the browser reads or makes of it for its own report, which
+    // the budget of uncaught errors counts (egress.ts, UNCAUGHT_CHARACTERS_PER_SECOND). Firefox reports every rejection
+    // of a worker to the host page's thread, and the cost follows the characters of that report: of an object or a
+    // function, the data properties `name` and `message` it reads (a stack, a toString or a getter cost nothing); of a
+    // primitive, its own text, a symbol's description and a bigint's decimal digits included (S83). Which objects the
+    // browser takes for errors is its own internal class, never what the object says of itself (Symbol.toStringTag is the
+    // guest's to set, S78): so every object's name and message are counted, more than the browser reads, never less
+    // (research 18: a model of the browser may only err toward refusing). Each is read once (fieldOf), and a getter's
+    // answer is counted too; a String object counts as its string. The count (charactersOf) builds no object and asks
+    // nothing of the value but its two fields, so it is made before the text.
     const lengthOf = (value: unknown): number => {
         if (typeof value === 'string') return value.length;
         if (typeof value !== 'object' || value === null) return 0;
@@ -761,7 +767,39 @@ export function inSandboxScript(
             return undefined;
         }
     };
-    const charactersOf = (value: unknown, name: unknown, message: unknown): number => (typeof value === 'string' ? value.length : lengthOf(name) + lengthOf(message));
+    // A bigint's decimal digits per hexadecimal one are at most log10(16) = 1.2041…; the margin covers the rounding, the
+    // sign and a suffix `n`.
+    const DECIMAL_PER_HEX_DIGIT = 1.21;
+    const BIGINT_MARGIN = 3;
+    const symbolCharacters = (value: symbol): number => {
+        if (!symbolDescription) return Infinity; // no count can be made: past every budget
+        try {
+            const description = apply(symbolDescription, value, []);
+            return 'Symbol()'.length + (typeof description === 'string' ? description.length : 0);
+        } catch {
+            return Infinity;
+        }
+    };
+    const bigintCharacters = (value: bigint): number => {
+        if (!bigintText) return Infinity;
+        try {
+            const hex = apply(bigintText, value, [16]);
+            return typeof hex === 'string' ? hex.length * DECIMAL_PER_HEX_DIGIT + BIGINT_MARGIN : Infinity;
+        } catch {
+            return Infinity;
+        }
+    };
+    // Every `typeof`, each by an upper bound of its text; one this list does not name is past every budget.
+    const charactersOf = (value: unknown, name: unknown, message: unknown): number => {
+        if (typeof value === 'string') return value.length;
+        if (typeof value === 'symbol') return symbolCharacters(value);
+        if (typeof value === 'bigint') return bigintCharacters(value);
+        if (typeof value === 'number' || typeof value === 'boolean') return ('' + value).length; // a primitive's text runs no code of the guest's
+        if (typeof value === 'undefined') return 'undefined'.length;
+        if (value === null) return 'null'.length;
+        if (typeof value === 'object' || typeof value === 'function') return lengthOf(name) + lengthOf(message);
+        return Infinity;
+    };
     const reportText = (value: unknown, name: unknown, message: unknown): string => {
         if (typeof value === 'string') return cut(value);
         if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return typeof value === 'symbol' ? describe(value) : '' + (value as string);

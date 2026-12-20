@@ -99,12 +99,13 @@ export const UNCAUGHT_PER_SECOND = 1000;
 
 /**
  * Most characters of those errors and rejections in any one-second window, per environment, in worker and strict mode:
- * what the browser reports of each, its name and message (an error), or the string (a rejected string); past it the
- * sandbox ends. Measured in Firefox, with every rejection cancelled: the cost follows the characters of the message
- * and name it reads (data properties only: a getter, a stack or a toString cost nothing), about 0.5 s of the host page
- * per 16 Mi characters, so one rejection of 16 Mi characters a second kept it 50% busy, three 98%, and 1 Mi characters a
- * second 6%. Not bounded: a single error or rejection, whose report the browser makes before anything can end the
- * sandbox; the sandbox ends right after it.
+ * at least what the browser reports of each, the name and message of an object or a function (an error), and the text of
+ * a primitive, whatever its type (a rejected string, a symbol's description, a bigint's digits; S83); past it the
+ * sandbox ends. Measured in Firefox, with every rejection cancelled: the cost follows the characters of the report (of
+ * an error, the data properties message and name: a getter, a stack or a toString cost nothing), about 0.5 s of the host
+ * page per 16 Mi characters, so one rejection of 16 Mi characters a second kept it 50% busy, three 98%, and 1 Mi
+ * characters a second 6%. Not bounded: a single error or rejection, whose report the browser makes before anything can
+ * end the sandbox; the sandbox ends right after it.
  */
 export const UNCAUGHT_CHARACTERS_PER_SECOND = 1048576;
 
@@ -381,12 +382,12 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
     { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode)",
         surfaces: [['worker', 'error'], ['worker', 'unhandledrejection'], ['worker', 'rejectionhandled']],
         count: '{UNCAUGHT_PER_SECOND} in any second, rejections handled later included; past it the sandbox ends',
-        bytes: '{UNCAUGHT_CHARACTERS_PER_SECOND} characters of their names and messages in any second; past it the sandbox ends',
+        bytes: '{UNCAUGHT_CHARACTERS_PER_SECOND} characters in any second, of an object\'s or a function\'s name and message, and of a primitive\'s text (a symbol\'s description, a bigint\'s digits), whatever its type; past it the sandbox ends',
         time: 'none of its own: the count and the characters',
         cost: "Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end",
         sealed: 'none',
         enforced: ['guest realm'],
-        guestRealmPath: { functions: ['eventField', 'fieldOf', 'charactersOf', 'countUncaught'], test: 'test/unit/egress.test.ts (BD15:REALM-2); test/e2e/uncaught-poisoned-fields.spec.ts' },
+        guestRealmPath: { functions: ['eventField', 'fieldOf', 'charactersOf', 'lengthOf', 'symbolCharacters', 'bigintCharacters', 'countUncaught'], test: 'test/unit/egress.test.ts (BD15:REALM-2); test/e2e/uncaught-poisoned-fields.spec.ts' },
         test: 'test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts; test/e2e/uncaught-poisoned-fields.spec.ts (BD15:REALM-2)' },
     { channel: "Calls the guest makes (`bridge.call`), to the embedder's methods",
         surfaces: [['port', 'message']],

@@ -31,6 +31,21 @@ async function mountMode(sandbox: SandboxDriver, mode: 'worker' | 'strict') {
     expect(await sandbox.mount({ mode: 'strict', entry: 'main.js', scriptUnsafe: true })).toBe('ready');
 }
 
+// A pausableFlood() mounted in `mode`, and how interleavedShare() resumes and pauses it: through execute() (floodControl),
+// or in sealed mode, which has no execute(), as the entry's code with a guest step for each (GuestProgram.later()).
+async function mountFlood(sandbox: SandboxDriver, mode: 'sealed' | 'worker' | 'strict', source: string) {
+    if (mode !== 'sealed') {
+        await mountMode(sandbox, mode);
+        return floodControl(sandbox, source);
+    }
+    const program = sandbox.guest().run(source);
+    const resume = program.later('flood()');
+    const pause = program.later('globalThis.stop = true');
+    expect(await program.mount({ mode })).toBe('ready');
+    // a sandbox that a flood ended takes no more steps; that is not an error of the measure
+    return { resume: () => resume().catch(() => {}), pause: () => pause().catch(() => {}) };
+}
+
 // The 'terminated' reasons of the harness's sandbox from now on.
 const recordTerminations = (page: Page) => page.evaluate(() => {
     (window as any).terminations = [];
@@ -86,6 +101,31 @@ test.describe('N-1 (E-cpu): uncaught errors and unhandled rejections cost the ho
             });
         }
     }
+
+    // S83: a primitive reason is counted by an upper bound of its text, whatever its type: a symbol by its description, a
+    // bigint by its digits, as Firefox's report carries them. One rejection a tick is fewer a second than the count
+    // allows, so the characters alone end these floods: one symbol of 16 Mi; five of 256 Ki; eighteen bigints of 60 206
+    // digits. Sealed mode, strict mode's worker with no network, has the same budget.
+    const PRIMITIVE_FLOODS: Record<string, string> = {
+        'rejections of a symbol whose description is 16 Mi characters': FOR_5_SECONDS(`const big = Symbol('x'.repeat(2 ** 24));`, `() => { Promise.reject(big); }`),
+        'rejections of a symbol whose description is 256 Ki characters': FOR_5_SECONDS(`const big = Symbol('x'.repeat(2 ** 18));`, `() => { Promise.reject(big); }`),
+        'rejections of a bigint of 60 206 digits': FOR_5_SECONDS(`const big = 2n ** 200000n - 1n;`, `() => { Promise.reject(big); }`),
+    };
+    for (const mode of ['sealed', 'worker', 'strict'] as const) test.describe(`${mode} mode`, () => {
+        test.use({ build: buildOfMode(mode) });
+        for (const [name, flood] of Object.entries(PRIMITIVE_FLOODS)) {
+            test(`${name}: the sandbox ends with the reason`, async ({ sandbox, page, browserName }) => {
+                test.setTimeout(60000);
+                const control = await mountFlood(sandbox, mode, flood);
+                await recordTerminations(page);
+                await page.waitForTimeout(300);
+                const share = await interleavedShare(page, control, WITHIN_FLOOD, 500);
+                const reasons = await terminations(page);
+                console.log(`MEASURED ${browserName} S83 ${mode} mode, ${name}: ${describeShare(share)}, state ${await sandbox.state()}, ${JSON.stringify(reasons)}`);
+                expect(reasons).toEqual([expect.stringMatching(UNCAUGHT_REASON)]);
+            });
+        }
+    });
 
     // Within the budget the sandbox stays, and the host page is near idle: rejections cancelled once relayed, so Chromium
     // reports none on its page (uncancelled it is 11-39% busy), and Firefox's report stays small.

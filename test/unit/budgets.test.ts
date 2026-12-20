@@ -112,4 +112,23 @@ describe('docs/API.md, Budgets: where each channel is enforced', () => {
             }
         }
     });
+
+    // The path is closed: a helper that computes what is counted (S83: a symbol's or a bigint's characters) is on the list,
+    // so the scan above covers it. The last function, which spends the count and says when it is past, is exempt.
+    it('every function of the bootstrap that a function computing the count calls is on the path too', () => {
+        const capturePoint = bootstrap.indexOf('const CAPTURE_POINT = ');
+        for (const row of CHANNEL_BUDGETS) {
+            const functions = row.guestRealmPath?.functions ?? [];
+            const computing = functions.slice(0, -1);
+            for (const name of computing) {
+                const calls = declarationOf(name).matchAll(/(?<![\w.])(\w+)\(/g);
+                for (const call of calls) {
+                    const callee = call[1]!;
+                    const declaration = declarationOf(callee);
+                    if (declaration === '' || bootstrap.indexOf(declaration) < capturePoint || callee === name) continue;
+                    expect(functions, `${row.channel}: ${name} calls ${callee}`).toContain(callee);
+                }
+            }
+        }
+    });
 });
