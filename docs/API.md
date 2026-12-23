@@ -3469,16 +3469,19 @@ counts and bytes above bound); and where the view shares the host page's thread 
 
 <!-- describes: budgets sig:b518 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
-shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
-of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;
-1 Mi characters a second, 6% busy. One rejection of 16 Mi characters took about 0.5 s, after which the sandbox ended.
-Rejected symbols of 16 Mi or 256 Ki characters of description, and bigints of 60 206 digits, one a timer tick, end the
-sandbox by the characters, the host page idle, on all three engines (Playwright 1.65.1's builds, 2026-12-19). The
-strict view's figures are in [its own section](#the-views-cost-to-the-host-page). The marking of `links` (Playwright 1.65.1's builds,
-shared 4-core VM, 2026-11-19, `test/e2e/links.spec.ts`): a render of 262 075 characters of 4 765 links, every one
-looked up among 32 listed URLs and missing them all, parsed and cleaned in 20.9 ms against 20.4 ms with no list on
-Chromium, 23.3 ms against 23.7 ms on Firefox and 26.8 ms against 25.2 ms on WebKit, inside the view's time budget; the
-walk of a click from an element 256 deep to its link, 38 to 58 µs. The listeners' costs are in [Measured figures](#measured-listeners). A held growth keeps one height, the tallest, however many reports arrive.
+shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and
+rejections of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7%
+busy; 1 Mi characters a second, 6% busy. One rejection of 16 Mi characters took about 0.5 s, after which the sandbox
+ended. Rejected symbols of 16 Mi or 256 Ki characters of description (2026-12-19), and bigints of 9 633 digits
+(2026-12-23), one a timer tick, end the sandbox by the characters, the host page idle, on all three engines (Playwright
+1.65.1's builds). Bigints of 60 206 digits did not on Firefox in CI: the relay's decimal text of each took the guest's
+worker 47 ms or more, which paced it below the budget, and the host page stayed idle. The strict view's figures are in
+[its own section](#the-views-cost-to-the-host-page). The marking of `links` (Playwright 1.65.1's builds, shared 4-core
+VM, 2026-11-19, `test/e2e/links.spec.ts`): a render of 262 075 characters of 4 765 links, every one looked up among 32
+listed URLs and missing them all, parsed and cleaned in 20.9 ms against 20.4 ms with no list on Chromium, 23.3 ms
+against 23.7 ms on Firefox and 26.8 ms against 25.2 ms on WebKit, inside the view's time budget; the walk of a click
+from an element 256 deep to its link, 38 to 58 µs. The listeners' costs are in [Measured figures](#measured-listeners).
+A held growth keeps one height, the tallest, however many reports arrive.
 
 ---
 

@@ -104,12 +104,15 @@ test.describe('N-1 (E-cpu): uncaught errors and unhandled rejections cost the ho
 
     // S83: a primitive reason is counted by an upper bound of its text, whatever its type: a symbol by its description, a
     // bigint by its digits, as Firefox's report carries them. One rejection a tick is fewer a second than the count
-    // allows, so the characters alone end these floods: one symbol of 16 Mi; five of 256 Ki; eighteen bigints of 60 206
-    // digits. Sealed mode, strict mode's worker with no network, has the same budget.
+    // allows, so the characters alone end these floods: one symbol of 16 Mi; five of 256 Ki; about 110 bigints of 9 633
+    // digits. The relay makes each bigint's decimal text in the guest's worker, in time that grows with its square: a bigint
+    // that small takes about a millisecond on Firefox, so the guest keeps a pace past the budget; one of 60 206 digits took
+    // 47 ms or more, and the guest, paced below the budget by the relay, was not ended (its host page idle). Sealed mode,
+    // strict mode's worker with no network, has the same budget.
     const PRIMITIVE_FLOODS: Record<string, string> = {
         'rejections of a symbol whose description is 16 Mi characters': FOR_5_SECONDS(`const big = Symbol('x'.repeat(2 ** 24));`, `() => { Promise.reject(big); }`),
         'rejections of a symbol whose description is 256 Ki characters': FOR_5_SECONDS(`const big = Symbol('x'.repeat(2 ** 18));`, `() => { Promise.reject(big); }`),
-        'rejections of a bigint of 60 206 digits': FOR_5_SECONDS(`const big = 2n ** 200000n - 1n;`, `() => { Promise.reject(big); }`),
+        'rejections of a bigint of 9 633 digits': FOR_5_SECONDS(`const big = 2n ** 32000n - 1n;`, `() => { Promise.reject(big); }`),
     };
     for (const mode of ['sealed', 'worker', 'strict'] as const) test.describe(`${mode} mode`, () => {
         test.use({ build: buildOfMode(mode) });
