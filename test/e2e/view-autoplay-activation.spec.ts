@@ -24,11 +24,14 @@ import { covering } from './realistic-host';
  * window of time can hold no readback, or one made before the act. Here the host page's own script sees the act (a
  * capture listener of its window) and tells the guest (`call('act')`); the guest tags each render with whether it was
  * sent after that, and each readback with its render. A render tagged "after" was sent after the act by construction.
- * The guest asks for one readback at a time, the next one `PACE_MS` after the last came back, and renders again after
- * `READS_PER_RENDER` of them, so a stall stretches the spacing of the readbacks and never packs them: the last readback
- * of a render was taken at least `(READS_PER_RENDER - 1) * PACE_MS` after that render, whatever the host page's load.
- * After `RENDERS_AFTER` renders sent after the moment it renders no more, so the video the test reads in the view at the
- * end is the one of the last readback it compares, not a new one made in between.
+ * The guest makes two videos only: one at its start, and one at its first readback after it was told of the moment.
+ * It asks for one readback at a time, the next one `PACE_MS` after the last came back, so a stall stretches the spacing
+ * of the readbacks and never packs them: the readback the test compares of a render, its `SETTLE_READ`th, was taken at
+ * least `(SETTLE_READ - 1) * PACE_MS` after that render, whatever the host page's load. No video is made after it, so the
+ * one the test reads in the view at the end is the one of the readback it compares. Each video and each round trip is a
+ * place a stall of the host page can fall (measured: several of 1 to 8 s on WebKit beside the view's flood specs), so
+ * the guest makes no more of either than the comparison needs, and the waits are bounded by `SETTLE_TIMEOUT_MS`, which
+ * decides when the test gives up, never which readback it compares.
  */
 
 /** A WAV of `seconds` of a 440 Hz tone, 8 kHz, 16-bit mono, as base64: audible media. */
@@ -54,11 +57,12 @@ function tone(seconds: number): string {
     return Buffer.concat([header, data]).toString('base64');
 }
 
-/** How many readbacks the guest takes of each render, and the time it waits after one comes back before it asks for the next. */
-const READS_PER_RENDER = 7;
+/** Which readback of a render the test compares (counted from 1), and the time the guest waits after one comes back before it asks for the next. */
+const SETTLE_READ = 7;
 const PACE_MS = 150;
-/** How many renders the guest sends after the moment; it keeps the last one's video, which the test then reads in the view. */
-const RENDERS_AFTER = 2;
+/** The most the test waits for a render's compared readback, and for the whole test: liveness bounds alone. */
+const SETTLE_TIMEOUT_MS = 60_000;
+const TEST_TIMEOUT_MS = 150_000;
 
 /**
  * The host page's own script, run at its load (an init script): it relays every log line of the guest's to the console
@@ -106,8 +110,8 @@ interface Readback { heard: number; after: boolean; render: number; read: number
 
 /**
  * Opens the harness with a sealed sandbox of `allowAutoplay: true` that the page mounts at load: the guest renders a
- * looping `<video autoplay>` of a tone (`muted` or not), reads its layout back `READS_PER_RENDER` times, one at a time,
- * then renders it again, and logs each readback with its render.
+ * looping `<video autoplay>` of a tone (`muted` or not), reads its layout back one readback at a time, renders it once
+ * more after the host page told it of the moment, and logs each readback with its render.
  */
 async function openMounted(page: Page, muted: boolean, selfMark: boolean): Promise<Readback[]> {
     const video = `<video id="v" autoplay loop ${muted ? 'muted ' : ''}src="tone.wav" style="width:20px;height:20px"></video>`;
@@ -116,14 +120,14 @@ async function openMounted(page: Page, muted: boolean, selfMark: boolean): Promi
     const files = {
         'tone.wav': { base64: tone(2), type: 'audio/wav' },
         'main.js': `
-            let told = 0, render = 0, renderAfter = 0, rendersAfter = 0, read = 0, top = 1;
+            let told = 0, render = 0, renderAfter = 0, read = 0, top = 1;
             bridge.expose('act', () => { told = 1; return true; });
-            const again = () => { render++; renderAfter = told; rendersAfter += told; read = 0; sandboxView.render(${JSON.stringify(video)}, 'slot'); };
+            const again = () => { render++; renderAfter = told; read = 0; sandboxView.render(${JSON.stringify(video)}, 'slot'); };
             const ask = () => { top = top === 1 ? 2 : 1; sandboxView.set('sc', { scroll: { top } }); };
             sandboxView.on('scroll', 'sc', (d) => {
                 console.log(d.scroll.height, renderAfter, render, read);
                 read++;
-                if (read === ${READS_PER_RENDER} && rendersAfter < ${RENDERS_AFTER}) again();
+                if (told && !renderAfter) again();
                 setTimeout(ask, ${PACE_MS});
             });
             sandboxView.render(${JSON.stringify(markup)});
@@ -140,25 +144,25 @@ async function openMounted(page: Page, muted: boolean, selfMark: boolean): Promi
         readbacks.push({ heard: Number(found[1]), after: found[2] === '1', render: Number(found[3]), read: Number(found[4]), active: found[5] === 'true' });
     });
     const config = mounted({ mode: 'sealed', entry: 'main.js', allowAutoplay: true });
-    await page.addInitScript(mountOnLoad, { files, config, selfMark, last: READS_PER_RENDER - 1 });
+    await page.addInitScript(mountOnLoad, { files, config, selfMark, last: SETTLE_READ - 1 });
     await page.goto(HARNESS);
     return readbacks;
 }
 
-/** The last readback of each whole render: taken at least `(READS_PER_RENDER - 1) * PACE_MS` after its render. */
+/** The compared readback of each render: taken at least `(SETTLE_READ - 1) * PACE_MS` after its render. */
 function settled(readbacks: readonly Readback[]): Readback[] {
     const found: Readback[] = [];
-    for (const readback of readbacks) if (readback.read === READS_PER_RENDER - 1) found.push(readback);
+    for (const readback of readbacks) if (readback.read === SETTLE_READ - 1) found.push(readback);
     return found;
 }
 
-/** The settled readback of the guest's `nth` render sent before (`after: false`) or after the moment, once it has come back. */
-async function settledOf(readbacks: readonly Readback[], after: boolean, nth: number, message: string): Promise<Readback> {
+/** The compared readback of the guest's render sent before (`after: false`) or after the moment, once it has come back. */
+async function settledOf(readbacks: readonly Readback[], after: boolean, message: string): Promise<Readback> {
     const pick = () => {
         const tagged = settled(readbacks).filter(r => r.after === after);
-        return tagged.at(nth);
+        return tagged.at(0);
     };
-    await expect.poll(() => pick() !== undefined, { timeout: 20000, message }).toBe(true);
+    await expect.poll(() => pick() !== undefined, { timeout: SETTLE_TIMEOUT_MS, message }).toBe(true);
     return pick()!;
 }
 
@@ -173,16 +177,17 @@ const ACTS = {
 } as const;
 
 test.describe('permissionsPolicy: with allowAutoplay, whether the guest\'s audible media starts follows the host page\'s activation, as AUTOPLAY_ACTIVATION_FACTS says (the residual autoplayActivation)', () => {
+    test.describe.configure({ timeout: TEST_TIMEOUT_MS });
     for (const [act, perform] of Object.entries(ACTS)) {
         test(`audible autoplay, before and after ${act}`, async ({ sandbox: _sandbox, page, browserName }) => {
             const acted = act !== CONTROL;
             const readbacks = await openMounted(page, false, !acted);
-            // the first whole render, before the moment: the guest's autoplay without the user's act
-            const before = await settledOf(readbacks, false, 0, 'the guest reads its first render back');
+            // the guest's first video, before the moment: its autoplay without the user's act
+            const before = await settledOf(readbacks, false, 'the guest reads its first render back');
             const beforeTheAct = [...readbacks];
             await perform(page);
-            // the last render sent after the moment (RENDERS_AFTER): its video was made after the act, and a render before it too
-            const after = await settledOf(readbacks, true, RENDERS_AFTER - 1, 'the guest reads back its renders sent after the moment');
+            // the guest's second video, made after it was told of the moment: after the act
+            const after = await settledOf(readbacks, true, 'the guest reads back its render sent after the moment');
             // ledger: autoplay-activation
             const facts: { audibleStarts: string; playingReadBack: boolean } = AUTOPLAY_ACTIVATION_FACTS[browserName as keyof typeof AUTOPLAY_ACTIVATION_FACTS];
             const playsBefore = facts.audibleStarts === 'at-once';
@@ -197,9 +202,9 @@ test.describe('permissionsPolicy: with allowAutoplay, whether the guest\'s audib
     }
 
     test('muted autoplay (the control): it plays without the host page\'s activation on every engine, and the guest reads it where its :has(:playing) rule does', async ({ sandbox: _sandbox, page, browserName }) => {
-        const readbacks = await openMounted(page, true, true);
-        // the last render the guest sends (RENDERS_AFTER after the moment the page marks itself), whose video it keeps
-        const seen = await settledOf(readbacks, true, RENDERS_AFTER - 1, 'the guest reads back its renders');
+        const readbacks = await openMounted(page, true, false);
+        // the guest's one video: with no moment, it makes no other
+        const seen = await settledOf(readbacks, false, 'the guest reads its render back');
         // ledger: autoplay-activation
         const facts = AUTOPLAY_ACTIVATION_FACTS[browserName as keyof typeof AUTOPLAY_ACTIVATION_FACTS];
         expect(readbacks.every(r => !r.active), 'the host page has no activation').toBe(true);
