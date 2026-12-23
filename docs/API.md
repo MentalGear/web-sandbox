@@ -78,7 +78,7 @@ to read before the page goes live. Rows marked **network build** are true only o
 | <a id="ship-origin-null"></a>**The target of a `fetchBridge` request sees `Origin: null` and no credentials.** | **Network build**, strict, cooperative and worker mode. | Never answer `Access-Control-Allow-Credentials: true` or treat `null` as trusted. | [`fetchBridge`](#fetchbridge) |
 | <a id="ship-opt-ins"></a>**Opt-ins widen the model:** `scriptUnsafe`, `unsafeCapabilities`, `origins`, `fetchBridge`, `allowAutoplay`. | `origins` and `fetchBridge` are **network build** options. `scriptUnsafe` and `unsafeCapabilities` are options of both builds that take effect only in the network modes: sealed mode refuses `scriptUnsafe: true`, and strict and sealed mode drop `unsafeCapabilities` with one warning. `allowAutoplay` is in every build, for strict and sealed mode. | Leave each off unless the app needs it. Not each one warns: `scriptUnsafe` warns once per element and each `unsafeCapabilities` entry once; `origins` and `fetchBridge.allow` warn only for an entry they drop or a loopback, private or own-origin host they keep; `allowAutoplay` does not warn, and on Firefox it tells the app whether the user has clicked or typed on your page yet ([one bit](#warning-autoplay-activation)). | [Configuration](#configuration), [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
 | <a id="ship-frame"></a>**A frame of another site on your page can cooperate with the guest** and read what the guest changes of your layout. | Every mode. | A page that hands a sealed app data that must not leave shows no frame of a site it does not trust. | [threat model](THREAT-MODEL.md#out-of-scope-and-what-the-embedder-must-do) |
-| <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: no undo or redo key in the app reaches the page's history. Where it keeps the browser's undo, keep no unsaved typed input of consequence beside the element, or keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
+| <a id="ship-undo"></a>**On WebKit the user's undo in the app can undo their typing on your page and in its other frames.** WebKit keeps one undo history for the page and undoes its newest edit first, whichever field it is in: the user's Undo or Redo in the app can undo or redo what they typed into your page's fields or another frame of the page's. The app cannot start it. | Sealed and strict mode on WebKit, with `allowUndo` left out (Safari on macOS and iOS not measured); Chromium and Firefox keep undo within the frame. | Where the app has its own undo, or needs none, set `allowUndo: false`: the view then cancels the undo and redo keys in the app, so they do not reach the page's history; an Undo from the browser's Edit menu, a field's context menu or a touch gesture still does. So where unsaved typed input of consequence sits beside the element, with the browser's undo kept or not, keep it restorable, or cancel the undo of your own fields while the element has the focus (not your page's other frames'). | [the warning](#warning-undo-history) |
 | <a id="ship-autofill"></a>**On Chromium the app can learn which fields of the user's saved address or card hold a value** while they preview or take a suggestion of the browser's autofill in a field of the app, never the values or their lengths. | Sealed and strict mode, Chromium. | Nothing: not a leak, by the owner's decision (`OR-2026-11-29-autofill-presence`). | [Forms and the browser's autofill](#forms-and-the-browsers-autofill) |
 | <a id="ship-presentation"></a>**The app can read your page's colour scheme, its CSS `zoom` on the element or an ancestor, whether your page is fullscreen, and that your page is printed**, through the media features its CSS evaluates and the layout a print gives the view. Documented, not handled (`OR-2026-12-13-host-presentation`, `OR-2026-12-18-host-print`). | Every mode, as any frame of your page reads them: the colour scheme on Firefox, the zoom on Chromium, the fullscreen on Chromium and Firefox, a print on every engine (one bit per print; its lazy images measured on Chromium). | Where one of them is a setting of your page's that must stay its own: no `color-scheme` on your page's root, the element or its ancestors, and no `<meta name="color-scheme">` (Firefox); no `zoom` on the element or its ancestors (Chromium). Where a print must stay your page's own, the warning says how to take the element out of it. | [The warning](#warning-presentation) |
 | <a id="ship-find"></a>**The app can follow what the user searches for with the browser's find-in-page.** Find-as-you-type scrolls the view to a match the app shows, and the app reads its own scroll: an app that lays out candidate strings at known offsets can tell which one the user's query matched, character by character, while the match is in the view. Reasoned, not measured: no test driver reaches the browser's find bar. | Every mode, on every engine, as in any frame of your page. | Nothing the library can do stops the browser's find bar. Where the user may search your page for something the app must not learn, do not show the app beside it, or end the app (`terminate()`) first. | [Threat model, accepted risks](THREAT-MODEL.md#accepted-risks-and-open-items) |
@@ -157,8 +157,8 @@ out of the view ([`OR-2026-12-18-undo-opt-out`](RULINGS.md#or-2026-12-18-undo-op
 **What to do: for an app that has its own undo, or needs none, set `allowUndo: false`, and let the app undo its own
 way.** The view then cancels the undo and redo keys wherever the focus is in the app (Control+Z, Command+Z,
 Control+Shift+Z, Command+Shift+Z, Control+Y, a keyboard's Undo and Redo keys) and refuses every undo or redo of its
-fields, on every engine, so no key in the app reaches the page's history. The app still hears each key, with its
-modifiers, and sets its fields itself:
+fields, on every engine, so none of these keys in the app reaches the page's history. The app still hears each key, with
+its modifiers, and sets its fields itself:
 
 ```js
 // the app, in its worker: its own history of a field's values, and the undo key
@@ -175,10 +175,11 @@ sandboxView.on('keydown', 'note', ({ key, modifiers: { ctrl, meta, shift, alt } 
 What raises no event the view can cancel stays the browser's: an Undo chosen from the browser's Edit menu or a field's
 context menu, a touch device's undo gesture, and a key binding of the platform's outside the list above.
 
-Where the app keeps the browser's undo and WebKit users matter: keep no unsaved typed input of consequence (an amount, a
-recipient, a draft) in a field of your page beside the element, or keep it where you can restore it (save it as it is
-typed, or in a form you can reset to its saved state); or refuse an undo or redo of your own fields while the element
-has the focus, which keeps them on every engine (measured), wherever the element is, a shadow root of yours included:
+Where the app keeps the browser's undo, or for what `allowUndo: false` leaves (the menus, a touch gesture), and WebKit
+users matter: keep no unsaved typed input of consequence (an amount, a recipient, a draft) in a field of your page
+beside the element, or keep it where you can restore it (save it as it is typed, or in a form you can reset to its saved
+state); or refuse an undo or redo of your own fields while the element has the focus, which keeps them on every engine
+(measured), wherever the element is, a shadow root of yours included:
 
 ```js
 // `sandbox` is your <web-sandbox> element: its root's focused element is the element while the focus is in the app
@@ -190,8 +191,9 @@ addEventListener('beforeinput', (event) => {
 
 This keeps your own document's fields only: the fields of the page's other frames, same-origin or cross-origin, hear
 their own events, which your listener does not. And on WebKit a cancelled undo still takes its entry of the history:
-once the user's Undo in the app was refused for your field, their own Undo in that field does nothing.
-(`document.activeElement === sandbox` fails for an element in a shadow root, where it is the root's host, and
+once the user's Undo in the app was refused for your field, their own Undo in that field does nothing. That the listener
+also refuses an undo from a menu or a touch gesture is reasoned (the browser raises the same `beforeinput` for it), not
+measured. (`document.activeElement === sandbox` fails for an element in a shadow root, where it is the root's host, and
 `:focus-within` matches nothing while the focus is in a frame's document.)
 
 <a id="warning-auto-resize"></a>**Warning: with `autoResize` the guest decides the element's height, so it can shift the layout around and after the element under the user's pointer.**
@@ -1718,16 +1720,18 @@ dropped and for which cap. In strict mode the view relays the later uncaught err
 raises them there) within the same `LOG_EVENTS_PER_SECOND` window; the first one it drops sends one `warn` line, also
 not counted (the last line of the table below).
 
-In worker and strict mode an uncaught error or an unhandled rejection is counted, cancelled and relayed, so the browser
-does not report it as well. Firefox reports a worker's unhandled rejections to your page's thread all the same, so in
-those modes they have a budget per environment: past 1000 uncaught errors and rejections (rejections handled later
-included), or 1048576 characters of what the browser reports of them (an error's name and message; a rejected
-primitive's text, whatever its type: a string's length, a symbol's description, a bigint's digits), in any one-second
-window, the sandbox ends: `the guest raised more uncaught errors or unhandled rejections in one second than their
-budget allows`. The count comes first and reads only the event's own field, so a guest that bends what the relay reads
-in its own realm (a field it puts on `Object.prototype`) can lose its line, never the count. One error or rejection is
-not bounded by it: the browser reports it before the sandbox can end, so one with a message of hundreds of millions of
-characters costs your page's thread that one report.
+In sealed, strict and worker mode an uncaught error or an unhandled rejection is counted, cancelled and relayed, so the
+browser does not report it as well. Firefox reports a worker's unhandled rejections to your page's thread all the same,
+so in those modes they have a budget per environment: past 1000 uncaught errors and rejections (rejections handled later
+included), or 1048576 characters of what the browser reports of them, counted by an upper bound (an error's name and
+message; a rejected primitive's text, whatever its type: a string's length, a symbol's description, a bigint's digits,
+the last over-counted by under 1%), in any one-second window, the sandbox ends: `the guest raised more uncaught errors
+or unhandled rejections in one second than their budget allows`. The count comes first: it reads the event's field
+through the browser's own getter and, of a rejected object, its `name` and `message` once each, counting what they
+answer (more than the browser reads, which takes data properties only), so a guest that bends what the relay reads in
+its own realm (a field it puts on `Object.prototype`, a getter) can lose its line, never the count. One error or
+rejection is not bounded by it: the browser reports it before the sandbox can end, so one with a message of hundreds of
+millions of characters costs your page's thread that one report.
 
 The element's own lines are never rate-limited. The table gives each one with its level and when it is dispatched;
 `…` stands for text that varies. A line with `source: 'guest'` is written in the relay's name and counted as the relay's
@@ -2738,20 +2742,20 @@ see included.
   view's: on Linux a middle-click pastes the PRIMARY selection, which is whatever the user last selected, on your page
   or any other, without copying it (Chromium and Firefox), and a drag the user starts on your page, another page or the
   desktop drops its text, link or file where it is released. The view admits an insertion into a control only by the
-  user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the
-  [threat model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing and the spellchecker's
-  replacement after a key, a composition, a press of a pointer's primary button or the context menu; a paste or a cut by
-  a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary press; a drop only of a
-  drag that started in the view's own document (on Firefox it reveals the field's caret through your page:
-  [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
+  user's own act in it (`VIEW_INSERTIONS`, `src/lib/in-sandbox-view.ts`; the `insertion` row of the [threat
+  model](THREAT-MODEL.md#the-host-pages-context)): typing, composing, deleting, undoing (unless `allowUndo: false`) and
+  the spellchecker's replacement after a key, a composition, a press of a pointer's primary button or the context menu;
+  a paste or a cut by a key, the context menu, or the browser's Edit menu or a touch's paste callout after a primary
+  press; a drop only of a drag that started in the view's own document (on Firefox it reveals the field's caret through
+  your page: [the warning](#warning-acts-scroll)). Every other insertion is cancelled before the browser applies it: a
   middle-click (any press but the primary button's), and the middle button pressed or released in any order with the
   primary or the secondary one (a chord, a rolled press), pastes nothing and makes no field the user's, since the view
   reads the user's act from the state of the buttons, whichever events the browser raises around it (but not on the
   controls of the app's video or audio player, which raise no press to the view: on Chromium on Linux a middle click
-  there can paste the selection, [the warning](#warning-media-paste)); and a drag from
-  outside the view is refused while it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of
-  insertion the list does not name, or names as nothing's (rich-text formatting, which no control of the view takes), is
-  cancelled too. What the user pastes by their own act in the view is theirs, as typing is.
+  there can paste the selection, [the warning](#warning-media-paste)); and a drag from outside the view is refused while
+  it is over the sandbox (no drop effect), so nothing of it is dropped. A kind of insertion the list does not name, or
+  names as nothing's (rich-text formatting, which no control of the view takes), is cancelled too. What the user pastes
+  by their own act in the view is theirs, as typing is.
 - **The browser's validation does not run.** Every `form` has `novalidate`, and the guest's own `novalidate` and
   `formnovalidate` are dropped: the browser's interactive validation focuses a form's first invalid control and scrolls
   it into view through your page, so a submit whose `required` field is off-screen would move your page under the
@@ -3346,8 +3350,8 @@ input](#sandboxview-strict-mode) describes them, and [research 23](research/23_v
 | Characters kept per string log argument | 65536 | `LOG_MAX_STRING` |
 | Bytes per log line, all arguments together | 1048576 (1 MiB) | — |
 | Bytes of guest log lines sent per second | 4194304 (4 MiB) | — |
-| Uncaught errors and unhandled rejections per second, per environment (worker and strict mode; rejections handled later included); past it the sandbox ends | 1000 | — |
-| Characters of uncaught errors and unhandled rejections per second, per environment (worker and strict mode; the name and message of an error, the text of a primitive); past it the sandbox ends | 1048576 | — |
+| Uncaught errors and unhandled rejections per second, per environment (sealed, strict and worker mode; rejections handled later included); past it the sandbox ends | 1000 | — |
+| Characters of uncaught errors and unhandled rejections per second, per environment (sealed, strict and worker mode; the name and message of an error, the text of a primitive); past it the sandbox ends | 1048576 | — |
 | Bytes per RPC message (arguments, or a result) | 34603008 (33 MiB) | — |
 | Bytes of arguments in inbound calls running at once, per side and environment | 67108864 (64 MiB) | — |
 | `violation` events per environment (strict mode: per source, and per directive for the view) | 100 | `VIOLATION_EVENT_LIMIT` |
@@ -3429,7 +3433,7 @@ in sealed mode (nothing, but the URLs you list in [`links`](#links), on the user
 enforced, and the test that checks it. A channel with no bound in one of the three says why in that cell. Where it is
 enforced is the element on your page, the view (which runs no guest code), or the guest's own realm, which the guest
 shares with the library's bootstrap and can bend: a bound enforced there alone names the path that counts it, which
-reads nothing the guest can change. The table is `CHANNEL_BUDGETS` of
+nothing in the guest's realm can skip or switch off. The table is `CHANNEL_BUDGETS` of
 `src/lib/egress.ts` rendered with the code's values (`test/unit/budgets.test.ts` keeps the rest equal), next to the egress
 table of every surface those channels cross: a surface that relays, budgets or caps and is no channel's fails that test.
 
@@ -3442,7 +3446,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 | Channel | Count | Bytes | Time | Bound on the cost to the host page | Network in sealed mode | Enforced in | Test |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Guest log lines, to `sandbox-log`: the console relay, and the uncaught errors and rejections it relays | `LOG_EVENTS_PER_SECOND` (1000) lines in any second, counted by the guest and again by the host; `LOG_MAX_ARGS` (64) arguments a line | `LOG_MAX_BYTES` (1048576) a line, measured by both ends, placeholders included; `LOG_BYTES_PER_SECOND` (4194304) a second, by the guest; a string argument cut at `LOG_MAX_STRING` (65536) characters | none of its own: one event a line | none beyond the count and the bytes | none: the lines reach the host page only | the guest's realm, the element | test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1) |
-| Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, of an object's or a function's name and message, and of a primitive's text (a symbol's description, a bigint's digits), whatever its type; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | the guest's realm alone, on a path that reads nothing the guest can change: `eventField`, `fieldOf`, `charactersOf`, `lengthOf`, `symbolCharacters`, `bigintCharacters`, `countUncaught` (in-sandbox-script.ts) | test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts; test/e2e/uncaught-poisoned-fields.spec.ts (BD15:REALM-2) |
+| Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (sealed, strict and worker mode) | `UNCAUGHT_PER_SECOND` (1000) in any second, rejections handled later included; past it the sandbox ends | `UNCAUGHT_CHARACTERS_PER_SECOND` (1048576) characters in any second, of an object's or a function's name and message, and of a primitive's text (a symbol's description, a bigint's digits), whatever its type; past it the sandbox ends | none of its own: the count and the characters | Firefox reports each on the host page's thread, cancelled or not: bounded by the count and the characters, and past them the sandbox ends; one report is not bounded, since the browser makes it before the sandbox can end | none | the guest's realm alone, on a path nothing in the guest's realm can skip or switch off: `eventField`, `fieldOf`, `charactersOf`, `lengthOf`, `symbolCharacters`, `bigintCharacters`, `countUncaught` (in-sandbox-script.ts) | test/e2e/error-cost-and-queued-calls.spec.ts (R5:N-1); test/unit/egress.test.ts; test/e2e/uncaught-poisoned-fields.spec.ts (BD15:REALM-2) |
 | Calls the guest makes (`bridge.call`), to the embedder's methods | `callLimits.maxPerSecond` in any second, by default `GUEST_CALLS_PER_SECOND` (1000), counted by the guest and again by the host; `MAX_INBOUND_IN_FLIGHT` (256) running at once | `RPC_MAX_BYTES` (34603008) a call, its whole frame measured by both ends; `callLimits.maxBytesPerSecond` a second, by default `GUEST_CALL_BYTES_PER_SECOND` (67108864); `RPC_MAX_INBOUND_BYTES` (67108864) of arguments running at once; a method name of at most `MAX_NAME_LENGTH` (256) characters | none of its own: the embedder's methods run as long as they take | none beyond the count and the bytes | none of the library's: the only code of the host page the guest can run is the embedder's methods, so they are all it can reach | the guest's realm, the element | test/unit/rpc-bounds-and-call-limits.test.ts (R3:M-2, R3:C-1); test/unit/config-schema.test.ts; test/unit/rate-limit.prop.test.ts |
 | Answers to the host's calls (`bridge.expose`) | one a call the host made, for the answers the broker is asked for: the host's pending calls; a guest can post answers nobody asked for outside this count (S108, open) | `RPC_MAX_BYTES` (34603008) an answer, measured by both ends; an error text cut at `MAX_TEXT_LENGTH` (65536) characters by both ends | the host's call timeout (`callWithTimeout`; by default `DEFAULT_TIMEOUT_MS` (30000) ms) | none beyond the host's pending calls and the bytes | none | the guest's realm, the element | test/unit/rpc-bounds-and-call-limits.test.ts (R3:C-1); test/unit/structural.test.ts |
 | Guest writes (`sandboxFiles.write`, `remove`) | `GUEST_WRITES_PER_SECOND` (100) requests in any second, and each as a call; what is kept, at most `MAX_FILES` (1000) files with the registered ones | `GUEST_WRITE_BYTES_PER_SECOND` (8388608) in any second; what is kept, at most `MAX_TOTAL_BYTES` (8388608) with the registered files | none of its own: the count and the bytes | none beyond the count and the bytes | none: the host keeps them | the element | test/unit/guest-writes.test.ts; test/e2e/guest-writes.spec.ts |
@@ -3463,7 +3467,7 @@ or a constant. Measured figures stand in the note under the table, with their da
 counts and bytes above bound); and where the view shares the host page's thread it cannot run during a stall of the view
 ([(b)](#b-the-single-operation-bound)).
 
-<!-- describes: budgets sig:e7f8 -->
+<!-- describes: budgets sig:b518 -->
 **Measured figures** (examples within the bounds above, not part of them): on Firefox (Playwright 1.58.1's build), on a
 shared 4-core VM, 2026-10-19 ([R5:N-1](archive/reviews/REVIEW-ROUND-5-2026-10-19.md#r5-n-1)), the uncaught errors and rejections
 of the second row cost the host page's thread: 1000 cancelled a second, idle; 1000 handled a tick later, 4–7% busy;

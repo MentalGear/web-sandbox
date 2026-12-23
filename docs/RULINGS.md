@@ -77,7 +77,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-12-18
 - **Rule:** Document it, but also add an option to deacticate undo on the guest and recommend the guest to handle its own undo.
-- **Covers:** [BD15:DOCS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-1) to [BD15:DOCS-4](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-4), the gaps in the measure that [`OR-2026-12-13-undo-history`](#or-2026-12-13-undo-history) documents: an embedder option, off by default, with which the view cancels the browser's undo and redo in the guest's fields, so WebKit's per-page undo history is never reached from them; the guest that sets it handles its own undo. The default stays the browser's undo, as `OR-2026-12-13-undo-history` rules
+- **Covers:** [BD15:DOCS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-1) to [BD15:DOCS-4](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-4), the gaps in the measure that [`OR-2026-12-13-undo-history`](#or-2026-12-13-undo-history) documents: an embedder option (`allowUndo: false`; the default keeps the browser's undo), with which the view cancels the browser's undo and redo keys in the guest's fields, so WebKit's per-page undo history is not reached by a key from them; the guest that sets it handles its own undo. The default stays the browser's undo, as `OR-2026-12-13-undo-history` rules
 - **Documented for embedders in:** [the option `allowUndo`](API.md#option-allowundo), [the undo warning](API.md#warning-undo-history) and its [Before-you-ship row](API.md#ship-undo); the `undoHistory` row of the [threat model](THREAT-MODEL.md#the-host-pages-context), its residuals `userUndo` and `uncancellableUndo`
 - **Recorded in:** the owner's answer in this session, after board pass 15
 
@@ -102,7 +102,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-12-18
 - **Rule:** Document the other ones.
-- **Covers:** [BD15:EGRESS-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-2): printing the host page lays the view out again, which the guest sees (its lazy image loads, a second scroll event; one bit, Chromium). The same kind as [`OR-2026-12-13-host-presentation`](#or-2026-12-13-host-presentation); documented, not fixed
+- **Covers:** [BD15:EGRESS-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-2): printing the host page lays the view out again, which the guest sees (a second scroll event on every engine, its lazy image loaded on Chromium; one bit per print). The same kind as [`OR-2026-12-13-host-presentation`](#or-2026-12-13-host-presentation); documented, not fixed
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row's residual `hostPrint`); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed"](API.md#warning-presentation) and its row in [Before you ship](API.md#ship-presentation)
 - **Recorded in:** the owner's answer in this session, after board pass 15
 

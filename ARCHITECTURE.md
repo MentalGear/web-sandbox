@@ -139,7 +139,7 @@ for the render path, [ADR-002](docs/ADR-002-host-guest-broker.md).
 
 ## Sealed mode: strict mode with no network
 
-<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcfbc3931a2 -->
+<!-- describes: csp:sealed, options, inherited-context, budgets:channels sig:8de86bcfbc39c2c2 -->
 
 Sealed mode, the default (no `mode`, or `mode: 'sealed'`), is strict mode's view and worker with no network
 ([research 24](docs/research/24_sealed_mode/README.md), [ADR-008](docs/ADR-008-sealed-mode.md)). It is not strict mode
@@ -495,7 +495,7 @@ stateDiagram-v2
 
 ## Budgets
 
-<!-- describes: budgets:channels sig:31a2 -->
+<!-- describes: budgets:channels sig:c2c2 -->
 
 Everything the guest can make the host page, the view or the network do goes through a **channel**, and every channel has
 a bound in count, bytes and time. The surfaces a guest can reach are listed once (the egress table), each with how it is

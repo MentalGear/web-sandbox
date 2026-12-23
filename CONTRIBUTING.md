@@ -143,9 +143,9 @@ under the table, dated, with its engines); `CHANNEL_BUDGETS` in `src/lib/egress.
 generated from.
 
 Every channel there names where its bound is enforced (`enforced`: the element, the view, or the guest's realm), and
-`test/unit/budgets.test.ts` holds it. A bound enforced inside the guest's realm reads nothing the guest can change: its
-count runs on captured functions, primitives and lists with no prototype, before anything that builds a descriptor or a
-line, and a channel the guest's realm alone enforces names that path (`guestRealmPath`). A count that cannot be made
+`test/unit/budgets.test.ts` holds it. A bound enforced inside the guest's realm counts on a path nothing in that realm can skip
+or switch off: its count runs on captured functions, primitives and lists with no prototype, before anything that builds
+a descriptor or a line, and reads a value of the guest's at most once, counting what that read answers, and a channel the guest's realm alone enforces names that path (`guestRealmPath`). A count that cannot be made
 fails closed by ending the sandbox, never by letting the guest go on uncounted (BD15:REALM-2).
 
 **The review board's rule:** a board pass is **clean** when none of its confirmed findings leaks data

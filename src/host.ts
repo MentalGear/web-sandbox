@@ -401,7 +401,8 @@ export interface SandboxConfigOptions {
      *
      * @remarks
      * With `true`, playing media costs the host page's main thread where the view shares it, outside the view's time
-     * budget.
+     * budget. On Firefox the app also learns one bit of your page's: whether the user has clicked or typed on it yet,
+     * since its audible media starts only then (docs/API.md#warning-autoplay-activation).
      *
      * @defaultValue `false`
      */
@@ -415,8 +416,8 @@ export interface SandboxConfigOptions {
      * On WebKit the page has one undo history, so the user's Undo or Redo in a field of the app can undo or redo their
      * typing in your page's fields and in the page's other frames (docs/API.md#warning-undo-history). With `false` the
      * view cancels the undo and redo keys (Control+Z, Command+Z, Control+Shift+Z, Command+Shift+Z, Control+Y, and a
-     * keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine, so no key in the view
-     * reaches that history. The app still hears each key: its `keydown` handlers get the `key` and the `modifiers`, and
+     * keyboard's Undo and Redo keys) and refuses every undo or redo of its fields, on every engine, so none of these keys
+     * in the view reaches that history. The app still hears each key: its `keydown` handlers get the `key` and the `modifiers`, and
      * it restores its fields' values with `sandboxView.set(id, { value })`. What raises no event the view can cancel stays
      * the browser's: an Undo chosen from the browser's Edit menu or a field's context menu, and a touch device's undo
      * gesture.

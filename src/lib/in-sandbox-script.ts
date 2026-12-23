@@ -1061,8 +1061,8 @@ export function inSandboxScript(
     // group and groupCollapsed as 'log' lines; trace as a 'log' line that says so; a failed assert as an 'error' line
     // (a passing one does nothing, here and in the browser). count, countReset, time, timeLog, timeEnd, timeStamp,
     // profile and profileEnd relay nothing to the host, but take arguments to the browser's console: they are bounded
-    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd takes none, and is budgeted
-    // the same way. The list is CONSOLE_RELAY, spelled out and typed by it.
+    // and budgeted like a line (unbounded, they would reach it past every budget). groupEnd and clear take none, and are
+    // budgeted the same way. The list is CONSOLE_RELAY, spelled out and typed by it.
     type Level = 'log' | 'info' | 'warn' | 'error';
     const RELAYED: typeof CONSOLE_RELAY = [
         ['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'log'], ['dir', 'log'], ['dirxml', 'log'],
@@ -1098,8 +1098,8 @@ export function inSandboxScript(
     // Whose members the wrappers are (BD15:REALM-1). In cooperative mode, the guest document's own console, wrapped in
     // place: its other members stay the browser's, for debugging. In a worker, an object of ours that holds the wrappers
     // and nothing else, put in place of the platform's console before any guest code runs: a member of the platform's the
-    // list does not name (Chromium's `context()` and `createTask`, Firefox's `exception`, WebKit's `screenshot`, `clear`,
-    // or one an engine adds later) does not exist for guest code: kept, it would write to the browser's console past every
+    // list does not name (Chromium's `context()` and `createTask`, Firefox's `exception`, WebKit's `screenshot`, or one an
+    // engine adds later) does not exist for guest code: kept, it would write to the browser's console past every
     // budget of the relay. The platform's object stays in this closure only, and nothing here calls it.
     const guestConsole: object = toBrowserConsole ? sandboxConsole : {};
     for (let i = 0; i < RELAYED.length; i++) {

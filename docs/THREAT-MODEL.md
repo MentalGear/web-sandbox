@@ -37,7 +37,7 @@ the network options, `origins` and `fetchBridge`; cooperative mode is for conten
 limits ([S44](backlog/S44.md#s44)); worker mode is frozen ([S49](backlog/S49.md#s49)).
 
 **The review board's scope is sealed mode** ([`OR-2026-10-24-board-scope`](RULINGS.md#or-2026-10-24-board-scope)): sealed
-mode at its default configuration, with its own opt-ins (`allowAnimations`, `allowAutoplay`, `guestWrites`,
+mode at its default configuration, with its own opt-ins (`allowAnimations`, `allowAutoplay`, `allowUndo`, `guestWrites`,
 `autoResize`, `watchdogTimeout`, `workerExecutionTimeout`, `capabilities`, `callLimits`, `links`); a data finding that reaches only
 strict mode's network options is fixed, or documented as a limit of those options, as cooperative mode's are
 ([S74](backlog/S74.md#s74)). `scriptUnsafe` is for testing and outside the scope.
@@ -998,7 +998,7 @@ forge or suppress them, and they differ per engine. Treat them as claims.
 
 ### Resource limits
 
-<!-- describes: budgets:channels sig:31a2 -->
+<!-- describes: budgets:channels sig:c2c2 -->
 
 | Property | Mechanism | Chokepoint | Enforced by | Evidence |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1012,7 +1012,7 @@ forge or suppress them, and they differ per engine. Treat them as claims.
 `length` included), refuses every kind it does not walk (a `Blob` and a `File` among them: no guest value carries one to
 the embedder's code, I7), and the library's own walks of a delivered value follow its own
 keys; the uncaught-characters budget counts the `name` and `message` of any object a guest rejects with, whatever its
-`Symbol.toStringTag` says. `terminate()` waits for the reports already queued, a queue those budgets bound.
+`Symbol.toStringTag` says, and a rejected primitive by an upper bound of its text, whatever its type. `terminate()` waits for the reports already queued, a queue those budgets bound.
 
 **Open gaps in these rows** (backlogged, not mitigated now: [`OR-2026-10-21-fix-leaks-first`](RULINGS.md#or-2026-10-21-fix-leaks-first)).
 - **The view's liveness ping** ends a healthy sandbox on one documented stall on desktop Chromium

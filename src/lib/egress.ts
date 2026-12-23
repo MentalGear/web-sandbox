@@ -86,7 +86,7 @@ export interface EgressRow {
 
 /**
  * Most uncaught errors and unhandled rejections, and rejections handled later (`rejectionhandled`), in any one-second
- * window, per environment, in worker and strict mode; past it the sandbox ends (the reason `uncaughtBudget`, reasons.ts).
+ * window, per environment, in sealed, strict and worker mode; past it the sandbox ends (the reason `uncaughtBudget`, reasons.ts).
  * Why that bound (R5:N-1, whose e2e spec is in test/e2e/): Firefox reports every unhandled rejection of a worker to
  * the host page's thread, cancelled or not. A flood of small ones (about 25 000 a second) keeps it 99% busy; 1000
  * cancelled rejections a second leave it idle, and 1000 a second each handled a tick later, 4–7% busy. Chromium's cost
@@ -98,7 +98,7 @@ export interface EgressRow {
 export const UNCAUGHT_PER_SECOND = 1000;
 
 /**
- * Most characters of those errors and rejections in any one-second window, per environment, in worker and strict mode:
+ * Most characters of those errors and rejections in any one-second window, per environment, in sealed, strict and worker mode:
  * at least what the browser reports of each, the name and message of an object or a function (an error), and the text of
  * a primitive, whatever its type (a rejected string, a symbol's description, a bigint's digits; S83); past it the
  * sandbox ends. Measured in Firefox, with every rejection cancelled: the cost follows the characters of the report (of
@@ -312,13 +312,14 @@ export function bootstrapListeners(mode: EgressMode): BootstrapListener[] {
     return listeners;
 }
 
-/** The per-second budget of uncaught errors and rejections the bootstrap keeps (worker and strict mode). */
+/** The per-second budget of uncaught errors and rejections the bootstrap keeps (sealed, strict and worker mode). */
 export const UNCAUGHT_BUDGET = Object.freeze({ count: UNCAUGHT_PER_SECOND, characters: UNCAUGHT_CHARACTERS_PER_SECOND });
 
 /**
  * Where a channel's bounds are enforced: `host`, the element on the host page; `view`, strict and sealed mode's view,
  * which runs no guest code; `guest realm`, the bootstrap, beside guest code in its worker or document, whose realm the
- * guest can bend (CONTRIBUTING, availability findings: a bound enforced there reads nothing the guest can change).
+ * guest can bend (CONTRIBUTING, availability findings: a bound enforced there counts on a path nothing in the guest's realm can skip or
+ * switch off).
  */
 export const BUDGET_ENFORCERS = ['host', 'view', 'guest realm'] as const;
 export type BudgetEnforcer = (typeof BUDGET_ENFORCERS)[number];
@@ -379,7 +380,7 @@ export const CHANNEL_BUDGETS: readonly ChannelBudget[] = Object.freeze(([
         sealed: 'none: the lines reach the host page only',
         enforced: ['guest realm', 'host'],
         test: 'test/unit/relay-and-rpc-budgets.test.ts (R1:R3-3); test/unit/structural.test.ts; test/e2e/guest-console.spec.ts (BD15:REALM-1)' },
-    { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (worker and strict mode)",
+    { channel: "Uncaught errors and unhandled rejections of the guest's worker, which the browser reports (sealed, strict and worker mode)",
         surfaces: [['worker', 'error'], ['worker', 'unhandledrejection'], ['worker', 'rejectionhandled']],
         count: '{UNCAUGHT_PER_SECOND} in any second, rejections handled later included; past it the sandbox ends',
         bytes: '{UNCAUGHT_CHARACTERS_PER_SECOND} characters in any second, of an object\'s or a function\'s name and message, and of a primitive\'s text (a symbol\'s description, a bigint\'s digits), whatever its type; past it the sandbox ends',
@@ -539,5 +540,5 @@ function enforcedCell(row: ChannelBudget): string {
     const places = row.enforced.map(where => ENFORCER_WORDS[where]).join(', ');
     if (!row.guestRealmPath) return places;
     const path = row.guestRealmPath.functions.map(name => `\`${name}\``).join(', ');
-    return `${places} alone, on a path that reads nothing the guest can change: ${path} (in-sandbox-script.ts)`;
+    return `${places} alone, on a path nothing in the guest's realm can skip or switch off: ${path} (in-sandbox-script.ts)`;
 }
