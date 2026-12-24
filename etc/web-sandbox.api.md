@@ -137,6 +137,7 @@ export interface SandboxConfigByMode {
 export interface SandboxConfigOptions {
     allowAnimations?: boolean;
     allowAutoplay?: boolean;
+    allowUndo?: boolean;
     autoResize?: boolean;
     callLimits?: CallLimits;
     capabilities?: SafeCapability[];

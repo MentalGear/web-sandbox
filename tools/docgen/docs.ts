@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Plugin } from './engine';
 import { run } from './run';
 import { api } from './extractors/api';
+import { backlogIndex } from './extractors/backlog-index';
 import { budgets } from './extractors/budgets';
 import { build } from './extractors/build';
 import { config } from './extractors/config';
@@ -31,7 +32,7 @@ import { reasons } from './extractors/reasons';
 import { sealedReach } from './extractors/sealed-reach';
 import { surface } from './extractors/surface';
 
-export const EXTRACTORS: readonly Extractor[] = [api, budgets, build, config, connectFacts, cookieFacts, csp, docsIndex, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, loadKinds, modeLimits, modules, policyCheck, reasons, sealedReach, startupGates, surface];
+export const EXTRACTORS: readonly Extractor[] = [api, backlogIndex, budgets, build, config, connectFacts, cookieFacts, csp, docsIndex, documentUrl, engineLedger, examples, frames, guestValues, inheritedContext, lifecycle, limits, loadKinds, modeLimits, modules, policyCheck, reasons, sealedReach, startupGates, surface];
 
 export const plugin: Plugin = {
     extractors: {},

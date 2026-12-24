@@ -8,6 +8,7 @@ import { createSizeOf } from '@src/lib/structured-size';
 import { LOG_BYTES_PER_SECOND, LOG_DROPPED_ARGUMENT, LOG_EVENTS_PER_SECOND, LOG_MAX_ARGS, LOG_MAX_BYTES, LOG_MAX_STRING, toLogDetail } from '@src/lib/sandbox-log';
 import { commitAt } from './guest-commit';
 import { startWith, type AppSetup } from './start-app';
+import { guestConsole, restoreConsole } from './guest-console';
 
 /**
  * Findings of R1 that library logic decides, each
@@ -71,19 +72,23 @@ afterEach(() => {
     globalThis.addEventListener = originalAddEventListener;
     for (const name of Object.keys(PLATFORM)) (globalThis as any)[name] = originals[name];
     delete (globalThis as any).bridge;
+    restoreConsole();
     vi.restoreAllMocks();
 });
 
 const silentConsole = () => ({ log() {}, info() {}, warn() {}, error() {}, debug() {}, trace() {}, dir() {}, dirxml() {}, table() {}, group() {}, groupCollapsed() {}, assert() {} }) as unknown as Console;
 
-/** The bootstrap as the host builds it (strict mode's comms: externalPort), attached to a cloning port. */
-function strictComms(console = silentConsole()) {
-    const comms = inSandboxScript(false, 'strict', console, createBroker, { externalPort: true, listeners: bootstrapListeners('strict') }, createSizeOf);
+/**
+ * The bootstrap as the host builds it (strict mode's comms: externalPort), attached to a cloning port. `console` is the
+ * guest's, which the bootstrap puts in place of the platform's (`browser`).
+ */
+function strictComms(browser = silentConsole()) {
+    const comms = inSandboxScript(false, 'strict', browser, createBroker, { externalPort: true, listeners: bootstrapListeners('strict') }, createSizeOf);
     const port = new ClonePort();
     comms.attach(port as any);
     port.frames.length = 0;
     const lines = () => port.frames.filter(frame => frame.type === 'LOG');
-    return { comms, port, console, lines };
+    return { comms, port, console: guestConsole(), lines };
 }
 
 /** The bootstrap in cooperative mode: it makes its own channel and attaches port1 at once. */

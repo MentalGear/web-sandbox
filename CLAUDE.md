@@ -43,7 +43,10 @@ options come first and need no approval; a change to the repository does. Presen
 
 - **Exploit steps**: what the guest (or the page, or the user) does, step by step, from the defaults or the opt-in it needs.
 - **Impact and scope**: what leaks or is manipulated, the modes, builds and engines it reaches, whether at the defaults,
-  what the user must do for it, and its rating.
+  what the user must do for it, and its rating. A leak also states its impact in absolute numbers
+  (`OR-2026-12-18-impact-numbers`): its reach, the share of users exposed, as the chain of its conditions (platform,
+  browser, setting, the user's act), each with its figure and source and an unmeasured one marked as an estimate; and its
+  amount, what moves per act and whether it repeats.
 - **The cost-to-fix trade-off**: each option (the fix by construction, a check, documenting it) with what it costs: what
   users or embedders lose, the code and tests it adds, its measured cost, and what stays a residual.
 - **A recommendation**, then wait for the owner's answer.

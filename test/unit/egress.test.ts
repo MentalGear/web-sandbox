@@ -51,7 +51,7 @@ class RejectionEventLike extends TrustedEvent {
 
 // The bootstrap of `mode`, as the host builds it (its listeners from the table), on a stand-in global: what it registers
 // on it, and what it posts on its port.
-function bootstrap(mode: EgressMode) {
+function bootstrap(mode: EgressMode, characters = UNCAUGHT_CHARACTERS_PER_SECOND) {
     const registered: { type: string; listener: (event: unknown) => void; capture: unknown }[] = [];
     vi.stubGlobal('addEventListener', (type: string, listener: (event: unknown) => void, capture: unknown) => { registered.push({ type, listener, capture }); });
     vi.stubGlobal('Event', TrustedEvent);
@@ -69,7 +69,7 @@ function bootstrap(mode: EgressMode) {
     const port = new KeptPort();
     const sent = port.frames;
     const viewMode = mode === 'strict' || mode === 'sealed'; // sealed mode's worker runs strict mode's bootstrap, with its own rows
-    const features = { externalPort: viewMode, callBudget: { calls: 1000, bytes: 67108864 }, listeners: bootstrapListeners(mode), uncaught: { count: UNCAUGHT_PER_SECOND, characters: UNCAUGHT_CHARACTERS_PER_SECOND } };
+    const features = { externalPort: viewMode, callBudget: { calls: 1000, bytes: 67108864 }, listeners: bootstrapListeners(mode), uncaught: { count: UNCAUGHT_PER_SECOND, characters } };
     const comms = inSandboxScript(false, viewMode ? 'strict' : mode, new Proxy({}, { get: () => () => {} }) as Console, createBroker, features as any, createSizeOf);
     if (mode !== 'cooperative') comms.attach(port as unknown as MessagePort);
     const on = (type: string) => registered.filter(entry => entry.type === type).map(entry => entry.listener);
@@ -243,9 +243,9 @@ describe('what each listener does (5:N-1)', () => {
 
         it(`${mode} mode: the characters of a report are decided before, and apart from, how the object identifies itself`, () => {
             const source = read('src/lib/in-sandbox-script.ts');
-            const report = source.slice(source.indexOf('const reportOf = '), source.indexOf('const errorText = '));
-            expect(report).toContain('const characters = ');
-            expect(report.indexOf('const characters = ')).toBeLessThan(report.indexOf('isErrorLike('));
+            const characters = source.slice(source.indexOf('const charactersOf = '), source.indexOf('const reportText = '));
+            expect(characters).toContain('lengthOf(name) + lengthOf(message)');
+            expect(characters).not.toMatch(/isErrorLike|tagOf|describe/);
         });
 
         it(`${mode} mode: a rejection with neither name nor message, a number or null costs nothing, and its line is as before`, async () => {
@@ -358,5 +358,183 @@ describe('a guest that replaces the accessors of the events the listeners read c
             restoreError();
         }
         expect(lines(ends[0]!.frames).filter(line => line.startsWith('Uncaught'))).toEqual(['Uncaught (in promise) Error: the real reason', 'Uncaught Error: the real error']);
+    });
+});
+
+// S83: the budget of uncaught errors counts a rejected reason by an upper bound of the text the browser reads or makes of
+// it, whatever its `typeof`: an object's or a function's name and message, a primitive's own text (a symbol's
+// description, a bigint's digits). The reasons below are a closed list with an entry for every `typeof` (a Record over
+// the union: a new one fails to compile until it is listed). Each one alone is past a budget one character shorter than
+// its text, so it is counted at least as that text; and fits a budget a quarter longer plus 8, so an ordinary reason is
+// not counted far past its text and a healthy guest ends no sooner.
+describe('a rejected reason of every `typeof` is counted at least as the text the browser reports of it (S83)', () => {
+    const typeOf = (value: unknown) => typeof value;
+    type TypeofResult = ReturnType<typeof typeOf>;
+    const sixteenToThe = (k: number) => 16n ** BigInt(k);
+    const bigints: bigint[] = [0n, 1n, -1n, 9n, 10n, -(10n ** 400n), 2n ** 4096n - 1n];
+    for (let k = 1; k <= 64; k++) bigints.push(sixteenToThe(k) - 1n, -sixteenToThe(k)); // the most decimal digits for their hex digits
+    const REASONS = {
+        string: ['x', 'x'.repeat(4096)],
+        number: [0, -0, 7, -1.2345678901234567e-6, -1.7976931348623157e308, 5e-324, -123456789012345680000, NaN, -Infinity],
+        bigint: bigints,
+        boolean: [true, false],
+        symbol: [Symbol(), Symbol(''), Symbol('x'), Symbol('x'.repeat(4096)), Symbol.for('registered'), Symbol.iterator],
+        undefined: [undefined],
+        object: [null, new Error('m'), new TypeError('x'.repeat(4096)), { name: 'N', message: 'x'.repeat(100) }, { name: new String('wrapped name') }],
+        function: [function named() {}, Object.assign(() => {}, { message: 'x'.repeat(100) })],
+    } satisfies Record<TypeofResult, readonly unknown[]>;
+    // What the browser reads or makes of a reason: an object's or a function's string name and message, a primitive's text.
+    const textOf = (reason: unknown): string => {
+        if (reason === null || (typeof reason !== 'object' && typeof reason !== 'function')) return String(reason);
+        const { name, message } = reason as { name?: unknown; message?: unknown };
+        const field = (value: unknown) => (typeof value === 'string' || value instanceof String ? String(value) : '');
+        return field(name) + field(message);
+    };
+    const pastAfter = async (mode: EgressMode, characters: number, reason: unknown) => {
+        const { on, sent } = bootstrap(mode, characters);
+        for (const listener of on('unhandledrejection')) listener(new RejectionEventLike({ reason }));
+        await new Promise(resolve => setTimeout(resolve, 5)); // the frame leaves in a task of its own
+        return sent.some(frame => frame.type === 'UNCAUGHT_PAST_BUDGET');
+    };
+
+    for (const [type, reasons] of Object.entries(REASONS)) {
+        it(`${type}: every reason listed is of that type, and its text is not empty`, () => {
+            for (const reason of reasons) {
+                expect(typeof reason).toBe(type);
+                expect(textOf(reason).length).toBeGreaterThan(0);
+            }
+        });
+        for (const mode of ['worker', 'strict', 'sealed'] as const) {
+            it(`${mode} mode, ${type}: past a budget one character shorter than its text, within one a quarter longer plus 8`, async () => {
+                for (const reason of reasons) {
+                    const length = textOf(reason).length;
+                    expect(await pastAfter(mode, length - 1, reason), `${String(reason).slice(0, 40)} past ${length - 1}`).toBe(true);
+                    expect(await pastAfter(mode, Math.ceil(length * 1.25) + 8, reason), `${String(reason).slice(0, 40)} within ${Math.ceil(length * 1.25) + 8}`).toBe(false);
+                }
+            });
+        }
+    }
+
+    it('a count that cannot be made is past the budget: a bigint whose text the captured function cannot make', async () => {
+        const toString = BigInt.prototype.toString;
+        BigInt.prototype.toString = () => { throw new RangeError('too long'); }; // before the bootstrap captures it
+        try {
+            expect(await pastAfter('sealed', UNCAUGHT_CHARACTERS_PER_SECOND, 1n)).toBe(true);
+        } finally {
+            BigInt.prototype.toString = toString;
+        }
+    });
+
+    it('the guest replacing what the count reads after the start changes nothing: Symbol.prototype.description and BigInt.prototype.toString', async () => {
+        const { on, sent } = bootstrap('sealed');
+        const description = Object.getOwnPropertyDescriptor(Symbol.prototype, 'description')!;
+        const toString = BigInt.prototype.toString;
+        Object.defineProperty(Symbol.prototype, 'description', { get: () => '', configurable: true });
+        BigInt.prototype.toString = () => '';
+        try {
+            for (const listener of on('unhandledrejection')) listener(new RejectionEventLike({ reason: Symbol('x'.repeat(UNCAUGHT_CHARACTERS_PER_SECOND)) }));
+        } finally {
+            Object.defineProperty(Symbol.prototype, 'description', description);
+            BigInt.prototype.toString = toString;
+        }
+        await new Promise(resolve => setTimeout(resolve, 5));
+        expect(sent.filter(frame => frame.type === 'UNCAUGHT_PAST_BUDGET')).toHaveLength(1);
+    });
+});
+
+// BD15:REALM-2: the guest shares its realm with the bootstrap, so it can put any field a property descriptor reads on
+// Object.prototype: an inherited `get` or `set` makes a descriptor literal with `value` throw, an inherited `value` or
+// `writable` one with `get`, and the other two change what a literal leaves out. The listeners count an error or a
+// rejection first, on a path that builds no descriptor, then cancel it, then relay it, so none of these turns the budget
+// off: past the count, or past the characters, the frame that ends the sandbox leaves. test/e2e/uncaught-poisoned-fields.spec.ts
+// floods the same in the browsers.
+describe('an inherited descriptor field on Object.prototype does not turn off the budget of uncaught errors and rejections (BD15:REALM-2)', () => {
+    const POISONS: readonly (readonly [string, unknown])[] = [['get', function () {}], ['set', function () {}], ['value', 1], ['writable', true], ['enumerable', true], ['configurable', true]];
+
+    /** Runs each listener of `type` on each event with `field` on Object.prototype, as the guest sets it; how many threw. */
+    function dispatchPoisoned(on: (type: string) => ((event: unknown) => void)[], type: string, events: readonly unknown[], field: string, value: unknown): number {
+        const listeners = on(type);
+        let threw = 0;
+        Object.defineProperty(Object.prototype, field, { value, writable: true, enumerable: false, configurable: true });
+        try {
+            for (const event of events) {
+                for (const listener of listeners) {
+                    try {
+                        listener(event);
+                    } catch {
+                        threw++;
+                    }
+                }
+            }
+        } finally {
+            delete (Object.prototype as Record<string, unknown>)[field];
+        }
+        return threw;
+    }
+    const pastFrames = (sent: any[]) => sent.filter(frame => frame.type === 'UNCAUGHT_PAST_BUDGET');
+    const settle = () => new Promise(resolve => setTimeout(resolve, 5)); // the frame leaves in a task of its own
+
+    for (const mode of ['worker', 'strict', 'sealed'] as const) {
+        for (const [field, value] of [...POISONS, ['none (control)', undefined] as const]) {
+            const poison = field === 'none (control)' ? '__unpoisoned__' : field;
+
+            it(`${mode} mode, Object.prototype.${field}: ${UNCAUGHT_PER_SECOND + 1} small rejections are past the count, each cancelled`, async () => {
+                const { on, sent } = bootstrap(mode);
+                const events = Array.from({ length: UNCAUGHT_PER_SECOND + 1 }, () => new RejectionEventLike({ reason: new Error('r') }));
+                expect(dispatchPoisoned(on, 'unhandledrejection', events, poison, value)).toBe(0);
+                await settle();
+                expect(pastFrames(sent)).toEqual([{ type: 'UNCAUGHT_PAST_BUDGET' }]);
+                expect(events.every(event => event.defaultPrevented)).toBe(true);
+            });
+
+            it(`${mode} mode, Object.prototype.${field}: one rejection of more than ${UNCAUGHT_CHARACTERS_PER_SECOND} characters is past the characters`, async () => {
+                const { on, sent } = bootstrap(mode);
+                const events = [new RejectionEventLike({ reason: new Error('x'.repeat(UNCAUGHT_CHARACTERS_PER_SECOND + 1)) })];
+                expect(dispatchPoisoned(on, 'unhandledrejection', events, poison, value)).toBe(0);
+                await settle();
+                expect(pastFrames(sent)).toEqual([{ type: 'UNCAUGHT_PAST_BUDGET' }]);
+            });
+
+            it(`${mode} mode, Object.prototype.${field}: ${UNCAUGHT_PER_SECOND + 1} small errors are past the count, and one of more than ${UNCAUGHT_CHARACTERS_PER_SECOND} characters is past the characters`, async () => {
+                const small = bootstrap(mode);
+                const errors = Array.from({ length: UNCAUGHT_PER_SECOND + 1 }, () => new ErrorEventLike({ message: 'Uncaught Error: e', error: new Error('e') }));
+                expect(dispatchPoisoned(small.on, 'error', errors, poison, value)).toBe(0);
+                const large = bootstrap(mode);
+                const big = [new ErrorEventLike({ message: 'Uncaught Error: ' + 'x'.repeat(UNCAUGHT_CHARACTERS_PER_SECOND), error: new Error('x') })];
+                expect(dispatchPoisoned(large.on, 'error', big, poison, value)).toBe(0);
+                await settle();
+                expect(pastFrames(small.sent)).toEqual([{ type: 'UNCAUGHT_PAST_BUDGET' }]);
+                expect(pastFrames(large.sent)).toEqual([{ type: 'UNCAUGHT_PAST_BUDGET' }]);
+                if (mode === 'worker') expect(errors.every(event => event.defaultPrevented)).toBe(true); // worker mode's row cancels errors
+            });
+        }
+    }
+
+    it('before the port is attached, the frame waits without the outbox: attach() posts it after the lines that waited, then the Ready line, and the worker stops', async () => {
+        const registered: { type: string; listener: (event: unknown) => void }[] = [];
+        vi.stubGlobal('addEventListener', (type: string, listener: (event: unknown) => void) => { registered.push({ type, listener }); });
+        vi.stubGlobal('Event', TrustedEvent);
+        vi.stubGlobal('ErrorEvent', ErrorEventLike);
+        vi.stubGlobal('PromiseRejectionEvent', RejectionEventLike);
+        const closed: number[] = [];
+        class KeptPort {
+            frames: any[] = [];
+            postMessage(frame: unknown) { (this.frames ??= []).push(structuredClone(frame)); }
+            set onmessage(_handler: unknown) {}
+        }
+        vi.stubGlobal('MessagePort', KeptPort);
+        const port = new KeptPort();
+        vi.stubGlobal('close', () => closed.push(port.frames.length));
+        const features = { externalPort: true, sealed: true, callBudget: { calls: 1000, bytes: 67108864 }, listeners: bootstrapListeners('sealed'), uncaught: { count: UNCAUGHT_PER_SECOND, characters: UNCAUGHT_CHARACTERS_PER_SECOND } };
+        const comms = inSandboxScript(false, 'strict', new Proxy({}, { get: () => () => {} }) as Console, createBroker, features as any, createSizeOf);
+        const on = (type: string) => registered.filter(entry => entry.type === type).map(entry => entry.listener);
+        const events = [new RejectionEventLike({ reason: new Error('x'.repeat(UNCAUGHT_CHARACTERS_PER_SECOND + 1)) })];
+        expect(dispatchPoisoned(on, 'unhandledrejection', events, 'get', function () {})).toBe(0);
+        await settle();
+        comms.attach(port as unknown as MessagePort);
+        const types = port.frames.map(frame => frame.type === 'LOG' ? String(frame.args[0]) : frame.type);
+        expect(types.filter(type => type === 'UNCAUGHT_PAST_BUDGET')).toHaveLength(1);
+        expect(types.indexOf('UNCAUGHT_PAST_BUDGET')).toBeLessThan(types.indexOf('sealed Ready'));
+        expect(closed).toEqual([port.frames.length]);
     });
 });

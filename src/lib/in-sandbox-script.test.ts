@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { ANNOUNCEMENT_TYPE, inSandboxScript } from "./in-sandbox-script";
+import { ANNOUNCEMENT_TYPE, CONSOLE_RELAY, inSandboxScript } from "./in-sandbox-script";
 import { createBroker, MAX_INBOUND_IN_FLIGHT } from "./rpc";
 import { workerBootstrap } from "./worker-bootstrap";
 import { bootstrapListeners } from "./egress";
+import { guestConsole, restoreConsole } from "../../test/unit/guest-console";
 
 // The bootstrap captures MessagePort.prototype.postMessage and its onmessage setter, and the MessageEvent
 // getters, before any guest code runs, and only ever calls those (AR:B2). The tests run it against
@@ -69,6 +70,7 @@ describe("inSandboxScript", () => {
         globalThis.addEventListener = originalAddEventListener;
         for (const name of Object.keys(PLATFORM)) (globalThis as any)[name] = originals[name];
         delete (globalThis as any).bridge;
+        restoreConsole();
         vi.restoreAllMocks();
     });
 
@@ -130,9 +132,9 @@ describe("inSandboxScript", () => {
     it("console lines logged before the port is attached (a strict entry's top level) are relayed on attach, in order, before the ready line; past 1000 they are counted and one warning says so (VR:V2)", () => {
         let now = 1000;
         vi.spyOn(performance, 'now').mockImplementation(() => now);
-        const sandboxConsole = createMockConsole();
         (globalThis as any).addEventListener = () => {};
-        const comms = inSandboxScript(false, 'strict', sandboxConsole, createBroker, { externalPort: true });
+        const comms = inSandboxScript(false, 'strict', createMockConsole(), createBroker, { externalPort: true });
+        const sandboxConsole = guestConsole(); // the guest's: the bootstrap's, in place of the platform's (BD15:REALM-1)
         sandboxConsole.log('first');
         sandboxConsole.warn('second');
         for (let i = 0; i < 1100; i++) sandboxConsole.log('flood', i);
@@ -152,9 +154,10 @@ describe("inSandboxScript", () => {
     });
 
     it("C3, the outbox: frames queued before the port is attached (a strict entry's bridge calls and console lines) never reach a setter on Array.prototype, and all arrive on attach", () => {
-        const sandboxConsole = { log() {}, info() {}, warn() {}, error() {} } as unknown as Console; // no mock: it records calls in arrays
+        const platformConsole = { log() {}, info() {}, warn() {}, error() {} } as unknown as Console; // no mock: it records calls in arrays
         (globalThis as any).addEventListener = () => {};
-        const comms = inSandboxScript(false, 'strict', sandboxConsole, createBroker, { externalPort: true });
+        const comms = inSandboxScript(false, 'strict', platformConsole, createBroker, { externalPort: true });
+        const sandboxConsole = guestConsole(); // the guest's: the bootstrap's, in place of the platform's (BD15:REALM-1)
         const seen = new Map<number, unknown>(); // a Map: recording must not write an array index itself
         // guest code (the entry's top level) poisons every index the outbox could be written at by assignment
         for (const index of ['0', '1', '2', '3']) {
@@ -393,6 +396,88 @@ describe("inSandboxScript", () => {
             // a worker announces nothing: its frame does (worker-bootstrap.ts), once the worker told it, once, that it
             // runs (R2:C-5), through the postMessage it was handed (in jsdom, the window's)
             expect(announcements).toEqual([{ data: { type: 'WORKER_STARTED' }, target: undefined, transfer: undefined }]);
+        });
+    });
+
+    // BD15:REALM-1: in a worker the guest's console is an object of the bootstrap's holding CONSOLE_RELAY's names and
+    // nothing else, so a member of the platform's console the list does not name is not there to call; cooperative mode
+    // wraps the document's own console in place (R2:M-5). test/e2e/guest-console.spec.ts asks each engine the same.
+    describe("the guest's console (BD15:REALM-1)", () => {
+        const RELAYED_NAMES = CONSOLE_RELAY.map(([name]) => name);
+        // The platform's console as an engine has it: the relayed names, and members the list does not name.
+        const platformConsole = () => {
+            const platform: Record<string, unknown> = { clear: vi.fn(), context: vi.fn(), createTask: vi.fn(), exception: vi.fn(), screenshot: vi.fn() };
+            for (const name of RELAYED_NAMES) platform[name] = vi.fn();
+            return platform;
+        };
+        const attached = (mode: 'strict' | 'worker', platform: Record<string, unknown>, features: Record<string, unknown> = {}) => {
+            const listeners: Record<string, Function> = {};
+            (globalThis as any).addEventListener = (type: string, cb: Function) => { listeners[type] = cb; };
+            const port = createMockPort();
+            const comms = inSandboxScript(false, mode, platform as unknown as Console, createBroker, mode === 'strict' ? { externalPort: true, ...features } : features);
+            if (mode === 'strict') comms.attach(port as any);
+            else listeners['message']!(initPort(port));
+            port.posted.mockClear();
+            return port;
+        };
+
+        for (const [label, mode, features] of [['sealed', 'strict', { sealed: true }], ['strict', 'strict', {}], ['worker', 'worker', {}]] as const) {
+            it(`${label} mode: the global's console is the bootstrap's, holding the relayed names only, tagged as a console, and the platform's is left as it was`, () => {
+                const platform = platformConsole();
+                const before = { ...platform };
+                attached(mode, platform, features);
+                const guest = guestConsole() as unknown as Record<PropertyKey, unknown>;
+                expect(guest).not.toBe(platform);
+                expect(Reflect.ownKeys(guest).filter(key => typeof key === 'string').sort()).toEqual([...RELAYED_NAMES].sort());
+                expect(Reflect.ownKeys(guest).filter(key => typeof key === 'symbol')).toEqual([Symbol.toStringTag]);
+                for (const name of RELAYED_NAMES) expect(typeof guest[name], name).toBe('function');
+                for (const name of ['context', 'createTask', 'exception', 'screenshot']) expect(guest[name], name).toBeUndefined();
+                expect(Object.prototype.toString.call(guest)).toBe('[object console]');
+                const own = Object.getOwnPropertyDescriptor(globalThis, 'console')!;
+                expect([own.value === guest, own.writable, own.enumerable, own.configurable]).toEqual([true, true, false, true]);
+                expect(platform).toEqual(before); // nothing of the platform's was wrapped, replaced or called
+                for (const value of Object.values(platform)) expect(value).not.toHaveBeenCalled();
+            });
+
+            it(`${label} mode: each relayed name relays at its level, and the platform's console is given nothing`, () => {
+                const platform = platformConsole();
+                const port = attached(mode, platform, features);
+                const guest = guestConsole() as unknown as Record<string, (...args: unknown[]) => void>;
+                for (const [name] of CONSOLE_RELAY) guest[name]!(name === 'assert' ? false : name, 'x');
+                const levels = port.posted.mock.calls.map(call => call[0] as { type: string; level: string; args: unknown[] }).filter(frame => frame.type === 'LOG');
+                const expected = CONSOLE_RELAY.filter(([, level]) => level !== null).map(([, level]) => level);
+                expect(levels.map(frame => frame.level)).toEqual(expected);
+                for (const value of Object.values(platform)) expect(value).not.toHaveBeenCalled();
+            });
+        }
+
+        it("cooperative mode: the document's own console is wrapped in place and keeps the browser's other members", () => {
+            const platform = platformConsole();
+            const context = platform.context;
+            const log = platform.log as ReturnType<typeof vi.fn>;
+            const before = guestConsole();
+            inSandboxScript(false, 'cooperative', platform as unknown as Console, createBroker);
+            expect(guestConsole()).toBe(before); // the global's console is not the bootstrap's to replace there
+            expect(platform.context).toBe(context);
+            expect(platform.log).not.toBe(log);
+            (platform.log as (...args: unknown[]) => void)('shown');
+            expect(log).toHaveBeenCalledWith('shown'); // the browser's console is given the bounded line, for debugging
+        });
+
+        it("a copy of the console the bootstrap cannot take off the global's prototype chain fails the bootstrap, before any guest code", () => {
+            const proto = Object.getPrototypeOf(globalThis);
+            // a prototype that says it has a console and refuses to let it go
+            const stubborn = new Proxy(Object.create(proto), {
+                getOwnPropertyDescriptor: (target, key) => key === 'console' ? { value: {}, writable: true, enumerable: false, configurable: true } : Reflect.getOwnPropertyDescriptor(target, key),
+                deleteProperty: (target, key) => key !== 'console' && Reflect.deleteProperty(target, key),
+            });
+            Object.setPrototypeOf(globalThis, stubborn);
+            try {
+                (globalThis as any).addEventListener = () => {};
+                expect(() => inSandboxScript(false, 'strict', platformConsole() as unknown as Console, createBroker, { externalPort: true })).toThrow(/could not take the platform's console off/);
+            } finally {
+                Object.setPrototypeOf(globalThis, proto);
+            }
         });
     });
 

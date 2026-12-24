@@ -240,6 +240,7 @@ export class NetworkMethods {
             autoResize: this._autoResizeEnabled(),
             allowAnimations: this._config.allowAnimations === true,
             allowAutoplay: this._config.allowAutoplay === true,
+            allowUndo: this._config.allowUndo === true,
             links: [...this._config.links],
         };
         strictInit.origins = { images: [...network.origins.images], media: [...network.origins.media] };

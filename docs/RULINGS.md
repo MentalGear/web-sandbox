@@ -26,7 +26,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-21
 - **Rule:** A board pass is **clean** when none of its confirmed findings leaks data or can manipulate it, at any severity, a docs gap that leads embedders into such a leak included. A DoS or availability finding, the exception 3 kind (a budget failing open with only an availability effect) included, is backlogged: it does not count against a pass and keeps the severity the verifier confirmed. Docs drift, test gaps and correctness bugs with no data effect do not count either, and are fixed right away where that makes sense.
-- **Covers:** [S74](BACKLOG.md#s74)
+- **Covers:** [S74](backlog/S74.md#s74)
 - **Documented for embedders in:** [THREAT-MODEL, "Accepted risks and open items"](THREAT-MODEL.md#accepted-risks-and-open-items) (the S74 row)
 
 ### <a id="or-2026-11-29-autofill-presence"></a>`OR-2026-11-29-autofill-presence` · Whether an autofill field holds a value
@@ -62,7 +62,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-13
 - **Rule:** color scheme, zoom and fullscreen state are not relevant, just document.
 - **Covers:** [BD14:REALM-1](archive/reviews/BOARD-PASS-14-2026-12-13.md#bd14-realm-1), found by EGRESS too: the host page's presentation state a frame receives from the browser is documented, not handled, and does not count against a board pass; the `hostPresentation` row of `INHERITED_CONTEXT` (`src/lib/inherited-context.ts`) and its residuals `hostColorScheme`, `hostZoom` and `hostFullscreen`
-- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium) and fullscreen (Chromium, Firefox)"](API.md#warning-presentation)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed"](API.md#warning-presentation)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
 ### <a id="or-2026-12-13-undo-history"></a>`OR-2026-12-13-undo-history` · The user's undo in a guest field on WebKit
@@ -73,13 +73,46 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#the-host-pages-context)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
+### <a id="or-2026-12-18-undo-opt-out"></a>`OR-2026-12-18-undo-opt-out` · An option that turns off the browser's undo in the guest's fields
+
+- **Date:** 2026-12-18
+- **Rule:** Document it, but also add an option to deacticate undo on the guest and recommend the guest to handle its own undo.
+- **Covers:** [BD15:DOCS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-1) to [BD15:DOCS-4](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-docs-4), the gaps in the measure that [`OR-2026-12-13-undo-history`](#or-2026-12-13-undo-history) documents: an embedder option (`allowUndo: false`; the default keeps the browser's undo), with which the view cancels the browser's undo and redo keys in the guest's fields, so WebKit's per-page undo history is not reached by a key from them; the guest that sets it handles its own undo. The default stays the browser's undo, as `OR-2026-12-13-undo-history` rules
+- **Documented for embedders in:** [the option `allowUndo`](API.md#option-allowundo), [the undo warning](API.md#warning-undo-history) and its [Before-you-ship row](API.md#ship-undo); the `undoHistory` row of the [threat model](THREAT-MODEL.md#the-host-pages-context), its residuals `userUndo` and `uncancellableUndo`
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-media-primary-paste"></a>`OR-2026-12-18-media-primary-paste` · A middle click on the guest's media player (Chromium on Linux)
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Reason:** "This seems quite far-fetched exfiltration vector." Its reach is Linux with a Chromium browser (about 2 to 3% of desktop visitors) and then a middle click the guest must lure onto its player.
+- **Covers:** [BD15:EMBEDDER-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-2) and [BD15:EMBEDDER-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-embedder-1): the view hears no press or release on the controls of the guest's `<video controls>` or `<audio controls>`, so a middle click there with the guest re-rendering the player and refocusing its field pastes the primary selection into the field. Documented as a residual of the `insertion` row, not fixed; a later pass reports this route again only where it reaches past it (another element that hides the press, or no lure needed)
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-insertion) (the `insertion` row's residual `mediaPrimaryPaste`); [API, "Warning: on Linux with a Chromium browser, a middle click on the app's video or audio player can paste what the user last selected into the app's field"](API.md#warning-media-paste) and its row in [Before you ship](API.md#ship-media-paste)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-autoplay-activation"></a>`OR-2026-12-18-autoplay-activation` · With `allowAutoplay`, whether the user has acted on the host page (Firefox)
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Covers:** [BD15:EGRESS-1](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-1): with `allowAutoplay: true`, the guest reads on Firefox whether its audible autoplay started, which follows the user's click or key on the host page (one bit). Documented, not fixed
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-permissionspolicy) (the `permissionsPolicy` row's residual `autoplayActivation`); [API, "With `allowAutoplay: true`, on Firefox the app learns whether the user has clicked or typed on your page yet"](API.md#warning-autoplay-activation), the Configuration table's [`allowAutoplay`](API.md#option-allowautoplay) and the [opt-ins row](API.md#ship-opt-ins) of Before you ship
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
+### <a id="or-2026-12-18-host-print"></a>`OR-2026-12-18-host-print` · The host page printed
+
+- **Date:** 2026-12-18
+- **Rule:** Document the other ones.
+- **Covers:** [BD15:EGRESS-2](archive/reviews/BOARD-PASS-15-2026-12-18.md#bd15-egress-2): printing the host page lays the view out again, which the guest sees (a second scroll event on every engine, its lazy image loaded on Chromium; one bit per print). The same kind as [`OR-2026-12-13-host-presentation`](#or-2026-12-13-host-presentation); documented, not fixed
+- **Documented for embedders in:** [THREAT-MODEL, "The host page's context"](THREAT-MODEL.md#channel-hostpresentation) (the `hostPresentation` row's residual `hostPrint`); [API, "Warning: the app can read your page's colour scheme (Firefox), CSS `zoom` (Chromium), fullscreen (Chromium, Firefox) and that it is printed"](API.md#warning-presentation) and its row in [Before you ship](API.md#ship-presentation)
+- **Recorded in:** the owner's answer in this session, after board pass 15
+
 ### <a id="or-2026-10-21-fix-leaks-first"></a>`OR-2026-10-21-fix-leaks-first` · Fix what leaks data now; backlog the rest
 
 - **Date:** 2026-10-21
 - **Rule:** fix only what leaks data now; every DoS or availability finding goes to this backlog, high ones included, rated as the verifiers confirmed them.
-- **Covers:** [S74](BACKLOG.md#s74), pass 1 (S77 to S82); the board's fix batches since
+- **Covers:** [S74](backlog/S74.md#s74), pass 1 (S77 to S82); the board's fix batches since
 - **Documented for embedders in:** [THREAT-MODEL, "Availability"](THREAT-MODEL.md#availability) and [the resource limits' open gaps](THREAT-MODEL.md#resource-limits)
-- **Recorded in:** the S74 entry of the backlog, on pass 1 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history)); THREAT-MODEL, "Availability" states it as "In the S74 review board's fix batches, a finding that leaks data is fixed; every denial-of-service or availability finding, including a budget that fails open with only an availability effect, is backlogged. Backlogged is not mitigated and not downgraded"
+- **Recorded in:** the S74 entry of the backlog, on pass 1 ([backlog/S74.md](backlog/S74.md#s74-history)); THREAT-MODEL, "Availability" states it as "In the S74 review board's fix batches, a finding that leaks data is fixed; every denial-of-service or availability finding, including a budget that fails open with only an availability effect, is backlogged. Backlogged is not mitigated and not downgraded"
 
 ### <a id="or-2026-12-13-ask-before-fix"></a>`OR-2026-12-13-ask-before-fix` · The owner approves every fix before it starts
 
@@ -90,6 +123,17 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Documented for embedders in:** — (a rule of the work, not of the library)
 - **Recorded in:** the owner's answer in this session, after board pass 14
 
+### <a id="or-2026-12-18-impact-numbers"></a>`OR-2026-12-18-impact-numbers` · Every exfiltration vector states its impact in absolute numbers
+
+- **Date:** 2026-12-18
+- **Rule:** for each exfiltration vector also indicate how big the impact is in absolute numbers.
+- **Reason:** a rating alone does not say how many users a leak reaches; the owner asked "how many?" of a leak in board pass 15 whose chain of conditions (Linux, a Chromium browser, the primary selection on, a lured middle click) leaves a small share of users.
+- **Covers:** every finding that leaks data, wherever it is reported (a board pass, a review, the presentation of a fix under [`OR-2026-12-13-ask-before-fix`](#or-2026-12-13-ask-before-fix)). Its impact is given as numbers, beside its rating:
+  - **Reach**: the share of users exposed, as the chain of its conditions (platform, browser, a setting and its default, the act the user must do), each with its figure and the figure's source, and their product. A condition no source measures is named as unmeasured, with an estimate marked as one, never left out.
+  - **Amount**: what moves and how much per act (characters, bytes or bits), and whether and how often it repeats without a new act of the user's.
+- **Documented for embedders in:** — (a rule of the work, not of the library)
+- **Recorded in:** the owner's answer in this session, during board pass 15
+
 ## Availability
 
 ### <a id="or-2026-10-20-availability"></a>`OR-2026-10-20-availability` · Slowing the host page is documented, not mitigated
@@ -97,14 +141,14 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-10-19 (exception 1 amended 2026-10-20)
 - **Rule:** A finding whose only effect is that the guest slows the host page (CPU share, stalls, memory) is **documented, not mitigated further**, when both hold: the cost is bounded, by a documented limit or by the caps on what the view and the guest can hold; and the embedder can end it, since `terminate()`, or removing the element, gives the host page back. Such a finding is at most medium.
 - **Reason:** The view shares the host page's thread on Firefox, WebKit, Safari, Android WebView and Chromium's headless shell, so no budget of the library's removes that cost: past a stated bound, chasing it gives diminishing returns.
-- **Covers:** [S69](BACKLOG.md#s69)
+- **Covers:** [S69](backlog/S69.md#s69)
 - **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page) and [the budgets table](API.md#budgets)
 
 ### <a id="or-2026-10-19-relay-deferred"></a>`OR-2026-10-19-relay-deferred` · The relay worker is deferred
 
 - **Date:** 2026-10-19
 - **Rule:** deferred. The floods it would move are already bounded (the worker's `postMessage()` is gone; the uncaught budget ends the sandbox), so under the rule for availability findings (CONTRIBUTING.md) the remaining cost is documented. The design is kept for the case where a bound is found not to hold (backlog S69).
-- **Covers:** [S69](BACKLOG.md#s69)
+- **Covers:** [S69](backlog/S69.md#s69)
 - **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page)
 - **Recorded in:** [research 19](research/19_relay_worker/README.md), "Decision (owner, 2026-10-19)", and the heading of S69. The rule it applies is [`OR-2026-10-20-availability`](#or-2026-10-20-availability)
 
@@ -112,15 +156,15 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** the sandbox ends only after repeated overruns.
-- **Covers:** S72 ([archived](archive/backlog/BACKLOG-done.md#s72)): the view's 2 s operation limit (`VIEW_MAX_OPERATION_MS`, `VIEW_OVERRUN_WINDOW_MS`)
+- **Covers:** S72 ([archived](backlog/S72.md#s72)): the view's 2 s operation limit (`VIEW_MAX_OPERATION_MS`, `VIEW_OVERRUN_WINDOW_MS`)
 - **Documented for embedders in:** [API, "The view's cost to the host page"](API.md#the-views-cost-to-the-host-page)
-- **Recorded in:** S72, "The owner decided (2026-10-19) that the sandbox ends only after repeated overruns" ([archive](archive/backlog/BACKLOG-done.md#s72))
+- **Recorded in:** S72, "The owner decided (2026-10-19) that the sandbox ends only after repeated overruns" ([archive](backlog/S72.md#s72))
 
 ### <a id="or-2026-10-23-host-decides-liveness"></a>`OR-2026-10-23-host-decides-liveness` · The host decides liveness
 
 - **Date:** 2026-10-23
 - **Rule:** The host decides liveness; nothing the view reports can extend a deadline indefinitely, since the view's thread is busy with renders the guest asks for. A design that meets it uses only what the host knows itself: while the host has a render in flight to its view, the per-operation rule applies instead of the ping; one registry on the host page, shared by every sandbox, records a render in flight anywhere on the page, so another sandbox's stall is told apart; and the host's own hard cap always holds. Availability-only and failing closed, so it stays here until the owner picks it up.
-- **Covers:** [S79](BACKLOG.md#s79)
+- **Covers:** [S79](backlog/S79.md#s79)
 - **Documented for embedders in:** [API, "The single-operation bound"](API.md#b-the-single-operation-bound); [THREAT-MODEL, "Resource limits"](THREAT-MODEL.md#resource-limits)
 - **Recorded in:** the S79 entry of the backlog, "Design constraint for a fix (owner, 2026-10-23)", as it stood at `f2cc623` (docs/BACKLOG.md); the entry now cites this ID
 
@@ -161,7 +205,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Date:** 2026-12-12
 - **Rule:** A field or a customizable select's picker the guest fixes outside the frame's viewport is revealed by its own offset, past the element's box, at the same acts of the user's. It is a bug of that bound, documented and not fixed because the fix costs more than the behaviour it corrects.
 - **Reason:** The fix costs more than the behaviour it corrects.
-- **Covers:** [S111](BACKLOG.md#s111)
+- **Covers:** [S111](backlog/S111.md#s111)
 - **Documented for embedders in:** [API, "Warning: some acts of the user's on the app's controls scroll your page"](API.md#warning-acts-scroll)
 
 ### <a id="or-2026-12-12-unpreventable-reveal"></a>`OR-2026-12-12-unpreventable-reveal` · A reveal no call of the view can prevent
@@ -260,7 +304,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** Strict mode has no cookie carrier at all: its worker opens no WebSocket, and the per-origin exception `origins.withoutCors` is removed.
 - **Covers:** [BD4:ISO-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-1), [BD4:ISO-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-iso-3), [BD4:DOC-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-2), [BD4:DOC-3](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-3), [BD4:DOC-1](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-doc-1) (a duplicate of BD4:ISO-1), [BD4:LIM-2](archive/reviews/BOARD-PASS-4-2026-10-24.md#bd4-lim-2) (refuted once `origins.withoutCors` was removed: its route needed it); `STRICT_COOKIE_CARRIERS`; rows 36 and 44 of [the clipped capabilities](research/22_review_trajectory/clipped-capabilities.md)
 - **Documented for embedders in:** [THREAT-MODEL, "Isolation of the guest from the host"](THREAT-MODEL.md#isolation-of-the-guest-from-the-host)
-- **Recorded in:** the S74 entry of the backlog, on pass 4 ("After pass 4 (owner, 2026-10-24) strict mode has no cookie carrier at all", [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history))
+- **Recorded in:** the S74 entry of the backlog, on pass 4 ("After pass 4 (owner, 2026-10-24) strict mode has no cookie carrier at all", [backlog/S74.md](backlog/S74.md#s74-history))
 
 ### <a id="or-2026-11-07-served-document"></a>`OR-2026-11-07-served-document` · Sealed mode's view is a served document
 
@@ -292,7 +336,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** in cooperative mode it is a documented limit.
 - **Covers:** [BD12:REALM-1](archive/reviews/BOARD-PASS-12-2026-12-04.md#bd12-realm-1) in cooperative mode (strict, sealed and worker mode closed it by construction)
 - **Documented for embedders in:** [API, the warning of cooperative shared memory](API.md#warning-cooperative-shared-memory) and [the mode limits](API.md#mode-limits)
-- **Recorded in:** the S74 entry of the backlog, on pass 12 ("in cooperative mode it is a documented limit (owner, 2026-12-12)", [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history))
+- **Recorded in:** the S74 entry of the backlog, on pass 12 ("in cooperative mode it is a documented limit (owner, 2026-12-12)", [backlog/S74.md](backlog/S74.md#s74-history))
 
 ## The code and the docs
 
@@ -316,25 +360,25 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** The code and the docs state the current state only; history is archived, and reached on demand through stable IDs. Four layers, each linking to the one below: **Code:** types, TSDoc and short comments. A comment says what holds now and why, plus a stable ID to the decision or finding (`ADR-005#…`, `R5:M-2`). Measured numbers stay only where they justify a constant today. **Reference:** generated. api-extractor and api-documenter for the public surface, with a checked-in API report that fails CI on an unreviewed public change. Tables rendered from code for config, limits, budgets, reasons and events. **Current docs:** handwritten prose, with generated regions. README, a new one-page ARCHITECTURE.md, the security and threat model, and ADRs that state each decision as it stands. **Archive:** `docs/archive/` holds review reports, finished research, done backlog items and superseded ADR text. Git history stays the final archive.
-- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
+- **Covers:** [S76](backlog/S76.md#s76); CONTRIBUTING.md, "Code and docs: the current state"
 - **Documented for embedders in:** —
-- **Recorded in:** the S76 entry of the backlog, "The plan (owner, 2026-10-19)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+- **Recorded in:** the S76 entry of the backlog, "The plan (owner, 2026-10-19)" ([backlog/S76.md](backlog/S76.md#s76-history))
 
 ### <a id="or-2026-10-19-values-first"></a>`OR-2026-10-19-values-first` · Values first, types derived
 
 - **Date:** 2026-10-19
 - **Rule:** **Single source of truth, by construction: values first, types derived from them.** Anything a doc renders exists as a runtime value: `CONFIG_SCHEMA`, `CHANNEL_BUDGETS`, the egress table, and the new `FRAMES` table, realms registry and registries for limits, reasons and host lines. The types are derived from those values (`as const`, `typeof`, `satisfies`), so the generator imports values and needs no compiler.
-- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76)
+- **Covers:** [S76](backlog/S76.md#s76)
 - **Documented for embedders in:** —
-- **Recorded in:** the S76 entry of the backlog, "the owner's decisions on [step 0]", where the owner "adopted all of the report's recommendations" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+- **Recorded in:** the S76 entry of the backlog, "the owner's decisions on [step 0]", where the owner "adopted all of the report's recommendations" ([backlog/S76.md](backlog/S76.md#s76-history))
 
 ### <a id="or-2026-10-19-measured-numbers"></a>`OR-2026-10-19-measured-numbers` · A measured figure is an example, never a pin
 
 - **Date:** 2026-10-19
 - **Rule:** **B. Measured numbers.** A doc states each bound itself, rendered from code and checked by tests. A measured figure may stand beside the bound as an example, with its date and engine, but is never generated and never pinned by a test.
-- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); CONTRIBUTING.md, "Measured figures"
+- **Covers:** [S76](backlog/S76.md#s76); CONTRIBUTING.md, "Measured figures"
 - **Documented for embedders in:** —
-- **Recorded in:** the S76 entry of the backlog, decision B of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+- **Recorded in:** the S76 entry of the backlog, decision B of step 0 ([backlog/S76.md](backlog/S76.md#s76-history))
 
 ### <a id="or-2026-10-19-budget-cost-column"></a>`OR-2026-10-19-budget-cost-column` · The budgets table's cost column states bounds only
 
@@ -342,15 +386,15 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 - **Rule:** The column rendered from `CHANNEL_BUDGETS` states bounds only (a share, a cap, a constant). The measured figures move to a handwritten note under the table, dated and naming the engines.
 - **Covers:** [`OR-2026-10-19-measured-numbers`](#or-2026-10-19-measured-numbers), which it follows
 - **Documented for embedders in:** [API, "Budgets"](API.md#budgets)
-- **Recorded in:** the S76 entry of the backlog, "The budgets table's cost column (owner, 2026-10-19, following B)" ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+- **Recorded in:** the S76 entry of the backlog, "The budgets table's cost column (owner, 2026-10-19, following B)" ([backlog/S76.md](backlog/S76.md#s76-history))
 
 ### <a id="or-2026-10-19-public-names"></a>`OR-2026-10-19-public-names` · Which names are public
 
 - **Date:** 2026-10-19
 - **Rule:** **C. Public names.** `StrictSandboxConfig`, `CooperativeSandboxConfig`, `WorkerSandboxConfig`, `WebSandboxEventMap` and `RpcLibraryCode` are exported as types. `ALLOWED_CAPABILITIES` is marked internal. `ElementBase` is hidden from the declaration files. **C, continued (owner, 2026-10-19).** `SandboxConfigOptions`, the base the three mode configs extend (the options every mode takes), is exported too, so the API report has no forgotten export.
-- **Covers:** [S76](archive/backlog/BACKLOG-done.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
+- **Covers:** [S76](backlog/S76.md#s76); the public API's report (`etc/web-sandbox.api.md`), which fails CI on a public name nobody approved
 - **Documented for embedders in:** [API, "Configuration"](API.md#configuration)
-- **Recorded in:** the S76 entry of the backlog, decision C of step 0 ([archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s76-history))
+- **Recorded in:** the S76 entry of the backlog, decision C of step 0 ([backlog/S76.md](backlog/S76.md#s76-history))
 
 ## The public API and its design
 
@@ -390,7 +434,7 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-11-30
 - **Rule:** a termination holds until `reset()`, whatever the element's moves.
-- **Covers:** S107 ([archived](archive/backlog/BACKLOG-done.md#s107), "option 1"); [ADR-003](ADR-003-lifecycle-and-liveness.md)
+- **Covers:** S107 ([archived](backlog/S107.md#s107), "option 1"); [ADR-003](ADR-003-lifecycle-and-liveness.md)
 - **Documented for embedders in:** [API, "Lifecycle"](API.md#lifecycle)
 - **Recorded in:** [ADR-003](ADR-003-lifecycle-and-liveness.md)'s status line, and S107's "Done (owner, 2026-11-30): option 1, a termination holds until `reset()`"
 
@@ -400,13 +444,13 @@ in** says where an embedder reads the limit; **Recorded in** says where the text
 
 - **Date:** 2026-10-19
 - **Rule:** an independent adversarial review board of the whole repository and its docs, with reviewers from several model families (Opus, Sonnet and Haiku; S60's independent reviews are folded in), once S65, the rest of S61, S76 and S60 are merged.
-- **Covers:** [S74](BACKLOG.md#s74), [S60](BACKLOG.md#s60)
+- **Covers:** [S74](backlog/S74.md#s74), [S60](backlog/S60.md#s60)
 - **Documented for embedders in:** [THREAT-MODEL, "Accepted risks and open items"](THREAT-MODEL.md#accepted-risks-and-open-items) (the S74 row)
-- **Recorded in:** the heading of S74 in the backlog as it stood, kept in [archive/backlog/BACKLOG-history.md](archive/backlog/BACKLOG-history.md#s74-history) ("after every phase is done (owner, 2026-10-19)"), the first paragraph of [S74](BACKLOG.md#s74), and S60
+- **Recorded in:** the heading of S74 in the backlog as it stood, kept in [backlog/S74.md](backlog/S74.md#s74-history) ("after every phase is done (owner, 2026-10-19)"), the first paragraph of [S74](backlog/S74.md#s74), and S60
 
 ### <a id="or-2026-10-24-board-scope"></a>`OR-2026-10-24-board-scope` · The board's scope is sealed mode
 
 - **Date:** 2026-10-24
 - **Rule:** The board clears after two consecutive clean passes, and only findings that reach sealed mode, the default (at its default configuration, or with its own opt-ins), count toward one: a data finding that reaches only strict mode's network options (`origins`, `fetchBridge`) is fixed or documented as a limit of those options.
-- **Covers:** [S74](BACKLOG.md#s74)
+- **Covers:** [S74](backlog/S74.md#s74)
 - **Documented for embedders in:** [THREAT-MODEL, "The review board's scope is sealed mode"](THREAT-MODEL.md)

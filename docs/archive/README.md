@@ -1,13 +1,13 @@
 # Archive
 
 History, not current state. The code, [ARCHITECTURE.md](../../ARCHITECTURE.md), [API.md](../API.md), the
-[ADRs](../README.md#decisions) and the [backlog](../BACKLOG.md) (open items only) say what holds now; what is kept here
+[ADRs](../README.md#decisions) and the [backlog](../backlog/README.md) say what holds now; what is kept here
 says how it came to be. Nothing in the archive is edited to match the code: a statement here may be out of date, and
 git history stays the final archive. Files were moved here, never deleted.
 
 **IDs resolve here.** A comment or a doc cites a finding or a backlog item by its stable ID (`R5:M-2`, `BR:CB1`, `BD1:ISO-1`, `S44`,
 `BL:B5`; [CONTRIBUTING.md](../../CONTRIBUTING.md#code-and-docs-the-current-state)), and the registry
-[ids.ts](../ids.ts) maps the ID to its file and anchor, in this folder for the reports and the done items.
+[ids.ts](../ids.ts) maps the ID to its file and anchor, in this folder for the reports; a backlog item is a file of [docs/backlog/](../backlog/README.md).
 
 ## Reviews
 
@@ -38,6 +38,7 @@ The security review reports, newest last. Each finding has an anchor, and a pref
 | [S74 review board, pass 12](reviews/BOARD-PASS-12-2026-12-04.md) | `BD12:` | Five fresh reviewers and a prior-work researcher on sealed mode at `8896c25`; the researcher's 117 vectors checked against the reviewers' ledgers, and the 18 nobody tried probed in a second round: isolation held, and not clean (BD12:EMBEDDER-1 and BD12:EMBEDDER-3, the user's typing scrolls the host page by what the guest chose; BD12:EMBEDDER-5, `autoResize`; BD12:EMBEDDER-6, a custom cursor over the host page on Firefox; BD12:EMBEDDER-2 and BD12:EMBEDDER-4, the host page's scroll position). Resolved by the owner's rulings of 2026-12-05 to 2026-12-12 ([RULINGS.md](../RULINGS.md)). |
 | [S74 review board, pass 13](reviews/BOARD-PASS-13-2026-12-12.md) | `BD13:` | Three fresh Opus reviewers (REALM, EGRESS, EMBEDDER) on sealed mode at `4d72459`: not clean (BD13:EMBEDDER-1, a pointer or drag act alone on a guest control scrolls the host page, fixed by construction); BD13:EMBEDDER-2, browser-drawn popups past the element's edge, documented (owner, 2026-12-12); BD13:REALM-1 (availability, high by exception 1) fixed. 0 of 2 consecutive clean passes. |
 | [S74 review board, pass 14](reviews/BOARD-PASS-14-2026-12-13.md) | `BD14:` | Four fresh reviewers (REALM, EGRESS, EMBEDDER on Opus; DOCS on Sonnet) on sealed mode at `a1396cb`: not clean (BD14:EMBEDDER-1, a chorded press pastes the primary selection into a guest field on Chromium, fixed by the owner's approval; BD14:EMBEDDER-2, the user's undo in a guest field reaches the host page's fields on WebKit, documented, not fixed); BD14:REALM-1, the host page's colour scheme, zoom and fullscreen, ruled not relevant and documented. 0 of 2 consecutive clean passes. |
+| [S74 review board, pass 15](reviews/BOARD-PASS-15-2026-12-18.md) | `BD15:` | Four fresh reviewers (REALM, EGRESS, EMBEDDER in two halves, DOCS; all on Fable) on sealed mode at `0235965`: not clean (BD15:EMBEDDER-2, a middle click on the guest's media player pastes the primary selection into a guest field on Chromium; BD15:EGRESS-1 and BD15:EGRESS-2, one bit each). |
 
 ## Renamed test files
 
@@ -108,11 +109,15 @@ app per element, sealed mode as the default, the served file): they were in docs
 
 ## Backlog
 
-- [BACKLOG-done.md](backlog/BACKLOG-done.md): every finished item of the backlog (`S`, `T` and the `B`, `C`, `D`, `H`
-  series), verbatim with its anchor, and the capability snapshot as it stood on 2026-10-19.
-- [BACKLOG-history.md](backlog/BACKLOG-history.md): the narratives that open items carried before they were cut to their
-  current state: S8's first measurement, S76's plan, steps, step-0 measurements and decisions (A to E), and the S74
-  board's pass-by-pass narratives with the trajectory table. The items themselves stay in the backlog.
+The backlog's items, finished or not, are one file each in [docs/backlog/](../backlog/README.md), with the narratives
+that S8, S76 and S74 carried before they were cut to their current state under `## History`. What was in the backlog's
+files and is not an item is here:
+
+- [snapshot-2026-10-19.md](backlog/snapshot-2026-10-19.md): the capability snapshot as it stood on 2026-10-19.
+- [already-done.md](backlog/already-done.md): what the first backlog listed as already built, so that
+  `IMPROVEMENTS.md` was not re-proposed wholesale.
+- [suggested-order.md](backlog/suggested-order.md): the first backlog's milestones.
+- [series-c-virtual-files.md](backlog/series-c-virtual-files.md): the lead of the C series (virtual files).
 
 ## Research
 

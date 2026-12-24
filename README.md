@@ -18,7 +18,11 @@ own security primitives (opaque origins and a Content-Security-Policy) instead o
 *   **Sealed mode alone, unless you build the others in.** The package as built by default holds sealed mode alone;
     strict, cooperative and worker mode, `origins` and `fetchBridge` (the network modes) are behind one build flag
     ([API.md, "Builds"](docs/API.md#builds)).
-*   **What it does not cover** is stated once: [API.md, "Mode limits"](docs/API.md#mode-limits).
+*   **What it does not cover**: what each mode leaves to the embedder and to the browser is in
+    [API.md, "Mode limits"](docs/API.md#mode-limits); the residuals ruled documented, not handled, which some engines or
+    the user's acts leave (the undo history, your page's presentation, find-in-page, autofill presence, a cooperating
+    frame and the rest), are the rows of [API.md, "Before you ship"](docs/API.md#before-you-ship) and of the
+    [threat model](docs/THREAT-MODEL.md#the-host-pages-context).
 
 Terms the docs use (embedder, host page, app, guest, view, served file): [the glossary](docs/API.md#glossary).
 
@@ -121,7 +125,7 @@ where the app's markup renders; a test tool finds the app's DOM in the file's fr
 
 ### Modes
 
-<!-- describes: options, csp:sealed sig:77eb8de8 -->
+<!-- describes: options, csp:sealed sig:6bcf8de8 -->
 | Mode | Guest code runs in | For |
 | :--- | :--- | :--- |
 | `sealed` (default) | a worker; the view, in the [served file](#serving-the-sealed-document), runs only the library's own script, admitted by its hash, and shows what the worker renders. No network: the file's constant policy admits only `blob:` for the view's files and `connect-src 'none'`, the worker has no `fetch`, `XMLHttpRequest` or `WebSocket` (`typeof fetch === 'undefined'`), and a config that names `origins` or `fetchBridge` is refused | content you do not trust ([ARCHITECTURE](ARCHITECTURE.md#strict-mode-the-worker-and-the-view) describes the view and worker it shares; [API](docs/API.md#modes)) |
@@ -150,7 +154,7 @@ record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
 *   **Architecture**: realms, channels, frames, lifecycle and the module map: [ARCHITECTURE.md](ARCHITECTURE.md).
 *   **Decisions and design**: the ADRs ([ADR-001](docs/ADR-001-continue-or-adopt.md) argues whether to continue this project
     rather than adopt an existing solution), and the design, its invariants, its reviews and what is built of it:
-    [`docs/design/`](docs/design/README.md). Open work is in [`docs/BACKLOG.md`](docs/BACKLOG.md).
+    [`docs/design/`](docs/design/README.md). Open work is in [`docs/backlog/`](docs/backlog/README.md).
 
 ### Topics with a home in the API reference
 
@@ -163,8 +167,9 @@ record, not a promise of support: [API.md, "Browsers"](docs/API.md#browsers).
     [API.md](docs/API.md#capabilities-and-unsafecapabilities).
 *   **Files** and the network build's markup references and module graph: [API.md, "Files"](docs/API.md#files);
     guest writes: [API.md](docs/API.md#guest-writes).
-*   **Limits.** What each mode leaves to the embedder and to the browser is stated once, in
-    [API.md, "Mode limits"](docs/API.md#mode-limits).
+*   **Limits.** What each mode leaves to the embedder and to the browser is in
+    [API.md, "Mode limits"](docs/API.md#mode-limits); the ruled residuals are in
+    [API.md, "Before you ship"](docs/API.md#before-you-ship) and the [threat model](docs/THREAT-MODEL.md#the-host-pages-context).
     <a id="what-sealed-and-strict-mode-do-not-cover"></a>The host page's availability comes first (the view's cost is one stated bound,
     [API.md](docs/API.md#the-views-cost-to-the-host-page)), then the rest:
     [what sealed and strict mode do not cover](docs/API.md#what-sealed-and-strict-mode-do-not-cover).

@@ -66,7 +66,7 @@ describe('the row of INHERITED_CONTEXT it explains', () => {
 });
 
 describe("no document states an engine's connect-src or wss:// behaviour outside a generated region", () => {
-    const DOCUMENTS = ['README.md', 'SECURITY.md', 'ARCHITECTURE.md', ...readdirSync(path.join(root, 'docs')).filter(file => file.endsWith('.md') && file !== 'BACKLOG.md').map(file => `docs/${file}`)];
+    const DOCUMENTS = ['README.md', 'SECURITY.md', 'ARCHITECTURE.md', ...readdirSync(path.join(root, 'docs')).filter(file => file.endsWith('.md')).map(file => `docs/${file}`)];
     const ENGINE = /\b(chromium|firefox|webkit|safari)\b/i;
     const SUBJECT = /wss:\/\/|\bwss\b|(host page's|your|the page's) `?connect-src|inherited (policy|list|connect)/i;
 

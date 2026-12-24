@@ -122,7 +122,7 @@ Measured under the δ policy. δ must set every blob's `type` from the file exte
   subresource requests. So the egress assertions rest on refusals and CSP violations as well as
   routes, and the WebKit result below was confirmed against a raw TCP listener.
 
-### Finding: `script-src 'self'` in the opaque-origin guest — fixed by [S14](../../BACKLOG.md)
+### Finding: `script-src 'self'` in the opaque-origin guest — fixed by [S14](../../backlog/README.md)
 
 Measured with the then-shipping config (`script-src 'self' 'unsafe-inline'`, `scriptUnsafe: false`,
 guest markup only):

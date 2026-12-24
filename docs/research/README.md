@@ -13,7 +13,7 @@ For the purposes of this research, a "Breakout" or "Vulnerability" is defined as
 ## Backlog
 
 Open work from this research — and from the rest of the project — is tracked in the
-[backlog](../BACKLOG.md); its done items are in the [archive](../archive/backlog/BACKLOG-done.md). The main run (`bun run test:e2e`, and CI on Chromium, Firefox and WebKit)
+[backlog](../backlog/README.md); its done items are in the [archive](../backlog/README.md). The main run (`bun run test:e2e`, and CI on Chromium, Firefox and WebKit)
 lists a spec only if it can run there. It runs the reproductions 01 to 14 and 25's `probe.spec.ts`, against the shared harness in
 [`test/e2e/fixture.ts`](../../test/e2e/fixture.ts). The other specs of this folder have their own way of running and are
 not in its list:

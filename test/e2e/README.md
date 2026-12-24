@@ -72,7 +72,7 @@ The e2e suite runs on Playwright, on Chromium, Firefox and WebKit, against a ser
   later step is a method the entry exposes; `inEntry()` runs one body as the entry. The entry is one of a sealed app's
   files and runs again at every `reset()`, which the test's expectations state. A test whose subject is `execute()`
   itself is not generated for sealed mode, and no spec skips a test for its mode being sealed or its build the default
-  one: `test/unit/sealed-variants.test.ts` fails on one ([T11](../../docs/BACKLOG.md#t11)).
+  one: `test/unit/sealed-variants.test.ts` fails on one ([T11](../../docs/backlog/T11.md#t11)).
 - **Discovery.** Specs are found under the checkout's own `test/e2e/` and `docs/research/`, and the main run lists a
   spec only if it can run there (`playwright.config.ts`). Not listed: the research probes with their own config and
   server (15, run by `bun run test:probes`, which CI runs as its own step; 19, `-c docs/research/19_relay_worker`); the

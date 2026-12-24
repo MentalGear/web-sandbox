@@ -683,7 +683,7 @@ const STYLE_LOADS = remains(['blobLoads'], "every reference the URL rule does no
 const STYLE_VIOLATIONS = neutralised(['styleEncoding', 'cssomDeclaration', 'adoptedSheets', 'urlKeepRule', 'cssUrlDrop', 'viewViolationRelay'], "applied through the CSSOM, so no `style-src` check; every URL but a registered file's is dropped first, and a registered file's load that a policy on the served file's response refuses raises its violation in the view, which runs no guest code and relays no policy text");
 const NO_CURSOR_IMAGE_OF_ITS_OWN = neutralised(['urlKeepRule', 'cssUrlDrop'], "a `cursor` image it names is no URL the view minted for it (only a registered stylesheet's reference to a registered file is), so the reference becomes `\"\"` before it is applied");
 // What the guest's CSS reads of the host page's presentation through the view's media features (hostPresentation).
-const MEDIA_RULES = remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its `@media` rules evaluate the view's media features, and the guest reads the layout they give back: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox");
+const MEDIA_RULES = remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "its `@media` rules evaluate the view's media features, and the guest reads the layout they give back: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, `display-mode` its fullscreen on Chromium and Firefox, and `print` matches while the host page is printed");
 const SRCSET_DENSITY = remains(['hostZoom'], "a density descriptor (`2x`) chooses a registered image by the view's device pixel ratio, which the host page's zoom scales on Chromium; the guest reads the image it got back as layout");
 const NO_NETWORK_IN_CSS = neutralised(['urlKeepRule', 'cssUrlDrop'], "CSS keeps no URL but a registered file's `blob:` URL: no network URL");
 // The host realm's passes (HOST_PASSES): none of them parses, loads or writes a sink the browser would check against the host
@@ -917,10 +917,10 @@ export const SEALED_REACH = {
         rest: 'uses no feature a permissions policy gates',
         cells: {
             host: HOST_NOTHING,
-            autoplay: neutralised(['autoplaySwitch', 'noDelegation', 'viewEventList'], 'dropped by default; with `allowAutoplay` the frame has no `autoplay` delegated, and the guest hears no media event'),
+            autoplay: remains(['autoplayActivation'], "dropped by default (autoplaySwitch); with `allowAutoplay` the frame has no `autoplay` delegated and the guest hears no media event (noDelegation, viewEventList), but Firefox starts its audible media once the page has the user's activation, and its CSS reads `:playing` back as layout (OR-2026-12-18-autoplay-activation)"),
             mediaControls: neutralised(['forcedMediaControls', 'noDelegation'], "picture-in-picture and remote playback are off on every video and audio the renderer keeps, whatever the host page's policy (picture-in-picture is allowed in every frame by default, so delegating nothing does not turn it off); fullscreen is delegated to no frame"),
             isolation: neutralised(['isolationRefusal', 'oneAgent'], "`cross-origin-isolated` is the feature behind cross-origin isolation, which no sandbox runs on, and whose powers the guest's one agent cannot use"),
-            viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls'),
+            viewApi: neutralised(['autoplaySwitch', 'forcedMediaControls', 'noDelegation', 'viewEventList'], 'what it renders: its media elements and their controls (what an `autoplay` attribute it writes starts with `allowAutoplay` is that cell\'s)'),
         },
         features: VIEW_FEATURES,
     },
@@ -1009,8 +1009,9 @@ export const SEALED_REACH = {
         rest: 'is no control the browser inserts into, and carries nothing inserted to the guest',
         cells: {
             host: HOST_NOTHING,
-            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes, and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
-            viewApi: remains(['userPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel)"),
+            form: remains(['userPaste'], "its text controls take only what the user's own act in the view admits (viewInsertions): what they type, compose, delete and undo, what they paste by a key, the context menu or a primary press, and a drop of a drag the view's document started; the PRIMARY selection a middle press pastes where the view hears the press (a press on a media player's controls is that cell's), and a drag from outside the view, are cancelled before they apply, and an `input` past a `beforeinput` that could not be cancelled is undone (valueModel)"),
+            viewApi: remains(['userPaste', 'mediaPrimaryPaste'], "what it renders: its controls, whose values its events carry only as the view admitted them (viewInsertions, valueModel), and its media players, whose controls raise no press to the view; it re-renders the player and refocuses its field (`set({ focus })`) as it likes"),
+            mediaControls: remains(['mediaPrimaryPaste'], "the browser's controls of a `<video controls>` or `<audio controls>` raise no press or release to the view's document, so the view's latest act stays the user's earlier press in a field; with the player re-rendered and the field refocused between a middle press there and its release, Chromium on Linux pastes the PRIMARY selection into the field (OR-2026-12-18-media-primary-paste)"),
             'html:input@value': neutralised(['viewInsertions', 'valueModel'], "a field's value reaches the guest only as the guest set it or as the user's own act in the view inserted it"),
         },
     },
@@ -1018,8 +1019,8 @@ export const SEALED_REACH = {
         rest: "runs no edit command and is no field the user edits: the worker has no document, and the view calls no `execCommand`",
         cells: {
             host: HOST_NOTHING,
-            form: remains(['userUndo'], "its text fields are where the user's own undo and redo keys walk WebKit's undo history of the page, into the host page's fields once their edits there are undone; the guest's code cannot run the command, and nothing of it reaches the guest"),
-            viewApi: remains(['userUndo'], "what it renders: its text fields, where the user's own undo and redo keys walk WebKit's undo history of the page; no operation runs an edit command"),
+            form: remains(['userUndo', 'uncancellableUndo'], "its text fields are where the user's own undo and redo keys walk WebKit's undo history of the page, newest edit first, into the host page's fields and the page's other frames; with `allowUndo: false` the view cancels the keys and admits no undo (the Edit menu and touch gestures remain); the guest's code cannot run the command, and nothing of it reaches the guest"),
+            viewApi: remains(['userUndo', 'uncancellableUndo'], "what it renders: its text fields and focusable elements, where the user's own undo and redo keys walk WebKit's undo history of the page unless `allowUndo: false`; no operation runs an edit command"),
         },
     },
     scrollPosition: {
@@ -1101,10 +1102,11 @@ export const SEALED_REACH = {
             styleElement: MEDIA_RULES,
             linkRelation: MEDIA_RULES,
             'load:style': MEDIA_RULES,
-            mediaQuery: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "its query chooses a source, a stylesheet or a size by the view's media features, which the guest reads back as layout: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, and `display-mode` its fullscreen on Chromium and Firefox"),
+            mediaQuery: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "its query chooses a source, a stylesheet or a size by the view's media features, which the guest reads back as layout: `prefers-color-scheme` follows the host page's scheme on Firefox, `resolution` its zoom on Chromium, `display-mode` its fullscreen on Chromium and Firefox, and `print` matches while the host page is printed"),
+            'html:img@loading': remains(['hostPrint'], "Chromium loads a lazy image for a print of the host page, which the guest reads back as layout"),
             'html:img@srcset': SRCSET_DENSITY,
             'html:source@srcset': SRCSET_DENSITY,
-            viewApi: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen'], "what it renders (its `<style>`s, linked stylesheets, `media` and `sizes` attributes, a `srcset`'s densities) evaluates the view's media features, and it reads the layout back (`rect`, scroll extents)"),
+            viewApi: remains(['hostColorScheme', 'hostZoom', 'hostFullscreen', 'hostPrint'], "what it renders (its `<style>`s, linked stylesheets, `media` and `sizes` attributes, a `srcset`'s densities, a lazy image) evaluates the view's media features and is laid out again for a print, and it reads the layout back (`rect`, scroll extents)"),
         },
     },
     thread: {

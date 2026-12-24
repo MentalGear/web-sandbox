@@ -136,7 +136,7 @@ readonly started: boolean     // true once a start() has succeeded, for the rest
 | `start()` on an element in a document | (several calls) | builds: `'loading'`, then `'ready'` or `'terminated'` |
 | `start()` on an element outside a document | | stores the app; builds on insertion |
 | `reset()` | rebuilds | rebuilds the same app, with its files as they are now, committed writes included; does nothing on an element with no app |
-| `terminate(reason?)` | ends | unchanged; a later `reset()` restarts the same app, and nothing else does: removed, inserted again or adopted, the element stays `'terminated'` ([S107](../archive/backlog/BACKLOG-done.md#s107)). On an element with no app it does nothing, so such an element is never `'terminated'` |
+| `terminate(reason?)` | ends | unchanged; a later `reset()` restarts the same app, and nothing else does: removed, inserted again or adopted, the element stays `'terminated'` ([S107](../backlog/S107.md#s107)). On an element with no app it does nothing, so such an element is never `'terminated'` |
 | The element is removed from its document | the environment ends, pending calls reject with `TERMINATED`, no `terminated` event | unchanged; the app stays bound |
 | The element is inserted again | builds a fresh environment | builds the same app again, unless it is `'terminated'` |
 | The element is adopted into another document | ends, stays `'idle'` there with one warning | unchanged; the app stays bound, and moved back it builds again (a terminated element stays `'terminated'`) |

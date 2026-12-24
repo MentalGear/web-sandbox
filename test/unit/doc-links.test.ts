@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ADRS, BACKLOG_ARCHIVE_FILE, BACKLOG_FILE, BARE_FINDING_ID, ID_CITATION, idAnchor, OPEN_BACKLOG_ITEMS, PREFIXED_SOURCES, resolveId } from '../../docs/ids';
+import { ADRS, BARE_FINDING_ID, ID_CITATION, PREFIXED_SOURCES, resolveId } from '../../docs/ids';
 import { comments, SyntaxKind, tokenize } from '../../scripts/js-tokens';
 
 /**
@@ -157,15 +157,6 @@ describe('the stable IDs', () => {
         for (const source of PREFIXED_SOURCES) expect(existsSync(path.join(ROOT, source.file)), source.file).toBe(true);
         const adrs = FILES.filter(file => /^docs\/ADR-\d{3}-[^/]+\.md$/.test(file)).sort();
         expect(Object.values(ADRS).sort()).toEqual(adrs);
-    });
-
-    it('the backlog lists the open items, and the archive holds the done ones: each ID resolves to the file that has its anchor', () => {
-        const anchorOf = (id: string) => idAnchor(id);
-        const itemAnchors = (file: string) => [...read(file).matchAll(/^### <a id="([^"]+)"><\/a>/gm)].map(match => match[1]!);
-        const open = itemAnchors(BACKLOG_FILE).sort(), archived = itemAnchors(BACKLOG_ARCHIVE_FILE);
-        expect(OPEN_BACKLOG_ITEMS.map(anchorOf).sort(), 'OPEN_BACKLOG_ITEMS in docs/ids.ts lists the backlog\'s items').toEqual(open);
-        expect(archived.filter(anchor => open.includes(anchor)), 'an item is in one file only').toEqual([]);
-        expect(archived.length).toBeGreaterThan(80);
     });
 
     // A generated region is rendered from the code's strings, which the ratchet does not read (it reads comments): a finding
